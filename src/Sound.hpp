@@ -17,6 +17,8 @@ public:
 
     // Call once after each simulation tick, while its events are still available.
     void update(const Game& game, float deltaTime = 1.0f / 60.0f);
+    void setLevels(int music, int effects);
+    void previewEffects();
     void toggleMute();
     bool muted() const;
 
