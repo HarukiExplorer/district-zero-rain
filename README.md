@@ -4,9 +4,7 @@
 
 **Windows x64 · 1人用 · 全5ステージ · キーボード／ゲームパッド対応**
 
-**[Windows版をダウンロード（ZIP）](https://github.com/HarukiExplorer/district-zero-rain/releases/latest/download/DistrictZeroRain-Windows-x64.zip)** · [30秒の実機PV（MP4）][trailer]
-
-[![雨に濡れたコックピットから街を見渡す、赤いジャケットのパイロット](media/DistrictZeroRain-PV.jpg)][trailer]
+![雨に濡れたコックピットから街を見渡す、赤いジャケットのパイロット](media/DistrictZeroRain-PV.jpg)
 
 ## 物語
 
@@ -52,4 +50,3 @@ Windows版のZIPを展開し、`DistrictZeroRain.exe` を起動して「出撃�
 
 『零番街の電子雨』のゲームエンジンには、tsukinokun氏の [TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine) を使用しています。
 
-[trailer]: https://github.com/HarukiExplorer/district-zero-rain/releases/download/v1.1.0/DistrictZeroRain-PV-BossCut.mp4
