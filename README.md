@@ -1,8 +1,28 @@
 # 零番街の電子雨
 
-`district-zero-rain` は、TsukinoEngine を使ったサイバーパンク弾幕シューティングの開発リポジトリです。最初のシーンではライトに照らされた床と立方体を表示します。
+**District Zero Rain** は、雨に沈む都市を飛ぶ、Windows x64 向けの一人用縦スクロール弾幕シューティングです。雨の旧市街、高架環状線、天楼通信街を抜け、中枢聖堂で番人〈センチネル〉の三つの形態を撃破してください。1周は約3分です。
 
-## Windows でビルドして起動する
+[![「ケルトの弾幕」と実際の戦闘映像による公式PV](media/DistrictZeroRain-PV.jpg)](https://github.com/HarukiExplorer/district-zero-rain/releases/latest/download/DistrictZeroRain-PV.mp4)
+
+道中のテーマ曲は「ケルトの弾幕」。3つの区域を通して流れ、ボスの登場で戦闘曲に切り替わります。ウィンドウを広げると飛べる範囲も広がります。[ボス戦のスクリーンショット](media/Gameplay.jpg)
+
+## 遊ぶ
+
+[Windows 版の配布ページ](https://github.com/HarukiExplorer/district-zero-rain/releases/latest) から `DistrictZeroRain-Windows-x64.zip` をダウンロードし、フォルダーに展開して `DistrictZeroRain.exe` を起動してください。
+
+| 操作 | キーボード | ゲームパッド |
+|---|---|---|
+| 出撃・再挑戦 | Enter | Start / A |
+| 移動 | 矢印 / WASD | 左スティック / 十字キー |
+| ショット | Z / Space を長押し | A を長押し |
+| 低速移動・当たり判定の表示 | Shift を長押し | LB を長押し |
+| ボム | X | B |
+| 一時停止・再開 | Esc / P | Start |
+| ミュート・全画面切り替え | M・F11 | — |
+
+機体中央の小さな判定を弾に当てず、近くをかすめると得点が入ります。逃げ場がなくなったらボムで弾を消せます。ポーズ中の Q またはリザルト画面の Esc でタイトルへ戻ります。最高得点と音の設定は Windows のユーザーごとに保存します。
+
+## ソースからビルドする
 
 Git と、Visual Studio の「C++ によるデスクトップ開発」を使用します。ワークロードには x64 MSVC、Windows SDK、「Windows 用 C++ CMake ツール」を含めてください。動作確認環境は Windows 11 x64、Visual Studio Community 2026 です。
 
@@ -21,6 +41,8 @@ cd district-zero-rain
 git -c core.longpaths=true submodule update --init --recursive --depth 1
 ```
 
-ゲームの起動処理と最初のシーンは [src/main.cpp](src/main.cpp) にあります。編集後は `.\build.cmd` で差分をビルドできます。実行時のログは、リポジトリのルートから起動すると `Logs/Tsukino.log` に出ます。
+通常の `.\build.cmd` は Debug 版をビルドし、ゲーム進行テストを実行します。`.\build.cmd Release` は Release 版のテスト後に、ゲーム本体・画像・音源・コンパイル済みシェーダーをまとめた `dist/DistrictZeroRain-Windows-x64.zip` を生成します。
 
-エンジンは [TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine) をサブモジュールとして固定しています。シーンやコンポーネントの使い方は [エンジン付属のゲーム開発ガイド](External/TsukinoEngine/GAMEDEV.md) を参照してください。
+弾幕とステージ進行は [src/Game.cpp](src/Game.cpp)、入力と固定刻みの更新は [src/main.cpp](src/main.cpp)、描画は [src/Presentation.cpp](src/Presentation.cpp) と [Assets/Shaders](Assets/Shaders)、音響は [src/Sound.cpp](src/Sound.cpp) にあります。画像は ImageGen で制作しました。「ケルトの弾幕」は提供された原曲を可逆圧縮で収録し、タイトル・ボス・エンディングの音楽と効果音は本作用に合成しました。
+
+ゲームは [TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine) のシーン、入力割り当て、イベントバス、AssetManager、オーディオバス、スプライト描画・日本語フォントを使っています。エンジンはサブモジュールに固定しています。[使用バージョンのゲーム開発ガイド](https://github.com/tsukinokun/TsukinoEngine/blob/070c39357ba7ff83f8c89c95f6b0c5f7fdafbdff/GAMEDEV.md)
