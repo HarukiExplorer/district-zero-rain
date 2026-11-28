@@ -1,4 +1,5 @@
 #include "Presentation.hpp"
+#include "CampaignDialogue.hpp"
 #include "Game.hpp"
 #include "Menu.hpp"
 #include "SpriteAtlas.hpp"
@@ -7,6 +8,7 @@
 #include <Tsukino/Core/IO/FileSystem.hpp>
 #include <Tsukino/Core/Log.hpp>
 #include <Tsukino/Core/Math/Color.hpp>
+#include <Tsukino/Core/Utf8.hpp>
 #include <Tsukino/Core/Window.hpp>
 #include <Tsukino/Engine/Asset/AssetManager.hpp>
 #include <Tsukino/Engine/Asset/Font/DynamicFontAsset.hpp>
@@ -85,6 +87,30 @@ std::unique_ptr<DynamicFontAtlas> systemFont(RenderResources& resources, const c
 }
 
 struct FlightEffect { EventKind type; Vec2 position; float age, duration; unsigned seed; };
+
+enum class Crew { Nagi, Kai, Mio, Sakaki };
+struct Transmission { Crew crew; std::string_view words; };
+struct DistrictBrief {
+    std::string_view name;
+    Transmission first, reply;
+    int accent;
+};
+constexpr std::array<DistrictBrief, FinalSector> districts{{
+    {"雨の旧市街", {Crew::Kai,"七両目、扉よし。発車する。"},
+        {Crew::Nagi,"汽笛、こっちまで聞こえた。"}, Teal},
+    {"高架環状線", {Crew::Kai,"集電器、下ろしたぞ。……動いた！"},
+        {Crew::Mio,"七両目の尾灯、見えています。"}, Gold},
+    {"天楼通信街", {Crew::Mio,"変電所、応答あり。榊さんに回す。"},
+        {Crew::Sakaki,"聞こえるよ。そっちも雨かい？"}, 0xc8aeec},
+    {"潮門変電所", {Crew::Sakaki,"両手がふさがってる。返事は音でいいかい。"},
+        {Crew::Nagi,"うん。二度、叩いて。"}, 0xeab981},
+    {"中枢聖堂", {Crew::Mio,"変電所の回線、まだ生きてる。"},
+        {Crew::Nagi,"聞こえてるよ、榊さん。"}, Red}
+}};
+constexpr std::array<std::string_view,4> crewNames{
+    "凪  /  迎撃機", "甲斐  /  運転士", "澪  /  通信技師", "榊  /  変電所長"
+};
+
 }
 
 struct Presentation::Impl {
@@ -95,7 +121,9 @@ struct Presentation::Impl {
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
     Vec2 pulseCenter{FieldWidth * .5f,550};
-    enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt, ArtCount };
+    enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
+        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, SentinelStanding, ArtCount };
+    static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     std::array<Image, ArtCount> artImages{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
@@ -106,6 +134,8 @@ struct Presentation::Impl {
     unsigned seed{};
     int layer{};
     MenuCommand hover{MenuCommand::None};
+    int dialogueSector{}, lastDialogueLine{-1};
+    float lineAge{};
 
     ~Impl() {
         if (resources && atlas.IsValid()) resources->DestroyTexture(atlas);
@@ -126,7 +156,8 @@ struct Presentation::Impl {
         display = systemFont(*resources,"yumindb.ttf");
         mono = systemFont(*resources,"consola.ttf");
         constexpr std::array<const char*, ArtCount> paths{
-            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay"
+            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay",
+            "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing","sentinel-standing"
         };
         const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
         for (std::size_t i = 0; i < paths.size(); ++i) {
@@ -172,14 +203,14 @@ struct Presentation::Impl {
         const int x = id % art::Columns * art::Cell, y = id / art::Columns * art::Cell;
         return {atlas,{x+1,y+1,x+art::Cell-1,y+art::Cell-1}};
     }
-    void image(Image img,float cx,float cy,float w,float h,int tint=0xffffff,float a=1,float angle=0) {
+    void image(Image img,float cx,float cy,float w,float h,int tint=0xffffff,float a=1,float angle=0,bool mirror=false) {
         if (!img.texture.IsValid() || a<=0 || w<=0 || h<=0) return;
         const float sw = static_cast<float>(img.area.right-img.area.left), sh = static_cast<float>(img.area.bottom-img.area.top);
         if (sw<=0 || sh<=0) return;
         auto& q = quads.emplace_back();
         q.texture=img.texture; q.source=img.area;
         q.x=originX+cx*zoom; q.y=originY+cy*zoom;
-        q.scaleX=w*zoom/sw; q.scaleY=h*zoom/sh;
+        q.scaleX=(mirror?-w:w)*zoom/sw; q.scaleY=h*zoom/sh;
         q.originX=sw*.5f; q.originY=sh*.5f; q.rotation=angle;
         const auto c = color(tint,a);
         q.color[0]=c.x; q.color[1]=c.y; q.color[2]=c.z; q.color[3]=c.w;
@@ -225,6 +256,30 @@ struct Presentation::Impl {
     void code(std::string_view s,float x,float baseline,float size,int tint=Muted,float align=0) {
         text(s,x,baseline,size,tint,Type::Mono,align);
     }
+    void wrapped(std::string_view value,float x,float baseline,float width,float size,float leading,float alpha=1) {
+        if (!japanese || value.empty()) return;
+        std::size_t start=0, at=0;
+        float used=0;
+        while (at<value.size()) {
+            auto next=at;
+            const char32_t rune=Tsukino::Core::Utf8::DecodeNext(value,next);
+            const auto character=value.substr(at,next-at);
+            const float advance=float(japanese->MeasureString(character).x)*size/32.f;
+            // Japanese closing punctuation stays on the same line as the preceding character.
+            const bool punctuation=rune==U'。' || rune==U'、' || rune==U'？' ||
+                rune==U'！' || rune==U'」' || rune==U'』';
+            const bool newline=rune==U'\n';
+            if (newline || (used+advance>width && at>start && !punctuation)) {
+                text(value.substr(start,at-start),x,baseline,size,Paper,Type::Japanese,0,alpha);
+                baseline+=leading;
+                start=newline?next:at;
+                used=0;
+            }
+            if (!newline) used+=advance;
+            at=next;
+        }
+        text(value.substr(start),x,baseline,size,Paper,Type::Japanese,0,alpha);
+    }
     void flush() {
         Tsukino::Renderer::DrawCommand command{};
         command.pass = Tsukino::Renderer::RenderPass::Overlay;
@@ -252,6 +307,9 @@ struct Presentation::Impl {
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
     void title(int best,bool muted);
+    void dialogue(const Game& game,float dt);
+    void crewPortrait(Crew crew,float x,float y,float size,float opacity);
+    void radio(const Game& game);
     void flightHud(const Game& game);
     void field(const Game& game);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
@@ -294,6 +352,107 @@ void Presentation::Impl::title(int best,bool muted) {
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",1210,693,14,Paper,Type::Japanese,1);
 }
 
+void Presentation::Impl::dialogue(const Game& g,float dt) {
+    const auto lines=dialogueFor(g.sector);
+    if (lines.empty()) return;
+    const int district=std::clamp(g.sector,1,FinalSector)-1;
+    const int index=std::clamp(static_cast<int>(g.dialogueLine),0,static_cast<int>(lines.size())-1);
+    const auto& script=lines[index];
+    if (dialogueSector!=g.sector || lastDialogueLine!=index) {
+        dialogueSector=g.sector;
+        lastDialogueLine=index;
+        lineAge=0;
+    } else {
+        lineAge+=dt;
+    }
+    const float settled=ease(lineAge/.18f);
+    const auto& location=districts[district];
+    const auto opponent=opponentFor(g.sector);
+    const bool nagiSpeaks=script.speaker==Speaker::Nagi;
+    const int colorKey=nagiSpeaks?Teal:opponent==Speaker::Sentinel?Pink:Gold;
+    // Carry the district image to the edges of tall and ultrawide windows around the safe framing.
+    const float x=-originX/zoom, y=-originY/zoom;
+    const float w=context->window->GetWidth()/zoom, h=context->window->GetHeight()/zoom;
+    rect(x,y,w,h,Ink);
+    cover(backgrounds[district],x,y,w,h,.5f,.45f,1.08f,.78f);
+    rect(x,y,w,h,Ink,.30f);
+    rain(0,0,1280,720,35,clock,.12f);
+    shape(art::FadeY,640,72,1280,144,Ink,.67f);
+    const auto standing=[&](Art id,float cx,bool speaking) {
+        const Image im=artImages[id];
+        if (!im.texture.IsValid()) return;
+        const float height=speaking?701.f+3.f*settled:692.f;
+        const float width=height*im.area.right/im.area.bottom;
+        image(im,cx,695-height*.5f,width,height,speaking?0xffffff:0xa2b6bd,speaking?1.f:.80f,0,id==NagiStanding);
+    };
+    const Art adversary=opponent==Speaker::Ritsu?RitsuStanding:
+                        opponent==Speaker::Iori?IoriStanding:SentinelStanding;
+    if (nagiSpeaks) {
+        standing(adversary,955,false);
+        standing(NagiStanding,333,true);
+    } else {
+        standing(NagiStanding,333,false);
+        standing(adversary,955,true);
+    }
+    rect(52,34,5,39,location.accent,.95f);
+    rect(57,34,218,39,Ink,.83f);
+    code(digits(g.sector,2)+" / "+digits(FinalSector,2),69,58,13,location.accent);
+    text(location.name,135,61,20,Paper);
+    rect(56,516,1168,172,Ink,.96f);
+    rect(56,516,1168,1,Ice,.43f);
+    rect(56,516,6,172,colorKey,.91f);
+    text(speakerName(script.speaker),88,552,22,colorKey);
+    wrapped(script.text,88,597,1070,28,38,.86f+.14f*settled);
+    text("クリック / Enter / A　次へ",1179,666,15,Ice,Type::Japanese,1);
+    const float chevron=1188+2*wave(clock*3.f);
+    line(chevron,655,chevron+6,660,1.4f,colorKey);
+    line(chevron+6,660,chevron,665,1.4f,colorKey);
+}
+
+void Presentation::Impl::crewPortrait(Crew crew,float x,float y,float size,float opacity) {
+    if (crew==Crew::Nagi) {
+        cover(Key,x,y,size,size,.85f,.32f,2.15f,opacity);
+        return;
+    }
+    Image face=artImages[RelayFaces];
+    if (!face.texture.IsValid()) return;
+    const int count=3, card=static_cast<int>(crew)-1;
+    const int left=face.area.right*card/count, right=face.area.right*(card+1)/count;
+    const int side=std::min(right-left,face.area.bottom);
+    const int u=(left+right-side)/2, v=(face.area.bottom-side)/2;
+    face.area={u,v,u+side,v+side};
+    image(face,x+size*.5f,y+size*.5f,size,size,0xffffff,opacity);
+}
+
+void Presentation::Impl::radio(const Game& g) {
+    const float t=g.sectorTime;
+    if (t>=RadioWindow || !g.enemies.empty() || !g.bullets.empty()) return;
+    const auto& brief=districts[std::clamp(g.sector,1,FinalSector)-1];
+    const float alpha=ease(t/.18f)*ease((RadioWindow-t)/.28f);
+    if (alpha<=0) return;
+    const float x=14,w=std::min(452.f,g.fieldWidth-2*x);
+    if (w<100) return;
+    const bool tight=w<370;
+    const float row=tight?58.f:44.f, height=28+2*row+6;
+    // On narrow screens use the upper corner, away from the initial position of the fighter.
+    const float y=tight?76.f:FieldHeight-height-14.f;
+    rect(x,y,w,height,Ink,.92f*alpha);
+    rect(x,y,2,height,brief.accent,alpha);
+    text(digits(g.sector,2)+" / "+digits(FinalSector,2),x+11,y+17,11,brief.accent,Type::Mono,0,alpha);
+    text(brief.name,x+74,y+19,15,Paper,Type::Japanese,0,alpha);
+    rect(x+10,y+25,w-20,1,Ice,.22f*alpha);
+    const auto transmission=[&](const Transmission& line,float top,float strength) {
+        const float a=alpha*strength;
+        const float face=tight?32.f:37.f;
+        crewPortrait(line.crew,x+10,top+2,face,a);
+        const float tx=x+face+18;
+        text(crewNames[static_cast<int>(line.crew)],tx,top+12,11.5f,brief.accent,Type::Japanese,0,a);
+        wrapped(line.words,tx,top+31,w-face-26,tight?14.f:16.f,16.f,a);
+    };
+    transmission(brief.first,y+29,1);
+    transmission(brief.reply,y+29+row,ease((t-.48f)/.20f));
+}
+
 void Presentation::Impl::flightHud(const Game& g) {
     const float width = g.fieldWidth;
     const bool nearScore = g.player.pos.x < 170 && g.player.pos.y < 72;
@@ -310,9 +469,11 @@ void Presentation::Impl::flightHud(const Game& g) {
     text(digits(g.player.bombs), right - 18, 37, 20, Paper, Type::Mono, 0, stockAlpha);
 
     // Keep the cockpit portrait away from the player's sight line as they fly past it.
-    const float portraitAlpha = g.player.pos.x < 125 && g.player.pos.y > FieldHeight - 110 ? .12f : .70f;
-    cover(Key, 16, FieldHeight - 77, 78, 60, .85f, .32f, 2.15f, portraitAlpha);
-    rect(16, FieldHeight - 19, 20, 2, Red, portraitAlpha);
+    if (g.sectorTime>=RadioWindow) {
+        const float portraitAlpha = g.player.pos.x < 125 && g.player.pos.y > FieldHeight - 110 ? .12f : .70f;
+        cover(Key, 16, FieldHeight - 77, 78, 60, .85f, .32f, 2.15f, portraitAlpha);
+        rect(16, FieldHeight - 19, 20, 2, Red, portraitAlpha);
+    }
 }
 
 void Presentation::Impl::event(const Event& e) {
@@ -530,13 +691,15 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background) {
     const float aspect=static_cast<float>(img.area.right)/img.area.bottom, target=g.fieldWidth/FieldHeight;
     const float cropX=std::min(1.f,target/aspect)*.94f,cropY=std::min(1.f,aspect/target)*.94f;
     const float bomb=std::clamp(g.bombFlash/.65f,0.f,1.f);
-    constexpr std::array<float,4> scrollSpeed{.115f,.153f,.13f,.057f};
-    const float transit=g.sectorTime*scrollSpeed[std::clamp(g.sector,1,4)-1]
+    constexpr std::array<float,FinalSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f};
+    constexpr std::array<float,FinalSector> lightPalette{1,2,3,2,4};
+    const int district=std::clamp(g.sector,1,FinalSector)-1;
+    const float transit=g.sectorTime*scrollSpeed[district]
         +.10f*(1.f-std::exp(-2.f*g.sectorTime));
     const std::array<float,16> values{
         originX*2/sw-1,1-originY*2/sh,cw*2/sw,-ch*2/sh,
-        g.elapsed,static_cast<float>(g.sector),std::clamp(alarm/.42f,0.f,1.f),bomb,
-        pulseCenter.x/g.fieldWidth,pulseCenter.y/FieldHeight,g.sector==4?1.f:0.f,
+        g.elapsed,lightPalette[district],std::clamp(alarm/.42f,0.f,1.f),bomb,
+        pulseCenter.x/g.fieldWidth,pulseCenter.y/FieldHeight,g.sector==FinalSector?1.f:0.f,
         transit,
         cropX,cropY,target,std::clamp(g.player.pos.x/g.fieldWidth-.5f,-.5f,.5f)
     };
@@ -561,10 +724,9 @@ void Presentation::Impl::field(const Game& g) {
     originX=originY=0;
     zoom=static_cast<float>(context->window->GetHeight())/FieldHeight;
     const float width=g.fieldWidth, middle=width*.5f;
-    const int sector=std::clamp(g.sector,1,4);
+    const int sector=std::clamp(g.sector,1,FinalSector);
     const int phase=std::clamp(g.bossPhase,1,3)-1;
     const float t=g.elapsed;
-    constexpr std::array<Art,4> backgrounds{RainQuarter,Bridge,City,Spire};
     const Art background=backgrounds[sector-1];
     if(atmosphere(g,background)) {
         rain(0,0,width,FieldHeight,30,t*1.65f,.15f);
@@ -572,7 +734,7 @@ void Presentation::Impl::field(const Game& g) {
         rect(0,0,width,FieldHeight,0x112732);
         cover(artImages[background].texture.IsValid()?background:City,0,0,width,FieldHeight,.49f+.16f*std::sin(t*.043f),
               .52f+.46f*std::cos(t*.085f),1.13f);
-        rect(0,0,width,FieldHeight,sector==4?0x241020:Ink,sector==4?.40f:.39f);
+        rect(0,0,width,FieldHeight,sector==FinalSector?0x241020:Ink,.39f);
         rain(0,0,width,FieldHeight,68,t*1.65f,.24f);
     }
     shape(art::FadeY,middle,32,width,64,Ink,.65f);
@@ -658,6 +820,7 @@ void Presentation::Impl::field(const Game& g) {
         rect(left,y+3,bar,3,0x34424c);
         rect(left,y+3,bar*std::max(0,boss->hp)/boss->maxHp,3,Pink);
     }
+    radio(g);
     originX=originalX; originY=originalY; zoom=originalZoom;
     flush();
 }
@@ -696,6 +859,10 @@ void Presentation::Impl::modal(const Game& g,int best) {
     code(victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",109,66,15,Ice);
     code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",73,176,16,accent);
     text(victory?"夜明けの帰還":"通信途絶",68,267,victory?69.f:78.f,Paper,Type::Display);
+    if (victory) {
+        text("甲斐「七両とも堤防を越えた。全員いる」",74,307,19,Paper);
+        text("受話器の奥で、金属が二度鳴った。",74,337,18,Ice);
+    }
     rect(74,353,491,1,Ice,.37f);
     code("FINAL SCORE",74,388,14,accent);
     code(digits(g.player.score,8),70,450,61,Paper);
@@ -725,12 +892,15 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     quads.clear(); layer=0;
     if(game.screen==Screen::Title) {
         title(best,muted);
+    } else if(game.screen==Screen::Dialogue) {
+        dialogue(game,dt);
     } else if(game.screen==Screen::Victory || game.screen==Screen::GameOver) {
         modal(game,best);
     } else {
         field(game);
         if(game.screen!=Screen::Playing) modal(game,best);
     }
+    if(game.screen!=Screen::Dialogue) dialogueSector=0;
     flush();
 }
 
