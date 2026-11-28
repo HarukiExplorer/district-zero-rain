@@ -23,7 +23,7 @@ void start(Game& game) {
 
 void readBriefing(Game& game) {
     require(game.screen == Screen::Dialogue && game.dialogueLine == 0, "A new sector did not open on its first line");
-    const auto lines = dialogueFor(game.sector);
+    const auto lines = dialogueFor(game.sector, game.story);
     require(!lines.empty(), "Sector briefing has no lines");
     const Game before = game;
     Input pilotInput{};
@@ -38,6 +38,7 @@ void readBriefing(Game& game) {
         require(game.screen == Screen::Dialogue && game.dialogueLine == static_cast<int>(line),
                 "Waiting or using a combat control dismissed a line");
         require(game.elapsed == before.elapsed && game.sectorTime == before.sectorTime &&
+                game.story.carriageVoice == before.story.carriageVoice && game.story.gateLink == before.story.gateLink &&
                 game.player.pos.x == before.player.pos.x && game.player.pos.y == before.player.pos.y &&
                 game.player.score == before.player.score && game.player.bombs == before.player.bombs &&
                 game.shots.size() == before.shots.size() && game.enemies.empty() && game.bullets.empty(),
@@ -51,6 +52,27 @@ void readBriefing(Game& game) {
     }
     require(game.screen == Screen::Playing && game.sectorTime == 0.0f && game.elapsed == before.elapsed,
             "Acknowledging the last line did not start the sector at time zero");
+}
+
+void checkStoryBranches() {
+    constexpr std::array<StoryState, 4> routes{{{}, {true, false}, {false, true}, {true, true}}};
+    for (std::size_t i = 0; i < routes.size(); ++i) {
+        const auto ending = endingFor(routes[i]);
+        require(!ending.title.empty() && !ending.first.empty() && !ending.second.empty(), "A route lost part of its ending");
+        for (std::size_t j = 0; j < i; ++j) {
+            for (int sector = 1; sector <= FinalSector; ++sector) {
+                const auto a = dialogueFor(sector, routes[i]), b = dialogueFor(sector, routes[j]);
+                const bool sameScript = std::equal(a.begin(), a.end(), b.begin(), b.end(), [](auto x, auto y) {
+                    return x.speaker == y.speaker && x.text == y.text;
+                });
+                const bool shared = sector <= 2 || (sector < FinalSector && routes[i].carriageVoice == routes[j].carriageVoice);
+                require(sameScript == shared, "Briefing lost a story branch or introduced an outcome ahead of time");
+            }
+            const auto other = endingFor(routes[j]);
+            require(ending.title != other.title || ending.first != other.first || ending.second != other.second,
+                    "Two distinct signal outcomes produced identical endings");
+        }
+    }
 }
 
 void checkControlsAndDamage() {
@@ -292,6 +314,125 @@ Input pilot(const Game& game) {
     return input;
 }
 
+Input flyStoryRoute(const Game& game, StoryState route) {
+    auto input = pilot(game);
+    const auto& signal = game.signal;
+    if (signal.kind == SignalKind::None || signal.confirmed > 0 || signal.expired > 0) return input;
+    const bool collect = signal.kind == SignalKind::Carriage ? route.carriageVoice : route.gateLink;
+    const float dx = signal.pos.x - game.player.pos.x, dy = signal.pos.y - game.player.pos.y;
+    const float distance = std::hypot(dx, dy);
+    if (!collect) {
+        if (distance <= signal.radius + PlayerCruiseSpeed * Tick) input.focus = false;
+        return input;
+    }
+    input.focus = distance < signal.radius * 0.8f;
+    const float step = Tick * (input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed);
+    const float scale = std::max(step, distance);
+    input.moveX = dx / scale;
+    input.moveY = dy / scale;
+    return input;
+}
+
+void checkPartialSync(Game game) {
+    const SignalObjective signal = game.signal;
+    Input pause{};
+    pause.pause = true;
+    game.update(Tick, pause);
+    require(game.screen == Screen::Paused, "Pausing during sync failed");
+    Input focus{};
+    focus.focus = true;
+    for (int i = 0; i < 90; ++i) game.update(Tick, focus);
+    require(game.signal.progress == signal.progress, "Sync completed or decayed while paused");
+
+    const float priorWidth = game.fieldWidth;
+    game.setFieldWidth(priorWidth * 0.75f);
+    game.setFieldWidth(0);
+    require(std::abs(game.signal.pos.x - signal.pos.x * 0.75f) < 0.02f && game.signal.pos.y == signal.pos.y &&
+            game.signal.radius == signal.radius && game.signal.progress == signal.progress,
+            "Window resize lost the signal lane, radius or partial charge");
+    game.update(Tick, pause);
+    for (int i = 0; i < 8; ++i) game.update(Tick, {});
+    require(game.signal.progress == signal.progress && !game.signal.syncing, "A brief release discarded partial sync");
+    Game recovered = game;
+    recovered.update(Tick, focus);
+    require(recovered.signal.syncing && recovered.signal.progress > signal.progress, "Focus did not resume from saved charge");
+    for (int i = 0; i < 40; ++i) game.update(Tick, {});
+    require(game.signal.progress < signal.progress, "Unattended partial charge never decayed");
+}
+
+void checkSignalRoute(float width, StoryState route) {
+    Game game;
+    game.setFieldWidth(width);
+    start(game);
+    struct Reception { bool appeared{}, expired{}, checkedPartial{}; int ticks{}, acquisitions{}; };
+    std::array<Reception, FinalSector> receptions{};
+    for (int i = 0; i < 210 * 60 && game.screen != Screen::Victory; ++i) {
+        if (game.screen == Screen::Dialogue) {
+            require(game.story.carriageVoice == (game.sector > 2 && route.carriageVoice) &&
+                    game.story.gateLink == (game.sector > 4 && route.gateLink),
+                    "Briefing received an incorrect result from an earlier flight");
+            readBriefing(game);
+        }
+        require(game.screen == Screen::Playing, "Signal route ended before victory");
+        game.update(Tick, flyStoryRoute(game, route));
+        auto& receipt = receptions[game.sector - 1];
+        const auto& s = game.signal;
+        if (s.kind == SignalKind::None) {
+            require(std::none_of(game.events.begin(), game.events.end(), [](const Event& e) {
+                return e.kind == EventKind::SignalAcquired;
+            }), "Flight emitted a success event without an active signal");
+            continue;
+        }
+        require((s.kind == SignalKind::Carriage && game.sector == 2) ||
+                (s.kind == SignalKind::Sluice && game.sector == 4), "Signal appeared on the wrong stage");
+        require(game.sectorTime >= SignalOpen && (game.sectorTime < SignalClose || s.expired > 0 || s.confirmed > 0),
+                "Signal became available outside the interaction window");
+        if (!receipt.appeared) {
+            require(game.sectorTime < SignalOpen + 2 * Tick && s.pos.x >= s.radius &&
+                    s.pos.x + s.radius <= game.fieldWidth && s.pos.y >= s.radius && s.pos.y + s.radius <= FieldHeight,
+                    "Signal missed its opening time or spawned outside the playable field");
+            require((s.pos.x < 0.5f * game.fieldWidth) == (s.kind == SignalKind::Carriage),
+                    "Carriage and sluice signals lost their distinct flight lanes");
+            receipt.appeared = true;
+        }
+        if (s.syncing) {
+            require(game.player.focused && std::hypot(game.player.pos.x - s.pos.x, game.player.pos.y - s.pos.y) <= s.radius,
+                    "Signal charged while out of range or out of focus");
+            ++receipt.ticks;
+        }
+        if (!receipt.checkedPartial && s.progress >= 0.3f && s.progress < 1.0f) {
+            checkPartialSync(game);
+            receipt.checkedPartial = true;
+        }
+        if (s.expired > 0) {
+            require(game.sectorTime >= SignalClose && s.progress == 0 && s.confirmed == 0 && !s.syncing,
+                    "Missed signal kept charging or appeared confirmed");
+            receipt.expired = true;
+        }
+        for (const auto& event : game.events) {
+            if (event.kind != EventKind::SignalAcquired) continue;
+            ++receipt.acquisitions;
+            require((s.kind == SignalKind::Carriage ? game.story.carriageVoice : game.story.gateLink) &&
+                    s.confirmed > 0 && s.progress == 1.0f && s.expired == 0 &&
+                    event.pos.x == s.pos.x && event.pos.y == s.pos.y &&
+                    (receipt.ticks + 1) * Tick >= SignalHold - 0.001f,
+                    "Flight confirmed a signal without the required hold or at the wrong position");
+        }
+    }
+    require(game.screen == Screen::Victory && game.story.carriageVoice == route.carriageVoice &&
+            game.story.gateLink == route.gateLink, "Ending received different outcomes from those flown");
+    for (const int sector : {2, 4}) {
+        const auto& receipt = receptions[sector - 1];
+        const bool collected = sector == 2 ? route.carriageVoice : route.gateLink;
+        require(receipt.appeared && receipt.expired == !collected && receipt.acquisitions == int(collected) &&
+                receipt.checkedPartial == collected, "Optional signal was omitted, duplicated, or resolved incorrectly");
+    }
+    start(game);
+    require(game.screen == Screen::Dialogue && game.sector == 1 && game.dialogueLine == 0 &&
+            !game.story.carriageVoice && !game.story.gateLink && game.signal.kind == SignalKind::None,
+            "Retry preserved a previous route's signal or story flags");
+}
+
 void checkBossWait(Game game) {
     // Branch from the state reached by playing, then withhold all attacks for 15 seconds.
     const int maxHp = game.enemies.front().maxHp;
@@ -406,6 +547,11 @@ int main() {
         checkControlsAndDamage();
         checkResize();
         checkOpeningPace();
+        checkStoryBranches();
+        checkSignalRoute(FieldWidth, {});
+        checkSignalRoute(480.0f, {true, false});
+        checkSignalRoute(480.0f, {false, true});
+        checkSignalRoute(FieldWidth, {true, true});
         checkFullClear(FieldWidth);
         checkFullClear(480.0f);
     } catch (const std::exception& error) {
