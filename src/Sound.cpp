@@ -3,11 +3,10 @@
 
 #include <Tsukino/Audio/AudioManager.hpp>
 #include <Tsukino/Core/IO/FileSystem.hpp>
+#include <Tsukino/Core/Log.hpp>
 #include <Tsukino/Engine/Asset/AssetManager.hpp>
 #include <Tsukino/Engine/Asset/Audio/AudioAsset.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
-
-#include <SDL3/SDL_filesystem.h>
 
 #include <algorithm>
 #include <array>
@@ -21,12 +20,12 @@ constexpr AudioBus MusicBus = 1;
 constexpr AudioBus EffectsBus = 2;
 
 enum Clip : std::size_t {
-    Skyline, Street1, Street2, Street3, Core1, Core2, Core3, Sunrise, Aftermath,
+    Skyline, CelticDanmaku, Core1, Core2, Core3, Sunrise, Aftermath,
     Pulse, Tracer, Shatter, NearMiss, Overload, Breach, Signal, Redline,
     Transmission, Blackout, Hold, Resume, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
-    "skyline.flac", "streets-1.flac", "streets-2.flac", "streets-3.flac",
+    "skyline.flac", "celtic-danmaku.flac",
     "core-1.flac", "core-2.flac", "core-3.flac", "sunrise.flac", "aftermath.flac",
     "pulse.wav", "tracer.wav", "shatter.wav", "near-miss.wav", "overload.wav",
     "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
@@ -41,7 +40,7 @@ Clip soundtrack(const Game& game) {
     case Screen::Playing:
     case Screen::Paused:
         if (game.sector >= 4) return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
-        return Clip(Street1 + std::clamp(game.sector, 1, 3) - 1);
+        return CelticDanmaku;
     }
     return Skyline;
 }
@@ -89,7 +88,9 @@ struct Sound::Impl {
         if (!clips[next] || !mixer->IsPrepared(*clips[next])) return;
         if (!playing[next]) {
             mixer->Play(*clips[next], true, 0.0f, MusicBus);
-            playing[next] = true;
+            playing[next] = mixer->IsPlaying(*clips[next]);
+            if (!playing[next]) return;
+            Tsukino::Core::Log::Info(std::string("Music: ") + Files[next]);
         }
         for (std::size_t i = 0; i < levels.size(); ++i) {
             if (!playing[i]) continue;
@@ -110,11 +111,11 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
     impl_->mixer = context.audioManager;
     if (!impl_->mixer || !context.assetManager) return;
 
-    auto directory = Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Audio";
-    if (!Tsukino::IO::FileSystem::Exists(directory / Files[Skyline])) {
-        if (const char* executableDirectory = SDL_GetBasePath())
-            directory = Tsukino::Core::Path(executableDirectory) / "Assets/Audio";
-    }
+#ifdef DISTRICT_ZERO_AUDIO_SOURCE_DIR
+    const Tsukino::Core::Path directory(DISTRICT_ZERO_AUDIO_SOURCE_DIR);
+#else
+    const auto directory = Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Audio";
+#endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
         const auto handle = context.assetManager->Load(directory / Files[i]);
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
