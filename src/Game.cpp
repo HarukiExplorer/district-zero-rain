@@ -53,6 +53,11 @@ void Game::setFieldWidth(float width) {
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
+        if (enemy.tell.pattern == AttackPattern::Curtain) {
+            enemy.tell.gateX *= ratio;
+        } else if (enemy.tell.pattern == AttackPattern::Fan) {
+            enemy.tell.angle = std::atan2(std::sin(enemy.tell.angle), std::cos(enemy.tell.angle) * ratio);
+        }
     }
     // A shot aimed at the player should still point at the refitted target, at the
     // same speed in world units. Hit radii and the vertical coordinate are unchanged.
@@ -251,67 +256,73 @@ void Game::moveEnemies(float dt) {
             e.pos.y = std::min(hover, e.origin.y + e.age * 89.0f) + std::max(0.0f, e.age - exitTime) * 135.0f;
             e.pos.x = e.origin.x + fieldWidth * (29.0f / 480.0f) * std::sin(e.age * 0.85f + e.variant);
         }
-        if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || phaseBreak > 0.0f) continue;
+        if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || phaseBreak > 0.0f) {
+            e.tell = {};
+            continue;
+        }
         e.shotTimer -= dt;
+        const float duration = e.kind == EnemyKind::Boss ? (bossPhase == 2 ? 0.4f : 0.65f) :
+                               (e.kind == EnemyKind::Scout ? 0.4f : 0.55f);
+        if (e.shotTimer <= duration) {
+            if (e.tell.pattern == AttackPattern::None) e.tell = planVolley(e, duration);
+            e.tell.progress = std::clamp(1.0f - e.shotTimer / duration, 0.0f, 1.0f);
+        }
         if (e.shotTimer <= 0.0f) fireVolley(e);
     }
     std::erase_if(enemies, [](const Enemy& e) { return e.pos.y > FieldHeight + 40.0f; });
 }
 
-void Game::fireVolley(Enemy& e) {
-    const int n = e.volley++;
+AttackTell Game::planVolley(const Enemy& e, float duration) {
+    const int n = e.volley;
     const float aim = std::atan2(player.pos.y - e.pos.y, player.pos.x - e.pos.x);
-    auto fan = [&](int count, float center, float spacing, float speed, BulletKind kind) {
-        if (overlaps(player.pos, e.pos, 70.0f)) return;
-        for (int i = 0; i < count; ++i) {
-            const float angle = center + (static_cast<float>(i) - (count - 1) * 0.5f) * spacing;
-            const float radius = kind == BulletKind::Orb ? 4.2f : 3.5f;
-            bullets.push_back({e.pos, {std::cos(angle) * speed, std::sin(angle) * speed}, kind, radius});
-        }
+    auto radial = [&](AttackPattern pattern, BulletKind kind, int count, float angle, float spacing, float speed, float interval) {
+        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed, interval};
     };
-    const auto before = bullets.size();
     switch (e.kind) {
     case EnemyKind::Scout:
-        fan(1, aim, 0.0f, 140.0f + 10.0f * sector, BulletKind::Needle);
-        e.shotTimer = 2.9f + jitter() * 0.35f;
-        break;
+        return radial(AttackPattern::Fan, BulletKind::Needle, 1, aim, 0.0f, 140.0f + 10.0f * sector, 2.9f + jitter() * 0.35f);
     case EnemyKind::Lancer:
-        fan(sector < 3 ? 3 : 5, aim, 0.19f, 150.0f + 8.0f * sector, BulletKind::Diamond);
-        e.shotTimer = 2.15f;
-        break;
-    case EnemyKind::Relay:
-        fan(6 + sector * 2, Pi * 0.5f + n * 0.20f, Tau / (6 + sector * 2), 100.0f + 9.0f * sector, BulletKind::Orb);
-        e.shotTimer = 1.9f;
-        break;
+        return radial(AttackPattern::Fan, BulletKind::Diamond, sector < 3 ? 3 : 5, aim, 0.19f, 150.0f + 8.0f * sector, 2.15f);
+    case EnemyKind::Relay: {
+        const int count = 6 + sector * 2;
+        return radial(AttackPattern::Ring, BulletKind::Orb, count, Pi * 0.5f + n * 0.20f, Tau / count, 100.0f + 9.0f * sector, 1.9f);
+    }
     case EnemyKind::Boss:
         if (bossPhase == 1) {
-            // Alternate a tracked fan and a broad, straight-down fan with offset gaps.
-            if (n % 2 == 0)
-                fan(7, aim, 0.16f, 162.0f, BulletKind::Needle);
-            else
-                fan(10, Pi * 0.5f, 0.19f, 129.0f, BulletKind::Orb);
-            e.shotTimer = (n % 4 == 3) ? 1.45f : 0.81f;
-        } else if (bossPhase == 2) {
-            // Two counter-rotating rings per pair of volleys, then a distinct opening.
+            const float interval = n % 4 == 3 ? 1.45f : 0.81f;
+            if (n % 2 == 0) return radial(AttackPattern::Fan, BulletKind::Needle, 7, aim, 0.16f, 162.0f, interval);
+            return radial(AttackPattern::Fan, BulletKind::Orb, 10, Pi * 0.5f, 0.19f, 129.0f, interval);
+        }
+        if (bossPhase == 2) {
             const float twist = 0.10f * (n / 2);
             const float angle = (n % 2 == 0) ? twist : -twist + 0.19f;
-            fan(12, angle, Tau / 12.0f, n % 2 ? 133.0f : 111.0f, n % 2 ? BulletKind::Diamond : BulletKind::Orb);
-            e.shotTimer = n % 8 == 7 ? 1.25f : 0.46f;
-        } else {
-            // A slow curtain with a wide moving doorway. The gate crosses the player's height
-            // several seconds after it first becomes visible at the top of the playfield.
-            if (n % 2 == 0) {
-                const float gate = fieldWidth * 0.5f + std::min(190.0f, fieldWidth * 0.18f) * std::sin(bossPhaseTime_ * 0.42f);
-                for (float x = 8.0f; x < fieldWidth; x += 20.0f) {
-                    if (std::abs(x - gate) < 64.0f) continue;
-                    bullets.push_back({{x, -8.0f}, {0.0f, 141.0f}, BulletKind::Diamond, 4.0f});
-                }
-            } else {
-                fan(5, aim, 0.18f, 162.0f, BulletKind::Needle);
-            }
-            e.shotTimer = 1.25f;
+            return radial(AttackPattern::Ring, n % 2 ? BulletKind::Diamond : BulletKind::Orb, 12, angle,
+                          Tau / 12.0f, n % 2 ? 133.0f : 111.0f, n % 8 == 7 ? 1.25f : 0.46f);
         }
-        break;
+        if (n % 2 != 0) return radial(AttackPattern::Fan, BulletKind::Needle, 5, aim, 0.18f, 162.0f, 1.25f);
+        const float gateX = fieldWidth * 0.5f + std::min(190.0f, fieldWidth * 0.18f) * std::sin(bossPhaseTime_ * 0.42f);
+        return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gateX, 64.0f, 0.0f, duration, 141.0f, 1.25f};
+    }
+    return {};
+}
+
+void Game::fireVolley(Enemy& e) {
+    const AttackTell attack = e.tell;
+    e.tell = {};
+    ++e.volley;
+    e.shotTimer = attack.interval;
+    const auto before = bullets.size();
+    if (attack.pattern == AttackPattern::Curtain) {
+        for (float x = 8.0f; x < fieldWidth; x += 20.0f) {
+            if (std::abs(x - attack.gateX) >= attack.gateHalfWidth)
+                bullets.push_back({{x, -8.0f}, {0.0f, attack.speed}, attack.kind, 4.0f});
+        }
+    } else if (!overlaps(player.pos, e.pos, 70.0f)) {
+        const float radius = attack.kind == BulletKind::Orb ? 4.2f : 3.5f;
+        for (int i = 0; i < attack.count; ++i) {
+            const float angle = attack.angle + (static_cast<float>(i) - (attack.count - 1) * 0.5f) * attack.spacing;
+            bullets.push_back({e.pos, {std::cos(angle) * attack.speed, std::sin(angle) * attack.speed}, attack.kind, radius});
+        }
     }
     if (bullets.size() != before) events.push_back({EventKind::EnemyShot, e.pos});
 }
@@ -328,7 +339,8 @@ void Game::damageEnemy(Enemy& e, int damage) {
             phaseBreak = 2.2f;
             bossPhaseTime_ = 0.0f;
             e.volley = 0;
-            e.shotTimer = 0.45f;
+            e.tell = {};
+            e.shotTimer = 0.7f;
             bullets.clear();
             player.score += 1500;
             events.push_back({EventKind::BossPhase, e.pos});

@@ -16,6 +16,16 @@ struct Vec2 { float x{}, y{}; };
 enum class Screen { Title, Playing, Paused, GameOver, Victory };
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
 enum class BulletKind { Needle, Orb, Diamond };
+enum class AttackPattern { None, Fan, Ring, Curtain };
+struct AttackTell {
+    AttackPattern pattern{AttackPattern::None};
+    BulletKind kind{};
+    int count{};
+    float angle{}, spacing{};            // Center angle and distance between adjacent rays, radians.
+    float gateX{}, gateHalfWidth{};      // Curtain bullets skip this horizontal opening.
+    float progress{}, duration{};        // 0..1 and seconds.
+    float speed{}, interval{};           // Projectile speed and time to the next volley.
+};
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver };
 
@@ -38,6 +48,7 @@ struct Enemy {
     int hp{}, maxHp{}, variant{}, volley{};
     float radius{}, age{}, shotTimer{}, flash{};
     bool retreat{};
+    AttackTell tell{};
 };
 
 struct EnemyBullet {
@@ -76,6 +87,7 @@ private:
     void advance(float dt, const Input& input);
     void spawnFormation();
     void moveEnemies(float dt);
+    AttackTell planVolley(const Enemy& enemy, float duration);
     void fireVolley(Enemy& enemy);
     void updateShots(float dt);
     void updateThreats(float dt);

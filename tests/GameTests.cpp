@@ -96,6 +96,67 @@ void checkResize() {
     require(game.player.pos.x == 389.0f, "Narrowing the playfield pushed player inside the edge margin");
 }
 
+void checkAttackTells() {
+    for (int phase = 1; phase <= 3; ++phase) {
+        // Isolate the first attack of each boss phase, then steer after it has committed.
+        Game game;
+        start(game);
+        game.sector = 4;
+        game.bossPhase = phase;
+        Enemy boss{};
+        boss.kind = EnemyKind::Boss;
+        boss.origin = {game.fieldWidth * 0.5f, -60.0f};
+        boss.age = 2.0f;
+        boss.hp = boss.maxHp = 540;
+        boss.radius = 41.0f;
+        boss.shotTimer = 0.75f;
+        game.enemies.push_back(boss);
+        AttackTell locked{};
+        float previous = 0.0f;
+        int warningTicks = 0;
+        for (int tick = 0; tick < 60 && game.bullets.empty(); ++tick) {
+            Input input{};
+            input.moveX = warningTicks ? 1.0f : 0.0f;
+            game.update(Tick, input);
+            const auto& tell = game.enemies.front().tell;
+            if (tell.pattern == AttackPattern::None) continue;
+            if (warningTicks == 0) locked = tell;
+            ++warningTicks;
+            require(tell.angle == locked.angle && tell.gateX == locked.gateX, "Enemy retargeted while displaying its warning");
+            require(tell.progress >= previous && tell.progress < 1.0f, "Attack warning did not advance monotonically");
+            require(game.bullets.empty(), "Live projectile appeared while its attack was still winding up");
+            previous = tell.progress;
+        }
+        require(warningTicks >= 23 && !game.bullets.empty(), "Boss fired without a readable warning or never fired");
+        require(game.enemies.front().tell.pattern == AttackPattern::None, "Warning outlived its volley");
+        if (phase == 3) {
+            require(locked.pattern == AttackPattern::Curtain, "Final gate had no curtain telegraph");
+            std::size_t shot = 0;
+            for (float x = 8.0f; x < game.fieldWidth; x += 20.0f) {
+                if (std::abs(x - locked.gateX) < locked.gateHalfWidth) continue;
+                require(shot < game.bullets.size() && game.bullets[shot].pos.x == x, "Curtain disagreed with the advertised opening");
+                ++shot;
+            }
+            require(shot == game.bullets.size(), "Unexpected projectile inside the safe opening");
+        } else {
+            require(locked.pattern == (phase == 1 ? AttackPattern::Fan : AttackPattern::Ring) &&
+                    int(game.bullets.size()) == locked.count, "Volley count or shape disagreed with its warning");
+            for (int i = 0; i < locked.count; ++i) {
+                const auto& bullet = game.bullets[i];
+                const float angle = locked.angle + (i - (locked.count - 1) * 0.5f) * locked.spacing;
+                require(bullet.kind == locked.kind &&
+                        std::abs(bullet.velocity.x - std::cos(angle) * locked.speed) < 0.01f &&
+                        std::abs(bullet.velocity.y - std::sin(angle) * locked.speed) < 0.01f, "Projectile did not follow its telegraphed ray");
+            }
+            if (phase == 1) {
+                const auto origin = game.enemies.front().pos;
+                const float currentAim = std::atan2(game.player.pos.y - origin.y, game.player.pos.x - origin.x);
+                require(std::abs(currentAim - locked.angle) > 0.15f, "Player did not get time to evade the locked shot");
+            }
+        }
+    }
+}
+
 // A player that reads the same ships and projectiles the renderer sees. It selects among
 // nine keyboard directions, checking short look-ahead positions at ordinary focus speed.
 Input pilot(const Game& game) {
@@ -188,6 +249,7 @@ int main() {
     try {
         checkControlsAndDamage();
         checkResize();
+        checkAttackTells();
         checkFullClear();
     } catch (const std::exception& error) {
         std::cerr << "Gameplay test failed: " << error.what() << '\n';
