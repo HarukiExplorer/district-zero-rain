@@ -12,6 +12,8 @@
 #include <Tsukino/Engine/Asset/Font/DynamicFontAsset.hpp>
 #include <Tsukino/Engine/Asset/Shader/ShaderAsset.hpp>
 #include <Tsukino/Engine/Asset/Texture/TextureAsset.hpp>
+#include <Tsukino/Engine/Asset/Texture/TextureLoader.hpp>
+#include <Tsukino/Engine/Asset/Util/AssetHandleGenerator.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 #include <Tsukino/Renderer/Renderer.hpp>
@@ -128,13 +130,27 @@ struct Presentation::Impl {
         constexpr std::array<const char*, ArtCount> paths{
             "keyart","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay"
         };
+        const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
         for (std::size_t i = 0; i < paths.size(); ++i) {
-            const auto path = Tsukino::IO::FileSystem::GetAssetRootPath() / (std::string("Assets/Art/")+paths[i]+".png");
-            auto handle = context->assetManager->Load(path);
-            if (!handle.IsValid()) continue;
+            const std::string stem = std::string("Assets/Art/") + paths[i];
+            const std::string cooked = stem + ".ktx";
+            Tsukino::Asset::AssetHandle handle;
+            if (Tsukino::IO::FileSystem::Exists(assetRoot / cooked)) {
+                auto asset = Tsukino::Asset::TextureLoader{}.Load(assetRoot / cooked);
+                if (asset) {
+                    handle = Tsukino::Asset::AssetHandleGenerator::GenerateFromKey(cooked);
+                    asset->SetHandle(handle);
+                    context->assetManager->RegisterAsset(handle, asset);
+                }
+            } else {
+                handle = context->assetManager->Load(assetRoot / (stem + ".png"));
+            }
             auto texture = std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
-            if (texture && texture->width && texture->height)
+            if (texture && texture->width && texture->height) {
                 artImages[i] = {resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
+            } else {
+                Tsukino::Core::Log::Error("Unable to load game artwork: " + stem);
+            }
         }
         const auto shader = [&](const char* name) {
             const auto handle = context->assetManager->Load(Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Shaders" / name);

@@ -26,9 +26,13 @@ if(WIN32)
 endif()
 
 add_subdirectory(External/TsukinoEngine)
+set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets")
+if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio" "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
+endif()
 tsukino_add_app(DistrictZeroRain
     SOURCES src/main.cpp src/Game.cpp src/Presentation.cpp src/Sound.cpp
-    ASSET_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/Assets"
+    ASSET_DIRS ${game_assets}
 )
 tsukino_add_shaders(DistrictZeroRain "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
 target_compile_definitions(DistrictZeroRain PRIVATE
