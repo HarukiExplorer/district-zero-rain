@@ -49,4 +49,3 @@ Windows版のZIPを展開し、`DistrictZeroRain.exe` を起動して「出撃�
 ## クレジット
 
 『零番街の電子雨』のゲームエンジンには、tsukinokun氏の [TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine) を使用しています。
-
