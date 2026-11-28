@@ -2,24 +2,44 @@
   "version": 5,
   "configurePresets": [
     {
-      "name": "windows-debug",
-      "displayName": "Windows x64 Debug",
+      "name": "windows-common",
+      "hidden": true,
       "generator": "Ninja",
       "architecture": { "value": "x64", "strategy": "external" },
       "binaryDir": "$env{LOCALAPPDATA}/district-zero-rain/${sourceDirName}/${presetName}",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_COMPILER": "cl",
         "CMAKE_CXX_COMPILER": "cl",
         "TSUKINO_BUILD_SANDBOX": "ON"
       }
+    },
+    {
+      "name": "windows-debug",
+      "displayName": "Windows x64 Debug",
+      "inherits": "windows-common",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "windows-release",
+      "displayName": "Windows x64 Release",
+      "inherits": "windows-common",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TSUKINO_BUILD_SANDBOX": "OFF" }
     }
   ],
   "buildPresets": [
     {
       "name": "windows-debug",
       "configurePreset": "windows-debug",
-      "targets": ["DistrictZeroRain"]
+      "targets": ["DistrictZeroRain", "GameTests"]
+    },
+    {
+      "name": "windows-release",
+      "configurePreset": "windows-release",
+      "targets": ["DistrictZeroRain", "GameTests"]
     }
+  ],
+  "testPresets": [
+    { "name": "windows-debug", "configurePreset": "windows-debug", "output": { "outputOnFailure": true } },
+    { "name": "windows-release", "configurePreset": "windows-release", "output": { "outputOnFailure": true } }
   ]
 }

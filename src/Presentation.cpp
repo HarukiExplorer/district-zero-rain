@@ -336,7 +336,7 @@ void Presentation::Impl::rails(const Game& g,int best,bool muted) {
     const auto binding=[&](float y,std::string_view button,std::string_view action,std::string_view pad) {
         key(rx,y,72,button); text(action,rx+83,y+16,15,Ice); code(pad,rx+rw,y+16,12,Muted,1);
     };
-    binding(446,"WASD / ↑","移動","STICK / D-PAD");
+    binding(446,"WASD","移動・矢印キー","STICK / D-PAD");
     binding(480,"Z / SPC","ショット","PAD A");
     binding(514,"SHIFT","低速・判定表示","PAD LB");
     binding(548,"X","ボム","PAD B");
@@ -559,9 +559,9 @@ void Presentation::Impl::modal(const Game& g,int best) {
         shape(art::FadeX,360,360,720,720,Ink,.94f);
         shape(art::FadeY,640,658,1280,124,Ink,.82f,Pi);
     } else {
-        rect(0,0,1280,720,Ink,.89f);
-        cover(Key,700,0,580,720,.89f,.4f,1.08f,.36f);
-        shape(art::FadeX,801,360,204,720,Ink,.98f);
+        rect(0,0,1280,720,Ink);
+        cover(Key,514,0,766,720,.86f,.40f,1.08f,.70f);
+        shape(art::FadeX,675,360,324,720,Ink);
     }
     const int accent=victory?Teal:Red;
     insignia(69,44,31,accent);
@@ -596,7 +596,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     quads.clear(); layer=0;
     if(game.screen==Screen::Title) {
         title(best,muted);
-    } else if(game.screen==Screen::Victory) {
+    } else if(game.screen==Screen::Victory || game.screen==Screen::GameOver) {
         modal(game,best);
     } else {
         rails(game,best,muted); flush();

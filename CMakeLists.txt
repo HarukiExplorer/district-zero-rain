@@ -12,11 +12,40 @@ if(WIN32)
         SOURCE_DIR "${engine_dir}/.build/packages/AssimpCpp.5.0.1.6"
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
-    FetchContent_MakeAvailable(assimp_nuget)
+    # The engine uses this path for both configurations. Avoid extracting over a
+    # complete package while another configuration is compiling against it.
+    file(MAKE_DIRECTORY "${engine_dir}/.build")
+    file(LOCK "${engine_dir}/.build/assimp-restore.lock" TIMEOUT 120)
+    set(assimp_native "${engine_dir}/.build/packages/AssimpCpp.5.0.1.6/build/native")
+    if(NOT EXISTS "${assimp_native}/include/assimp/Importer.hpp" OR
+       NOT EXISTS "${assimp_native}/bin/Release/assimp-vc142-mt.dll" OR
+       NOT EXISTS "${assimp_native}/bin/Debug/assimp-vc142-mtd.dll")
+        FetchContent_MakeAvailable(assimp_nuget)
+    endif()
+    file(LOCK "${engine_dir}/.build/assimp-restore.lock" RELEASE)
 endif()
 
 add_subdirectory(External/TsukinoEngine)
-tsukino_add_app(DistrictZeroRain SOURCES src/main.cpp)
+tsukino_add_app(DistrictZeroRain
+    SOURCES src/main.cpp src/Game.cpp src/Presentation.cpp src/Sound.cpp
+    ASSET_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/Assets"
+)
+tsukino_add_shaders(DistrictZeroRain "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
+target_compile_definitions(DistrictZeroRain PRIVATE
+    "$<$<CONFIG:Debug>:DISTRICT_ZERO_AUDIO_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio\">"
+)
 set_target_properties(DistrictZeroRain PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin/$<CONFIG>"
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(GameTests tests/GameTests.cpp src/Game.cpp)
+    target_compile_features(GameTests PRIVATE cxx_std_20)
+    target_include_directories(GameTests PRIVATE src)
+    add_test(NAME gameplay COMMAND GameTests)
+endif()
+
+if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    include(cmake/Portable.cmake)
+endif()
