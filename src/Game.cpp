@@ -18,9 +18,14 @@ bool overlaps(Vec2 a, Vec2 b, float radius) {
     return distanceSquared(a, b) <= radius * radius;
 }
 
-bool outside(Vec2 p, float margin) {
-    return p.x < -margin || p.x > FieldWidth + margin ||
+bool outside(Vec2 p, float margin, float width) {
+    return p.x < -margin || p.x > width + margin ||
            p.y < -margin || p.y > FieldHeight + margin;
+}
+
+float clampPlayerX(float x, float width) {
+    const float margin = std::min(11.0f, width * 0.5f);
+    return std::clamp(x, margin, width - margin);
 }
 
 Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
@@ -40,13 +45,41 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
 }
 }  // namespace
 
+void Game::setFieldWidth(float width) {
+    if (!std::isfinite(width) || width < 1.0f || width == fieldWidth) return;
+    const float ratio = width / fieldWidth;
+    fieldWidth = width;
+    player.pos.x = clampPlayerX(player.pos.x * ratio, width);
+    for (auto& enemy : enemies) {
+        enemy.pos.x *= ratio;
+        enemy.origin.x *= ratio;
+    }
+    // A shot aimed at the player should still point at the refitted target, at the
+    // same speed in world units. Hit radii and the vertical coordinate are unchanged.
+    auto refitShot = [&](auto& shot) {
+        shot.pos.x *= ratio;
+        auto& v = shot.velocity;
+        const float speed = std::hypot(v.x, v.y);
+        if (speed == 0.0f) return;
+        v.x *= ratio;
+        const float correction = speed / std::hypot(v.x, v.y);
+        v.x *= correction;
+        v.y *= correction;
+    };
+    for (auto& shot : shots) refitShot(shot);
+    for (auto& bullet : bullets) refitShot(bullet);
+    for (auto& event : events) event.pos.x *= ratio;
+}
+
 float Game::jitter() {
     seed_ = 1664525u * seed_ + 1013904223u;
     return static_cast<float>(seed_ >> 8) / 16777216.0f - 0.5f;
 }
 
 void Game::startRun() {
+    const float width = fieldWidth;
     *this = Game{};
+    setFieldWidth(width);
     seed_ = 0x7453554bu;
     screen = Screen::Playing;
     player.invulnerable = 2.0f;
@@ -70,8 +103,8 @@ void Game::enterSector(int number) {
         bossPhase = 1;
         bossPhaseTime_ = 0.0f;
         phaseBreak = 2.5f;
-        enemies.push_back(makeEnemy(EnemyKind::Boss, {240.0f, -60.0f}, 0, sector));
-        events.push_back({EventKind::BossPhase, {240.0f, 100.0f}});
+        enemies.push_back(makeEnemy(EnemyKind::Boss, {fieldWidth * 0.5f, -60.0f}, 0, sector));
+        events.push_back({EventKind::BossPhase, {fieldWidth * 0.5f, 100.0f}});
     }
 }
 
@@ -118,7 +151,7 @@ void Game::advance(float dt, const Input& input) {
     player.firing = input.fire;
     const float length = std::max(1.0f, std::hypot(input.moveX, input.moveY));
     const float travel = dt * (input.focus ? 135.0f : 305.0f);
-    player.pos.x = std::clamp(player.pos.x + input.moveX / length * travel, 11.0f, FieldWidth - 11.0f);
+    player.pos.x = clampPlayerX(player.pos.x + input.moveX / length * travel, fieldWidth);
     player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel, 14.0f, FieldHeight - 15.0f);
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
     if (input.fire && fireTimer_ <= 0.0f) {
@@ -139,8 +172,9 @@ void Game::advance(float dt, const Input& input) {
 void Game::spawnFormation() {
     const int wave = formation_++;
     const int side = wave % 2 == 0 ? 1 : -1;
-    auto spawn = [&](EnemyKind kind, float x, float y, int index) {
-        enemies.push_back(makeEnemy(kind, {x, y}, wave + index, sector));
+    // Formation slots are authored on a 480-unit grid and distributed across the arena.
+    auto spawn = [&](EnemyKind kind, float slotX, float y, int index) {
+        enemies.push_back(makeEnemy(kind, {fieldWidth * (slotX / 480.0f), y}, wave + index, sector));
     };
     auto wedge = [&](float center, int count) {
         for (int i = 0; i < count; ++i) {
@@ -204,16 +238,18 @@ void Game::moveEnemies(float dt) {
         e.flash = std::max(0.0f, e.flash - dt);
         if (e.kind == EnemyKind::Boss) {
             e.pos.y = std::min(98.0f, e.origin.y + e.age * 88.0f);
-            e.pos.x = 240.0f + 58.0f * std::sin(e.age * 0.48f);
+            const float amplitude = fieldWidth * 0.12f;
+            bossDriftPhase_ += std::min(0.48f, 72.0f / amplitude) * dt;
+            e.pos.x = fieldWidth * 0.5f + amplitude * std::sin(bossDriftPhase_);
         } else if (e.kind == EnemyKind::Scout) {
             e.pos.y = e.origin.y + e.age * (77.0f + sector * 4.0f);
-            e.pos.x = e.origin.x + 27.0f * std::sin(e.age * 1.2f + e.variant * 0.5f);
+            e.pos.x = e.origin.x + fieldWidth * (27.0f / 480.0f) * std::sin(e.age * 1.2f + e.variant * 0.5f);
         } else {
             const float hover = 105.0f + static_cast<float>(e.variant % 3) * 28.0f;
             const float exitTime = e.kind == EnemyKind::Relay ? 8.5f : 6.5f;
             e.retreat = e.age > exitTime;
             e.pos.y = std::min(hover, e.origin.y + e.age * 89.0f) + std::max(0.0f, e.age - exitTime) * 135.0f;
-            e.pos.x = e.origin.x + 29.0f * std::sin(e.age * 0.85f + e.variant);
+            e.pos.x = e.origin.x + fieldWidth * (29.0f / 480.0f) * std::sin(e.age * 0.85f + e.variant);
         }
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || phaseBreak > 0.0f) continue;
         e.shotTimer -= dt;
@@ -265,8 +301,8 @@ void Game::fireVolley(Enemy& e) {
             // A slow curtain with a wide moving doorway. The gate crosses the player's height
             // several seconds after it first becomes visible at the top of the playfield.
             if (n % 2 == 0) {
-                const float gate = 240.0f + 118.0f * std::sin(bossPhaseTime_ * 0.42f);
-                for (float x = 8.0f; x < FieldWidth; x += 20.0f) {
+                const float gate = fieldWidth * 0.5f + std::min(190.0f, fieldWidth * 0.18f) * std::sin(bossPhaseTime_ * 0.42f);
+                for (float x = 8.0f; x < fieldWidth; x += 20.0f) {
                     if (std::abs(x - gate) < 64.0f) continue;
                     bullets.push_back({{x, -8.0f}, {0.0f, 141.0f}, BulletKind::Diamond, 4.0f});
                 }
@@ -318,7 +354,7 @@ void Game::updateShots(float dt) {
     std::erase_if(shots, [&](PlayerShot& shot) {
         shot.pos.x += shot.velocity.x * dt;
         shot.pos.y += shot.velocity.y * dt;
-        if (outside(shot.pos, 16.0f)) return true;
+        if (outside(shot.pos, 16.0f, fieldWidth)) return true;
         for (Enemy& e : enemies) {
             if (e.hp > 0 && e.pos.y >= 0.0f && overlaps(shot.pos, e.pos, e.radius + 3.0f)) {
                 damageEnemy(e, 1);
@@ -335,7 +371,7 @@ void Game::updateThreats(float dt) {
     std::erase_if(bullets, [&](EnemyBullet& b) {
         b.pos.x += b.velocity.x * dt;
         b.pos.y += b.velocity.y * dt;
-        if (outside(b.pos, 20.0f)) return true;
+        if (outside(b.pos, 20.0f, fieldWidth)) return true;
         if (player.invulnerable > 0.0f) return false;
         if (overlaps(b.pos, player.pos, b.radius + PlayerHitRadius)) {
             hit = true;
@@ -365,7 +401,7 @@ void Game::hurtPlayer() {
         events.push_back({EventKind::GameOver, player.pos});
         return;
     }
-    player.pos = {240.0f, 550.0f};
+    player.pos = {fieldWidth * 0.5f, 550.0f};
     player.invulnerable = 3.4f;
     player.bombs = std::max(2, player.bombs);
 }

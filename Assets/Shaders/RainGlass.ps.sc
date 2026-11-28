@@ -39,11 +39,12 @@ void main()
     vec2 pulseCenter = u_user0[2].xy;
     float transit = u_user0[2].w;
 
-    vec2 delta = (uv - pulseCenter) * vec2(0.75,1.0);
+    float aspect = u_user0[3].z;
+    vec2 delta = (uv - pulseCenter) * vec2(aspect,1.0);
     float distanceToPulse = length(delta);
     float radius = (1.0-bomb)*1.20;
     float ring = exp(-abs(distanceToPulse-radius)*31.0) * sqrt(bomb);
-    vec2 warp = delta / max(distanceToPulse, 0.02) * ring * 0.020;
+    vec2 warp = delta / max(distanceToPulse, 0.02) * ring * 0.020 / vec2(aspect,1.0);
 
     vec2 world = (uv - 0.5) * u_user0[3].xy + 0.5;
     world.y -= transit;
@@ -69,7 +70,8 @@ void main()
     vec3 wet = city * (0.68 + 0.12*(1.0-canal)) + reflection*canal*(0.12+0.19*shimmer);
     float lamps = smoothstep(0.055,0.36,max(city.r,max(city.g,city.b)));
     wet += neon*(lamps*(0.026+0.023*shimmer) + canal*shimmer*0.004);
-    float rain = rainfall(uv,t,vec2(72.0,16.0),3.7) + rainfall(uv+0.31,t,vec2(111.0,26.0),5.4)*0.47;
+    vec2 rainUv = vec2(uv.x*aspect, uv.y);
+    float rain = rainfall(rainUv,t,vec2(70.0,16.0),3.7) + rainfall(rainUv+0.31,t,vec2(104.0,26.0),5.4)*0.47;
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
     wet += (vec3(0.12,0.72,0.63)*ring*0.28 + vec3(0.30,0.035,0.12)*boss*sweep*0.09);
     float vignette = 1.0-0.32*smoothstep(0.25,0.77,length((uv-0.5)*vec2(1.0,0.76)));

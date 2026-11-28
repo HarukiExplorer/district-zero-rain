@@ -68,12 +68,40 @@ void checkControlsAndDamage() {
             game.sector == 1 && game.bullets.empty(), "Retry carried state from the previous run");
 }
 
+void checkResize() {
+    Game game;
+    game.setFieldWidth(800.0f);
+    start(game);
+    require(game.fieldWidth == 800.0f && game.player.pos.x == 400.0f, "Starting a run lost the window aspect");
+    game.bullets.push_back({{200.0f, 90.0f}, {60.0f, 80.0f}, BulletKind::Orb, 4.0f});
+    game.shots.push_back({{300.0f, 80.0f}, {0.0f, -600.0f}});
+    Enemy enemy{};
+    enemy.origin = {50.0f, -40.0f}; enemy.pos = {70.0f, 65.0f}; enemy.radius = 15.0f; enemy.hp = 2;
+    game.enemies.push_back(enemy);
+    game.events.push_back({EventKind::Graze, {100.0f, 40.0f}});
+    game.setFieldWidth(1600.0f);
+    const EnemyBullet& bullet = game.bullets.front();
+    require(game.player.pos.x == 800.0f && game.enemies[0].pos.x == 140.0f &&
+            game.enemies[0].origin.x == 100.0f && game.shots[0].pos.x == 600.0f &&
+            game.events.back().pos.x == 200.0f, "Resize displaced a live object or event from its relative lane");
+    require(bullet.pos.x == 400.0f && bullet.pos.y == 90.0f && bullet.radius == 4.0f &&
+            std::abs(std::hypot(bullet.velocity.x, bullet.velocity.y) - 100.0f) < 0.001f &&
+            std::abs(bullet.velocity.x / bullet.velocity.y - 1.5f) < 0.001f, "Resize changed projectile speed, radius or aim");
+    game.setFieldWidth(0.0f);
+    require(game.fieldWidth == 1600.0f, "Minimizing the window changed the world width");
+    Input right{}; right.moveX = 1.0f;
+    for (int tick = 0; tick < 180; ++tick) game.update(Tick, right);
+    require(game.player.pos.x == 1589.0f, "Player could not reach the new right edge");
+    game.setFieldWidth(400.0f);
+    require(game.player.pos.x == 389.0f, "Narrowing the playfield pushed player inside the edge margin");
+}
+
 // A player that reads the same ships and projectiles the renderer sees. It selects among
 // nine keyboard directions, checking short look-ahead positions at ordinary focus speed.
 Input pilot(const Game& game) {
     Input input{};
     input.fire = input.focus = true;
-    float targetX = FieldWidth / 2.0f;
+    float targetX = game.fieldWidth / 2.0f;
     auto targetCost = [&](const Enemy& enemy) {
         const bool reachable = enemy.pos.y >= 0.0f && enemy.pos.y <= 450.0f;
         return std::abs(enemy.pos.x - game.player.pos.x) * 0.5f -
@@ -92,7 +120,7 @@ Input pilot(const Game& game) {
             const float magnitude = std::max(1.0f, std::hypot(float(dx), float(dy)));
             float cost = 0.0f;
             for (float t : {0.04f, 0.12f, 0.25f, 0.4f}) {
-                const float x = std::clamp(player.x + dx / magnitude * 135.0f * t, 11.0f, FieldWidth - 11.0f);
+                const float x = std::clamp(player.x + dx / magnitude * 135.0f * t, 11.0f, game.fieldWidth - 11.0f);
                 const float y = std::clamp(player.y + dy / magnitude * 135.0f * t, 14.0f, FieldHeight - 15.0f);
                 cost += std::abs(x - targetX) * 0.012f + std::abs(y - 540.0f) * 0.008f;
                 for (const auto& b : game.bullets) {
@@ -159,6 +187,7 @@ void checkFullClear() {
 int main() {
     try {
         checkControlsAndDamage();
+        checkResize();
         checkFullClear();
     } catch (const std::exception& error) {
         std::cerr << "Gameplay test failed: " << error.what() << '\n';

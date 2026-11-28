@@ -5,8 +5,8 @@
 
 namespace neon {
 
-inline constexpr float FieldWidth = 480.0f;
 inline constexpr float FieldHeight = 640.0f;
+inline constexpr float FieldWidth = FieldHeight * 16.0f / 9.0f;
 inline constexpr float PlayerHitRadius = 3.0f;
 inline constexpr float PlayerGrazeRadius = 18.0f;
 inline constexpr float SectorDuration = 39.0f;
@@ -26,7 +26,7 @@ struct Input {
 };
 
 struct Player {
-    Vec2 pos{240.0f, 550.0f};
+    Vec2 pos{FieldWidth * 0.5f, 550.0f};
     int lives{3}, bombs{3}, score{}, grazes{};
     float invulnerable{};
     bool focused{}, firing{};
@@ -54,6 +54,8 @@ class Game {
 public:
     // Call on a fixed timestep (1/60 s recommended). Events describe this call only.
     void update(float dt, const Input& input);
+    void setFieldWidth(float width);
+    float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Player player{};
     int sector{1};             // 1..3 streets, 4 boss arena
@@ -67,7 +69,7 @@ public:
 private:
     std::uint32_t seed_{};
     int formation_{};
-    float nextFormation_{}, fireTimer_{}, bossPhaseTime_{};
+    float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{};
 
     void startRun();
     void enterSector(int number);

@@ -114,6 +114,9 @@ private:
 
     void OnUpdate(EngineAPI&, float dt) override {
         const auto& input = *context_.inputSystem;
+        const float fieldWidth = neon::FieldHeight * context_.window->GetWidth() /
+                                 std::max(1, context_.window->GetHeight());
+        game_.setFieldWidth(fieldWidth);
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver;
         const bool escape = input.IsKeyPressed(Key::Escape);
         bool returnedToTitle = false;
@@ -124,6 +127,7 @@ private:
         if ((result && escape) || (game_.screen == Screen::Paused && input.IsKeyPressed(Key::Q))) {
             record_.save(game_.player.score, sound_.muted());
             game_ = {};
+            game_.setFieldWidth(fieldWidth);
             pending_ = {};
             returnedToTitle = true;
         }
