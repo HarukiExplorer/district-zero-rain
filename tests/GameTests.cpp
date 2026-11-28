@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
+#include "MenuChecks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,6 +20,11 @@ void start(Game& game) {
     Input input{};
     input.start = true;
     game.update(Tick, input);
+}
+
+int countEvent(const Game& game, EventKind kind) {
+    return static_cast<int>(std::count_if(game.events.begin(), game.events.end(),
+        [kind](const Event& e) { return e.kind == kind; }));
 }
 
 void readBriefing(Game& game) {
@@ -115,6 +121,7 @@ void checkControlsAndDamage() {
     require(game.player.bombs == 2 && game.bullets.empty(), "Bomb did not consume stock and clear bullets");
     for (int lives = 2; lives >= 0; --lives) {
         game.player.invulnerable = 0;
+        game.player.bombs = 0;
         game.bullets.push_back({game.player.pos, {}, BulletKind::Orb, 3.0f});
         game.update(Tick, {});
         require(game.player.lives == lives, "Direct hit did not cost exactly one life");
@@ -158,6 +165,188 @@ void checkResize() {
     require(game.player.pos.x == 1589.0f, "Player could not reach the new right edge");
     game.setFieldWidth(400.0f);
     require(game.player.pos.x == 389.0f, "Narrowing the playfield pushed player inside the edge margin");
+}
+
+Game collisionFixture() {
+    Game game;
+    start(game);
+    readBriefing(game);
+    game.player.invulnerable = 0.0f;
+    return game;
+}
+
+void placeNearMiss(Game& game) {
+    game.bullets.push_back({{game.player.pos.x + 14.0f, game.player.pos.y}, {}, BulletKind::Orb, 3.0f});
+}
+
+void checkGrazeChain() {
+    Game game = collisionFixture();
+    int expectedScore = 0;
+    const std::array<int, 10> multipliers{1,1,2,2,2,3,3,3,3,4};
+    for (int n = 0; n < 10; ++n) {
+        placeNearMiss(game);
+        game.update(Tick, {});
+        expectedScore += 50 * multipliers[n];
+        require(game.player.grazeChain == n + 1 && game.player.bestGrazeChain == n + 1 &&
+                game.player.grazeMultiplier() == multipliers[n] && game.player.score == expectedScore &&
+                countEvent(game, EventKind::Graze) == 1, "Graze chain awarded the wrong tier or repeated a bullet");
+        const bool crossedTier = n == 2 || n == 5 || n == 9;
+        require(countEvent(game, EventKind::GrazeTier) == int(crossedTier), "Graze tier cue repeated or was missed");
+        if (crossedTier) require(game.events.back().value == multipliers[n], "Tier cue advertised the wrong multiplier");
+    }
+    Enemy scout{};
+    scout.kind = EnemyKind::Scout;
+    scout.pos = scout.origin = {200.0f, 100.0f};
+    scout.hp = scout.maxHp = 1;
+    scout.radius = 13.0f;
+    game.enemies.push_back(scout);
+    game.shots.push_back({scout.pos, {}});
+    game.update(Tick, {});
+    require(game.player.score == expectedScore + 120 && countEvent(game, EventKind::Destroy) == 1,
+            "A graze multiplier changed the enemy destruction award");
+    Input pause{};
+    pause.pause = true;
+    game.update(Tick, pause);
+    const float remaining = game.player.chainTime;
+    for (int i = 0; i < 20; ++i) game.update(.25f, {});
+    require(game.player.chainTime == remaining && game.player.grazeChain == 10, "Pause ran down the graze timer");
+    game.update(Tick, pause);
+    while (game.player.chainTime > Tick * 1.1f) game.update(Tick, {});
+    require(game.player.grazeChain == 10, "Chain expired early");
+    game.update(Tick * 1.1f, {});
+    require(game.player.grazeChain == 0 && game.player.bestGrazeChain == 10 && game.player.grazeMultiplier() == 1,
+            "Chain timeout lost its run record or kept the multiplier");
+    placeNearMiss(game);
+    game.update(Tick, {});
+    require(game.player.grazeChain == 1 && game.player.bestGrazeChain == 10, "A new chain replaced a better record");
+    game.sectorTime = SectorDuration - .001f;
+    game.update(Tick, {});
+    require(game.screen == Screen::Dialogue && game.player.grazeChain == 0 && game.player.bestGrazeChain == 10,
+            "Sector change did not reset the chain and retain its run record");
+}
+
+void checkDeathbomb() {
+    Input bomb{}, pause{};
+    bomb.bomb = true;
+    pause.pause = true;
+    for (const bool hitFirst : {false, true}) {
+        Game game = collisionFixture();
+        const EnemyBullet hit{game.player.pos, {}, BulletKind::Diamond, 4.0f};
+        if (hitFirst) game.bullets.push_back(hit);
+        placeNearMiss(game);
+        if (!hitFirst) game.bullets.push_back(hit);
+        game.update(Tick, {});
+        require(game.player.deathbombTime == DeathbombWindow && game.player.grazes == 0 &&
+                game.player.score == 0 && countEvent(game, EventKind::CriticalContact) == 1 &&
+                countEvent(game, EventKind::PlayerHit) == 0, "Collision priority depended on bullet order");
+        game.update(Tick, pause);
+        for (int i = 0; i < 6; ++i) game.update(.25f, bomb);
+        require(game.player.deathbombTime == DeathbombWindow && game.player.bombs == 3,
+                "Bomb input was accepted or its window expired during pause");
+        game.update(Tick, pause);
+        for (int i = 0; i < 6; ++i) game.update(Tick, {});
+        require(game.player.deathbombTime > 0 && game.player.deathbombTime < Tick &&
+                game.player.lives == 3 && countEvent(game, EventKind::CriticalContact) == 0,
+                "A single contact retriggered or shortened the last-chance window");
+        const float oldX = game.player.pos.x;
+        game.setFieldWidth(game.fieldWidth * 1.5f);
+        require(std::abs(game.player.pos.x - oldX * 1.5f) < .01f && game.player.deathbombTime > 0,
+                "Resize cancelled a pending hit or left the craft behind");
+        Game late = game;
+        late.sectorTime = SectorDuration;
+        Input dodge{}; dodge.moveX = -1.0f; dodge.fire = true;
+        late.update(Tick, dodge);
+        require(late.player.lives == 2 && late.player.deathbombTime == 0.0f &&
+                late.screen == Screen::Playing && late.sector == 1 && countEvent(late, EventKind::PlayerHit) == 1,
+                "An unrescued contact was escaped by moving, shooting or crossing a sector boundary");
+        game.update(Tick, bomb);
+        require(game.player.lives == 3 && game.player.bombs == 2 && game.bullets.empty() &&
+                game.player.deathbombTime == 0 && game.player.invulnerable > 1.0f &&
+                countEvent(game, EventKind::Deathbomb) == 1 && countEvent(game, EventKind::Bomb) == 0,
+                "A last-chance bomb failed to save the craft with exactly one stock");
+        game.update(Tick, bomb);
+        require(game.player.bombs == 2 && countEvent(game, EventKind::Deathbomb) == 0,
+                "Holding the rescue button consumed another stock");
+    }
+    Game normal = collisionFixture();
+    placeNearMiss(normal);
+    normal.update(Tick, {});
+    normal.bullets.push_back({normal.player.pos, {}, BulletKind::Orb, 4.0f});
+    normal.update(Tick, bomb);
+    require(countEvent(normal, EventKind::Bomb) == 1 && countEvent(normal, EventKind::CriticalContact) == 0 &&
+            countEvent(normal, EventKind::Deathbomb) == 0 && normal.player.grazeChain == 0 &&
+            normal.player.bestGrazeChain == 1, "A preventive bomb was counted as a deathbomb or retained its chain");
+    Game shipHit = collisionFixture();
+    Enemy scout{};
+    scout.kind = EnemyKind::Scout;
+    scout.pos = scout.origin = shipHit.player.pos;
+    scout.hp = scout.maxHp = 3;
+    scout.radius = 13.0f;
+    shipHit.enemies.push_back(scout);
+    placeNearMiss(shipHit);
+    shipHit.update(Tick, {});
+    require(countEvent(shipHit, EventKind::CriticalContact) == 1 && shipHit.player.grazes == 0,
+            "A ship collision allowed a simultaneous bullet graze");
+    shipHit.update(.25f, {});
+    require(shipHit.player.lives == 2 && countEvent(shipHit, EventKind::PlayerHit) == 1 &&
+            countEvent(shipHit, EventKind::CriticalContact) == 0, "A delayed frame double-charged the same contact");
+}
+
+void checkShotImpact() {
+    Game game = collisionFixture();
+    for (float x : {180.f, 280.f}) {
+        Enemy target{};
+        target.kind = EnemyKind::Lancer;
+        target.pos = target.origin = {x, 100.f};
+        target.hp = target.maxHp = 5;
+        target.radius = 17.f;
+        target.shotTimer = 3.f;
+        game.enemies.push_back(target);
+        for (int n = 0; n < 2; ++n) game.shots.push_back({{x, 128.f}, {0.f,-840.f}});
+    }
+    game.update(2.0f * Tick, {});
+    require(countEvent(game, EventKind::ShotImpact) == 2, "Shot feedback must occur only once per struck enemy per update");
+    for (const auto& e : game.events) if (e.kind == EventKind::ShotImpact) {
+        require((e.pos.x == 180.f || e.pos.x == 280.f) && e.pos.y > 119.f && e.pos.y < 126.f,
+                "Shot impact did not land on the incoming shot path at the target surface");
+    }
+    for (const auto& e : game.enemies) {
+        require(e.hp == 3, "Suppressing duplicate hit feedback suppressed real damage");
+        game.shots.push_back({e.pos, {}});
+    }
+    game.update(Tick, {});
+    require(countEvent(game, EventKind::ShotImpact) == 2, "The next update lost valid hit feedback");
+    for (auto& e : game.enemies) {
+        e.hp = 1;
+        game.shots.push_back({e.pos, {}});
+    }
+    game.update(Tick, {});
+    require(countEvent(game, EventKind::Destroy) == 2 && countEvent(game, EventKind::ShotImpact) == 0,
+            "Lethal shots also emitted ordinary armor impact feedback");
+
+    Game shielded = collisionFixture();
+    shielded.sector = FinalSector;
+    shielded.bossPhase = 1;
+    shielded.phaseBreak = .5f;
+    Enemy boss{};
+    boss.kind = EnemyKind::Boss;
+    boss.origin = boss.pos = {shielded.fieldWidth * .5f, 98.f};
+    boss.maxHp = 450;
+    boss.hp = 301;
+    boss.radius = 41.f;
+    shielded.enemies.push_back(boss);
+    shielded.shots.push_back({boss.pos, {}});
+    shielded.update(Tick, {});
+    require(shielded.enemies.front().hp == 301 && countEvent(shielded, EventKind::ShotImpact) == 0,
+            "A shielded boss reported damage that it did not receive");
+    shielded.phaseBreak = 0.0f;
+    placeNearMiss(shielded);
+    shielded.update(Tick, {});
+    shielded.shots.push_back({boss.pos, {}});
+    shielded.update(Tick, {});
+    require(shielded.bossPhase == 2 && countEvent(shielded, EventKind::BossPhase) == 1 &&
+            countEvent(shielded, EventKind::ShotImpact) == 0 && shielded.player.grazeChain == 0 &&
+            shielded.player.bestGrazeChain == 1, "Phase break duplicated impact feedback or carried an active chain");
 }
 
 void checkOpeningPace() {
@@ -211,12 +400,17 @@ void checkBossTell(Game game) {
     const float escapeDirection = game.player.pos.x < game.fieldWidth * 0.5f ? 1.0f : -1.0f;
     AttackTell locked{};
     float previous = 0.0f;
-    int warningTicks = 0;
+    int warningTicks = 0, curtainCues = 0;
     for (int tick = 0; tick < 5 * 60 && game.bullets.empty(); ++tick) {
         Input input{};
         input.moveX = warningTicks ? escapeDirection : 0.0f;
         game.update(Tick, input);
         const auto& tell = game.enemies.front().tell;
+        for (const auto& event : game.events) if (event.kind == EventKind::CurtainWarning) {
+            ++curtainCues;
+            require(warningTicks == 0 && tell.pattern == AttackPattern::Curtain &&
+                    event.pos.x == tell.gateX && event.pos.y == 0.0f, "Curtain cue missed the first locked gate frame");
+        }
         if (tell.pattern == AttackPattern::None) continue;
         if (warningTicks == 0) locked = tell;
         ++warningTicks;
@@ -227,6 +421,7 @@ void checkBossTell(Game game) {
         previous = tell.progress;
     }
     require(warningTicks >= 23 && !game.bullets.empty(), "Boss fired without a readable warning or never fired");
+    require(curtainCues == (phase == 3 ? 1 : 0), "Boss repeated a curtain cue or sounded one for a different pattern");
     require(game.enemies.front().tell.pattern == AttackPattern::None, "Warning outlived its volley");
     if (phase == 3) {
         require(locked.pattern == AttackPattern::Curtain && locked.curtainRows == 2, "Final gate did not announce both rows");
@@ -449,8 +644,10 @@ void checkFloodgate(Game game, AttackTell warning) {
     require(warning.curtainRows == 1 && warning.gateHalfWidth > 64.0f && warning.duration >= 0.65f &&
             warning.gateX >= warning.gateHalfWidth && warning.gateX + warning.gateHalfWidth <= game.fieldWidth,
             "Floodgate did not teach a wider, well-telegraphed lane before the double boss gate");
+    require(countEvent(game, EventKind::CurtainWarning) == 1, "Relay did not announce the first frame of its curtain");
     for (int tick = 0; tick < 90; ++tick) {
         game.update(Tick, {});
+        require(countEvent(game, EventKind::CurtainWarning) == 0, "Relay repeated the cue for the same gate");
         bool left = false, right = false;
         for (const EnemyBullet& bullet : game.bullets) {
             if (bullet.kind != BulletKind::Diamond || std::abs(bullet.velocity.x) > 0.01f ||
@@ -463,6 +660,63 @@ void checkFloodgate(Game game, AttackTell warning) {
         if (left && right) return;
     }
     require(false, "The floodgate relay never fired its announced curtain");
+}
+
+void checkPractice() {
+    Game game;
+    game.setFieldWidth(795.f);
+    for (int number = 1; number <= FinalSector; ++number) {
+        game.screen = Screen::PracticeSelect;
+        game.practiceSector = number;
+        start(game);
+        require(game.practice && game.sector == number && game.practiceSector == number &&
+                game.fieldWidth == 795.f && game.screen == Screen::Playing && game.sectorTime == RadioWindow - 1.0f &&
+                game.player.score == 0 && game.elapsed == 0 && game.player.bombs == 3 &&
+                countEvent(game, EventKind::SectorChange) == 1, "Practice selector granted skipped stages or resources");
+        bool signalAcquired = false;
+        int phases = 0;
+        float firstArrival = 0.0f;
+        for (int tick = 0; tick < 120 * 60 && game.screen == Screen::Playing; ++tick) {
+            game.update(Tick, flyStoryRoute(game, {true,true}));
+            if (game.elapsed < 1.0f - Tick)
+                require(game.enemies.empty() && game.bullets.empty(), "Practice lost its one-second runway");
+            if (firstArrival == 0.0f && !game.enemies.empty()) firstArrival = game.elapsed;
+            require(game.sector == number && countEvent(game, EventKind::Victory) == 0 &&
+                    countEvent(game, EventKind::SectorChange) == 0, "Practice advanced the campaign or emitted an ending");
+            require(!game.story.carriageVoice && !game.story.gateLink, "Practice unlocked a campaign story branch");
+            signalAcquired |= countEvent(game, EventKind::SignalAcquired) != 0;
+            phases += countEvent(game, EventKind::BossPhase);
+        }
+        require(game.screen == Screen::PracticeClear && countEvent(game, EventKind::PracticeClear) == 1 &&
+                game.player.lives > 0 && phases == (number == FinalSector ? 3 : 0), "Practice did not finish at the selected stage");
+        require(std::abs(firstArrival - 1.0f) < Tick * 2.0f, "Practice did not begin its encounter after one second");
+        require(signalAcquired == (number == 2 || number == 4), "Practice omitted its optional flight mechanic");
+        const float completeTime = game.elapsed;
+        game.update(.25f, {});
+        require(game.elapsed == completeTime && game.events.empty(), "Practice result repeated or resumed the stage");
+        start(game);
+        require(game.practice && game.practiceSector == number && game.sector == number && game.player.score == 0 &&
+                game.screen == Screen::Playing && game.sectorTime == RadioWindow - 1.0f &&
+                game.player.bestGrazeChain == 0 && game.bossPhase == 0, "Practice clear retried the wrong stage or kept its score");
+        game.player.invulnerable = 0;
+        game.player.lives = 1;
+        game.player.bombs = 0;
+        game.bullets.push_back({game.player.pos, {}, BulletKind::Orb, 4.f});
+        game.update(Tick, {});
+        require(game.screen == Screen::GameOver, "Practice suppressed a real game over");
+        start(game);
+        require(game.practice && game.sector == number && game.screen == Screen::Playing && game.player.lives == 3 &&
+                game.sectorTime == RadioWindow - 1.0f,
+                "After losing, practice restarted in the campaign or kept spent stock");
+    }
+    game.startPractice(0);
+    require(game.practiceSector == 1, "Practice accepted a stage before the campaign");
+    game.startPractice(FinalSector + 1);
+    require(game.practiceSector == FinalSector, "Practice accepted a stage after the campaign");
+    game.screen = Screen::Title;
+    start(game);
+    require(!game.practice && game.sector == 1 && game.screen == Screen::Dialogue && countEvent(game, EventKind::Start) == 1,
+            "Launching from the title still started practice");
 }
 
 void checkFullClear(float width) {
@@ -544,7 +798,12 @@ void checkFullClear(float width) {
 
 int main() {
     try {
+        checkMenuGeometry();
         checkControlsAndDamage();
+        checkGrazeChain();
+        checkDeathbomb();
+        checkShotImpact();
+        checkPractice();
         checkResize();
         checkOpeningPace();
         checkStoryBranches();
