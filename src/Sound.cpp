@@ -115,7 +115,7 @@ struct Sound::Impl {
             mixer->Play(*clips[next], true, 0.0f, MusicBus);
             playing[next] = mixer->IsPlaying(*clips[next]);
             if (!playing[next]) return;
-            Tsukino::Core::Log::Info(std::string("Music: ") + Files[next]);
+            Tsukino::Core::Log::Info("Music: " + Tsukino::Core::Path(clips[next]->filePath).filename());
         }
         for (std::size_t i = 0; i < levels.size(); ++i) {
             if (!playing[i]) continue;
@@ -142,8 +142,11 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
     const auto directory = Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Audio";
 #endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
-        const auto path = directory / Files[i];
-        if (i >= OldQuarter && i <= FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) continue;
+        auto path = directory / Files[i];
+        if (i >= OldQuarter && i <= FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) {
+            path.replace_extension(".flac");
+            if (!Tsukino::IO::FileSystem::Exists(path)) continue;
+        }
         const auto handle = context.assetManager->Load(path);
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
         if (impl_->clips[i]) impl_->mixer->Prepare(*impl_->clips[i]);
