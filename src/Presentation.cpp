@@ -42,9 +42,6 @@ constexpr float Pi = 3.14159265f;
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa;
-constexpr std::array<const char*,4> Districts{"雨の旧市街","高架環状線","天楼通信街","中枢聖堂"};
-constexpr std::array<const char*,3> Phases{"反射格子","螺旋回路","終端降雨"};
-constexpr std::array<const char*,3> PhaseCodes{"MIRROR LATTICE","HELIX CIRCUIT","TERMINAL RAIN"};
 
 struct Image { TextureHandle texture; TexelRect area; };
 enum class Type { Japanese, Display, Mono };
@@ -98,13 +95,14 @@ struct Presentation::Impl {
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
     Vec2 pulseCenter{FieldWidth * .5f,550};
-    enum Art { Key, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt, ArtCount };
+    enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt, ArtCount };
     std::array<Image, ArtCount> artImages{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
     float clock{}, zoom{1}, originX{}, originY{}, alarm{};
-    float lastFlyTime{-1.f}, lastFlyX{}, bank{}, gunFlare{};
+    float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{};
+    Vec2 lastFlyPosition{}, exhaustDrift{};
     unsigned seed{};
     int layer{};
     MenuCommand hover{MenuCommand::None};
@@ -128,7 +126,7 @@ struct Presentation::Impl {
         display = systemFont(*resources,"yumindb.ttf");
         mono = systemFont(*resources,"consola.ttf");
         constexpr std::array<const char*, ArtCount> paths{
-            "keyart","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay"
+            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay"
         };
         const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
         for (std::size_t i = 0; i < paths.size(); ++i) {
@@ -258,7 +256,6 @@ struct Presentation::Impl {
     void field(const Game& game);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
     void launch(const Game& game);
-    void approach(const Game& game,int sector,int phase);
     void enemyCraft(const Enemy& enemy,int phase);
     void warning(const Enemy& enemy,float width);
     void interceptor(const Game& game);
@@ -282,7 +279,6 @@ void Presentation::Impl::title(int best,bool muted) {
     text("電子雨",58,389,131,Paper,Type::Display);
     rect(70,415,4,24,Red);
     code("D I S T R I C T   Z E R O   R A I N",86,435,18,Paper);
-    text("雨に沈む街を抜け、中枢の番人を撃破せよ。",70,488,18,Ice);
     const float pulse=.5f+.5f*wave(clock*2.2f);
     const bool hot=hover==MenuCommand::Launch;
     rect(LaunchButton.x,LaunchButton.y,LaunchButton.width,LaunchButton.height,hot?0x562923:Ink,.90f);
@@ -348,7 +344,7 @@ void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float
 }
 
 void Presentation::Impl::launch(const Game& g) {
-    constexpr float duration=.78f;
+    constexpr float duration=.57f;
     if(g.sector!=1 || g.elapsed>=duration) return;
     const float u=std::clamp(g.elapsed/duration,0.f,1.f);
     const float w=g.fieldWidth,h=FieldHeight,travel=ease((u-.03f)/.84f)*w*.53f;
@@ -376,37 +372,15 @@ void Presentation::Impl::launch(const Game& g) {
     arc(w*.5f,h*.5f,radius,radius*.72f,.33f,1.22f,1.2f,Vermilion,(1-u)*.64f);
 }
 
-void Presentation::Impl::approach(const Game& g,int sector,int phase) {
-    const bool isBoss=sector==4;
-    const float duration=isBoss?(phase==0?2.5f:2.2f):2.25f;
-    const float remaining=isBoss?g.phaseBreak:duration-g.sectorTime;
-    if(remaining<=0 || g.screen!=Screen::Playing) return;
-    const float age=duration-remaining;
-    const float delay=sector==1?.29f:0.f;
-    const float alpha=ease((age-delay)/.21f)*ease(remaining/.38f);
-    if(alpha<=0) return;
-    const float center=g.fieldWidth*.5f;
-    const float y=sector==1?174.f:153.f;
-    const float reach=std::min(169.f,g.fieldWidth*.30f)*ease((age-delay)/.34f);
-    const int accent=isBoss?Vermilion:Teal;
-    // This is a transient marking between waves. The transparent center preserves the flight path.
-    shape(art::Halo,center,y+16,reach*3.1f,95,Ink,alpha*.64f);
-    for(int side:{-1,1}) {
-        const float edge=center+side*reach;
-        line(center+side*74,y-12,edge,y-12,1,accent,.70f*alpha);
-        line(edge,y-12,edge-side*7,y-5,1.3f,accent,.84f*alpha);
-    }
-    text(isBoss?"SENTINEL   /   PHASE 0"+digits(phase+1):"APPROACH   /   0"+digits(sector),
-         center,y-8,12,isBoss?Red:Teal,Type::Mono,.5f,alpha);
-    text(isBoss?Phases[phase]:Districts[sector-1],center,y+32+(1-alpha)*5,31,Paper,Type::Display,.5f,alpha);
-    line(center-11,y+45,center+11,y+45,2,Vermilion,.82f*alpha);
-}
-
 void Presentation::Impl::enemyCraft(const Enemy& e,int phase) {
     const float x=e.pos.x,y=e.pos.y;
     if(e.kind==EnemyKind::Boss) {
         const int accent=phase==0?0xfc5786:phase==1?0xef8ccf:Red;
         const float bank=.025f*std::sin(e.age*1.1f);
+        // The red orbit over the skyline on the title reappears over the Sentinel.
+        const float orbitWidth=87.f+phase*9.f;
+        arc(x,y-23,orbitWidth,12,0,2*Pi,2.6f,Vermilion,.24f);
+        arc(x,y-23,orbitWidth,12,Pi*.95f,Pi*1.12f,1.1f,0xff9b78,.72f);
         shape(art::Halo,x,y,178,108,accent,.25f);
         for(int side:{-1,1}) {
             const float px=x+side*49;
@@ -452,25 +426,28 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     const float glow=ease(u)*.90f;
     const float x=e.pos.x,y=e.pos.y;
     const bool boss=e.kind==EnemyKind::Boss;
-    const int pigment=tell.kind==BulletKind::Orb?Pink:tell.kind==BulletKind::Diamond?Gold:0xeaa3ff;
+    const auto tint=[](BulletKind kind) { return kind==BulletKind::Orb?Pink:kind==BulletKind::Diamond?Gold:0xeaa3ff; };
+    const int pigment=tint(tell.kind);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
         for (int side:{-1,1}) {
             const float mark=std::clamp(tell.gateX+side*gap,5.f,width-5.f);
             line(mark,5,mark,17+13*u,1.5f,Teal,.34f+.53f*u);
             line(mark,18,mark-side*6,23,1.f,Teal,.64f*u);
-            line(mark,7,mark+side*24,7,1.f,pigment,glow);
+            for (int row=0;row<tell.curtainRows;++row)
+                line(mark,7+row*5,mark+side*24,7+row*5,1.f,pigment,glow);
         }
-    } else if(tell.count>0) {
-        // Every mark points down a real, locked launch ray. The far end is left clear for the bullet.
-        const int step=std::max(1,(tell.count+13)/14);
-        const float inner=boss?23.f:12.f;
-        for(int ray=0;ray<tell.count;ray+=step) {
-            const float a=tell.angle+(static_cast<float>(ray)-(tell.count-1)*.5f)*tell.spacing;
-            const float dx=std::cos(a),dy=std::sin(a);
+    } else {
+        const auto rays=[&](int count,float angle,float spacing,int ink,float inner) {
             const float near=inner+3*(1-u), far=inner+5+(boss?14:9)*u;
-            line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,pigment,glow);
-        }
+            for(int ray=0;ray<count;++ray) {
+                const float a=angle+(ray-(count-1)*.5f)*spacing;
+                const float dx=std::cos(a),dy=std::sin(a);
+                line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,ink,glow);
+            }
+        };
+        rays(tell.count,tell.angle,tell.spacing,pigment,boss?24.f:13.f);
+        rays(tell.echo.count,tell.echo.angle,tell.echo.spacing,tint(tell.echo.kind),boss?37.f:20.f);
     }
     if(boss) {
         const float radius=35.f-8.f*u;
@@ -486,22 +463,33 @@ void Presentation::Impl::interceptor(const Game& g) {
     if(player.lives<=0) return;
     const auto pos=player.pos;
     const float t=g.elapsed, step=t-lastFlyTime;
-    if(lastFlyTime<0 || step<0 || step>.18f) {
+    if(lastFlyTime<0 || step<0 || step>.18f || g.fieldWidth!=lastFieldWidth) {
         bank=0;
+        exhaustDrift={};
     } else if(step>0) {
-        const float speed=(pos.x-lastFlyX)/step;
-        const float desired=std::clamp(speed/305.f,-1.f,1.f)*(player.focused?.15f:.25f);
-        bank+=(desired-bank)*(1.f-std::exp(-step*13.f));
+        const float distance=step*PlayerCruiseSpeed;
+        const float dx=std::clamp((pos.x-lastFlyPosition.x)/distance,-1.f,1.f);
+        const float dy=std::clamp((pos.y-lastFlyPosition.y)/distance,-1.f,1.f);
+        const float response=1.f-std::exp(-step*16.f);
+        exhaustDrift.x+=(dx-exhaustDrift.x)*response;
+        exhaustDrift.y+=(dy-exhaustDrift.y)*response;
+        bank=.31f*exhaustDrift.x;
     }
-    lastFlyX=pos.x; lastFlyTime=t;
+    lastFlyPosition=pos; lastFlyTime=t; lastFieldWidth=g.fieldWidth;
     const float cs=std::cos(bank),sn=std::sin(bank);
     const auto port=[&](float x,float y){return Vec2{pos.x+x*cs-y*sn,pos.y+x*sn+y*cs};};
     const float alpha=player.invulnerable>0?.64f+.36f*wave(t*17):1.f;
     const float burn=.68f+.19f*wave(t*40.f)+.13f*wave(t*57.f);
     const float power=player.focused?.64f:1.f;
+    const float thrust=std::min(1.f,std::hypot(exhaustDrift.x,exhaustDrift.y));
     for(int side:{-1,1}) {
         const float spread=6.8f*side;
-        const float plume=(16.f+9.f*burn)*power;
+        const float plume=(17.f+9.f*burn+11.f*thrust)*power;
+        const auto outlet=port(spread,14);
+        const auto bend=port(spread,16+plume*.65f);
+        const Vec2 tip{bend.x-24*exhaustDrift.x,bend.y+plume*(.66f-.55f*exhaustDrift.y)};
+        line(outlet.x,outlet.y,bend.x,bend.y,2.8f,ArcBlue,.44f*alpha*thrust);
+        line(bend.x,bend.y,tip.x,tip.y,1.3f,ArcBlue,.33f*alpha*thrust);
         const auto diffusion=port(spread,14.f+plume*.37f);
         const auto flame=port(spread,13.f+plume*.40f);
         const auto core=port(spread,15.f);
@@ -542,12 +530,15 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background) {
     const float aspect=static_cast<float>(img.area.right)/img.area.bottom, target=g.fieldWidth/FieldHeight;
     const float cropX=std::min(1.f,target/aspect)*.94f,cropY=std::min(1.f,aspect/target)*.94f;
     const float bomb=std::clamp(g.bombFlash/.65f,0.f,1.f);
+    constexpr std::array<float,4> scrollSpeed{.115f,.153f,.13f,.057f};
+    const float transit=g.sectorTime*scrollSpeed[std::clamp(g.sector,1,4)-1]
+        +.10f*(1.f-std::exp(-2.f*g.sectorTime));
     const std::array<float,16> values{
         originX*2/sw-1,1-originY*2/sh,cw*2/sw,-ch*2/sh,
         g.elapsed,static_cast<float>(g.sector),std::clamp(alarm/.42f,0.f,1.f),bomb,
         pulseCenter.x/g.fieldWidth,pulseCenter.y/FieldHeight,g.sector==4?1.f:0.f,
-        g.sectorTime*(g.sector==2?.065f:g.sector==4?.018f:.043f),
-        cropX,cropY,target,0
+        transit,
+        cropX,cropY,target,std::clamp(g.player.pos.x/g.fieldWidth-.5f,-.5f,.5f)
     };
     resources->UpdateUserConstantBuffer(rainConstants,values.data(),sizeof(values));
     auto& queue=context->renderer->GetDrawQueue();
@@ -573,21 +564,21 @@ void Presentation::Impl::field(const Game& g) {
     const int sector=std::clamp(g.sector,1,4);
     const int phase=std::clamp(g.bossPhase,1,3)-1;
     const float t=g.elapsed;
-    const Art background=sector==1?City:sector==2?Bridge:Spire;
+    constexpr std::array<Art,4> backgrounds{RainQuarter,Bridge,City,Spire};
+    const Art background=backgrounds[sector-1];
     if(atmosphere(g,background)) {
-        rain(0,0,width,FieldHeight,30,t,.17f);
+        rain(0,0,width,FieldHeight,30,t*1.65f,.15f);
     } else {
         rect(0,0,width,FieldHeight,0x112732);
         cover(artImages[background].texture.IsValid()?background:City,0,0,width,FieldHeight,.49f+.16f*std::sin(t*.043f),
               .52f+.46f*std::cos(t*.085f),1.13f);
         rect(0,0,width,FieldHeight,sector==4?0x241020:Ink,sector==4?.40f:.39f);
-        rain(0,0,width,FieldHeight,68,t,.28f);
+        rain(0,0,width,FieldHeight,68,t*1.65f,.24f);
     }
     shape(art::FadeY,middle,32,width,64,Ink,.65f);
     shape(art::FadeY,middle,FieldHeight-21,width,42,Ink,.38f,Pi);
     launch(g);
     flightHud(g);
-    approach(g,sector,phase);
 
     for(const auto& s:g.shots) {
         const float a=std::atan2(s.velocity.y,s.velocity.x)+Pi*.5f;
@@ -662,7 +653,8 @@ void Presentation::Impl::field(const Game& g) {
     if(boss!=g.enemies.end()) {
         const float bar=std::min(344.f, width*.32f), left=middle-bar*.5f;
         const float y=width<640.f?62.f:25.f;
-        code(PhaseCodes[phase],middle,y-4,12,Paper,.5f);
+        for (int i=0;i<3;++i)
+            rect(middle+(i-1)*10-3,y-5,6,2,i<=phase?Red:Muted,i<=phase?.92f:.45f);
         rect(left,y+3,bar,3,0x34424c);
         rect(left,y+3,bar*std::max(0,boss->hp)/boss->maxHp,3,Pink);
     }
@@ -704,7 +696,6 @@ void Presentation::Impl::modal(const Game& g,int best) {
     code(victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",109,66,15,Ice);
     code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",73,176,16,accent);
     text(victory?"夜明けの帰還":"通信途絶",68,267,victory?69.f:78.f,Paper,Type::Display);
-    text(victory?"雨が上がり、零番街に朝が戻った。":"機体の信号を喪失。再出撃が可能です。",74,315,19,Ice);
     rect(74,353,491,1,Ice,.37f);
     code("FINAL SCORE",74,388,14,accent);
     code(digits(g.player.score,8),70,450,61,Paper);

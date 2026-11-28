@@ -38,6 +38,7 @@ void main()
     float boss = u_user0[2].z;
     vec2 pulseCenter = u_user0[2].xy;
     float transit = u_user0[2].w;
+    float steering = u_user0[3].w;
 
     float aspect = u_user0[3].z;
     vec2 delta = (uv - pulseCenter) * vec2(aspect,1.0);
@@ -48,7 +49,7 @@ void main()
 
     vec2 world = (uv - 0.5) * u_user0[3].xy + 0.5;
     world.y -= transit;
-    world.x += sin(t*0.23+world.y*3.3) * 0.008;
+    world.x += steering*0.043 + sin(t*0.23+world.y*3.3) * 0.006;
     float canal = 1.0-smoothstep(0.08,0.46,abs(uv.x-0.50+0.022*sin(world.y*13.0)));
     float ripples = sin(world.y*152.0+t*4.4) + sin(world.y*79.0-t*2.8+uv.x*21.0);
     world.x += ripples * canal * 0.0017;
@@ -67,11 +68,16 @@ void main()
     vec3 neon = zone<1.5 ? cyan : (zone<2.5 ? sodium : violet);
 
     float shimmer = 0.54 + 0.46*sin(world.y*137.0+t*2.2+sin(world.x*13.0));
-    vec3 wet = city * (0.68 + 0.12*(1.0-canal)) + reflection*canal*(0.12+0.19*shimmer);
+    vec3 wet = city * (0.67 + 0.15*(1.0-canal)) + reflection*canal*(0.12+0.19*shimmer);
     float lamps = smoothstep(0.055,0.36,max(city.r,max(city.g,city.b)));
     wet += neon*(lamps*(0.026+0.023*shimmer) + canal*shimmer*0.004);
+    // Warm reflected sky and cold window glass share the cockpit artwork's palette.
+    float outer = smoothstep(0.16,0.49,abs(uv.x-0.5));
+    float redSky = 0.5+0.5*sin(world.y*8.0+world.x*4.0);
+    wet += outer*lamps*(vec3(0.13,0.013,0.007)*redSky + vec3(0.002,0.031,0.041)*(1.0-redSky));
     vec2 rainUv = vec2(uv.x*aspect, uv.y);
-    float rain = rainfall(rainUv,t,vec2(70.0,16.0),3.7) + rainfall(rainUv+0.31,t,vec2(104.0,26.0),5.4)*0.47;
+    float rain = rainfall(rainUv,t,vec2(70.0,16.0),4.8)
+               + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
     wet += (vec3(0.12,0.72,0.63)*ring*0.28 + vec3(0.30,0.035,0.12)*boss*sweep*0.09);
     float vignette = 1.0-0.32*smoothstep(0.25,0.77,length((uv-0.5)*vec2(1.0,0.76)));
