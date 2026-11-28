@@ -73,7 +73,7 @@ public:
         : context_(context), running_(running), sound_(context) {}
 
 private:
-    enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen };
+    enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue };
     static constexpr double Tick = 1.0 / 60.0;
     const Tsukino::Input::InputAxisBinding movement_{
         {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
@@ -101,6 +101,7 @@ private:
         actions_.SetBinding(Pause, {{Key::Escape, Key::P}, {Pad::Start}});
         actions_.SetBinding(Mute, {{Key::M}, {}});
         actions_.SetBinding(Fullscreen, {{Key::F11}, {}});
+        actions_.SetBinding(AdvanceDialogue, {{Key::LButton, Key::Enter, Key::Space}, {Pad::A}});
         presentation_.initialize(m_scene);
         auto& bus = m_scene.GetEventBus();
         visuals_ = bus.Subscribe<neon::Event>([this](const auto& event) { presentation_.onEvent(event); });
@@ -134,6 +135,7 @@ private:
         // A pad held through Alt-Tab is reported as a new press when polling restarts.
         if (!focused) menuArmed_ = false;
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
+                 !actions_.IsDown(input, AdvanceDialogue) &&
                  !input.IsButtonDown(Pad::Back)) menuArmed_ = true;
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver;
         const bool escape = focused && menuArmed_ && input.IsKeyPressed(Key::Escape);
@@ -170,18 +172,20 @@ private:
         if (focused && !returnedToTitle) {
             if (game_.screen == Screen::Title || result)
                 pending_.start |= (menuArmed_ && actions_.IsPressed(input, Launch)) || clicked == neon::MenuCommand::Launch;
+            if (game_.screen == Screen::Dialogue)
+                pending_.advance |= menuArmed_ && actions_.IsPressed(input, AdvanceDialogue);
             if (game_.screen == Screen::Playing || game_.screen == Screen::Paused)
                 pending_.pause |= (menuArmed_ && actions_.IsPressed(input, Pause)) || clicked == neon::MenuCommand::Resume ||
                                   (game_.screen == Screen::Paused && menuArmed_ && input.IsKeyPressed(Key::Enter));
-        } else if (!focused && game_.screen == Screen::Playing) {
-            pending_.pause = true;
-            pending_.start = false;
+        } else if (!focused) {
+            pending_.advance = pending_.start = false;
+            if (game_.screen == Screen::Playing) pending_.pause = true;
         }
 
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             game_.update(static_cast<float>(Tick), pending_);
-            pending_.bomb = pending_.start = pending_.pause = false;
+            pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
                 if (event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)

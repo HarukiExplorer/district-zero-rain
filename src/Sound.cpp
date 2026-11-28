@@ -37,9 +37,11 @@ Clip soundtrack(const Game& game) {
     case Screen::Title: return Skyline;
     case Screen::Victory: return Sunrise;
     case Screen::GameOver: return Aftermath;
+    case Screen::Dialogue:
     case Screen::Playing:
     case Screen::Paused:
-        if (game.sector >= 4) return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
+        if (game.sector == FinalSector && game.bossPhase > 0)
+            return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
         return CelticDanmaku;
     }
     return Skyline;
@@ -134,7 +136,7 @@ Sound::~Sound() {
 void Sound::update(const Game& game, float deltaTime) {
     if (!impl_->mixer) return;
     const float dt = std::clamp(deltaTime, 0.0f, .25f);
-    const float target = game.screen == Screen::Paused ? .24f : .86f;
+    const float target = game.screen == Screen::Paused ? .24f : game.screen == Screen::Dialogue ? .42f : .86f;
     const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -2.5f * dt, 2.5f * dt);
     if (gain != impl_->musicVolume) {
         impl_->musicVolume = gain;
