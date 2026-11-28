@@ -36,6 +36,6 @@
 
 ## クレジット
 
-『零番街の電子雨』は、tsukinokun氏のゲームエンジン **[TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine)** を使用して開発しました。道中曲は「ケルトの弾幕」。パイロット、機体、街のイラストはImageGenで制作しました。
+『零番街の電子雨』は、tsukinokun氏のゲームエンジン **[TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine)** を使用して開発しました。
 
 [trailer]: https://github.com/HarukiExplorer/district-zero-rain/releases/download/v1.1.0/DistrictZeroRain-PV-BossCut.mp4
