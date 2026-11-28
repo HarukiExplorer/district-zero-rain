@@ -1,0 +1,26 @@
+#pragma once
+
+#include <memory>
+
+namespace Tsukino::ECS { class Scene; }
+
+namespace neon {
+class Game;
+struct Event;
+
+class Presentation {
+public:
+    Presentation();
+    ~Presentation();
+    Presentation(const Presentation&) = delete;
+    Presentation& operator=(const Presentation&) = delete;
+
+    void initialize(Tsukino::ECS::Scene& scene);
+    void onEvent(const Event& event);
+    void draw(const Game& game, float realDeltaSeconds, int bestScore, bool muted = false);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+} // namespace neon
