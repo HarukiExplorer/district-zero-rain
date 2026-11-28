@@ -383,7 +383,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
         if (!im.texture.IsValid()) return;
         const float height=speaking?701.f+3.f*settled:692.f;
         const float width=height*im.area.right/im.area.bottom;
-        image(im,cx,695-height*.5f,width,height,speaking?0xffffff:0xa2b6bd,speaking?1.f:.80f,0,id==NagiStanding);
+        image(im,cx,725-height*.5f,width,height,speaking?0xffffff:0xa2b6bd,speaking?1.f:.80f,0,id==NagiStanding);
     };
     const Art adversary=opponent==Speaker::Ritsu?RitsuStanding:
                         opponent==Speaker::Iori?IoriStanding:SentinelStanding;
