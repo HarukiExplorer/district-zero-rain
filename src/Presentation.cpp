@@ -370,43 +370,65 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
     const auto opponent=opponentFor(g.sector);
     const bool nagiSpeaks=script.speaker==Speaker::Nagi;
     const int colorKey=nagiSpeaks?Teal:opponent==Speaker::Sentinel?Pink:Gold;
-    // Carry the district image to the edges of tall and ultrawide windows around the safe framing.
+    const float windowWidth=static_cast<float>(context->window->GetWidth());
+    const float windowHeight=static_cast<float>(context->window->GetHeight());
+    const float previousX=originX, previousY=originY, previousZoom=zoom;
+    const bool narrow=windowWidth/windowHeight<1.55f;
+    if (narrow) {
+        zoom=windowHeight/720.f;
+        originX=originY=0;
+    }
+    const float stageWidth=narrow?windowWidth/zoom:1280.f;
+    const float margin=narrow?std::clamp(stageWidth*.035f,10.f,38.f):56.f;
+    const float panelY=narrow?(stageWidth<700?469.f:496.f):516.f;
+    const float panelWidth=stageWidth-2*margin;
+    const float panelHeight=(narrow?704.f:688.f)-panelY;
+    const float padding=narrow?std::clamp(stageWidth*.036f,14.f,28.f):32.f;
+    const float bodySize=narrow?(stageWidth<430?20.f:stageWidth<700?24.f:26.f):28.f;
     const float x=-originX/zoom, y=-originY/zoom;
-    const float w=context->window->GetWidth()/zoom, h=context->window->GetHeight()/zoom;
+    const float w=windowWidth/zoom, h=windowHeight/zoom;
     rect(x,y,w,h,Ink);
     cover(backgrounds[district],x,y,w,h,.5f,.45f,1.08f,.78f);
     rect(x,y,w,h,Ink,.30f);
-    rain(0,0,1280,720,35,clock,.12f);
-    shape(art::FadeY,640,72,1280,144,Ink,.67f);
+    rain(0,0,stageWidth,720,35,clock,.12f);
+    shape(art::FadeY,stageWidth*.5f,72,stageWidth,144,Ink,.67f);
     const auto standing=[&](Art id,float cx,bool speaking) {
         const Image im=artImages[id];
         if (!im.texture.IsValid()) return;
-        const float height=speaking?701.f+3.f*settled:692.f;
+        const float base=narrow?std::min(697.f,530.f+.20f*stageWidth):701.f;
+        const float height=base+(speaking?3.f*settled:-9.f);
         const float width=height*im.area.right/im.area.bottom;
-        image(im,cx,725-height*.5f,width,height,speaking?0xffffff:0xa2b6bd,speaking?1.f:.80f,0,id==NagiStanding);
+        const float top=narrow?56.f:725.f-height;
+        image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0xa2b6bd,speaking?1.f:.80f,0,id==NagiStanding);
     };
     const Art adversary=opponent==Speaker::Ritsu?RitsuStanding:
                         opponent==Speaker::Iori?IoriStanding:SentinelStanding;
+    const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
     if (nagiSpeaks) {
-        standing(adversary,955,false);
-        standing(NagiStanding,333,true);
+        standing(adversary,right,false);
+        standing(NagiStanding,left,true);
     } else {
-        standing(NagiStanding,333,false);
-        standing(adversary,955,true);
+        standing(NagiStanding,left,false);
+        standing(adversary,right,true);
     }
-    rect(52,34,5,39,location.accent,.95f);
-    rect(57,34,218,39,Ink,.83f);
-    code(digits(g.sector,2)+" / "+digits(FinalSector,2),69,58,13,location.accent);
-    text(location.name,135,61,20,Paper);
-    rect(56,516,1168,172,Ink,.96f);
-    rect(56,516,1168,1,Ice,.43f);
-    rect(56,516,6,172,colorKey,.91f);
-    text(speakerName(script.speaker),88,552,22,colorKey);
-    wrapped(script.text,88,597,1070,28,38,.86f+.14f*settled);
-    text("クリック / Enter / A　次へ",1179,666,15,Ice,Type::Japanese,1);
-    const float chevron=1188+2*wave(clock*3.f);
-    line(chevron,655,chevron+6,660,1.4f,colorKey);
-    line(chevron+6,660,chevron,665,1.4f,colorKey);
+    const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
+    rect(badgeX,badgeY,5,39,location.accent,.95f);
+    rect(badgeX+5,badgeY,218,39,Ink,.83f);
+    code(digits(g.sector,2)+" / "+digits(FinalSector,2),badgeX+17,badgeY+24,13,location.accent);
+    text(location.name,badgeX+83,badgeY+27,20,Paper);
+    rect(margin,panelY,panelWidth,panelHeight,Ink,.96f);
+    rect(margin,panelY,panelWidth,1,Ice,.43f);
+    rect(margin,panelY,6,panelHeight,colorKey,.91f);
+    text(speakerName(script.speaker),margin+padding,panelY+36,22,colorKey);
+    wrapped(script.text,margin+padding,panelY+81,panelWidth-2*padding-(narrow?12.f:34.f),
+            bodySize,bodySize+10,.86f+.14f*settled);
+    const float hintY=panelY+panelHeight-22;
+    const float hintX=margin+panelWidth-padding-13;
+    text("クリック / Enter / A　次へ",hintX,hintY,narrow?16.f:15.f,Ice,Type::Japanese,1);
+    const float chevron=hintX+9+2*wave(clock*3.f);
+    line(chevron,hintY-11,chevron+6,hintY-6,1.4f,colorKey);
+    line(chevron+6,hintY-6,chevron,hintY-1,1.4f,colorKey);
+    originX=previousX; originY=previousY; zoom=previousZoom;
 }
 
 void Presentation::Impl::crewPortrait(Crew crew,float x,float y,float size,float opacity) {
