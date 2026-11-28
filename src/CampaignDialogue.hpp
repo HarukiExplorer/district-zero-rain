@@ -27,7 +27,7 @@ namespace dialogue {
 using enum Speaker;
 
 inline constexpr DialogueLine oldQuarter[] {
-    {Ritsu, "凪、機体を降ろせ。旧市街の避難は終わった。"},
+    {Ritsu, "凪、機体を降ろせ。旧市街の避難は終わった。次は検問機に撃たせる。"},
     {Nagi, "じゃあ、この音は何？　運転士がさっきから汽笛を鳴らしてる。"},
     {Ritsu, "……七両目だ。名簿にない人を甲斐が乗せた。検問はまだ生きてる。"},
     {Nagi, "七両ぶんの道を空ける。律、せめて踏切は下ろしておいて。"},
@@ -41,7 +41,7 @@ inline constexpr DialogueLine viaduct[] {
 inline constexpr DialogueLine relayDistrict[] {
     {Ritsu, "澪が拾った記録を見た。列車が区外へ出れば、聖堂はここを無人と判定する。"},
     {Nagi, "そうしたら潮門の電源まで切れる。まだ変電所に人がいるのに。"},
-    {Ritsu, "検問を開けた。今度の命令違反は、ちゃんと私の名前で残す。"},
+    {Ritsu, "検問を開けた。私の命令だ。ここから先は聖堂の直属機だから、気をつけて。"},
     {Nagi, "ありがとう、律。澪に伝えて。変電所の回線を一本、空けておいて。"},
 };
 inline constexpr DialogueLine tideworks[] {
