@@ -2,7 +2,7 @@
 
 **District Zero Rain** は、雨に沈む都市を飛ぶ、Windows x64 向けの一人用縦スクロール弾幕シューティングです。朱赤い空が水面に映る旧市街から、高架環状線、天楼通信街を抜け、中枢聖堂の番人〈センチネル〉に挑みます。1周の目安は約2分です。
 
-[![「ケルトの弾幕」と実際の戦闘映像による公式PV](media/DistrictZeroRain-PV.jpg)](https://github.com/HarukiExplorer/district-zero-rain/releases/latest/download/DistrictZeroRain-PV.mp4)
+[![30秒の公式PV。タイトル画面で「出撃する」を選ぶとコックピットが開き、「ケルトの弾幕」が流れる旧市街へ](media/DistrictZeroRain-PV.jpg)](https://github.com/HarukiExplorer/district-zero-rain/releases/download/v1.1.0/DistrictZeroRain-PV-TitleMix.mp4)
 
 道中のテーマ曲は「ケルトの弾幕」。3つの区域を通して流れ、ボスの登場で戦闘曲に切り替わります。ウィンドウを広げると飛べる範囲も広がります。[旧市街の戦闘画面](media/Gameplay.jpg)
 
