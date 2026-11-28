@@ -98,14 +98,14 @@ struct DistrictBrief {
 constexpr std::array<DistrictBrief, FinalSector> districts{{
     {"雨の旧市街", {Crew::Kai,"七両目、扉よし。発車する。"},
         {Crew::Nagi,"汽笛、こっちまで聞こえた。"}, Teal},
-    {"高架環状線", {Crew::Kai,"集電器、下ろしたぞ。……動いた！"},
-        {Crew::Mio,"七両目の尾灯、見えています。"}, Gold},
-    {"天楼通信街", {Crew::Mio,"変電所、応答あり。榊さんに回す。"},
-        {Crew::Sakaki,"聞こえるよ。そっちも雨かい？"}, 0xc8aeec},
-    {"潮門変電所", {Crew::Sakaki,"両手がふさがってる。返事は音でいいかい。"},
-        {Crew::Nagi,"うん。二度、叩いて。"}, 0xeab981},
-    {"中枢聖堂", {Crew::Mio,"変電所の回線、まだ生きてる。"},
-        {Crew::Nagi,"聞こえてるよ、榊さん。"}, Red}
+    {"高架環状線", {Crew::Kai,"七両目の声、線路の灯から送るぞ。"},
+        {Crew::Nagi,"白い輪の中で低速にする。声を聞かせて。"}, Gold},
+    {"天楼通信街", {Crew::Mio,"車内の声は届かなかった。線路は追えてる。"},
+        {Crew::Nagi,"尾灯が見える。まだ見失ってない。"}, 0xc8aeec},
+    {"潮門変電所", {Crew::Sakaki,"潮門の灯から、こっちに回線を返せるよ。"},
+        {Crew::Nagi,"白い輪で低速ね。戻りの回線をつなぐ。"}, 0xeab981},
+    {"中枢聖堂", {Crew::Mio,"潮門を呼んでる。返事はまだない。"},
+        {Crew::Nagi,"このまま聞く。中枢へ行くよ。"}, Red}
 }};
 constexpr std::array<std::string_view,4> crewNames{
     "凪  /  迎撃機", "甲斐  /  運転士", "澪  /  通信技師", "榊  /  変電所長"
@@ -256,8 +256,8 @@ struct Presentation::Impl {
     void code(std::string_view s,float x,float baseline,float size,int tint=Muted,float align=0) {
         text(s,x,baseline,size,tint,Type::Mono,align);
     }
-    void wrapped(std::string_view value,float x,float baseline,float width,float size,float leading,float alpha=1) {
-        if (!japanese || value.empty()) return;
+    float wrapped(std::string_view value,float x,float baseline,float width,float size,float leading,float alpha=1,int ink=Paper) {
+        if (!japanese || value.empty()) return baseline;
         std::size_t start=0, at=0;
         float used=0;
         while (at<value.size()) {
@@ -270,7 +270,7 @@ struct Presentation::Impl {
                 rune==U'！' || rune==U'」' || rune==U'』';
             const bool newline=rune==U'\n';
             if (newline || (used+advance>width && at>start && !punctuation)) {
-                text(value.substr(start,at-start),x,baseline,size,Paper,Type::Japanese,0,alpha);
+                text(value.substr(start,at-start),x,baseline,size,ink,Type::Japanese,0,alpha);
                 baseline+=leading;
                 start=newline?next:at;
                 used=0;
@@ -278,7 +278,8 @@ struct Presentation::Impl {
             if (!newline) used+=advance;
             at=next;
         }
-        text(value.substr(start),x,baseline,size,Paper,Type::Japanese,0,alpha);
+        text(value.substr(start),x,baseline,size,ink,Type::Japanese,0,alpha);
+        return baseline;
     }
     void flush() {
         Tsukino::Renderer::DrawCommand command{};
@@ -316,6 +317,7 @@ struct Presentation::Impl {
     void launch(const Game& game);
     void enemyCraft(const Enemy& enemy,int phase);
     void warning(const Enemy& enemy,float width);
+    void syncLamp(const Game& game);
     void interceptor(const Game& game);
     bool atmosphere(const Game& game, Art background);
     void modal(const Game& game,int best);
@@ -353,7 +355,7 @@ void Presentation::Impl::title(int best,bool muted) {
 }
 
 void Presentation::Impl::dialogue(const Game& g,float dt) {
-    const auto lines=dialogueFor(g.sector);
+    const auto lines=dialogueFor(g.sector,g.story);
     if (lines.empty()) return;
     const int district=std::clamp(g.sector,1,FinalSector)-1;
     const int index=std::clamp(static_cast<int>(g.dialogueLine),0,static_cast<int>(lines.size())-1);
@@ -449,7 +451,14 @@ void Presentation::Impl::crewPortrait(Crew crew,float x,float y,float size,float
 void Presentation::Impl::radio(const Game& g) {
     const float t=g.sectorTime;
     if (t>=RadioWindow || !g.enemies.empty() || !g.bullets.empty()) return;
-    const auto& brief=districts[std::clamp(g.sector,1,FinalSector)-1];
+    auto brief=districts[std::clamp(g.sector,1,FinalSector)-1];
+    if (g.sector==3 && g.story.carriageVoice) {
+        brief.first={Crew::Mio,"七両目の録音、ちゃんと届いたよ。"};
+        brief.reply={Crew::Nagi,"みんなの声、消さずに残して。"};
+    } else if (g.sector==FinalSector && g.story.gateLink) {
+        brief.first={Crew::Mio,"潮門の戻り回線、凪に渡すね。"};
+        brief.reply={Crew::Nagi,"……二度。聞こえてるよ、榊さん。"};
+    }
     const float alpha=ease(t/.18f)*ease((RadioWindow-t)/.28f);
     if (alpha<=0) return;
     const float x=14,w=std::min(452.f,g.fieldWidth-2*x);
@@ -523,6 +532,66 @@ void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float
         const Vec2 tip{x+rx*std::cos(angle),y+ry*std::sin(angle)};
         line(previous.x,previous.y,tip.x,tip.y,thickness,tint,opacity);
         previous=tip;
+    }
+}
+
+void Presentation::Impl::syncLamp(const Game& g) {
+    const auto& lamp=g.signal;
+    if (lamp.kind==SignalKind::None) return;
+    const float x=lamp.pos.x, y=lamp.pos.y, r=lamp.radius;
+    const bool carriage=lamp.kind==SignalKind::Carriage;
+    const bool confirmed=lamp.confirmed>0, expired=lamp.expired>0;
+    const int station=expired?Muted:carriage?Gold:Teal;
+    const int light=expired?Muted:0xd9fff4;
+    const float shown=ease((g.sectorTime-SignalOpen)/.24f);
+    const float alpha=shown*(expired?ease(lamp.expired/.65f):confirmed?ease(lamp.confirmed/.40f):1.f);
+    if (alpha<=0) return;
+
+    // Ground rails and a cutout emblem identify a trackside receiver, even between volleys.
+    shape(art::Halo,x,y,r*2.65f,r*2.65f,0x539a91,.19f*alpha);
+    for (int side:{-1,1}) {
+        const float rail=x+side*r*.44f;
+        for (int end:{-1,1}) {
+            const float foot=y+end*r*.91f;
+            line(rail,foot,rail,foot+end*9,4.f,Ink,.84f*alpha);
+            line(rail,foot,rail,foot+end*8,1.35f,station,.85f*alpha);
+        }
+    }
+    const float glow=(lamp.syncing || confirmed)?1.f:.77f+.09f*wave(g.sectorTime*3.f);
+    const float aperture=expired?r*(.82f+.18f*lamp.expired/.65f):r;
+    for (int quarter=0;quarter<4;++quarter) {
+        const float angle=quarter*.5f*Pi+.045f;
+        arc(x,y,aperture,aperture,angle,.5f*Pi-.09f,4.f,Ink,.90f*alpha);
+        arc(x,y,aperture,aperture,angle,.5f*Pi-.09f,1.8f,light,glow*alpha);
+    }
+    const float inner=r-6;
+    arc(x,y,inner,inner,-Pi*.5f,2*Pi,1.2f,station,.54f*alpha);
+    if (lamp.progress>0 && !expired) {
+        arc(x,y,inner,inner,-Pi*.5f,2*Pi*std::clamp(lamp.progress,0.f,1.f),3.5f,Teal,alpha);
+    }
+
+    // A plate is fixed to the rail below the pickup, outside the player's hit box.
+    const float tabY=y+r+8;
+    rect(x-16,tabY-7,32,14,Ink,.91f*alpha);
+    if (confirmed) {
+        const float age=1.f-std::clamp(lamp.confirmed/1.6f,0.f,1.f);
+        arc(x,y,r+16*ease(age),r+16*ease(age),0,2*Pi,2.f,Teal,alpha*(1-age));
+        line(x-6,tabY,x-2,tabY+4,2,Teal,alpha);
+        line(x-2,tabY+4,x+6,tabY-4,2,Teal,alpha);
+        text(carriage?"録音受信":"回線接続",x,tabY+20,12,Paper,Type::Japanese,.5f,alpha);
+    } else if (expired) {
+        const float shut=1.f-ease(lamp.expired/.65f);
+        line(x-12,tabY,x-6+6*shut,tabY,2,Muted,alpha);
+        line(x+6-6*shut,tabY,x+12,tabY,2,Muted,alpha);
+    } else if (carriage) {
+        stroke(x-7,tabY-4,14,7,station,alpha);
+        line(x,tabY-3,x,tabY+2,1,station,alpha);
+        line(x-5,tabY+4,x-7,tabY+6,1.2f,station,alpha);
+        line(x+5,tabY+4,x+7,tabY+6,1.2f,station,alpha);
+    } else {
+        line(x-8,tabY-4,x+8,tabY-4,1.5f,station,alpha);
+        for (int post=-1;post<=1;++post)
+            line(x+post*6,tabY-3,x+post*6,tabY+4,1.4f,station,alpha);
     }
 }
 
@@ -763,6 +832,7 @@ void Presentation::Impl::field(const Game& g) {
     shape(art::FadeY,middle,FieldHeight-21,width,42,Ink,.38f,Pi);
     launch(g);
     flightHud(g);
+    syncLamp(g);
 
     for(const auto& s:g.shots) {
         const float a=std::atan2(s.velocity.y,s.velocity.x)+Pi*.5f;
@@ -866,35 +936,86 @@ void Presentation::Impl::modal(const Game& g,int best) {
         text("矢印 / WASD  移動     Z  射撃     Shift  低速     X  ボム",640,513,14,Ice,Type::Japanese,.5f);
         return;
     }
+    const float savedX=originX, savedY=originY, savedZoom=zoom;
+    const float windowWidth=static_cast<float>(context->window->GetWidth());
+    const float windowHeight=static_cast<float>(context->window->GetHeight());
+    const bool narrow=victory && windowWidth/windowHeight<1.55f;
+    if (narrow) {
+        zoom=windowHeight/720.f;
+        originX=originY=0;
+    }
+    const auto buttonOnCanvas=[&](MenuButton b) {
+        return MenuButton{(savedX+b.x*savedZoom-originX)/zoom,(savedY+b.y*savedZoom-originY)/zoom,
+                          b.width*savedZoom/zoom,b.height*savedZoom/zoom};
+    };
+    const auto retry=buttonOnCanvas(RetryButton), back=buttonOnCanvas(ResultReturnButton);
+    const float width=narrow?windowWidth/zoom:1280.f;
+    const float left=narrow?std::clamp(width*.055f,13.f,46.f):74.f;
     if(victory) {
-        rect(0,0,1280,720,Ink);
-        cover(artImages[Dawn].texture.IsValid()?Dawn:Key,0,0,1280,720,.5f,.5f);
-        shape(art::FadeX,360,360,720,720,Ink,.94f);
-        shape(art::FadeY,640,658,1280,124,Ink,.82f,Pi);
+        rect(0,0,width,720,Ink);
+        cover(artImages[Dawn].texture.IsValid()?Dawn:Key,0,0,width,720,narrow?.76f:.5f,.5f);
+        if (narrow) {
+            rect(0,0,width,720,Ink,.29f);
+            shape(art::FadeX,width*.47f,360,width*.94f,720,Ink,.91f);
+            shape(art::FadeY,width*.5f,222,width,444,Ink,.77f);
+        } else {
+            shape(art::FadeX,360,360,720,720,Ink,.94f);
+            shape(art::FadeY,640,658,1280,124,Ink,.82f,Pi);
+        }
     } else {
         rect(0,0,1280,720,Ink);
         cover(Key,514,0,766,720,.86f,.40f,1.08f,.70f);
         shape(art::FadeX,675,360,324,720,Ink);
     }
-    const int accent=victory?Teal:Red;
-    insignia(69,44,31,accent);
-    code(victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",109,66,15,Ice);
-    code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",73,176,16,accent);
-    text(victory?"夜明けの帰還":"通信途絶",68,267,victory?69.f:78.f,Paper,Type::Display);
+    const int accent=!victory?Red:g.story.gateLink?(g.story.carriageVoice?Teal:ArcBlue):
+                                g.story.carriageVoice?Gold:Ice;
+    insignia(left-5,narrow?25.f:44.f,narrow?26.f:31.f,accent);
+    code(victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",
+         left+35,narrow?45.f:66.f,narrow?12.f:15.f,Ice);
+    code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",left-1,
+         narrow?99.f:victory?151.f:176.f,narrow?13.f:16.f,accent);
+    auto lastLine=0.f;
     if (victory) {
-        text("甲斐「七両とも堤防を越えた。全員いる」",74,307,19,Paper);
-        text("受話器の奥で、金属が二度鳴った。",74,337,18,Ice);
+        const auto ending=endingFor(g.story);
+        const float area=narrow?width-2*left:550.f;
+        auto* titleFont=display?display.get():japanese.get();
+        float titleSize=narrow?std::clamp(width*.095f,28.f,54.f):68.f;
+        if (titleFont) titleSize=std::min(titleSize,area*32.f/std::max(1.f,float(titleFont->MeasureString(ending.title).x)));
+        text(ending.title,left-4,narrow?157.f:229.f,titleSize,Paper,Type::Display);
+        const float size=narrow?std::clamp(width*.042f,14.f,21.f):19.f;
+        const float firstEnd=wrapped(ending.first,left,narrow?199.f:265.f,area,size,size+5);
+        lastLine=wrapped(ending.second,left,firstEnd+size+8,area,size,size+5,1,Ice);
+    } else {
+        text("通信途絶",68,267,78,Paper,Type::Display);
     }
-    rect(74,353,491,1,Ice,.37f);
-    code("FINAL SCORE",74,388,14,accent);
-    code(digits(g.player.score,8),70,450,61,Paper);
-    code("BEST       "+digits(std::max(g.player.score,best),8),75,492,17,Ice);
-    code("GRAZE      "+digits(g.player.grazes,4),75,520,16,Ice);
-    code("TIME       "+clockText(g.elapsed),75,547,16,Ice);
-    rect(RetryButton.x,RetryButton.y,RetryButton.width,RetryButton.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
-    stroke(RetryButton.x,RetryButton.y,RetryButton.width,RetryButton.height,accent,.67f); rect(74,587,3,51,accent);
-    key(91,602,61,"ENTER"); text("再出撃",172,621,21,Paper);
-    text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    if (narrow) {
+        const float sy=std::max(lastLine+32,retry.y-110);
+        rect(left,sy-17,width-2*left,1,Ice,.36f);
+        code("FINAL SCORE",left,sy,12,accent);
+        code(digits(g.player.score,8),left-2,sy+43,43,Paper);
+        code("BEST  "+digits(std::max(g.player.score,best),8),left,sy+64,13,Ice);
+        code("GRAZE  "+digits(g.player.grazes,4)+"     TIME  "+clockText(g.elapsed),left,sy+83,13,Ice);
+    } else {
+        rect(74,353,491,1,Ice,.37f);
+        code("FINAL SCORE",74,388,14,accent);
+        code(digits(g.player.score,8),70,450,61,Paper);
+        code("BEST       "+digits(std::max(g.player.score,best),8),75,492,17,Ice);
+        code("GRAZE      "+digits(g.player.grazes,4),75,520,16,Ice);
+        code("TIME       "+clockText(g.elapsed),75,547,16,Ice);
+    }
+    rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
+    stroke(retry.x,retry.y,retry.width,retry.height,accent,.67f);
+    rect(retry.x,retry.y,narrow?2.f:3.f,retry.height,accent);
+    if (narrow) {
+        text("Enter　再出撃",retry.x+retry.width*.5f,retry.y+retry.height*.74f,
+             std::clamp(retry.height*.57f,9.f,18.f),Paper,Type::Japanese,.5f);
+        text("Esc  タイトルへ",back.x+2,back.y+back.height*.71f,std::clamp(back.height*.6f,9.f,16.f),
+             hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    } else {
+        key(91,602,61,"ENTER"); text("再出撃",172,621,21,Paper);
+        text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    }
+    originX=savedX; originY=savedY; zoom=savedZoom;
 }
 
 void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
