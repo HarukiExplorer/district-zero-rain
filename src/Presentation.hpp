@@ -7,6 +7,7 @@ namespace Tsukino::ECS { class Scene; }
 namespace neon {
 class Game;
 struct Event;
+enum class MenuCommand;
 
 class Presentation {
 public:
@@ -17,6 +18,7 @@ public:
 
     void initialize(Tsukino::ECS::Scene& scene);
     void onEvent(const Event& event);
+    void setHover(MenuCommand command);
     void draw(const Game& game, float realDeltaSeconds, int bestScore, bool muted = false);
 
 private:

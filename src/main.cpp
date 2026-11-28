@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "Menu.hpp"
 #include "Presentation.hpp"
 #include "Sound.hpp"
 
@@ -11,6 +12,8 @@
 #include <Tsukino/EngineIntegration/EngineIntegration.hpp>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
 
 #include <algorithm>
 #include <chrono>
@@ -24,6 +27,10 @@ using namespace Tsukino::EngineIntegration;
 using Key = Tsukino::Input::KeyCode;
 using Pad = Tsukino::Input::GamepadButton;
 using neon::Screen;
+
+bool suspended(const Tsukino::Core::Window& window) {
+    return window.IsInBackground() || (SDL_GetWindowFlags(window.GetSDLWindow()) & SDL_WINDOW_MINIMIZED) != 0;
+}
 
 class PilotRecord {
 public:
@@ -84,6 +91,7 @@ private:
     neon::Input pending_{};
     double accumulated_{};
     bool fullscreen_{};
+    bool menuArmed_{true};
 
     void OnInitialize(EngineAPI&) override {
         actions_.SetBinding(Fire, {{Key::Z, Key::Space}, {Pad::A}});
@@ -117,14 +125,27 @@ private:
         const float fieldWidth = neon::FieldHeight * context_.window->GetWidth() /
                                  std::max(1, context_.window->GetHeight());
         game_.setFieldWidth(fieldWidth);
+        Tsukino::i32 mouseX{}, mouseY{};
+        input.GetMousePosition(&mouseX, &mouseY);
+        const auto hover = neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(), context_.window->GetHeight());
+        presentation_.setHover(hover);
+        const bool focused = context_.window->IsFocused() && !suspended(*context_.window);
+        const auto clicked = focused && input.IsKeyPressed(Key::LButton) ? hover : neon::MenuCommand::None;
+        // A pad held through Alt-Tab is reported as a new press when polling restarts.
+        if (!focused) menuArmed_ = false;
+        else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
+                 !input.IsButtonDown(Pad::Back)) menuArmed_ = true;
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver;
-        const bool escape = input.IsKeyPressed(Key::Escape);
+        const bool escape = focused && menuArmed_ && input.IsKeyPressed(Key::Escape);
         bool returnedToTitle = false;
         if (game_.screen == Screen::Title && escape) {
             running_ = false;
             return;
         }
-        if ((result && escape) || (game_.screen == Screen::Paused && input.IsKeyPressed(Key::Q))) {
+        const bool backOnPad = focused && menuArmed_ && input.IsButtonPressed(Pad::Back) &&
+                               (result || game_.screen == Screen::Paused);
+        if ((result && escape) || (game_.screen == Screen::Paused && input.IsKeyPressed(Key::Q)) ||
+            backOnPad || clicked == neon::MenuCommand::ReturnToTitle) {
             record_.save(game_.player.score, sound_.muted());
             game_ = {};
             game_.setFieldWidth(fieldWidth);
@@ -146,10 +167,12 @@ private:
         pending_.fire = actions_.IsDown(input, Fire);
         pending_.focus = actions_.IsDown(input, Focus);
         pending_.bomb |= actions_.IsPressed(input, Bomb);
-        const bool focused = context_.window->IsFocused();
         if (focused && !returnedToTitle) {
-            pending_.start |= actions_.IsPressed(input, Launch);
-            pending_.pause |= actions_.IsPressed(input, Pause);
+            if (game_.screen == Screen::Title || result)
+                pending_.start |= (menuArmed_ && actions_.IsPressed(input, Launch)) || clicked == neon::MenuCommand::Launch;
+            if (game_.screen == Screen::Playing || game_.screen == Screen::Paused)
+                pending_.pause |= (menuArmed_ && actions_.IsPressed(input, Pause)) || clicked == neon::MenuCommand::Resume ||
+                                  (game_.screen == Screen::Paused && menuArmed_ && input.IsKeyPressed(Key::Enter));
         } else if (!focused && game_.screen == Screen::Playing) {
             pending_.pause = true;
             pending_.start = false;
@@ -167,7 +190,8 @@ private:
             sound_.update(game_, static_cast<float>(Tick));
             accumulated_ -= Tick;
         }
-        presentation_.draw(game_, dt, std::max(game_.player.score, record_.best), sound_.muted());
+        if (!suspended(*context_.window))
+            presentation_.draw(game_, dt, std::max(game_.player.score, record_.best), sound_.muted());
     }
 
     void OnExit() override {
@@ -189,7 +213,12 @@ int main(int, char*[]) {
         const auto now = std::chrono::steady_clock::now();
         api.Update(std::min(.1f, std::chrono::duration<float>(now - previous).count()));
         previous = now;
-        if (running) api.Render();
+        if (!running) break;
+        if (suspended(*engine.GetContext().window)) {
+            SDL_Delay(80);
+        } else {
+            api.Render();
+        }
     }
     return EXIT_SUCCESS;
 }
