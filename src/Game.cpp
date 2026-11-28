@@ -53,6 +53,7 @@ void Game::setFieldWidth(float width) {
     const float ratio = width / fieldWidth;
     fieldWidth = width;
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
+    signal.pos.x *= ratio;
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
@@ -103,6 +104,8 @@ void Game::enterSector(int number) {
     screen = Screen::Dialogue;
     dialogueLine = 0;
     sectorTime = 0.0f;
+    signal = {};
+    signalGrace_ = 0.0f;
     formation_ = 0;
     nextFormation_ = RadioWindow;
     enemies.clear();
@@ -130,7 +133,7 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::Dialogue) {
         if (advanceLine) {
-            const auto lines = dialogueFor(sector);
+            const auto lines = dialogueFor(sector, story);
             if (dialogueLine + 1 < static_cast<int>(lines.size())) ++dialogueLine;
             else screen = Screen::Playing;
         }
@@ -199,6 +202,50 @@ void Game::advance(float dt, const Input& input) {
     moveEnemies(dt);
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt);
+    if (screen == Screen::Playing) updateSignal(dt);
+}
+
+void Game::updateSignal(float dt) {
+    if (sector != 2 && sector != 4) return;
+    if (signal.confirmed > 0.0f || signal.expired > 0.0f) {
+        signal.confirmed = std::max(0.0f, signal.confirmed - dt);
+        signal.expired = std::max(0.0f, signal.expired - dt);
+        if (signal.confirmed == 0.0f && signal.expired == 0.0f) signal = {};
+        return;
+    }
+
+    bool& recorded = sector == 2 ? story.carriageVoice : story.gateLink;
+    if (recorded || sectorTime < SignalOpen) return;
+    if (sectorTime >= SignalClose) {
+        if (signal.kind != SignalKind::None) {
+            signal.expired = 0.65f;
+            signal.progress = 0.0f;
+            signal.syncing = false;
+        }
+        return;
+    }
+    if (signal.kind == SignalKind::None) {
+        signal.kind = sector == 2 ? SignalKind::Carriage : SignalKind::Sluice;
+        signal.pos = sector == 2 ? Vec2{fieldWidth * 0.32f, 472.0f} : Vec2{fieldWidth * 0.68f, 456.0f};
+    }
+    signal.syncing = player.focused && overlaps(player.pos, signal.pos, signal.radius);
+    if (signal.syncing) {
+        signalGrace_ = 0.30f;
+        signal.progress += dt / SignalHold;
+        if (signal.progress >= 1.0f - 0.000001f) {
+            recorded = true;
+            signal.progress = 1.0f;
+            signal.syncing = false;
+            signal.confirmed = 1.6f;
+            events.push_back({EventKind::SignalAcquired, signal.pos});
+        }
+    } else {
+        // A short dodge keeps the tuning intact. Beyond that grace period,
+        // the station fades over two seconds from a full lock.
+        const float graceUsed = std::min(dt, signalGrace_);
+        signalGrace_ -= graceUsed;
+        signal.progress = std::max(0.0f, signal.progress - (dt - graceUsed) * 0.5f);
+    }
 }
 
 void Game::spawnFormation() {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "StoryState.hpp"
+
 #include <cstdint>
 #include <vector>
 
@@ -12,10 +14,22 @@ inline constexpr float PlayerGrazeRadius = 18.0f;
 inline constexpr int FinalSector = 5;
 inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
+inline constexpr float SignalOpen = 7.0f;
+inline constexpr float SignalClose = 23.0f;
+inline constexpr float SignalHold = 0.8f;
 inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
 
 struct Vec2 { float x{}, y{}; };
+
+enum class SignalKind { None, Carriage, Sluice };
+struct SignalObjective {
+    SignalKind kind{SignalKind::None};
+    Vec2 pos{};
+    float radius{48.0f}, progress{}; // progress is the fraction of the required focused contact.
+    bool syncing{};
+    float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
+};
 
 enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue };
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
@@ -38,7 +52,7 @@ struct AttackTell {
     int curtainRows{1};                  // Each row leaves the advertised gate open.
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
-                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver };
+                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired };
 
 // Movement and fire are held. start, pause, bomb and advance are pressed edges.
 struct Input {
@@ -80,8 +94,10 @@ public:
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Player player{};
+    StoryState story{};
+    SignalObjective signal{};
     int sector{1};             // Four districts, then the Sentinel's cathedral.
-    int dialogueLine{};        // Zero-based index into dialogueFor(sector).
+    int dialogueLine{};        // Zero-based index into dialogueFor(sector, story).
     int bossPhase{};           // 0 until boss, then 1..3
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<Enemy> enemies;
@@ -94,6 +110,7 @@ private:
     bool advanceHeld_{};
     int formation_{};
     float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{};
+    float signalGrace_{};
 
     void startRun();
     void enterSector(int number);
@@ -104,6 +121,7 @@ private:
     void fireVolley(Enemy& enemy);
     void updateShots(float dt);
     void updateThreats(float dt);
+    void updateSignal(float dt);
     void hurtPlayer();
     void useBomb();
     void damageEnemy(Enemy& enemy, int damage);
