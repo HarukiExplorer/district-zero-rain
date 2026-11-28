@@ -33,12 +33,12 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     enemy.kind = kind;
     enemy.pos = enemy.origin = origin;
     enemy.variant = variant;
-    enemy.shotTimer = 1.5f + 0.23f * static_cast<float>(variant % 4);
+    enemy.shotTimer = 0.76f + 0.16f * static_cast<float>(variant % 4);
     switch (kind) {
     case EnemyKind::Scout:  enemy.maxHp = 2 + sector; enemy.radius = 13.0f; break;
     case EnemyKind::Lancer: enemy.maxHp = 5 + sector * 2; enemy.radius = 17.0f; break;
     case EnemyKind::Relay:  enemy.maxHp = 10 + sector * 3; enemy.radius = 21.0f; break;
-    case EnemyKind::Boss:   enemy.maxHp = 540; enemy.radius = 41.0f; break;
+    case EnemyKind::Boss:   enemy.maxHp = 450; enemy.radius = 41.0f; break;
     }
     enemy.hp = enemy.maxHp;
     return enemy;
@@ -57,6 +57,10 @@ void Game::setFieldWidth(float width) {
             enemy.tell.gateX *= ratio;
         } else if (enemy.tell.pattern == AttackPattern::Fan) {
             enemy.tell.angle = std::atan2(std::sin(enemy.tell.angle), std::cos(enemy.tell.angle) * ratio);
+            if (enemy.tell.echo.count > 0) {
+                auto& angle = enemy.tell.echo.angle;
+                angle = std::atan2(std::sin(angle), std::cos(angle) * ratio);
+            }
         }
     }
     // A shot aimed at the player should still point at the refitted target, at the
@@ -96,7 +100,7 @@ void Game::enterSector(int number) {
     sector = number;
     sectorTime = 0.0f;
     formation_ = 0;
-    nextFormation_ = 1.9f;
+    nextFormation_ = 0.12f;
     enemies.clear();
     bullets.clear();
     if (sector > 1) {
@@ -107,7 +111,7 @@ void Game::enterSector(int number) {
     if (sector == 4) {
         bossPhase = 1;
         bossPhaseTime_ = 0.0f;
-        phaseBreak = 2.5f;
+        phaseBreak = 1.9f;
         enemies.push_back(makeEnemy(EnemyKind::Boss, {fieldWidth * 0.5f, -60.0f}, 0, sector));
         events.push_back({EventKind::BossPhase, {fieldWidth * 0.5f, 100.0f}});
     }
@@ -146,7 +150,7 @@ void Game::advance(float dt, const Input& input) {
     elapsed += dt;
     sectorTime += dt;
     if (sector < 4 && sectorTime >= SectorDuration) enterSector(sector + 1);
-    if (sector < 4 && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 3.0f)
+    if (sector < 4 && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f)
         spawnFormation();
 
     phaseBreak = std::max(0.0f, phaseBreak - dt);
@@ -155,16 +159,16 @@ void Game::advance(float dt, const Input& input) {
     player.focused = input.focus;
     player.firing = input.fire;
     const float length = std::max(1.0f, std::hypot(input.moveX, input.moveY));
-    const float travel = dt * (input.focus ? 135.0f : 305.0f);
+    const float travel = dt * (input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed);
     player.pos.x = clampPlayerX(player.pos.x + input.moveX / length * travel, fieldWidth);
     player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel, 14.0f, FieldHeight - 15.0f);
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
     if (input.fire && fireTimer_ <= 0.0f) {
-        fireTimer_ = 0.105f;
+        fireTimer_ = 0.08f;
         for (float side : {-1.0f, 1.0f}) {
             const float offset = input.focus ? 5.0f : 10.0f;
             shots.push_back({{player.pos.x + side * offset, player.pos.y - 12.0f},
-                             {side * (input.focus ? 0.0f : 17.0f), -680.0f}});
+                             {side * (input.focus ? 0.0f : 20.0f), -840.0f}});
         }
         events.push_back({EventKind::PlayerShot, player.pos});
     }
@@ -195,7 +199,7 @@ void Game::spawnFormation() {
         case 2: wedge(175.0f, 4); break;
         case 3: spawn(EnemyKind::Relay, 275.0f, -27.0f, 0); break;
         }
-        nextFormation_ += 4.8f;
+        nextFormation_ += 3.0f;
     } else if (sector == 2) {
         // Flanking wings approach from alternate sides, followed by a relay under escort.
         switch (wave % 3) {
@@ -215,7 +219,7 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Scout, 335.0f, -52.0f, 2);
             break;
         }
-        nextFormation_ += 4.35f;
+        nextFormation_ += 2.8f;
     } else {
         // Paired relay crossfire and wide lancer screens leave different lanes open each wave.
         switch (wave % 4) {
@@ -233,7 +237,7 @@ void Game::spawnFormation() {
             wedge(240.0f - 85.0f * side, 4);
             break;
         }
-        nextFormation_ += 4.1f;
+        nextFormation_ += 2.55f;
     }
 }
 
@@ -242,18 +246,18 @@ void Game::moveEnemies(float dt) {
         e.age += dt;
         e.flash = std::max(0.0f, e.flash - dt);
         if (e.kind == EnemyKind::Boss) {
-            e.pos.y = std::min(98.0f, e.origin.y + e.age * 88.0f);
+            e.pos.y = std::min(98.0f, e.origin.y + e.age * 118.0f);
             const float amplitude = fieldWidth * 0.12f;
             bossDriftPhase_ += std::min(0.48f, 72.0f / amplitude) * dt;
             e.pos.x = fieldWidth * 0.5f + amplitude * std::sin(bossDriftPhase_);
         } else if (e.kind == EnemyKind::Scout) {
-            e.pos.y = e.origin.y + e.age * (77.0f + sector * 4.0f);
+            e.pos.y = e.origin.y + e.age * (110.0f + sector * 8.0f);
             e.pos.x = e.origin.x + fieldWidth * (27.0f / 480.0f) * std::sin(e.age * 1.2f + e.variant * 0.5f);
         } else {
             const float hover = 105.0f + static_cast<float>(e.variant % 3) * 28.0f;
-            const float exitTime = e.kind == EnemyKind::Relay ? 8.5f : 6.5f;
+            const float exitTime = e.kind == EnemyKind::Relay ? 6.6f : 5.0f;
             e.retreat = e.age > exitTime;
-            e.pos.y = std::min(hover, e.origin.y + e.age * 89.0f) + std::max(0.0f, e.age - exitTime) * 135.0f;
+            e.pos.y = std::min(hover, e.origin.y + e.age * 123.0f) + std::max(0.0f, e.age - exitTime) * 176.0f;
             e.pos.x = e.origin.x + fieldWidth * (29.0f / 480.0f) * std::sin(e.age * 0.85f + e.variant);
         }
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || phaseBreak > 0.0f) {
@@ -275,33 +279,48 @@ void Game::moveEnemies(float dt) {
 AttackTell Game::planVolley(const Enemy& e, float duration) {
     const int n = e.volley;
     const float aim = std::atan2(player.pos.y - e.pos.y, player.pos.x - e.pos.x);
-    auto radial = [&](AttackPattern pattern, BulletKind kind, int count, float angle, float spacing, float speed, float interval) {
-        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed, interval};
+    auto radial = [&](AttackPattern pattern, BulletKind kind, int count, float angle, float spacing, float speed, float interval,
+                      VolleyRays echo = {}) {
+        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed, interval, echo};
     };
     switch (e.kind) {
     case EnemyKind::Scout:
-        return radial(AttackPattern::Fan, BulletKind::Needle, 1, aim, 0.0f, 140.0f + 10.0f * sector, 2.9f + jitter() * 0.35f);
+        return radial(AttackPattern::Fan, BulletKind::Needle, sector == 1 ? 3 : 5, aim, 0.15f,
+                      158.0f + 10.0f * sector, 2.4f + jitter() * 0.35f);
     case EnemyKind::Lancer:
-        return radial(AttackPattern::Fan, BulletKind::Diamond, sector < 3 ? 3 : 5, aim, 0.19f, 150.0f + 8.0f * sector, 2.15f);
+        // Fast blades cut the aimed lanes first. Slower orbs arrive between them.
+        return radial(AttackPattern::Fan, BulletKind::Diamond, 3 + sector * 2, aim, 0.16f,
+                      166.0f + 8.0f * sector, 1.85f,
+                      {2 + sector * 2, BulletKind::Orb, aim, 0.16f, 117.0f + sector * 5.0f});
     case EnemyKind::Relay: {
-        const int count = 6 + sector * 2;
-        return radial(AttackPattern::Ring, BulletKind::Orb, count, Pi * 0.5f + n * 0.20f, Tau / count, 100.0f + 9.0f * sector, 1.9f);
+        const int count = 10 + sector * 4;
+        const float twist = n * 0.24f;
+        return radial(AttackPattern::Ring, BulletKind::Orb, count, Pi * 0.5f + twist, Tau / count,
+                      112.0f + 9.0f * sector, 1.65f,
+                      {count / 2, BulletKind::Diamond, -twist, Tau / (count / 2), 93.0f + sector * 5.0f});
     }
     case EnemyKind::Boss:
         if (bossPhase == 1) {
-            const float interval = n % 4 == 3 ? 1.45f : 0.81f;
-            if (n % 2 == 0) return radial(AttackPattern::Fan, BulletKind::Needle, 7, aim, 0.16f, 162.0f, interval);
-            return radial(AttackPattern::Fan, BulletKind::Orb, 10, Pi * 0.5f, 0.19f, 129.0f, interval);
+            const float interval = n % 4 == 3 ? 1.08f : 0.74f;
+            if (n % 2 == 0)
+                return radial(AttackPattern::Fan, BulletKind::Needle, 9, aim, 0.15f, 183.0f, interval,
+                              {6, BulletKind::Orb, aim, 0.23f, 126.0f});
+            return radial(AttackPattern::Fan, BulletKind::Orb, 14, Pi * 0.5f, 0.16f, 147.0f, interval,
+                          {7, BulletKind::Diamond, Pi * 0.5f, 0.27f, 108.0f});
         }
         if (bossPhase == 2) {
-            const float twist = 0.10f * (n / 2);
-            const float angle = (n % 2 == 0) ? twist : -twist + 0.19f;
-            return radial(AttackPattern::Ring, n % 2 ? BulletKind::Diamond : BulletKind::Orb, 12, angle,
-                          Tau / 12.0f, n % 2 ? 133.0f : 111.0f, n % 8 == 7 ? 1.25f : 0.46f);
+            // A fast clockwise spiral crosses a slower counter-clockwise spiral.
+            const float twist = 0.13f * n;
+            return radial(AttackPattern::Ring, BulletKind::Diamond, 18, twist, Tau / 18.0f, 151.0f,
+                          n % 8 == 7 ? 1.0f : 0.46f,
+                          {14, BulletKind::Orb, -twist + 0.19f, Tau / 14.0f, 108.0f});
         }
-        if (n % 2 != 0) return radial(AttackPattern::Fan, BulletKind::Needle, 5, aim, 0.18f, 162.0f, 1.25f);
+        if (n % 2 != 0)
+            return radial(AttackPattern::Fan, BulletKind::Needle, 7, aim, 0.18f, 182.0f, 1.10f,
+                          {11, BulletKind::Orb, Pi * 0.5f, 0.22f, 122.0f});
         const float gateX = fieldWidth * 0.5f + std::min(190.0f, fieldWidth * 0.18f) * std::sin(bossPhaseTime_ * 0.42f);
-        return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gateX, 64.0f, 0.0f, duration, 141.0f, 1.25f};
+        return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gateX, 64.0f, 0.0f,
+                duration, 158.0f, 1.10f, {}, 2};
     }
     return {};
 }
@@ -313,16 +332,24 @@ void Game::fireVolley(Enemy& e) {
     e.shotTimer = attack.interval;
     const auto before = bullets.size();
     if (attack.pattern == AttackPattern::Curtain) {
-        for (float x = 8.0f; x < fieldWidth; x += 20.0f) {
-            if (std::abs(x - attack.gateX) >= attack.gateHalfWidth)
-                bullets.push_back({{x, -8.0f}, {0.0f, attack.speed}, attack.kind, 4.0f});
+        for (int row = 0; row < attack.curtainRows; ++row) {
+            const float y = -8.0f - row * 10.0f;
+            const float speed = attack.speed * (row == 0 ? 1.0f : 0.84f);
+            for (float x = 8.0f + row * 10.0f; x < fieldWidth; x += 20.0f) {
+                if (std::abs(x - attack.gateX) >= attack.gateHalfWidth)
+                    bullets.push_back({{x, y}, {0.0f, speed}, attack.kind, 4.0f});
+            }
         }
     } else if (!overlaps(player.pos, e.pos, 70.0f)) {
-        const float radius = attack.kind == BulletKind::Orb ? 4.2f : 3.5f;
-        for (int i = 0; i < attack.count; ++i) {
-            const float angle = attack.angle + (static_cast<float>(i) - (attack.count - 1) * 0.5f) * attack.spacing;
-            bullets.push_back({e.pos, {std::cos(angle) * attack.speed, std::sin(angle) * attack.speed}, attack.kind, radius});
-        }
+        auto emitRays = [&](const VolleyRays& rays) {
+            const float radius = rays.kind == BulletKind::Orb ? 4.2f : 3.5f;
+            for (int i = 0; i < rays.count; ++i) {
+                const float angle = rays.angle + (static_cast<float>(i) - (rays.count - 1) * 0.5f) * rays.spacing;
+                bullets.push_back({e.pos, {std::cos(angle) * rays.speed, std::sin(angle) * rays.speed}, rays.kind, radius});
+            }
+        };
+        emitRays({attack.count, attack.kind, attack.angle, attack.spacing, attack.speed});
+        emitRays(attack.echo);
     }
     if (bullets.size() != before) events.push_back({EventKind::EnemyShot, e.pos});
 }
@@ -336,7 +363,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
         if (e.hp <= threshold) {
             e.hp = threshold;
             ++bossPhase;
-            phaseBreak = 2.2f;
+            phaseBreak = 1.65f;
             bossPhaseTime_ = 0.0f;
             e.volley = 0;
             e.tell = {};

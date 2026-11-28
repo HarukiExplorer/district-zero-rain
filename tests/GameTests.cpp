@@ -96,6 +96,43 @@ void checkResize() {
     require(game.player.pos.x == 389.0f, "Narrowing the playfield pushed player inside the edge margin");
 }
 
+void checkOpeningPace() {
+    Game game;
+    start(game);
+    float firstContact = 0.0f, firstVolley = 0.0f;
+    int arrivals = 0, volleys = 0;
+    for (int tick = 0; tick < 10 * 60; ++tick) {
+        game.update(Tick, {});
+        for (const Enemy& e : game.enemies) {
+            if (e.age <= Tick) ++arrivals;
+            if (!firstContact && e.pos.y >= 0.0f) firstContact = game.elapsed;
+        }
+        for (const Event& e : game.events) {
+            if (e.kind == EventKind::EnemyShot) {
+                ++volleys;
+                if (!firstVolley) firstVolley = game.elapsed;
+            }
+        }
+    }
+    require(firstContact > 0.0f && firstContact < 0.50f, "Opening enemies did not enter on the first beat");
+    require(firstVolley > 0.4f && firstVolley < 2.0f, "Opening volley did not have the intended windup");
+    require(arrivals >= 11 && volleys >= 16, "Opening formations left too much empty time");
+
+    Game moving;
+    start(moving);
+    const Vec2 spawn = moving.player.pos;
+    Input launch{};
+    launch.moveX = 1.0f;
+    launch.fire = true;
+    int shotPairs = 0;
+    for (int tick = 0; tick < 30; ++tick) {
+        moving.update(Tick, launch);
+        for (const Event& event : moving.events) shotPairs += event.kind == EventKind::PlayerShot;
+    }
+    require(std::abs(moving.player.pos.x - spawn.x - 210.0f) < 0.01f, "Normal movement lost its new response");
+    require(shotPairs >= 6, "Primary fire did not sustain its faster cadence");
+}
+
 void checkAttackTells() {
     for (int phase = 1; phase <= 3; ++phase) {
         // Isolate the first attack of each boss phase, then steer after it has committed.
@@ -122,7 +159,8 @@ void checkAttackTells() {
             if (tell.pattern == AttackPattern::None) continue;
             if (warningTicks == 0) locked = tell;
             ++warningTicks;
-            require(tell.angle == locked.angle && tell.gateX == locked.gateX, "Enemy retargeted while displaying its warning");
+            require(tell.angle == locked.angle && tell.echo.angle == locked.echo.angle && tell.gateX == locked.gateX,
+                    "Enemy retargeted while displaying its warning");
             require(tell.progress >= previous && tell.progress < 1.0f, "Attack warning did not advance monotonically");
             require(game.bullets.empty(), "Live projectile appeared while its attack was still winding up");
             previous = tell.progress;
@@ -130,23 +168,29 @@ void checkAttackTells() {
         require(warningTicks >= 23 && !game.bullets.empty(), "Boss fired without a readable warning or never fired");
         require(game.enemies.front().tell.pattern == AttackPattern::None, "Warning outlived its volley");
         if (phase == 3) {
-            require(locked.pattern == AttackPattern::Curtain, "Final gate had no curtain telegraph");
+            require(locked.pattern == AttackPattern::Curtain && locked.curtainRows == 2, "Final gate did not announce both rows");
             std::size_t shot = 0;
-            for (float x = 8.0f; x < game.fieldWidth; x += 20.0f) {
-                if (std::abs(x - locked.gateX) < locked.gateHalfWidth) continue;
-                require(shot < game.bullets.size() && game.bullets[shot].pos.x == x, "Curtain disagreed with the advertised opening");
-                ++shot;
+            for (int row = 0; row < locked.curtainRows; ++row) {
+                for (float x = 8.0f + row * 10.0f; x < game.fieldWidth; x += 20.0f) {
+                    if (std::abs(x - locked.gateX) < locked.gateHalfWidth) continue;
+                    require(shot < game.bullets.size() && game.bullets[shot].pos.x == x, "Curtain disagreed with the advertised opening");
+                    ++shot;
+                }
             }
             require(shot == game.bullets.size(), "Unexpected projectile inside the safe opening");
         } else {
-            require(locked.pattern == (phase == 1 ? AttackPattern::Fan : AttackPattern::Ring) &&
-                    int(game.bullets.size()) == locked.count, "Volley count or shape disagreed with its warning");
-            for (int i = 0; i < locked.count; ++i) {
-                const auto& bullet = game.bullets[i];
-                const float angle = locked.angle + (i - (locked.count - 1) * 0.5f) * locked.spacing;
-                require(bullet.kind == locked.kind &&
-                        std::abs(bullet.velocity.x - std::cos(angle) * locked.speed) < 0.01f &&
-                        std::abs(bullet.velocity.y - std::sin(angle) * locked.speed) < 0.01f, "Projectile did not follow its telegraphed ray");
+            require(locked.pattern == (phase == 1 ? AttackPattern::Fan : AttackPattern::Ring) && locked.echo.count > 0 &&
+                    int(game.bullets.size()) == locked.count + locked.echo.count, "Volley layers or shape disagreed with its warning");
+            int shot = 0;
+            const VolleyRays first{locked.count, locked.kind, locked.angle, locked.spacing, locked.speed};
+            for (const auto& rays : {first, locked.echo}) {
+                for (int i = 0; i < rays.count; ++i) {
+                    const auto& bullet = game.bullets[shot++];
+                    const float angle = rays.angle + (i - (rays.count - 1) * 0.5f) * rays.spacing;
+                    require(bullet.kind == rays.kind &&
+                            std::abs(bullet.velocity.x - std::cos(angle) * rays.speed) < 0.01f &&
+                            std::abs(bullet.velocity.y - std::sin(angle) * rays.speed) < 0.01f, "Projectile did not follow its telegraphed ray");
+                }
             }
             if (phase == 1) {
                 const auto origin = game.enemies.front().pos;
@@ -222,12 +266,15 @@ void checkBossWait(Game game) {
             game.enemies.front().hp == maxHp, "Boss lost health or progressed without player attacks");
 }
 
-void checkFullClear() {
+void checkFullClear(float width) {
     Game game;
+    game.setFieldWidth(width);
     start(game);
     int sectors = 1, phases = 0;
-    for (int tick = 0; tick < 240 * 60 && game.screen == Screen::Playing; ++tick) {
+    std::vector<std::size_t> streetCounts, bossCounts;
+    for (int tick = 0; tick < 150 * 60 && game.screen == Screen::Playing; ++tick) {
         game.update(Tick, pilot(game));
+        (game.sector == 4 ? bossCounts : streetCounts).push_back(game.bullets.size());
         for (const Event& event : game.events) {
             if (event.kind == EventKind::SectorChange)
                 require(game.sector == ++sectors, "Sector order skipped or repeated a sector");
@@ -240,7 +287,15 @@ void checkFullClear() {
     }
     require(game.screen == Screen::Victory && phases == 3 && sectors == 4, "Pilot could not clear all sectors and boss phases");
     require(game.player.score > 10000 && game.player.lives > 0, "Clear did not award score or preserve a surviving player");
-    std::cout << "Cleared in " << game.elapsed << " s with " << game.player.lives
+    if (width == FieldWidth) {
+        std::sort(streetCounts.begin(), streetCounts.end());
+        std::sort(bossCounts.begin(), bossCounts.end());
+        require(streetCounts[streetCounts.size()/2] >= 30 && streetCounts.back() >= 100,
+                "Street combat lost its sustained overlapping volleys");
+        require(bossCounts[bossCounts.size()/2] >= 65 && bossCounts.back() >= 155,
+                "Boss patterns lost their sustained density");
+    }
+    std::cout << "Width " << width << ": cleared in " << game.elapsed << " s with " << game.player.lives
               << " lives, " << game.player.grazes << " grazes and " << game.player.score << " points.\n";
 }
 }  // namespace
@@ -249,8 +304,10 @@ int main() {
     try {
         checkControlsAndDamage();
         checkResize();
+        checkOpeningPace();
         checkAttackTells();
-        checkFullClear();
+        checkFullClear(FieldWidth);
+        checkFullClear(480.0f);
     } catch (const std::exception& error) {
         std::cerr << "Gameplay test failed: " << error.what() << '\n';
         return 1;

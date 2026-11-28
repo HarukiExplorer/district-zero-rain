@@ -9,7 +9,9 @@ inline constexpr float FieldHeight = 640.0f;
 inline constexpr float FieldWidth = FieldHeight * 16.0f / 9.0f;
 inline constexpr float PlayerHitRadius = 3.0f;
 inline constexpr float PlayerGrazeRadius = 18.0f;
-inline constexpr float SectorDuration = 39.0f;
+inline constexpr float SectorDuration = 28.0f;
+inline constexpr float PlayerCruiseSpeed = 420.0f;
+inline constexpr float PlayerFocusSpeed = 135.0f;
 
 struct Vec2 { float x{}, y{}; };
 
@@ -17,6 +19,11 @@ enum class Screen { Title, Playing, Paused, GameOver, Victory };
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
+struct VolleyRays {
+    int count{};
+    BulletKind kind{};
+    float angle{}, spacing{}, speed{};
+};
 struct AttackTell {
     AttackPattern pattern{AttackPattern::None};
     BulletKind kind{};
@@ -25,6 +32,8 @@ struct AttackTell {
     float gateX{}, gateHalfWidth{};      // Curtain bullets skip this horizontal opening.
     float progress{}, duration{};        // 0..1 and seconds.
     float speed{}, interval{};           // Projectile speed and time to the next volley.
+    VolleyRays echo{};                   // Second set of rays, locked at the same time.
+    int curtainRows{1};                  // Each row leaves the advertised gate open.
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver };
