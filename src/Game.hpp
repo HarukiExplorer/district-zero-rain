@@ -9,13 +9,15 @@ inline constexpr float FieldHeight = 640.0f;
 inline constexpr float FieldWidth = FieldHeight * 16.0f / 9.0f;
 inline constexpr float PlayerHitRadius = 3.0f;
 inline constexpr float PlayerGrazeRadius = 18.0f;
+inline constexpr int FinalSector = 5;
+inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
 inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
 
 struct Vec2 { float x{}, y{}; };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue };
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
@@ -38,10 +40,10 @@ struct AttackTell {
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver };
 
-// Movement and fire are held. start, pause and bomb are pressed edges.
+// Movement and fire are held. start, pause, bomb and advance are pressed edges.
 struct Input {
     float moveX{}, moveY{};
-    bool fire{}, focus{}, bomb{}, start{}, pause{};
+    bool fire{}, focus{}, bomb{}, start{}, pause{}, advance{};
 };
 
 struct Player {
@@ -78,7 +80,8 @@ public:
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Player player{};
-    int sector{1};             // 1..3 streets, 4 boss arena
+    int sector{1};             // Four districts, then the Sentinel's cathedral.
+    int dialogueLine{};        // Zero-based index into dialogueFor(sector).
     int bossPhase{};           // 0 until boss, then 1..3
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<Enemy> enemies;
@@ -88,6 +91,7 @@ public:
 
 private:
     std::uint32_t seed_{};
+    bool advanceHeld_{};
     int formation_{};
     float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{};
 

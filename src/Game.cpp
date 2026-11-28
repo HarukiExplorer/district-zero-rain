@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "CampaignDialogue.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,8 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     enemy.pos = enemy.origin = origin;
     enemy.variant = variant;
     enemy.shotTimer = 0.76f + 0.16f * static_cast<float>(variant % 4);
+    if (sector == 4 && kind == EnemyKind::Relay)
+        enemy.shotTimer = 0.95f;
     switch (kind) {
     case EnemyKind::Scout:  enemy.maxHp = 2 + sector; enemy.radius = 13.0f; break;
     case EnemyKind::Lancer: enemy.maxHp = 5 + sector * 2; enemy.radius = 17.0f; break;
@@ -90,7 +93,6 @@ void Game::startRun() {
     *this = Game{};
     setFieldWidth(width);
     seed_ = 0x7453554bu;
-    screen = Screen::Playing;
     player.invulnerable = 2.0f;
     enterSector(1);
     events.push_back({EventKind::Start, player.pos});
@@ -98,29 +100,40 @@ void Game::startRun() {
 
 void Game::enterSector(int number) {
     sector = number;
+    screen = Screen::Dialogue;
+    dialogueLine = 0;
     sectorTime = 0.0f;
     formation_ = 0;
-    nextFormation_ = 0.12f;
+    nextFormation_ = RadioWindow;
     enemies.clear();
     bullets.clear();
+    shots.clear();
+    bombFlash = 0.0f;
+    player.firing = player.focused = false;
     if (sector > 1) {
         player.score += 1000;
         player.bombs = std::min(player.bombs + 1, 3);
         events.push_back({EventKind::SectorChange, player.pos});
     }
-    if (sector == 4) {
-        bossPhase = 1;
-        bossPhaseTime_ = 0.0f;
-        phaseBreak = 1.9f;
-        enemies.push_back(makeEnemy(EnemyKind::Boss, {fieldWidth * 0.5f, -60.0f}, 0, sector));
-        events.push_back({EventKind::BossPhase, {fieldWidth * 0.5f, 100.0f}});
-    }
 }
 
 void Game::update(float dt, const Input& input) {
     events.clear();
+    const bool advanceLine = input.advance && !advanceHeld_;
+    advanceHeld_ = input.advance;
     if (screen == Screen::Title || screen == Screen::GameOver || screen == Screen::Victory) {
-        if (input.start) startRun();
+        if (input.start) {
+            startRun();
+            advanceHeld_ = input.advance;
+        }
+        return;
+    }
+    if (screen == Screen::Dialogue) {
+        if (advanceLine) {
+            const auto lines = dialogueFor(sector);
+            if (dialogueLine + 1 < static_cast<int>(lines.size())) ++dialogueLine;
+            else screen = Screen::Playing;
+        }
         return;
     }
     if (screen == Screen::Paused) {
@@ -149,9 +162,19 @@ void Game::update(float dt, const Input& input) {
 void Game::advance(float dt, const Input& input) {
     elapsed += dt;
     sectorTime += dt;
-    if (sector < 4 && sectorTime >= SectorDuration) enterSector(sector + 1);
-    if (sector < 4 && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f)
+    if (sector < FinalSector && sectorTime >= SectorDuration) {
+        enterSector(sector + 1);
+        return;
+    }
+    if (sector < FinalSector && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f)
         spawnFormation();
+    if (sector == FinalSector && bossPhase == 0 && sectorTime >= RadioWindow) {
+        bossPhase = 1;
+        bossPhaseTime_ = 0.0f;
+        phaseBreak = 1.9f;
+        enemies.push_back(makeEnemy(EnemyKind::Boss, {fieldWidth * 0.5f, -60.0f}, 0, sector));
+        events.push_back({EventKind::BossPhase, {fieldWidth * 0.5f, 100.0f}});
+    }
 
     phaseBreak = std::max(0.0f, phaseBreak - dt);
     bombFlash = std::max(0.0f, bombFlash - dt);
@@ -172,7 +195,7 @@ void Game::advance(float dt, const Input& input) {
         }
         events.push_back({EventKind::PlayerShot, player.pos});
     }
-    if (sector == 4 && phaseBreak == 0.0f) bossPhaseTime_ += dt;
+    if (bossPhase > 0 && phaseBreak == 0.0f) bossPhaseTime_ += dt;
     moveEnemies(dt);
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt);
@@ -194,7 +217,7 @@ void Game::spawnFormation() {
     if (sector == 1) {
         // V formations alternate with solo enemies so the player can learn each attack in isolation.
         switch (wave % 4) {
-        case 0: wedge(240.0f, 5); break;
+        case 0: wedge(240.0f, wave == 0 ? 3 : 5); break;
         case 1: spawn(EnemyKind::Lancer, 145.0f, -24.0f, 0); spawn(EnemyKind::Lancer, 335.0f, -65.0f, 1); break;
         case 2: wedge(175.0f, 4); break;
         case 3: spawn(EnemyKind::Relay, 275.0f, -27.0f, 0); break;
@@ -220,7 +243,7 @@ void Game::spawnFormation() {
             break;
         }
         nextFormation_ += 2.8f;
-    } else {
+    } else if (sector == 3) {
         // Paired relay crossfire and wide lancer screens leave different lanes open each wave.
         switch (wave % 4) {
         case 0:
@@ -238,6 +261,28 @@ void Game::spawnFormation() {
             break;
         }
         nextFormation_ += 2.55f;
+    } else {
+        // A switching relay closes the floodgate. Learn its single clear lane
+        // before crossing the flanking guns and the cathedral's double gates.
+        switch (wave % 4) {
+        case 0:
+            spawn(EnemyKind::Relay, 174.0f, -29.0f, 0);
+            break;
+        case 1:
+            spawn(EnemyKind::Lancer, 95.0f, -28.0f, 0);
+            spawn(EnemyKind::Lancer, 385.0f, -82.0f, 1);
+            break;
+        case 2:
+            spawn(EnemyKind::Relay, 306.0f, -26.0f, 0);
+            spawn(EnemyKind::Scout, 207.0f, -62.0f, 1);
+            spawn(EnemyKind::Scout, 405.0f, -62.0f, 2);
+            break;
+        case 3:
+            wedge(156.0f, 4);
+            spawn(EnemyKind::Lancer, 357.0f, -46.0f, 4);
+            break;
+        }
+        nextFormation_ += 3.15f;
     }
 }
 
@@ -265,7 +310,8 @@ void Game::moveEnemies(float dt) {
             continue;
         }
         e.shotTimer -= dt;
-        const float duration = e.kind == EnemyKind::Boss ? (bossPhase == 2 ? 0.4f : 0.65f) :
+        const float duration = sector == 4 && e.kind == EnemyKind::Relay ? 0.8f :
+                               e.kind == EnemyKind::Boss ? (bossPhase == 2 ? 0.4f : 0.65f) :
                                (e.kind == EnemyKind::Scout ? 0.4f : 0.55f);
         if (e.shotTimer <= duration) {
             if (e.tell.pattern == AttackPattern::None) e.tell = planVolley(e, duration);
@@ -293,6 +339,19 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                       166.0f + 8.0f * sector, 1.85f,
                       {2 + sector * 2, BulletKind::Orb, aim, 0.16f, 117.0f + sector * 5.0f});
     case EnemyKind::Relay: {
+        if (sector == 4) {
+            if (n % 2 != 0)
+                return radial(AttackPattern::Fan, BulletKind::Orb, 7, aim, 0.21f, 135.0f, 1.75f);
+            const bool openingGate = e.variant == 0 && n == 0;
+            const float halfGap = std::min(openingGate ? 88.0f : 72.0f, fieldWidth * 0.35f);
+            // The first opening meets the pilot. Later gates alternate a short
+            // sidestep from their locked position, even on ultrawide windows.
+            const float sideStep = (e.variant + n) % 4 == 0 ? -94.0f : 94.0f;
+            const float target = openingGate ? player.pos.x : player.pos.x + sideStep;
+            const float gate = std::clamp(target, halfGap, fieldWidth - halfGap);
+            return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gate,
+                    halfGap, 0.0f, duration, openingGate ? 133.0f : 148.0f, 1.85f, {}, 1};
+        }
         const int count = 10 + sector * 4;
         const float twist = n * 0.24f;
         return radial(AttackPattern::Ring, BulletKind::Orb, count, Pi * 0.5f + twist, Tau / count,
