@@ -4,7 +4,7 @@
 
 [![「ケルトの弾幕」と実際の戦闘映像による公式PV](media/DistrictZeroRain-PV.jpg)](https://github.com/HarukiExplorer/district-zero-rain/releases/latest/download/DistrictZeroRain-PV.mp4)
 
-道中のテーマ曲は「ケルトの弾幕」。3つの区域を通して流れ、ボスの登場で戦闘曲に切り替わります。ウィンドウを広げると飛べる範囲も広がります。[ボス戦のスクリーンショット](media/Gameplay.jpg)
+道中のテーマ曲は「ケルトの弾幕」。3つの区域を通して流れ、ボスの登場で戦闘曲に切り替わります。ウィンドウを広げると飛べる範囲も広がります。[旧市街の戦闘画面](media/Gameplay.jpg)
 
 ## 遊ぶ
 
