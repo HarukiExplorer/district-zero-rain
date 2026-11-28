@@ -1,0 +1,6 @@
+/bin/
+/Cache/
+/Logs/
+/.vs/
+/out/
+/CMakeUserPresets.json
