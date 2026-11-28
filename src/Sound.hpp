@@ -1,0 +1,28 @@
+#pragma once
+
+#include <memory>
+
+namespace Tsukino::EngineIntegration { struct EngineContext; }
+
+namespace neon {
+
+class Game;
+
+class Sound {
+public:
+    explicit Sound(Tsukino::EngineIntegration::EngineContext& context);
+    ~Sound();
+    Sound(const Sound&) = delete;
+    Sound& operator=(const Sound&) = delete;
+
+    // Call once after each simulation tick, while its events are still available.
+    void update(const Game& game, float deltaTime = 1.0f / 60.0f);
+    void toggleMute();
+    bool muted() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace neon
