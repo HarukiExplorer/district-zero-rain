@@ -116,13 +116,17 @@ struct StoryEnding {
 };
 
 inline constexpr StoryEnding endingFor(StoryState story) {
-    if (story.carriageVoice && story.gateLink)
+    switch (story.ending()) {
+    case Ending::FirstTrain:
         return {"折り返しの始発", "夜明け、最終列車が榊を迎えに戻った。七両目の扉が開く。", "「お疲れさま」。返事の代わりに、榊は手すりを二度叩いた。"};
-    if (story.carriageVoice)
+    case Ending::Voices:
         return {"七両目の声", "律は最後の名前まで聞き取り、避難記録を書き直した。", "余白に「榊、迎えに行く」と書き、凪と二人で駅を出た。"};
-    if (story.gateLink)
+    case Ending::Knocks:
         return {"二度のノック", "凪が変電所の扉を二度叩くと、内側からも二度、音がした。", "榊は油のついた手を差し出す。「七両目、みんな乗れたかい」"};
-    return {"朝の点呼", "堤防の駅で甲斐は白紙の乗車簿を開き、一人ずつ名前を聞いた。", "凪は変電所の前に機体を降ろす。朝の雨の中、返事を待つ。"};
+    case Ending::RollCall:
+        return {"朝の点呼", "堤防の駅で甲斐は白紙の乗車簿を開き、一人ずつ名前を聞いた。", "凪は変電所の前に機体を降ろす。朝の雨の中、返事を待つ。"};
+    }
+    return {};
 }
 
 } // namespace neon

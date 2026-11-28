@@ -21,16 +21,36 @@ constexpr AudioBus EffectsBus = 2;
 
 enum Clip : std::size_t {
     Skyline, CelticDanmaku, Core1, Core2, Core3, Sunrise, Aftermath,
+    OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral,
+    RollCallMusic, VoicesMusic, KnocksMusic, FirstTrainMusic,
     Pulse, Tracer, Shatter, NearMiss, Overload, Breach, Signal, Redline,
-    Transmission, Blackout, Hold, Resume, ClipCount
+    Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
     "core-1.flac", "core-2.flac", "core-3.flac", "sunrise.flac", "aftermath.flac",
+    "stage-01.wav", "stage-02.wav", "stage-03.wav", "stage-04.wav", "stage-05.wav",
+    "ending-rollcall.wav", "ending-voices.wav", "ending-knocks.wav", "ending-first-train.wav",
     "pulse.wav", "tracer.wav", "shatter.wav", "near-miss.wav", "overload.wav",
     "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
-    "hold.wav", "resume.wav"
+    "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav"
 };
+
+Clip composerTrack(const Game& game) {
+    if (game.screen == Screen::Victory) {
+        switch (game.story.ending()) {
+        case Ending::RollCall: return RollCallMusic;
+        case Ending::Voices: return VoicesMusic;
+        case Ending::Knocks: return KnocksMusic;
+        case Ending::FirstTrain: return FirstTrainMusic;
+        }
+    }
+    if (game.screen == Screen::Dialogue || game.screen == Screen::Playing || game.screen == Screen::Paused) {
+        constexpr std::array<Clip, FinalSector> stages{OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral};
+        return stages.at(game.sector - 1);
+    }
+    return ClipCount;
+}
 
 Clip soundtrack(const Game& game) {
     switch (game.screen) {
@@ -48,10 +68,11 @@ Clip soundtrack(const Game& game) {
 }
 
 struct Effect { Clip clip; float cooldown; };
-Effect cue(EventKind event) {
+Effect cue(EventKind event, SignalKind signal) {
     switch (event) {
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, .15f};
+    case EventKind::SignalAcquired: return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, .15f};
     case EventKind::PlayerShot: return {Pulse, .052f};
     case EventKind::EnemyShot: return {Tracer, .16f};
     case EventKind::Destroy: return {Shatter, .070f};
@@ -84,7 +105,9 @@ struct Sound::Impl {
     }
 
     void advanceMusic(const Game& game, float dt) {
-        const Clip next = soundtrack(game);
+        const Clip custom = composerTrack(game);
+        const Clip next = custom != ClipCount && clips[custom] && mixer->IsPrepared(*clips[custom]) ?
+            custom : soundtrack(game);
         // Prepare streams ahead of a sector change. Until its first frames are
         // ready, let the existing track finish the phrase it is playing.
         if (!clips[next] || !mixer->IsPrepared(*clips[next])) return;
@@ -119,7 +142,9 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
     const auto directory = Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Audio";
 #endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
-        const auto handle = context.assetManager->Load(directory / Files[i]);
+        const auto path = directory / Files[i];
+        if (i >= OldQuarter && i <= FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) continue;
+        const auto handle = context.assetManager->Load(path);
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
         if (impl_->clips[i]) impl_->mixer->Prepare(*impl_->clips[i]);
     }
@@ -146,7 +171,7 @@ void Sound::update(const Game& game, float deltaTime) {
     for (float& cooldown : impl_->cooldowns) cooldown = std::max(0.0f, cooldown - dt);
     if (impl_->muted) return;
     for (const auto& event : game.events) {
-        const auto [clip, cooldown] = cue(event.kind);
+        const auto [clip, cooldown] = cue(event.kind, game.signal.kind);
         if (clip == ClipCount || !impl_->clips[clip] || impl_->cooldowns[clip] > 0) continue;
         impl_->mixer->Play(*impl_->clips[clip], false, 1.0f, EffectsBus);
         impl_->cooldowns[clip] = cooldown;
