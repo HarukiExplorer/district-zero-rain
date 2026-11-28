@@ -19,6 +19,8 @@ inline constexpr float SignalClose = 23.0f;
 inline constexpr float SignalHold = 0.8f;
 inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
+inline constexpr float GrazeWindow = 2.0f;
+inline constexpr float DeathbombWindow = 0.11f;
 
 struct Vec2 { float x{}, y{}; };
 
@@ -31,7 +33,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear };
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
@@ -52,7 +54,8 @@ struct AttackTell {
     int curtainRows{1};                  // Each row leaves the advertised gate open.
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
-                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired };
+                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
+                       GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear };
 
 // Movement and fire are held. start, pause, bomb and advance are pressed edges.
 struct Input {
@@ -65,6 +68,14 @@ struct Player {
     int lives{3}, bombs{3}, score{}, grazes{};
     float invulnerable{};
     bool focused{}, firing{};
+    int grazeChain{}, bestGrazeChain{};
+    float chainTime{}, deathbombTime{}; // Remaining simulation seconds; both freeze while paused.
+    int grazeMultiplier() const {
+        if (grazeChain >= 10) return 4;
+        if (grazeChain >= 6) return 3;
+        return grazeChain >= 3 ? 2 : 1;
+    }
+    void resetGrazeChain() { grazeChain = 0; chainTime = 0.0f; }
 };
 
 struct Enemy {
@@ -74,6 +85,7 @@ struct Enemy {
     float radius{}, age{}, shotTimer{}, flash{};
     bool retreat{};
     AttackTell tell{};
+    bool impactSent{};
 };
 
 struct EnemyBullet {
@@ -84,15 +96,19 @@ struct EnemyBullet {
 };
 
 struct PlayerShot { Vec2 pos{}, velocity{}; };
-struct Event { EventKind kind{}; Vec2 pos{}; };
+struct Event { EventKind kind{}; Vec2 pos{}; int value{}; }; // GrazeTier carries the new multiplier.
 
 class Game {
 public:
     // Call on a fixed timestep (1/60 s recommended). Events describe this call only.
     void update(float dt, const Input& input);
     void setFieldWidth(float width);
+    // Start the selected 1-based stage with a fresh ship and local practice score.
+    void startPractice(int number);
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
+    bool practice{};
+    int practiceSector{1};
     Player player{};
     StoryState story{};
     SignalObjective signal{};
@@ -107,12 +123,12 @@ public:
 
 private:
     std::uint32_t seed_{};
-    bool advanceHeld_{};
+    bool advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{};
     float signalGrace_{};
 
-    void startRun();
+    void startRun(int number, bool isPractice);
     void enterSector(int number);
     void advance(float dt, const Input& input);
     void spawnFormation();

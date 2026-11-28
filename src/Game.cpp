@@ -19,6 +19,18 @@ bool overlaps(Vec2 a, Vec2 b, float radius) {
     return distanceSquared(a, b) <= radius * radius;
 }
 
+// The shot's end is inside the target. Find where this step first touched it.
+Vec2 impactPosition(Vec2 start, Vec2 end, Vec2 center, float radius) {
+    const Vec2 d{end.x - start.x, end.y - start.y};
+    const float outsideBy = distanceSquared(start, center) - radius * radius;
+    const float lengthSquared = d.x * d.x + d.y * d.y;
+    if (outsideBy <= 0.0f || lengthSquared == 0.0f) return start;
+    const float dot = (start.x - center.x) * d.x + (start.y - center.y) * d.y;
+    const float disc = std::max(0.0f, dot * dot - lengthSquared * outsideBy);
+    const float t = std::clamp((-dot - std::sqrt(disc)) / lengthSquared, 0.0f, 1.0f);
+    return {start.x + d.x * t, start.y + d.y * t};
+}
+
 bool outside(Vec2 p, float margin, float width) {
     return p.x < -margin || p.x > width + margin ||
            p.y < -margin || p.y > FieldHeight + margin;
@@ -89,14 +101,22 @@ float Game::jitter() {
     return static_cast<float>(seed_ >> 8) / 16777216.0f - 0.5f;
 }
 
-void Game::startRun() {
+void Game::startPractice(int number) {
+    startRun(std::clamp(number, 1, FinalSector), true);
+    screen = Screen::Playing;
+    sectorTime = RadioWindow - 1.0f;
+}
+
+void Game::startRun(int number, bool isPractice) {
     const float width = fieldWidth;
     *this = Game{};
     setFieldWidth(width);
+    practice = isPractice;
+    practiceSector = number;
     seed_ = 0x7453554bu;
     player.invulnerable = 2.0f;
-    enterSector(1);
-    events.push_back({EventKind::Start, player.pos});
+    enterSector(number);
+    events.push_back({practice ? EventKind::SectorChange : EventKind::Start, player.pos});
 }
 
 void Game::enterSector(int number) {
@@ -106,14 +126,16 @@ void Game::enterSector(int number) {
     sectorTime = 0.0f;
     signal = {};
     signalGrace_ = 0.0f;
+    signalReceived_ = false;
     formation_ = 0;
     nextFormation_ = RadioWindow;
     enemies.clear();
     bullets.clear();
     shots.clear();
     bombFlash = 0.0f;
+    player.resetGrazeChain();
     player.firing = player.focused = false;
-    if (sector > 1) {
+    if (sector > 1 && !practice) {
         player.score += 1000;
         player.bombs = std::min(player.bombs + 1, 3);
         events.push_back({EventKind::SectorChange, player.pos});
@@ -123,11 +145,18 @@ void Game::enterSector(int number) {
 void Game::update(float dt, const Input& input) {
     events.clear();
     const bool advanceLine = input.advance && !advanceHeld_;
+    const bool bombPressed = input.bomb && !bombHeld_;
     advanceHeld_ = input.advance;
-    if (screen == Screen::Title || screen == Screen::GameOver || screen == Screen::Victory) {
+    bombHeld_ = input.bomb;
+    if (screen == Screen::Title || screen == Screen::PracticeSelect || screen == Screen::GameOver ||
+        screen == Screen::Victory || screen == Screen::PracticeClear) {
         if (input.start) {
-            startRun();
+            if (screen == Screen::PracticeSelect || (practice && screen != Screen::Title))
+                startPractice(practiceSector);
+            else
+                startRun(1, false);
             advanceHeld_ = input.advance;
+            bombHeld_ = input.bomb;
         }
         return;
     }
@@ -152,7 +181,8 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
-    if (input.bomb && player.bombs > 0) useBomb();
+    if (bombPressed && player.bombs > 0) useBomb();
+    for (auto& e : enemies) e.impactSent = false;
     // A slow render frame still runs small collision steps. Ignore time lost to a suspended window.
     float remaining = std::clamp(dt, 0.0f, 0.25f);
     while (remaining > 0.000001f && screen == Screen::Playing) {
@@ -163,10 +193,22 @@ void Game::update(float dt, const Input& input) {
 }
 
 void Game::advance(float dt, const Input& input) {
+    if (player.deathbombTime > 0.0f) {
+        // Resolve contact before ships, stage boundaries or boss health can advance.
+        player.deathbombTime = std::max(0.0f, player.deathbombTime - dt);
+        if (player.deathbombTime == 0.0f) hurtPlayer();
+        return;
+    }
     elapsed += dt;
     sectorTime += dt;
     if (sector < FinalSector && sectorTime >= SectorDuration) {
-        enterSector(sector + 1);
+        if (practice) {
+            player.resetGrazeChain();
+            screen = Screen::PracticeClear;
+            events.push_back({EventKind::PracticeClear, player.pos});
+        } else {
+            enterSector(sector + 1);
+        }
         return;
     }
     if (sector < FinalSector && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f)
@@ -182,6 +224,10 @@ void Game::advance(float dt, const Input& input) {
     phaseBreak = std::max(0.0f, phaseBreak - dt);
     bombFlash = std::max(0.0f, bombFlash - dt);
     player.invulnerable = std::max(0.0f, player.invulnerable - dt);
+    if (player.grazeChain > 0) {
+        player.chainTime -= dt;
+        if (player.chainTime <= 0.00001f) player.resetGrazeChain();
+    }
     player.focused = input.focus;
     player.firing = input.fire;
     const float length = std::max(1.0f, std::hypot(input.moveX, input.moveY));
@@ -202,7 +248,7 @@ void Game::advance(float dt, const Input& input) {
     moveEnemies(dt);
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt);
-    if (screen == Screen::Playing) updateSignal(dt);
+    if (screen == Screen::Playing && player.deathbombTime == 0.0f) updateSignal(dt);
 }
 
 void Game::updateSignal(float dt) {
@@ -214,8 +260,7 @@ void Game::updateSignal(float dt) {
         return;
     }
 
-    bool& recorded = sector == 2 ? story.carriageVoice : story.gateLink;
-    if (recorded || sectorTime < SignalOpen) return;
+    if (signalReceived_ || sectorTime < SignalOpen) return;
     if (sectorTime >= SignalClose) {
         if (signal.kind != SignalKind::None) {
             signal.expired = 0.65f;
@@ -233,7 +278,11 @@ void Game::updateSignal(float dt) {
         signalGrace_ = 0.30f;
         signal.progress += dt / SignalHold;
         if (signal.progress >= 1.0f - 0.000001f) {
-            recorded = true;
+            signalReceived_ = true;
+            if (!practice) {
+                if (sector == 2) story.carriageVoice = true;
+                else story.gateLink = true;
+            }
             signal.progress = 1.0f;
             signal.syncing = false;
             signal.confirmed = 1.6f;
@@ -361,7 +410,11 @@ void Game::moveEnemies(float dt) {
                                e.kind == EnemyKind::Boss ? (bossPhase == 2 ? 0.4f : 0.65f) :
                                (e.kind == EnemyKind::Scout ? 0.4f : 0.55f);
         if (e.shotTimer <= duration) {
-            if (e.tell.pattern == AttackPattern::None) e.tell = planVolley(e, duration);
+            if (e.tell.pattern == AttackPattern::None) {
+                e.tell = planVolley(e, duration);
+                if (e.tell.pattern == AttackPattern::Curtain)
+                    events.push_back({EventKind::CurtainWarning, {e.tell.gateX, 0.0f}});
+            }
             e.tell.progress = std::clamp(1.0f - e.shotTimer / duration, 0.0f, 1.0f);
         }
         if (e.shotTimer <= 0.0f) fireVolley(e);
@@ -469,6 +522,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
         if (e.hp <= threshold) {
             e.hp = threshold;
             ++bossPhase;
+            player.resetGrazeChain();
             phaseBreak = 1.65f;
             bossPhaseTime_ = 0.0f;
             e.volley = 0;
@@ -487,22 +541,34 @@ void Game::damageEnemy(Enemy& e, int damage) {
     case EnemyKind::Lancer: player.score += 260; break;
     case EnemyKind::Relay: player.score += 420; break;
     case EnemyKind::Boss:
-        player.score += 10000 + 1000 * player.lives;
         bullets.clear();
-        screen = Screen::Victory;
-        events.push_back({EventKind::Victory, e.pos});
+        player.resetGrazeChain();
+        if (practice) {
+            screen = Screen::PracticeClear;
+            events.push_back({EventKind::PracticeClear, e.pos});
+        } else {
+            player.score += 10000 + 1000 * player.lives;
+            screen = Screen::Victory;
+            events.push_back({EventKind::Victory, e.pos});
+        }
         break;
     }
 }
 
 void Game::updateShots(float dt) {
     std::erase_if(shots, [&](PlayerShot& shot) {
+        const Vec2 start = shot.pos;
         shot.pos.x += shot.velocity.x * dt;
         shot.pos.y += shot.velocity.y * dt;
         if (outside(shot.pos, 16.0f, fieldWidth)) return true;
         for (Enemy& e : enemies) {
             if (e.hp > 0 && e.pos.y >= 0.0f && overlaps(shot.pos, e.pos, e.radius + 3.0f)) {
+                const int oldHp = e.hp;
                 damageEnemy(e, 1);
+                if (e.hp > 0 && e.hp < oldHp && phaseBreak == 0.0f && !e.impactSent) {
+                    e.impactSent = true;
+                    events.push_back({EventKind::ShotImpact, impactPosition(start, shot.pos, e.pos, e.radius + 3.0f)});
+                }
                 return true;
             }
         }
@@ -512,28 +578,39 @@ void Game::updateShots(float dt) {
 }
 
 void Game::updateThreats(float dt) {
-    bool hit = false;
     std::erase_if(bullets, [&](EnemyBullet& b) {
         b.pos.x += b.velocity.x * dt;
         b.pos.y += b.velocity.y * dt;
-        if (outside(b.pos, 20.0f, fieldWidth)) return true;
-        if (player.invulnerable > 0.0f) return false;
-        if (overlaps(b.pos, player.pos, b.radius + PlayerHitRadius)) {
-            hit = true;
-            return true;
+        return outside(b.pos, 20.0f, fieldWidth);
+    });
+    if (player.invulnerable > 0.0f) return;
+    const auto hitsPlayer = [&](const auto& object) {
+        return overlaps(object.pos, player.pos, object.radius + PlayerHitRadius);
+    };
+    if (std::any_of(bullets.begin(), bullets.end(), hitsPlayer) ||
+        std::any_of(enemies.begin(), enemies.end(), hitsPlayer)) {
+        player.resetGrazeChain();
+        if (player.bombs > 0) {
+            player.deathbombTime = DeathbombWindow;
+            events.push_back({EventKind::CriticalContact, player.pos});
+        } else {
+            hurtPlayer();
         }
+        return;
+    }
+    for (auto& b : bullets) {
         if (!b.grazed && overlaps(b.pos, player.pos, b.radius + PlayerGrazeRadius)) {
             b.grazed = true;
+            const int previous = player.grazeMultiplier();
             ++player.grazes;
-            player.score += 50;
+            ++player.grazeChain;
+            player.bestGrazeChain = std::max(player.bestGrazeChain, player.grazeChain);
+            player.chainTime = GrazeWindow;
+            const int multiplier = player.grazeMultiplier();
+            player.score += 50 * multiplier;
             events.push_back({EventKind::Graze, b.pos});
+            if (multiplier > previous) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
         }
-        return false;
-    });
-    if (player.invulnerable <= 0.0f) {
-        for (const Enemy& e : enemies)
-            hit |= overlaps(player.pos, e.pos, e.radius + PlayerHitRadius);
-        if (hit) hurtPlayer();
     }
 }
 
@@ -553,7 +630,10 @@ void Game::hurtPlayer() {
 
 void Game::useBomb() {
     --player.bombs;
-    events.push_back({EventKind::Bomb, player.pos});
+    const bool lastChance = player.deathbombTime > 0.0f;
+    events.push_back({lastChance ? EventKind::Deathbomb : EventKind::Bomb, player.pos});
+    player.deathbombTime = 0.0f;
+    player.resetGrazeChain();
     bombFlash = 0.65f;
     player.invulnerable = std::max(player.invulnerable, 1.5f);
     bullets.clear();
