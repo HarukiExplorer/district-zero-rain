@@ -4,7 +4,7 @@
 
 **Windows x64 · 1人用 · キーボード／ゲームパッド対応 · 1周約2分**
 
-**[Windows版をダウンロード（ZIP）](https://github.com/HarukiExplorer/district-zero-rain/releases/latest/download/DistrictZeroRain-Windows-x64.zip)** · [30秒の実機PV（MP4）][trailer]
+**[Windows版をダウンロード（ZIP）](https://github.com/HarukiExplorer/district-zero-rain/releases/latest/download/DistrictZeroRain-Windows-x64.zip)** · [30秒の実機PV「センチネル決戦編」（MP4）][trailer]
 
 [![雨に濡れたコックピットで振り返るパイロットと『零番街の電子雨』のタイトル。クリックで実機PVを開く](media/DistrictZeroRain-PV.jpg)][trailer]
 
@@ -38,4 +38,4 @@
 
 『零番街の電子雨』は、tsukinokun氏のゲームエンジン **[TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine)** を使用して開発しました。道中曲は「ケルトの弾幕」。パイロット、機体、街のイラストはImageGenで制作しました。
 
-[trailer]: https://github.com/HarukiExplorer/district-zero-rain/releases/download/v1.1.0/DistrictZeroRain-PV-TitleMix.mp4
+[trailer]: https://github.com/HarukiExplorer/district-zero-rain/releases/download/v1.1.0/DistrictZeroRain-PV-BossCut.mp4
