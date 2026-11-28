@@ -14,11 +14,11 @@ inline void checkMenuGeometry() {
         const auto base = menuViewport(w, h);
         const auto select = practiceViewport(w, h);
         const auto pause = pauseViewport(w, h);
-        const auto hit = [=](Screen screen, const MenuViewport& view, const MenuButton& button) {
+        const auto hit = [=](Screen screen, const MenuViewport& view, const MenuButton& button, bool practice = false) {
             const int x = std::lround(view.x + (button.x + .5f * button.width) * view.scale);
             const int y = std::lround(view.y + (button.y + .5f * button.height) * view.scale);
             if (x < 0 || x >= w || y < 0 || y >= h) throw std::runtime_error("Menu button outside the screen");
-            return menuAt(screen, x, y, w, h);
+            return menuAt(screen, x, y, w, h, practice);
         };
         if (hit(Screen::Title, base, LaunchButton) != Command::Launch ||
             hit(Screen::Title, base, PracticeButton) != Command::OpenPractice)
@@ -28,8 +28,11 @@ inline void checkMenuGeometry() {
                 throw std::runtime_error("Practice selection opened a different sector");
         }
         if (hit(Screen::PracticeSelect, select, PracticeBackButton) != Command::ReturnToTitle ||
-            hit(Screen::PracticeClear, base, RetryButton) != Command::Launch ||
-            hit(Screen::PracticeClear, base, ResultReturnButton) != Command::ReturnToTitle)
+            hit(Screen::PracticeClear, select, RetryButton) != Command::Launch ||
+            hit(Screen::PracticeClear, select, ResultReturnButton) != Command::ReturnToTitle ||
+            hit(Screen::GameOver, select, RetryButton, true) != Command::Launch ||
+            hit(Screen::GameOver, select, ResultReturnButton, true) != Command::ReturnToTitle ||
+            hit(Screen::GameOver, base, RetryButton) != Command::Launch)
             throw std::runtime_error("Practice retry or back is unreachable");
         if (hit(Screen::Paused, pause, MusicDownButton) != Command::MusicDown ||
             hit(Screen::Paused, pause, MusicUpButton) != Command::MusicUp ||
