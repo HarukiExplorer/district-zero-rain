@@ -4,34 +4,95 @@
 #include <algorithm>
 
 namespace neon {
-enum class MenuCommand { None, Launch, Resume, ReturnToTitle };
+enum class MenuCommand {
+    None, Launch, Resume, ReturnToTitle, OpenPractice,
+    Practice1, Practice2, Practice3, Practice4, Practice5,
+    MusicDown, MusicUp, EffectsDown, EffectsUp
+};
 
 struct MenuButton {
     float x, y, width, height;
-    bool contains(float px, float py) const {
+    constexpr bool contains(float px, float py) const {
         return px >= x && px < x + width && py >= y && py < y + height;
     }
 };
 
 inline constexpr MenuButton LaunchButton{69, 540, 310, 57};
+inline constexpr MenuButton PracticeButton{398, 540, 180, 57};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
 inline constexpr MenuButton ResultReturnButton{68, 657, 182, 40};
+inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
+inline constexpr MenuButton MusicDownButton{622, 473, 45, 32};
+inline constexpr MenuButton MusicUpButton{731, 473, 45, 32};
+inline constexpr MenuButton EffectsDownButton{622, 511, 45, 32};
+inline constexpr MenuButton EffectsUpButton{731, 511, 45, 32};
+
+inline constexpr MenuButton practiceRow(int sector) {
+    return {74, 190.f + 68.f * (sector - 1), 455, 52};
+}
+
+inline constexpr int practiceStageFor(MenuCommand command) {
+    if (command < MenuCommand::Practice1 || command > MenuCommand::Practice5) return 0;
+    return 1 + static_cast<int>(command) - static_cast<int>(MenuCommand::Practice1);
+}
+
+struct MenuViewport {
+    float scale, x, y;
+    bool compact;
+};
+
+inline MenuViewport menuViewport(int width, int height, bool compact = false) {
+    const float canvasWidth = compact ? 640.f : 1280.f;
+    const float scale = std::min(width / canvasWidth, height / 720.f);
+    return {scale, (width - canvasWidth * scale) * .5f, (height - 720.f * scale) * .5f, compact};
+}
+
+inline MenuViewport practiceViewport(int width, int height) {
+    return menuViewport(width, height, width < 1.25f * height);
+}
+
+inline MenuViewport pauseViewport(int width, int height) {
+    auto view = practiceViewport(width, height);
+    if (view.compact) view.x -= 320.f * view.scale;
+    return view;
+}
 
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height) {
-    if (width <= 0 || height <= 0 || screen == Screen::Playing) return MenuCommand::None;
-    const float scale = std::min(width / 1280.f, height / 720.f);
-    const float x = (px - (width - 1280.f * scale) * .5f) / scale;
-    const float y = (py - (height - 720.f * scale) * .5f) / scale;
-    if (screen == Screen::Title && LaunchButton.contains(x, y)) return MenuCommand::Launch;
-    if (screen == Screen::Paused) {
+    if (width <= 0 || height <= 0) return MenuCommand::None;
+    auto view = menuViewport(width, height);
+    if (screen == Screen::PracticeSelect) view = practiceViewport(width, height);
+    if (screen == Screen::Paused) view = pauseViewport(width, height);
+    const float x = (px - view.x) / view.scale;
+    const float y = (py - view.y) / view.scale;
+    switch (screen) {
+    case Screen::Title:
+        if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
+        if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
+        break;
+    case Screen::PracticeSelect:
+        for (int sector = 1; sector <= FinalSector; ++sector) {
+            if (practiceRow(sector).contains(x, y))
+                return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Practice1) + sector - 1);
+        }
+        if (PracticeBackButton.contains(x, y)) return MenuCommand::ReturnToTitle;
+        break;
+    case Screen::Paused:
         if (ResumeButton.contains(x, y)) return MenuCommand::Resume;
         if (PauseReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
-    }
-    if (screen == Screen::GameOver || screen == Screen::Victory) {
+        if (MusicDownButton.contains(x, y)) return MenuCommand::MusicDown;
+        if (MusicUpButton.contains(x, y)) return MenuCommand::MusicUp;
+        if (EffectsDownButton.contains(x, y)) return MenuCommand::EffectsDown;
+        if (EffectsUpButton.contains(x, y)) return MenuCommand::EffectsUp;
+        break;
+    case Screen::PracticeClear:
+    case Screen::GameOver:
+    case Screen::Victory:
         if (RetryButton.contains(x, y)) return MenuCommand::Launch;
         if (ResultReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
+        break;
+    default: break;
     }
     return MenuCommand::None;
 }
