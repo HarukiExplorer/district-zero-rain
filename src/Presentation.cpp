@@ -425,6 +425,7 @@ struct Presentation::Impl {
     void radio(const Game& game);
     void powerBadge(float x,float y,float size,float flare);
     void powerGauge(float x,float y,float width,float height,int level);
+    void cockpitSurround(const FlightLayout& view,float width,float height,float opacity,bool maskField);
     void flightHud(const Game& game,const FlightLayout& view,int best,float instruments);
     void field(const Game& game,int best,float instruments=1.f);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
@@ -864,16 +865,52 @@ void Presentation::Impl::powerGauge(float x,float y,float width,float height,int
     }
 }
 
+void Presentation::Impl::cockpitSurround(const FlightLayout& view,float screenW,float screenH,
+                                         float opacity,bool maskField) {
+    if (opacity<=0.f) return;
+    zoom=1; originX=originY=0;
+    rect(0,0,screenW,screenH,Ink);
+    if(view.sidePanels) {
+        cover(Key,0,0,screenW,screenH,.54f,.48f,1.03f,.19f);
+        rect(0,0,view.field.x,screenH,Ink,.42f);
+        rect(view.right.x,0,view.right.width,screenH,Ink,.72f);
+        const float strokeWidth=std::max(1.f,view.scale());
+        stroke(view.field.x-strokeWidth,view.field.y-strokeWidth,view.field.width+2*strokeWidth,
+               view.field.height+2*strokeWidth,Ice,.62f);
+        for(const float edge : {view.field.x-2*strokeWidth,view.field.x+view.field.width}) {
+            rect(edge,view.field.y-strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
+            rect(edge,view.field.y+view.field.height-27*strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
+        }
+    }
+    if(!maskField) return;
+    // During the shot the city extends behind the cockpit. Reveal the glass
+    // at its final position, leaving the central ground and actors untouched.
+    fadeSpritesFrom(0,opacity);
+    const auto& field=view.field;
+    const std::array<FlightRect,4> surround{{
+        {0,0,field.x,screenH}, {field.x+field.width,0,screenW-field.x-field.width,screenH},
+        {field.x,0,field.width,field.y}, {field.x,field.y+field.height,field.width,screenH-field.y-field.height}
+    }};
+    for(const auto& band:surround) {
+        if(band.width<=0 || band.height<=0) continue;
+        Tsukino::Renderer::DrawCommand command{};
+        command.pass=Tsukino::Renderer::RenderPass::Overlay;
+        command.sortOrder=layer++;
+        command.hasClipRect=true;
+        command.clipRect=clipRect(band);
+        context->renderer->GetDrawQueue().PushSprites(command,quads);
+    }
+    quads.clear();
+}
+
 void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int best,float instruments) {
-    const float screenW=static_cast<float>(context->window->GetWidth());
+    if(instruments<=0.f) return;
     const float screenH=static_cast<float>(context->window->GetHeight());
     const auto& p=g.player;
     const auto& pilot=pilotInfo(g.pilot);
     const int sector=std::clamp(g.sector,1,FinalSector);
     zoom=1; originX=originY=0;
-    rect(0,0,screenW,screenH,Ink);
     if(!view.sidePanels) {
-        if (instruments<=0.f) return;
         const auto firstInstrument=quads.size();
         const auto& hud=view.topHud;
         zoom=std::min(hud.width/480.f,hud.height/54.f);
@@ -899,19 +936,6 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         return;
     }
 
-    // Keep the central skyline brighter than the cockpit walls.
-    cover(Key,0,0,screenW,screenH,.54f,.48f,1.03f,.19f);
-    rect(0,0,view.field.x,screenH,Ink,.42f);
-    rect(view.right.x,0,view.right.width,screenH,Ink,.72f);
-    const float strokeWidth=std::max(1.f,view.scale());
-    stroke(view.field.x-strokeWidth,view.field.y-strokeWidth,view.field.width+2*strokeWidth,
-           view.field.height+2*strokeWidth,Ice,.62f);
-    for(const float edge : {view.field.x-2*strokeWidth,view.field.x+view.field.width}) {
-        rect(edge,view.field.y-strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
-        rect(edge,view.field.y+view.field.height-27*strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
-    }
-
-    if (instruments<=0.f) return;
     const auto firstInstrument=quads.size();
     zoom=screenH/720.f;
     const float panelWidth=view.left.width/zoom;
@@ -992,7 +1016,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     code("CHAIN",right,474,13,Muted);
     code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,475,19,p.grazeChain?Gold:Ice,1);
     if(p.chainTime>0) rect(right,491,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,Gold,.85f);
-    if (!g.bossIntro.active()) bossCutIn(g,right,530,w);
+    bossCutIn(g,right,530,w);
     fadeSpritesFrom(firstInstrument,instruments);
 }
 
@@ -1147,7 +1171,8 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase) {
     if(e.kind==EnemyKind::Boss) {
         const bool sentinel=sector==FinalSector;
         const int accent=sentinel?(phase==0?0xfc5786:phase==1?0xef8ccf:Red):bossFor(sector).accent;
-        const float bank=.025f*std::sin(e.age*1.1f);
+        const float engineTime=e.age+cinematicRainTime;
+        const float bank=.025f*std::sin(engineTime*1.1f);
         if (sentinel) {
             const float orbitWidth=87.f+phase*9.f;
             arc(x,y-23,orbitWidth,12,0,2*Pi,2.6f,Vermilion,.24f);
@@ -1156,13 +1181,13 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase) {
         shape(art::Halo,x,y,178,108,accent,.25f);
         for(int side:{-1,1}) {
             const float px=x+side*49;
-            shape(art::Needle,px,y-20,9,39,accent,.32f+.14f*wave(e.age*18));
+            shape(art::Needle,px,y-20,9,39,accent,.32f+.14f*wave(engineTime*18));
             shape(art::Needle,px,y-13,3.3f,21,Paper,.69f);
         }
         const float hullW=sentinel?163.f:143.f+sector*5.f,hullH=sentinel?115.f:hullW;
         bossHull(sector,x+2,y+6,hullW,hullH,.43f,bank,Ink);
         bossHull(sector,x,y,hullW,hullH,1,bank);
-        shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(e.age*6));
+        shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(engineTime*6));
         if(e.flash>0) {
             const float f=std::min(1.f,e.flash/.075f);
             shape(art::Needle,x,y,39,2,Paper,.82f*f);
@@ -1247,7 +1272,7 @@ void Presentation::Impl::interceptor(const Game& g) {
     const auto& player=g.player;
     if(player.lives<=0) return;
     const auto pos=player.pos;
-    const float t=g.elapsed, step=t-lastFlyTime;
+    const float t=g.elapsed+cinematicRainTime, step=t-lastFlyTime;
     if(lastFlyTime<0 || step<0 || step>.18f || g.fieldWidth!=lastFieldWidth) {
         bank=0;
         exhaustDrift={};
@@ -1263,7 +1288,12 @@ void Presentation::Impl::interceptor(const Game& g) {
     lastFlyPosition=pos; lastFlyTime=t; lastFieldWidth=g.fieldWidth;
     const float cs=std::cos(bank),sn=std::sin(bank);
     const auto port=[&](float x,float y){return Vec2{pos.x+x*cs-y*sn,pos.y+x*sn+y*cs};};
-    const float alpha=player.invulnerable>0?.64f+.36f*wave(t*17):1.f;
+    // The fighter starts a protected window as the camera levels. Let its
+    // shield and hull pulse reach the same phase before that first live tick.
+    const float arming=g.bossIntro.active()
+        ? ease((g.bossIntro.progress()-.45f)/.24f)*ease((.60f-camera.blend)/.48f) : 0.f;
+    const float shield=std::max(arming,ease(player.invulnerable/.18f));
+    const float alpha=std::lerp(1.f,.64f+.36f*wave(t*17),shield);
     const float burn=.68f+.19f*wave(t*40.f)+.13f*wave(t*57.f);
     const float power=player.focused?.64f:1.f;
     const int nozzle=g.pilot==Pilot::Nagi?ArcBlue:static_cast<int>(pilotInfo(g.pilot).accent);
@@ -1294,9 +1324,9 @@ void Presentation::Impl::interceptor(const Game& g) {
             shape(art::Needle,cannon.x,cannon.y-2,1.8f,10.f*f,Paper,.85f*f,bank);
         }
     }
-    if(player.invulnerable>0) {
+    if(shield>0) {
         const float spin=t*1.35f;
-        for(int i=0;i<3;++i) arc(pos.x,pos.y,24,24,spin+2*Pi*i/3,.97f,1.25f,Teal,.37f+.18f*wave(t*7));
+        for(int i=0;i<3;++i) arc(pos.x,pos.y,24,24,spin+2*Pi*i/3,.97f,1.25f,Teal,shield*(.37f+.18f*wave(t*7)));
     }
     if(player.focused) {
         shape(art::Ring,pos.x,pos.y,38,38,Teal,.64f);
@@ -1418,12 +1448,14 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     camera.blend=0;
     if (filming) camera.frameShot(g,view,windowWidth,windowHeight);
     const auto& frame=filming?camera.frame:view.field;
-    const float dialogueExit=filming?1.f-ease(g.bossIntro.progress()/.075f):0.f;
-    const float visibility=(1.f-camera.blend)*(1.f-dialogueExit);
-    flightHud(g,view,best,instruments*visibility);
+    const float glass=ease((.96f-camera.blend)/.96f);
+    const float visibility=filming ? ease((g.bossIntro.progress()-.42f)/.25f)*ease((glass-.16f)/.83f) : 1.f;
     if (camera.blend>0) {
         originX=originY=0; zoom=1;
-        rect(0,0,windowWidth,windowHeight,Ink,camera.blend);
+        rect(0,0,windowWidth,windowHeight,Ink);
+    } else {
+        cockpitSurround(view,windowWidth,windowHeight,1.f,false);
+        flightHud(g,view,best,instruments*visibility);
     }
     flush();
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
@@ -1436,13 +1468,23 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float filmLeft=(frame.x-originX)/zoom,filmTop=(frame.y-originY)/zoom;
     const float filmWidth=frame.width/zoom,filmHeight=frame.height/zoom;
     if(atmosphere(g,background,frame)) {
-        rain(filmLeft,filmTop,filmWidth,filmHeight,30,(t+cinematicRainTime)*1.65f,.15f);
+        // Rain is attached to the flight deck. Expanding the sides exposes
+        // neighbouring streaks without reseeding those in front of the pilot.
+        const float rainTime=(t+cinematicRainTime)*1.65f;
+        rain(0,0,width,FieldHeight,30,rainTime,.15f);
+        if(camera.blend>0.f && view.sidePanels) {
+            const int count=static_cast<int>(std::ceil(-filmLeft/width));
+            for(int i=1;i<=count;++i) {
+                rain(-width*i,0,width,FieldHeight,30,rainTime+.27f*i,.15f*camera.blend);
+                rain( width*i,0,width,FieldHeight,30,rainTime+.53f*i,.15f*camera.blend);
+            }
+        }
     } else {
         rect(filmLeft,filmTop,filmWidth,filmHeight,0x112732);
         cover(artImages[background].texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
               .52f+.46f*std::cos(t*.085f),1.13f);
         rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
-        rain(filmLeft,filmTop,filmWidth,filmHeight,68,t*1.65f,.24f);
+        rain(0,0,width,FieldHeight,68,(t+cinematicRainTime)*1.65f,.24f);
     }
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+32,filmWidth,64,Ink,.65f-.35f*camera.blend);
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
@@ -1637,19 +1679,24 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         rect(left+6,28,bar-12,3,0x34424c);
         rect(left+6,28,(bar-12)*std::max(0,boss->hp)/boss->maxHp,3,guardian.accent);
     }
-    if(!filming) {
+    if(visibility>0.f) {
         radio(g);
         districtCard(g);
         bossWarning(g);
     }
-    if(!view.sidePanels && !filming) {
+    if(!view.sidePanels && visibility>0.f) {
         const float w=std::min(430.f,width-28);
         const float y=p.pos.y>FieldHeight*.52f?45.f:FieldHeight-(w<340?128.f:90.f);
         bossCutIn(g,width-w-14,y,w);
     }
     fadeSpritesFrom(firstInstrument,visibility);
-    originX=originalX; originY=originalY; zoom=originalZoom;
     flush(&frame);
+    if(camera.blend>0.f) {
+        cockpitSurround(view,windowWidth,windowHeight,glass,true);
+        flightHud(g,view,best,instruments*visibility);
+        flush();
+    }
+    originX=originalX; originY=originalY; zoom=originalZoom;
 }
 
 void Presentation::Impl::pause(const Game& g,bool muted) {
@@ -1873,7 +1920,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if(game.screen!=Screen::Paused) {
         if(game.bossIntro.active()) cinematicRainTime+=dt;
         for(auto& e:effects) e.age+=dt;
-        std::erase_if(effects,[](const auto& e){return e.age>=e.duration;});
+        std::erase_if(effects,[&](const auto& e){
+            return e.age>=e.duration || (game.bossIntro.active() && e.type==EventKind::BossPhase);
+        });
         alarm=std::max(0.f,alarm-dt);
         gunFlare=std::max(0.f,gunFlare-dt);
         powerFlash=std::max(0.f,powerFlash-dt);

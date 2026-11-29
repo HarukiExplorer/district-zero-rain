@@ -26,12 +26,14 @@ struct FlightCamera {
     void frameShot(const Game& game, const FlightLayout& layout, float screenWidth, float screenHeight) {
         const auto& normal = layout.field;
         blend = game.bossIntro.cameraBlend();
-        progress = game.bossIntro.progress();
+        progress = game.bossIntro.shotProgress();
         width = game.fieldWidth;
         const float matte = screenHeight * .065f;
-        frame = {std::lerp(normal.x, 0.f, blend), std::lerp(normal.y, matte, blend),
-                 std::lerp(normal.width, screenWidth, blend),
-                 std::lerp(normal.height, screenHeight - 2.f * matte, blend)};
+        // The lens keeps seeing the street behind both instrument panels. A
+        // shrinking scissor here cuts letters in half as it uncovers the HUD.
+        const float centreX = std::lerp(normal.x + normal.width*.5f, screenWidth*.5f, blend);
+        frame = blend > 0.f ? FlightRect{centreX-screenWidth*.5f, std::lerp(normal.y, matte, blend),
+                         screenWidth, std::lerp(normal.height, screenHeight - 2.f * matte, blend)} : normal;
         const float handedness = game.sector % 2 ? 1.f : -1.f;
         const float yaw = handedness * blend * (.18f - .26f * progress);
         const float pitch = blend * 1.16f;
