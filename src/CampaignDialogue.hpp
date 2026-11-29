@@ -56,14 +56,47 @@ inline constexpr DialogueLine cathedral[] {
     {Sentinel, "識別番号なし。復旧手順を続行する。迎撃機は退避せよ。"},
     {Nagi, "あの人の名前は榊。あの人が手を離せるまで、私はここを退かない。"},
 };
-inline constexpr std::array<std::span<const DialogueLine>, 5> scenes{
-    oldQuarter, viaduct, relayDistrict, tideworks, cathedral
+// After the Sentinel falls. The tide gate keeps its power and Sakaki can let go of the lever.
+inline constexpr DialogueLine epilogue[] {
+    {Iori, "聖堂の応答が消えた。潮門の送電、手動側に戻ってる。……榊さん、聞こえますか。"},
+    {Nagi, "もうレバーから手を離していいよ、榊さん。ここを無人だなんて、誰にも言わせない。"},
+    {Ritsu, "検問の記録は私が書き直す。零番街の在留者は零じゃない。全員の名前を書く。"},
+    {Nagi, "七両目の名簿もお願い。甲斐が乗せた人たちの名前、ちゃんと残して。"},
+    {Iori, "雨が上がる。高架の向こうが明るい。凪、帰りの航路は空けておいた。"},
+    {Nagi, "うん。帰りに、あの音を聞くって約束したから。"},
+};
+inline constexpr std::array<std::span<const DialogueLine>, 6> scenes{
+    oldQuarter, viaduct, relayDistrict, tideworks, cathedral, epilogue
+};
+
+// One line per Sentinel phase (entry, second, third), then one as it breaks apart.
+inline constexpr DialogueLine bossLines[] {
+    {Sentinel, "迎撃機を確認。避難完了区域への侵入を排除する。"},
+    {Sentinel, "在留者、零。在留者、零。……送電回線に、未登録の打音を検出。"},
+    {Nagi, "聞こえるでしょう。あれが、ここにいる人の返事だよ。"},
+    {Sentinel, "……在留者、一。潮門への送電を、継続——"},
 };
 } // namespace dialogue
 
-inline constexpr std::span<const DialogueLine> dialogueFor(int sector) {
-    if (sector < 1 || sector > static_cast<int>(dialogue::scenes.size())) return {};
-    return dialogue::scenes[sector - 1];
+// Scene 1..5 opens each district. EpilogueScene closes the campaign.
+inline constexpr int EpilogueScene = 6;
+
+inline constexpr std::span<const DialogueLine> dialogueFor(int scene) {
+    if (scene < 1 || scene > static_cast<int>(dialogue::scenes.size())) return {};
+    return dialogue::scenes[scene - 1];
+}
+
+// Text appears one character at a time. A press while it is still appearing shows the whole line.
+inline constexpr float DialogueCharacterSeconds = 0.035f;
+
+inline constexpr int characterCount(std::string_view text) {
+    int count = 0;
+    for (const char byte : text) count += (static_cast<unsigned char>(byte) & 0xC0) != 0x80;
+    return count;
+}
+
+inline constexpr float revealSeconds(std::string_view text) {
+    return characterCount(text) * DialogueCharacterSeconds;
 }
 
 inline constexpr Speaker opponentFor(int sector) {

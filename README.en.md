@@ -32,7 +32,7 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ## How to Play
 
-Extract the Windows ZIP, run `DistrictZeroRain.exe`, and choose 「出撃する」 (Sortie) on the title screen. Flight pauses during conversations; left-click to advance the dialogue one line at a time.
+Extract the Windows ZIP, run `DistrictZeroRain.exe`, and choose 「出撃する」 (Sortie) on the title screen. Flight pauses during conversations; left-click to advance the dialogue one line at a time (clicking while a line is still appearing shows it in full).
 
 <details>
 <summary>Show controls</summary>

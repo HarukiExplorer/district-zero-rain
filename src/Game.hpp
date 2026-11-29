@@ -14,6 +14,7 @@ inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
 inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
+inline constexpr float BossFinale = 3.0f;      // Seconds the Sentinel takes to break apart.
 
 struct Vec2 { float x{}, y{}; };
 
@@ -38,7 +39,7 @@ struct AttackTell {
     int curtainRows{1};                  // Each row leaves the advertised gate open.
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
-                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver };
+                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver, BossDown };
 
 // Movement and fire are held. start, pause, bomb and advance are pressed edges.
 // chooseSector is a pressed edge too: -1 or +1 steps the starting district on the title.
@@ -89,7 +90,12 @@ public:
     Player player{};
     int sector{1};             // Four districts, then the Sentinel's cathedral.
     int startSector{1};        // Chosen on the title and kept across retries.
-    int dialogueLine{};        // Zero-based index into dialogueFor(sector).
+    int dialogueLine{};        // Zero-based index into dialogueFor(scene()).
+    float dialogueAge{};       // Seconds the current line has been shown.
+    bool epilogue{};           // The closing conversation after the Sentinel falls.
+    float finale{};            // Counts down from BossFinale while the Sentinel breaks apart.
+    Vec2 wreck{};              // Where the Sentinel fell.
+    int scene() const;         // Conversation shown on the dialogue screen.
     int bossPhase{};           // 0 until boss, then 1..3
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<Enemy> enemies;
@@ -101,10 +107,11 @@ private:
     std::uint32_t seed_{};
     bool advanceHeld_{};
     int formation_{};
-    float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{};
+    float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{}, nextBlast_{};
 
     void startRun();
     void enterSector(int number);
+    void finishFinale();
     void advance(float dt, const Input& input);
     void spawnFormation();
     void moveEnemies(float dt);

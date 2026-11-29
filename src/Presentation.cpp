@@ -110,6 +110,27 @@ constexpr std::array<DistrictBrief, FinalSector> districts{{
 constexpr std::array<std::string_view,4> crewNames{
     "凪  /  迎撃機", "甲斐  /  運転士", "澪  /  通信技師", "榊  /  変電所長"
 };
+// What the pilot hears as the signal is lost over each district.
+constexpr std::array<std::string_view,FinalSector> lostSignal{
+    "汽笛が遠ざかる。七両目の扉は、まだ開いたままだ。",
+    "高架の送電が落ちた。尾灯が雨の中で止まっている。",
+    "変電所への回線に、雨の音だけが残った。",
+    "潮門のレバーを叩く音が、一度だけ聞こえた。",
+    "聖堂の声が、零番街を無人と読み上げた。"
+};
+
+std::string_view firstCharacters(std::string_view text,int count) {
+    std::size_t at=0;
+    while (at<text.size() && count>0) {
+        ++at;
+        while (at<text.size() && (static_cast<unsigned char>(text[at])&0xC0)==0x80) ++at;
+        --count;
+    }
+    return text.substr(0,at);
+}
+int speakerInk(Speaker speaker) {
+    return speaker==Speaker::Nagi?Teal:speaker==Speaker::Sentinel?Pink:Gold;
+}
 
 }
 
@@ -136,6 +157,15 @@ struct Presentation::Impl {
     MenuCommand hover{MenuCommand::None};
     int dialogueSector{}, lastDialogueLine{-1};
     float lineAge{};
+    float shake{}, shakePower{};     // Remaining seconds and peak offset of the field camera shake.
+    int seenBossPhase{};
+    float bossClock{};               // Seconds since the Sentinel entered its current phase.
+
+    void kick(float seconds,float power) {
+        if (shake<=0) shakePower=0;
+        shake=std::max(shake,seconds);
+        shakePower=std::max(shakePower,power);
+    }
 
     ~Impl() {
         if (resources && atlas.IsValid()) resources->DestroyTexture(atlas);
@@ -319,6 +349,10 @@ struct Presentation::Impl {
     void interceptor(const Game& game);
     bool atmosphere(const Game& game, Art background);
     void modal(const Game& game,int best);
+    void districtCard(const Game& game);
+    void bossWarning(const Game& game);
+    void bossCutIn(const Game& game);
+    void wreck(const Game& game);
     void event(const Event& e);
     void render(const Game& game,float dt,int best,bool muted);
 };
@@ -375,9 +409,10 @@ void Presentation::Impl::title(const Game& game,int best,bool muted) {
 }
 
 void Presentation::Impl::dialogue(const Game& g,float dt) {
-    const auto lines=dialogueFor(g.sector);
+    const auto lines=dialogueFor(g.scene());
     if (lines.empty()) return;
     const int district=std::clamp(g.sector,1,FinalSector)-1;
+    const bool closing=g.epilogue;
     const int index=std::clamp(static_cast<int>(g.dialogueLine),0,static_cast<int>(lines.size())-1);
     const auto& script=lines[index];
     if (dialogueSector!=g.sector || lastDialogueLine!=index) {
@@ -389,9 +424,13 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
     }
     const float settled=ease(lineAge/.18f);
     const auto& location=districts[district];
-    const auto opponent=opponentFor(g.sector);
+    // The figure opposite Nagi is whoever last spoke to her in this scene.
+    auto opponent=opponentFor(g.scene());
+    for (int i=index;i>=0;--i)
+        if (lines[i].speaker!=Speaker::Nagi) { opponent=lines[i].speaker; break; }
     const bool nagiSpeaks=script.speaker==Speaker::Nagi;
-    const int colorKey=nagiSpeaks?Teal:opponent==Speaker::Sentinel?Pink:Gold;
+    const int colorKey=speakerInk(script.speaker);
+    const int badgeInk=closing?Teal:location.accent;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
     const float previousX=originX, previousY=originY, previousZoom=zoom;
@@ -410,7 +449,8 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
     rect(x,y,w,h,Ink);
-    cover(backgrounds[district],x,y,w,h,.5f,.45f,1.08f,.78f);
+    const Art scenery=closing?(artImages[Dawn].texture.IsValid()?Dawn:Spire):backgrounds[district];
+    cover(scenery,x,y,w,h,.5f,.45f,1.08f+(closing?.03f*ease(lineAge/6.f):0.f),.78f);
     rect(x,y,w,h,Ink,.30f);
     rain(0,0,stageWidth,720,35,clock,.12f);
     shape(art::FadeY,stageWidth*.5f,72,stageWidth,144,Ink,.67f);
@@ -434,22 +474,37 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
         standing(adversary,right,true);
     }
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
-    rect(badgeX,badgeY,5,39,location.accent,.95f);
-    rect(badgeX+5,badgeY,218,39,Ink,.83f);
-    code(digits(g.sector,2)+" / "+digits(FinalSector,2),badgeX+17,badgeY+24,13,location.accent);
-    text(location.name,badgeX+83,badgeY+27,20,Paper);
+    rect(badgeX,badgeY,5,39,badgeInk,.95f);
+    rect(badgeX+5,badgeY,closing?248.f:218.f,39,Ink,.83f);
+    if (closing) {
+        code("EPILOGUE",badgeX+17,badgeY+24,13,badgeInk);
+        text("夜明けの零番街",badgeX+103,badgeY+27,20,Paper);
+    } else {
+        code(digits(g.sector,2)+" / "+digits(FinalSector,2),badgeX+17,badgeY+24,13,badgeInk);
+        text(location.name,badgeX+83,badgeY+27,20,Paper);
+    }
     rect(margin,panelY,panelWidth,panelHeight,Ink,.96f);
     rect(margin,panelY,panelWidth,1,Ice,.43f);
     rect(margin,panelY,6,panelHeight,colorKey,.91f);
     text(speakerName(script.speaker),margin+padding,panelY+36,22,colorKey);
-    wrapped(script.text,margin+padding,panelY+81,panelWidth-2*padding-(narrow?12.f:34.f),
-            bodySize,bodySize+10,.86f+.14f*settled);
+    // Characters appear at the pace the simulation reveals them, so a press always shows the whole line.
+    const int shown=static_cast<int>(g.dialogueAge/DialogueCharacterSeconds);
+    const bool revealed=shown>=characterCount(script.text);
+    wrapped(revealed?script.text:firstCharacters(script.text,shown),margin+padding,panelY+81,
+            panelWidth-2*padding-(narrow?12.f:34.f),bodySize,bodySize+10,.86f+.14f*settled);
     const float hintY=panelY+panelHeight-22;
     const float hintX=margin+panelWidth-padding-13;
-    text("クリック / Enter / A　次へ",hintX,hintY,narrow?16.f:15.f,Ice,Type::Japanese,1);
-    const float chevron=hintX+9+2*wave(clock*3.f);
-    line(chevron,hintY-11,chevron+6,hintY-6,1.4f,colorKey);
-    line(chevron+6,hintY-6,chevron,hintY-1,1.4f,colorKey);
+    text("クリック / Enter / A　次へ",hintX,hintY,narrow?16.f:15.f,Ice,Type::Japanese,1,revealed?1.f:.38f);
+    if (revealed) {
+        const float chevron=hintX+9+2*wave(clock*3.f);
+        line(chevron,hintY-11,chevron+6,hintY-6,1.4f,colorKey);
+        line(chevron+6,hintY-6,chevron,hintY-1,1.4f,colorKey);
+    }
+    // Each scene opens from black; the epilogue opens from the white of the Sentinel's last flash.
+    if (index==0) {
+        const float cut=1.f-ease(g.dialogueAge/(closing?1.1f:.45f));
+        rect(x,y,w,h,closing?Paper:Ink,cut);
+    }
     originX=previousX; originY=previousY; zoom=previousZoom;
 }
 
@@ -524,13 +579,15 @@ void Presentation::Impl::event(const Event& e) {
     float duration{};
     switch(e.kind) {
     case EventKind::Start:
-        effects.clear(); alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; return;
+        effects.clear(); alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::EnemyShot: duration=.13f; break;
-    case EventKind::PlayerHit: duration=.82f; alarm=.42f; bank=0; lastFlyTime=-1; break;
+    case EventKind::PlayerHit: duration=.82f; alarm=.42f; bank=0; lastFlyTime=-1; kick(.38f,7.f); break;
     case EventKind::Destroy: duration=.41f; break;
     case EventKind::Graze: duration=.28f; break;
-    case EventKind::Bomb: duration=.75f; pulseCenter=e.pos; break;
+    case EventKind::Bomb: duration=.75f; pulseCenter=e.pos; kick(.24f,3.5f); break;
+    case EventKind::BossPhase: duration=.95f; kick(.55f,7.f); break;
+    case EventKind::BossDown: duration=1.4f; kick(BossFinale*.85f,11.f); break;
     default: return;
     }
     effects.push_back({e.kind,e.pos,0,duration,++seed});
@@ -783,8 +840,13 @@ void Presentation::Impl::field(const Game& g) {
     }
     shape(art::FadeY,middle,32,width,64,Ink,.65f);
     shape(art::FadeY,middle,FieldHeight-21,width,42,Ink,.38f,Pi);
-    launch(g);
+    // Shake the world, not the instruments: HUD, radio and captions stay still.
+    const float tremor=g.screen==Screen::Paused?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
+    const float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
+    const float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
     flightHud(g);
+    originX=shakeX; originY=shakeY;
+    launch(g);
 
     for(const auto& s:g.shots) {
         const float a=std::atan2(s.velocity.y,s.velocity.x)+Pi*.5f;
@@ -795,6 +857,7 @@ void Presentation::Impl::field(const Game& g) {
         enemyCraft(e,phase);
         warning(e,width);
     }
+    wreck(g);
     const auto& p=g.player;
     interceptor(g);
     // Keep hostile cores on top of ship art, fire and explosions even in dense patterns.
@@ -814,6 +877,17 @@ void Presentation::Impl::field(const Game& g) {
                 const float a=e.seed*1.3f+i*2.1f;
                 line(x+5*std::cos(a),y+5*std::sin(a),x+(7+12*u)*std::cos(a),y+(7+12*u)*std::sin(a),1,Gold,fade);
             }
+        } else if(e.type==EventKind::BossPhase) {
+            // The Sentinel's shell breaks: a wide shockwave and a white core flash.
+            const float d=60+ease(u)*980;
+            shape(art::Ring,x,y,d,d*.82f,Pink,.55f*fade);
+            shape(art::Ring,x,y,d*.74f,d*.6f,Paper,.30f*fade);
+            shape(art::Halo,x,y,150*(1-u)+40,150*(1-u)+40,Paper,.85f*fade*fade);
+        } else if(e.type==EventKind::BossDown) {
+            const float d=80+ease(u)*1400;
+            shape(art::Halo,x,y,260+u*240,200+u*180,Paper,.75f*fade);
+            shape(art::Ring,x,y,d,d*.78f,Red,.62f*fade);
+            shape(art::Ring,x,y,d*.66f,d*.52f,Gold,.48f*fade);
         } else {
             const bool playerHit=e.type==EventKind::PlayerHit;
             const float span=playerHit?92.f:48.f;
@@ -851,9 +925,16 @@ void Presentation::Impl::field(const Game& g) {
     if(g.bombFlash>0) {
         rect(0,0,width,FieldHeight,Teal,.085f*g.bombFlash/.65f);
     }
+    originX=originY=0;
     if(alarm>0) {
         shape(art::FadeX,34,320,68,640,Red,alarm);
         shape(art::FadeX,width-34,320,68,FieldHeight,Red,alarm,Pi);
+    }
+    if(g.finale>0) {
+        // The last blast whites out the field, and the epilogue fades in from that white.
+        const float u=1.f-g.finale/BossFinale;
+        const float flash=ease((u-.72f)/.08f)*(1.f-.25f*ease((u-.86f)/.14f));
+        rect(0,0,width,FieldHeight,Paper,.92f*flash);
     }
     const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){return e.kind==EnemyKind::Boss;});
     if(boss!=g.enemies.end()) {
@@ -865,8 +946,90 @@ void Presentation::Impl::field(const Game& g) {
         rect(left,y+3,bar*std::max(0,boss->hp)/boss->maxHp,3,Pink);
     }
     radio(g);
+    districtCard(g);
+    bossWarning(g);
+    bossCutIn(g);
     originX=originalX; originY=originalY; zoom=originalZoom;
     flush();
+}
+
+void Presentation::Impl::districtCard(const Game& g) {
+    constexpr float in=.30f, out=2.8f;
+    const float t=g.sectorTime;
+    if(t<in || t>=out || g.finale>0) return;
+    const float a=ease((t-in)/.35f)*ease((out-t)/.5f);
+    if(a<=0) return;
+    const int sector=std::clamp(g.sector,1,FinalSector);
+    const auto& brief=districts[sector-1];
+    const float width=g.fieldWidth, middle=width*.5f, y=FieldHeight*.34f;
+    const bool bonus=g.sector>g.startSector;
+    const float bottom=bonus?66.f:44.f;
+    shape(art::FadeX,middle-width*.25f,y+(bottom-50)*.5f,width*.5f,50+bottom,Ink,.62f*a,Pi);
+    shape(art::FadeX,middle+width*.25f,y+(bottom-50)*.5f,width*.5f,50+bottom,Ink,.62f*a);
+    const float reach=std::min(260.f,width*.42f)*ease((t-in)/.7f);
+    rect(middle-reach,y-50,reach*2,1,brief.accent,.85f*a);
+    rect(middle-reach*.6f,y+bottom,reach*1.2f,1,brief.accent,.55f*a);
+    text("DISTRICT  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
+    text(brief.name,middle,y+20,width<520?32.f:42.f,Paper,Type::Display,.5f,a);
+    if(bonus) text("区間突破  +1000      ボム補給",middle,y+50,15,Ice,Type::Japanese,.5f,a);
+}
+
+void Presentation::Impl::bossWarning(const Game& g) {
+    constexpr float span=2.4f;
+    if(g.sector!=FinalSector || g.bossPhase!=1 || bossClock>=span) return;
+    const float a=ease(bossClock/.18f)*ease((span-bossClock)/.35f);
+    if(a<=0) return;
+    const float width=g.fieldWidth, middle=width*.5f, y=FieldHeight*.42f;
+    const float reveal=ease(bossClock/.32f);
+    rect(middle-width*.5f*reveal,y-45,width*reveal,90,0x2a0710,.74f*a);
+    const float slide=std::fmod(clock*70.f,22.f);
+    for(float px=-22+slide;px<width+22;px+=22) {
+        line(px,y-37,px+9,y-46,4,Red,.75f*a);
+        line(px,y+46,px+9,y+37,4,Red,.75f*a);
+    }
+    const float blink=.62f+.38f*wave(clock*14.f);
+    text("WARNING",middle,y+4,34,Red,Type::Mono,.5f,a*blink);
+    text("中枢聖堂  センチネル接近",middle,y+29,14,Paper,Type::Japanese,.5f,a);
+}
+
+void Presentation::Impl::bossCutIn(const Game& g) {
+    if(g.sector!=FinalSector) return;
+    int index=-1;
+    float t=0, from=0;
+    if(g.finale>0) {
+        index=3; t=BossFinale-g.finale; from=.15f;
+    } else if(g.bossPhase>=1 && g.bossPhase<=3) {
+        index=g.bossPhase-1; t=bossClock; from=g.bossPhase==1?2.1f:.25f;
+    }
+    if(index<0) return;
+    const float until=from+(index==3?2.0f:3.6f);
+    if(t<from || t>=until) return;
+    const auto& bark=dialogue::bossLines[index];
+    const float a=ease((t-from)/.2f)*ease((until-t)/.35f);
+    const float w=std::min(470.f,g.fieldWidth-28), h=74;
+    if(w<160 || a<=0) return;
+    const float x=g.fieldWidth-w-14, y=FieldHeight-h-14;
+    const int ink=speakerInk(bark.speaker);
+    rect(x,y,w,h,Ink,.88f*a);
+    rect(x+w-2,y,2,h,ink,a);
+    text(speakerName(bark.speaker),x+12,y+19,12,ink,Type::Japanese,0,a);
+    const int shown=static_cast<int>((t-from)/DialogueCharacterSeconds);
+    wrapped(firstCharacters(bark.text,shown),x+12,y+42,w-28,16,20,a);
+}
+
+void Presentation::Impl::wreck(const Game& g) {
+    if(g.finale<=0) return;
+    const float u=1.f-g.finale/BossFinale;
+    const float fade=1.f-ease((u-.70f)/.12f);
+    if(fade<=0) return;
+    const float tremble=4.f*(1-u);
+    const float x=g.wreck.x+tremble*std::sin(clock*61.f), y=g.wreck.y+u*u*70.f+tremble*std::cos(clock*47.f);
+    shape(art::Halo,x,y,200+90*u,130+70*u,Red,(.28f+.30f*wave(clock*21.f))*fade);
+    fitArt(Sentinel,art::Crown,x,y,163,115,fade,.22f*u*std::sin(clock*3.f),1,u>.35f?0xffa597:0xffffff);
+    for(int i=0;i<7;++i) {
+        const float angle=i*1.71f+.4f, reach=20+70*ease(u/.7f)*(.55f+.09f*(i%5));
+        line(x,y,x+std::cos(angle)*reach,y+std::sin(angle)*reach*.7f,1.6f,Paper,.85f*fade*ease(u/.3f));
+    }
 }
 
 void Presentation::Impl::modal(const Game& g,int best) {
@@ -915,6 +1078,9 @@ void Presentation::Impl::modal(const Game& g,int best) {
     if (victory && !practice) {
         text("甲斐「七両とも堤防を越えた。全員いる」",74,307,19,Paper);
         text("受話器の奥で、金属が二度鳴った。",74,337,18,Ice);
+    } else if (!practice) {
+        text(lostSignal[std::clamp(g.sector,1,FinalSector)-1],74,307,19,Paper);
+        text("まだ間に合う。もう一度、雨の中へ。",74,337,18,Ice);
     }
     rect(74,353,491,1,Ice,.37f);
     code("FINAL SCORE",74,388,14,accent);
@@ -939,7 +1105,10 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         std::erase_if(effects,[](const auto& e){return e.age>=e.duration;});
         alarm=std::max(0.f,alarm-dt);
         gunFlare=std::max(0.f,gunFlare-dt);
+        shake=std::max(0.f,shake-dt);
+        bossClock+=dt;
     }
+    if(game.bossPhase!=seenBossPhase) { seenBossPhase=game.bossPhase; bossClock=0; }
     zoom=std::min(w/1280.f,h/720.f);
     originX=(w-1280*zoom)*.5f; originY=(h-720*zoom)*.5f;
     quads.clear(); layer=0;
