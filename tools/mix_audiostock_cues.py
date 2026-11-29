@@ -21,6 +21,10 @@ class StockLayer:
     fade_start: float
     fade_end: float
     band: tuple[int, int]
+    extension: str = "wav"
+
+    def source(self, directory: Path) -> Path:
+        return directory / f"audiostock_{self.stock_id}.{self.extension}"
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,10 @@ CUES = (
         (StockLayer(423657, -12.9, .085, .335, .395, (630, 4200)),)),
     Cue("seeker-carrier", .093, 0,
         (StockLayer(1154351, -20.2, 0, .043, .080, (410, 4500)),)),
+    Cue("seeker-focused", .079, -1.0,
+        (StockLayer(1154351, -24.0, .075, .019, .052, (680, 3150)),)),
+    Cue("boss-salvo", .191, -.6,
+        (StockLayer(41969, -13.0, .104, .083, .172, (225, 3700), "mp3"),)),
 )
 
 
@@ -56,7 +64,7 @@ def render(ffmpeg: str, cue: Cue, original_dir: Path, stock_dir: Path, target: P
     filters = [f"[0:a]{stereo},volume={cue.public_gain_db}dB[game]"]
     tracks = ["[game]"]
     for index, layer in enumerate(cue.layers, start=1):
-        inputs += ["-threads", "1", "-i", str(stock_dir / f"audiostock_{layer.stock_id}.wav")]
+        inputs += ["-threads", "1", "-i", str(layer.source(stock_dir))]
         highpass, lowpass = layer.band
         label = f"[stock{index}]"
         filters.append(
@@ -83,10 +91,12 @@ def render(ffmpeg: str, cue: Cue, original_dir: Path, stock_dir: Path, target: P
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stock-dir", required=True, type=Path, help="Folder containing licensed audiostock_<id>.wav files")
+    parser.add_argument("--stock-dir", required=True, type=Path, help="Folder containing licensed Audiostock downloads")
     parser.add_argument("--original-dir", required=True, type=Path, help="Folder containing the public game cues (Assets/Audio)")
     parser.add_argument("--output-dir", required=True, type=Path, help="Local cue folder outside the game repository")
     parser.add_argument("--ffmpeg", default="ffmpeg", help="Path to the FFmpeg executable")
+    parser.add_argument("--cue", action="append", choices=[cue.name for cue in CUES],
+                        help="Build only this cue (repeatable). By default, build all cues.")
     args = parser.parse_args()
     stock_dir = args.stock_dir.resolve()
     original_dir = args.original_dir.resolve()
@@ -94,18 +104,19 @@ def main() -> None:
     repository = Path(__file__).resolve().parents[1]
     if output_dir == stock_dir or output_dir == original_dir or output_dir.is_relative_to(repository):
         parser.error("Use a local output directory outside the source directories and the game repository.")
-    for cue in CUES:
+    cues = [cue for cue in CUES if not args.cue or cue.name in args.cue]
+    for cue in cues:
         sources = [original_dir / f"{cue.name}.wav"]
-        sources.extend(stock_dir / f"audiostock_{layer.stock_id}.wav" for layer in cue.layers)
+        sources.extend(layer.source(stock_dir) for layer in cue.layers)
         for source in sources:
             if not source.is_file():
                 parser.error(f"Missing audio source: {source}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output_dir, prefix=".cue-mix-") as staging:
-        for cue in CUES:
+        for cue in cues:
             render(args.ffmpeg, cue, original_dir, stock_dir, Path(staging) / f"{cue.name}.wav")
-        for cue in CUES:
+        for cue in cues:
             name = f"{cue.name}.wav"
             (Path(staging) / name).replace(output_dir / name)
             print(output_dir / name)

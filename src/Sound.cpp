@@ -24,24 +24,26 @@ enum Clip : std::size_t {
     Skyline, CelticDanmaku, Core1, Core2, Core3, Sunrise, Aftermath,
     OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral,
     RollCallMusic, VoicesMusic, KnocksMusic, FirstTrainMusic,
-    Pulse, Tracer, Shatter, NearMiss, Overload, Breach, Signal, Redline,
+    Pulse, Shatter, NearMiss, Overload, Breach, Signal, Redline,
     Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver,
     ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
     CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
-    FanDischarge, SeekerCarrier, ClipCount
+    FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
+    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
     "core-1.flac", "core-2.flac", "core-3.flac", "sunrise.flac", "aftermath.flac",
     "stage-01.wav", "stage-02.wav", "stage-03.wav", "stage-04.wav", "stage-05.wav",
     "ending-rollcall.wav", "ending-voices.wav", "ending-knocks.wav", "ending-first-train.wav",
-    "pulse.wav", "tracer.wav", "shatter.wav", "near-miss.wav", "overload.wav",
+    "pulse.wav", "shatter.wav", "near-miss.wav", "overload.wav",
     "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
     "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav",
     "armor-rivet.wav", "armor-seam.wav", "curtain-coils.wav", "slipstream-2.wav",
     "slipstream-3.wav", "slipstream-4.wav", "canopy-strike.wav",
     "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
-    "fan-discharge.wav", "seeker-carrier.wav"
+    "fan-discharge.wav", "seeker-carrier.wav", "pulse-focused.wav", "fan-focused.wav", "seeker-focused.wav",
+    "enemy-needle.wav", "enemy-fan.wav", "enemy-ring.wav", "boss-salvo.wav", "boss-spiral.wav", "curtain-release.wav"
 };
 
 Clip composerTrack(const Game& game) {
@@ -81,15 +83,31 @@ Clip soundtrack(const Game& game) {
     return Skyline;
 }
 
-enum class Priority { None, Weapon, Contact, Graze, Destroy, Notice, Warning, Radio, Critical, Result };
+enum class Priority { None, Weapon, EnemyVolley, Contact, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Result };
 
 struct Effect {
     Clip clip{ClipCount};
     Priority priority{Priority::None};
     float volume{}, cooldown{}, quietTime{};
+
+    // Both focus modes share the weapon's firing cadence.
+    Clip cooldownKey() const { return priority == Priority::Weapon ? Pulse : clip; }
 };
 
-Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi) {
+Effect enemyVolley(EnemyAttack attack) {
+    using enum Priority;
+    switch (attack) {
+    case EnemyAttack::Needle:     return {EnemyNeedle, EnemyVolley, .54f, .18f};
+    case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
+    case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
+    case EnemyAttack::BossSalvo:  return {BossSalvo, HeavyVolley, .71f, .25f};
+    case EnemyAttack::BossSpiral: return {BossSpiral, HeavyVolley, .73f, .29f};
+    case EnemyAttack::Curtain:    return {CurtainRelease, HeavyVolley, .76f, .33f};
+    }
+    return {};
+}
+
+Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
     using enum Priority;
     switch (event.kind) {
     case EventKind::Start:
@@ -97,10 +115,10 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi) {
     case EventKind::SignalAcquired:
         return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, Radio, .94f, .15f, .38f};
     case EventKind::PlayerShot:
-        if (pilot == Pilot::Kohaku) return {FanDischarge, Weapon, .60f, .11f};
-        if (pilot == Pilot::Shion) return {SeekerCarrier, Weapon, .58f, .095f};
-        return {Pulse, Weapon, .62f, .095f};
-    case EventKind::EnemyShot: return {Tracer, Weapon, .75f, .22f};
+        if (pilot == Pilot::Kohaku) return {focused ? FanFocused : FanDischarge, Weapon, .60f, .11f};
+        if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
+        return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
+    case EventKind::EnemyShot: return enemyVolley(event.enemyAttack);
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
     case EventKind::ShotImpact: return {ArmorRivet, Contact, .76f, .125f};
@@ -133,7 +151,7 @@ struct Sound::Impl {
     std::array<bool, Pulse> playing{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
-    float quietTime{}, weaponVolume{.78f};
+    float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
     int musicLevel{10}, effectsLevel{10};
     bool secondImpact{};
     bool muted{};
@@ -154,27 +172,45 @@ struct Sound::Impl {
         if (effect.clip == ArmorRivet) secondImpact = !secondImpact;
         const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
         mixer->Play(*clips[clip], false, gain * effect.volume, bus);
-        cooldowns[effect.clip] = effect.cooldown;
+        cooldowns[effect.cooldownKey()] = effect.cooldown;
+        if (effect.priority == Priority::EnemyVolley || effect.priority == Priority::HeavyVolley)
+            enemyVolleyCooldown = .12f;
     }
 
     void advanceEffects(const Game& game, float dt) {
         quietTime = std::max(0.f, quietTime - dt);
+        enemyVolleyCooldown = std::max(0.f, enemyVolleyCooldown - dt);
         for (float& cooldown : cooldowns) cooldown = std::max(0.f, cooldown - dt);
         if (muted || effectsLevel == 0) return;
 
         // These two voices are chosen from the entire tick, independent of collision iteration order.
         Effect first, second;
-        for (const auto& event : game.events) {
-            const auto effect = cue(event, game.signal.kind, game.pilot);
-            if (effect.clip == ClipCount || !clips[effect.clip] || cooldowns[effect.clip] > 0.f ||
-                effect.clip == first.clip || effect.clip == second.clip) continue;
+        const auto consider = [&](const Effect& effect) {
+            if (effect.clip == first.clip || effect.clip == second.clip) return;
             if (effect.priority > first.priority) {
                 second = first;
                 first = effect;
             } else if (effect.priority > second.priority) {
                 second = effect;
             }
+        };
+        Effect volley;
+        EnemyAttack strongest = EnemyAttack::Needle;
+        for (const auto& event : game.events) {
+            const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
+            if (effect.clip == ClipCount || !clips[effect.clip] || cooldowns[effect.cooldownKey()] > 0.f) continue;
+            if (event.kind == EventKind::EnemyShot) {
+                // Fuse simultaneous enemy volleys, with immediate release for gates and boss attacks.
+                if (effect.priority == Priority::EnemyVolley && enemyVolleyCooldown > 0.f) continue;
+                if (volley.clip == ClipCount || event.enemyAttack > strongest) {
+                    volley = effect;
+                    strongest = event.enemyAttack;
+                }
+            } else {
+                consider(effect);
+            }
         }
+        consider(volley);
         quietTime = std::max(quietTime, first.quietTime);
         for (const auto& effect : {first, second}) {
             if (effect.clip == ClipCount) continue;

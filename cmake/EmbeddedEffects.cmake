@@ -5,7 +5,17 @@ endif()
 enable_language(RC)
 set(effect_resources "#pragma code_page(65001)\n")
 set(effect_inputs)
-foreach(cue IN ITEMS curtain-coils shatter overload power-coupler seeker-carrier)
+set(effect_cues curtain-coils shatter overload power-coupler seeker-carrier)
+# Existing five-cue sets can use the game's original attack audio. Watch for
+# optional licensed mixes so that adding one also refreshes an existing build.
+file(GLOB optional_effects CONFIGURE_DEPENDS
+    "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/seeker-focused.wav"
+    "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/boss-salvo.wav")
+foreach(wave IN LISTS optional_effects)
+    get_filename_component(cue "${wave}" NAME_WE)
+    list(APPEND effect_cues "${cue}")
+endforeach()
+foreach(cue IN LISTS effect_cues)
     set(wave "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
     if(NOT EXISTS "${wave}")
         message(FATAL_ERROR "Missing game effect mix: ${wave}")

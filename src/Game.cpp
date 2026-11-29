@@ -21,6 +21,14 @@ bool overlaps(Vec2 a, Vec2 b, float radius) {
     return distanceSquared(a, b) <= radius * radius;
 }
 
+EnemyAttack volleyKind(EnemyKind enemy, AttackPattern pattern) {
+    if (pattern == AttackPattern::Curtain) return EnemyAttack::Curtain;
+    if (enemy == EnemyKind::Boss)
+        return pattern == AttackPattern::Ring ? EnemyAttack::BossSpiral : EnemyAttack::BossSalvo;
+    if (pattern == AttackPattern::Ring) return EnemyAttack::Ring;
+    return enemy == EnemyKind::Scout ? EnemyAttack::Needle : EnemyAttack::Fan;
+}
+
 void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focused, float dt) {
     shot.nextScan -= dt;
     if (shot.nextScan <= 0.f) {
@@ -772,7 +780,8 @@ void Game::fireVolley(Enemy& e) {
         emitRays({attack.count, attack.kind, attack.angle, attack.spacing, attack.speed});
         emitRays(attack.echo);
     }
-    if (bullets.size() != before) events.push_back({EventKind::EnemyShot, e.pos});
+    if (bullets.size() != before)
+        events.push_back({EventKind::EnemyShot, e.pos, 0, volleyKind(e.kind, attack.pattern)});
 }
 
 void Game::damageEnemy(Enemy& e, int damage) {

@@ -698,6 +698,51 @@ void checkOpeningPace() {
     require(shotPairs >= 6, "Primary fire did not sustain its faster cadence");
 }
 
+void checkEnemyAttackCues() {
+    struct VolleyCase { EnemyKind source; int sector, volley; EnemyAttack cue; };
+    constexpr VolleyCase cases[]{
+        {EnemyKind::Scout, 1, 0, EnemyAttack::Needle},
+        {EnemyKind::Lancer, 2, 0, EnemyAttack::Fan},
+        {EnemyKind::Relay, 3, 0, EnemyAttack::Ring},
+        {EnemyKind::Relay, 4, 0, EnemyAttack::Curtain},
+        {EnemyKind::Relay, 4, 1, EnemyAttack::Fan},
+        {EnemyKind::Boss, 2, 0, EnemyAttack::BossSalvo},
+        {EnemyKind::Boss, 3, 0, EnemyAttack::BossSpiral},
+        {EnemyKind::Boss, 4, 0, EnemyAttack::Curtain},
+    };
+    for (const auto& [source, sector, volley, cue] : cases) {
+        Game game = collisionFixture();
+        game.sector = sector;
+        game.bossPhase = source == EnemyKind::Boss ? 2 : 0;
+        auto& enemy = game.enemies.emplace_back();
+        enemy.kind = source;
+        enemy.pos = enemy.origin = {game.fieldWidth * .5f, 98.f};
+        enemy.hp = enemy.maxHp = 10;
+        enemy.volley = volley;
+        enemy.shotTimer = Tick * 1.5f;
+
+        game.update(Tick, {});
+        require(game.enemies.front().tell.pattern != AttackPattern::None && game.bullets.empty() &&
+                countEvent(game, EventKind::EnemyShot) == 0, "Enemy weapon sounded during its windup");
+        if (source == EnemyKind::Scout) {
+            Game close = game;
+            const auto position = close.enemies.front().pos;
+            close.player.pos = {position.x + 45.f, position.y};
+            close.update(Tick, {});
+            require(close.enemies.front().volley == volley + 1 && close.bullets.empty() &&
+                    countEvent(close, EventKind::EnemyShot) == 0, "Cancelled close-range volley still sounded");
+        }
+        game.update(Tick, {});
+        const auto fired = std::find_if(game.events.begin(), game.events.end(), [](const Event& event) {
+            return event.kind == EventKind::EnemyShot;
+        });
+        require(game.bullets.size() > 1 && countEvent(game, EventKind::EnemyShot) == 1 &&
+                fired->enemyAttack == cue, "Enemy volley must sound exactly once with its own attack cue");
+        game.update(Tick, {});
+        require(countEvent(game, EventKind::EnemyShot) == 0, "Volley sounded again while its bullets were in flight");
+    }
+}
+
 void checkBossTell(Game game) {
     const int phase = game.bossPhase;
     const float escapeDirection = game.player.pos.x < game.fieldWidth * 0.5f ? 1.0f : -1.0f;
@@ -1254,6 +1299,7 @@ int main() {
         checkPractice();
         checkResize();
         checkOpeningPace();
+        checkEnemyAttackCues();
         checkStoryBranches();
         checkSignalRoute(FieldWidth, {});
         checkSignalRoute(480.0f, {true, false});
