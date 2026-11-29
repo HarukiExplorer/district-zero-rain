@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Pilots.hpp"
 #include "StoryState.hpp"
 
 #include <cstdint>
@@ -102,7 +103,12 @@ struct EnemyBullet {
     bool grazed{};
 };
 
-struct PlayerShot { Vec2 pos{}, velocity{}; };
+enum class ShotKind { Lance, Fan, Seeker };
+struct PlayerShot {
+    Vec2 pos{}, velocity{};
+    ShotKind kind{ShotKind::Lance};
+    float nextScan{}, aimVelocityX{}; // Only seekers receive course updates.
+};
 struct PowerItem {
     Vec2 pos{};
     float age{};
@@ -121,6 +127,7 @@ public:
     int recordScore() const { return practice ? 0 : player.score; }
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
+    Pilot pilot{Pilot::Nagi};
     bool practice{};
     int practiceSector{1};
     Player player{};

@@ -342,6 +342,119 @@ void checkPowerWeapons() {
     }
 }
 
+void checkPilotWeapons() {
+    for (const Pilot pilot : {Pilot::Kohaku, Pilot::Shion}) {
+        Game game;
+        game.pilot = pilot;
+        start(game);
+        require(game.pilot == pilot && game.screen == Screen::Dialogue, "Campaign launch lost the selected pilot");
+        Input next{};
+        next.advance = true;
+        game.update(Tick, next); // Reveal the captain's first line, then advance to the pilot.
+        game.update(Tick, {});
+        game.update(Tick, next);
+        game.update(Tick, {});
+        game.update(Tick, next);
+        const auto reply = pilotDialogueLine(game.scene(), game.story, pilot, 1);
+        require(game.dialogueLine == 1 && speakerName(reply.speaker) == pilotInfo(pilot).name &&
+                game.dialogueAge == revealSeconds(reply.text), "Pilot dialogue and text reveal fell out of sync");
+        for (int level = 1; level <= MaxPower; ++level) {
+            for (bool focused : {false, true}) {
+                game.startPractice(2);
+                require(game.pilot == pilot && game.player.power == 1, "Practice launch lost the pilot or retained power");
+                game.player.power = level;
+                Input fire{};
+                fire.fire = true;
+                fire.focus = focused;
+                int volleys = 0;
+                for (int tick = 0; tick < 35 && volleys < 5; ++tick) {
+                    game.shots.clear();
+                    game.update(Tick, fire);
+                    if (!countEvent(game, EventKind::PlayerShot)) continue;
+                    const int support = volleys % 4 == 0 ? level - 1 : 0;
+                    if (pilot == Pilot::Kohaku) {
+                        require(static_cast<int>(game.shots.size()) == 3 + support &&
+                                std::all_of(game.shots.begin(), game.shots.end(),
+                                    [](const PlayerShot& ray) { return ray.kind == ShotKind::Fan; }),
+                                "Kohaku lost a fan ray or a power level");
+                        const float spread = game.shots.back().velocity.x;
+                        require(std::abs(spread + game.shots.front().velocity.x) < .01f &&
+                                (focused ? spread > 0.f && spread < 65.f : spread > 250.f),
+                                "Kohaku's focus did not switch the fan's engagement width");
+                    } else {
+                        require(static_cast<int>(game.shots.size()) == 2 + support &&
+                                game.shots.front().kind == ShotKind::Lance &&
+                                std::all_of(game.shots.begin() + 1, game.shots.end(),
+                                    [](const PlayerShot& ray) { return ray.kind == ShotKind::Seeker; }),
+                                "Shion's forward lance or powered seekers were missing");
+                    }
+                    ++volleys;
+                }
+                require(volleys == 5, "Pilot stopped firing before the next support volley");
+            }
+        }
+        game.screen = Screen::GameOver;
+        start(game);
+        require(game.pilot == pilot && game.practice && game.sector == 2 && game.player.power == 1,
+                "Practice retry reset the pilot or retained the last flight's power");
+    }
+}
+
+void checkSeekerAcquisition() {
+    for (bool focused : {false, true}) {
+        Game game;
+        game.setFieldWidth(480.f);
+        game.pilot = Pilot::Shion;
+        game.startPractice(1);
+        // The nearest contact is behind. The next nearest is off-axis to the right.
+        // Only the more distant contact on the left sits in the focus cone.
+        for (Vec2 pos : {Vec2{197.f,255.f}, Vec2{270.f,172.f}, Vec2{170.f,45.f}}) {
+            Enemy scout{};
+            scout.kind = EnemyKind::Scout;
+            scout.pos = scout.origin = pos;
+            scout.radius = 8.f;
+            scout.hp = scout.maxHp = 3;
+            scout.shotTimer = 5.f;
+            game.enemies.push_back(scout);
+        }
+        game.shots.push_back({{200.f,240.f}, {0.f,-565.f}, ShotKind::Seeker});
+        Input input{};
+        input.focus = focused;
+        game.update(Tick, input);
+        require(game.shots.size() == 1, "The acquisition fixture lost its seeker before contact");
+        const auto& velocity = game.shots.front().velocity;
+        require((focused ? velocity.x < 0.f : velocity.x > 0.f) && std::abs(velocity.x) < 40.f && velocity.y < 0.f,
+                "The seeker did not turn gradually toward an eligible forward contact");
+        game.enemies.clear();
+        for (int tick = 0; tick < 35; ++tick) game.update(Tick, input);
+        require(game.shots.empty(), "A seeker lingered in the arena after losing its target");
+    }
+}
+
+void checkPilotBossDamage() {
+    for (const Pilot selected : {Pilot::Kohaku, Pilot::Shion}) {
+        Game game;
+        game.setFieldWidth(480.f);
+        game.pilot = selected;
+        game.startPractice(FinalSector);
+        // Isolate the weapon and boss health gates. All damage comes from actual shots.
+        game.player.invulnerable = 60.f;
+        int phases = 0;
+        Input input{};
+        input.fire = input.focus = true;
+        for (int i = 0; i < 3600 && game.screen == Screen::Playing; ++i) {
+            if (!game.enemies.empty()) {
+                const float dx = game.enemies.front().pos.x - game.player.pos.x;
+                input.moveX = std::clamp(dx / (Tick * PlayerFocusSpeed), -1.f, 1.f);
+            }
+            game.update(Tick, input);
+            phases += countEvent(game, EventKind::BossPhase);
+        }
+        require(phases == 3 && game.screen == Screen::PracticeClear && game.player.bombs == 3,
+                "The pilot's weapon could not clear all three boss phases from starting power");
+    }
+}
+
 void checkGrazeChain() {
     Game game = collisionFixture();
     int expectedScore = 0;
@@ -994,6 +1107,9 @@ int main() {
         checkControlsAndDamage();
         checkPowerDrops();
         checkPowerWeapons();
+        checkPilotWeapons();
+        checkSeekerAcquisition();
+        checkPilotBossDamage();
         checkGrazeChain();
         checkDeathbomb();
         checkShotImpact();

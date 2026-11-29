@@ -1,13 +1,14 @@
 #pragma once
 
 #include "StoryState.hpp"
+#include "Pilots.hpp"
 
 #include <span>
 #include <string_view>
 
 namespace neon {
 
-enum class Speaker { Nagi, Ritsu, Iori, Sentinel };
+enum class Speaker { Nagi, Ritsu, Iori, Sentinel, Kohaku, Shion };
 
 struct DialogueLine {
     Speaker speaker;
@@ -20,6 +21,8 @@ inline constexpr std::string_view speakerName(Speaker speaker) {
     case Speaker::Ritsu:    return "警備隊長・律";
     case Speaker::Iori:     return "防衛管制官・伊織";
     case Speaker::Sentinel: return "センチネル";
+    case Speaker::Kohaku:   return pilotInfo(Pilot::Kohaku).name;
+    case Speaker::Shion:    return pilotInfo(Pilot::Shion).name;
     }
     return {};
 }
@@ -153,6 +156,25 @@ inline constexpr std::span<const DialogueLine> dialogueFor(int scene, StoryState
     }
 }
 
+// With a relief pilot at the controls, Nagi keeps the navigation and rescue channel.
+inline constexpr DialogueLine pilotDialogueLine(int scene, StoryState story, Pilot pilot, int index) {
+    const auto original = dialogueFor(scene, story)[index];
+    if (pilot == Pilot::Nagi) return original;
+    if (scene == 1 && index == 1) {
+        if (pilot == Pilot::Kohaku) return {Speaker::Kohaku, "凪、後ろの席から高架を見て。律さん、あれは出発の汽笛だよ。昔は私も、あの音で配達に出た。"};
+        return {Speaker::Shion, "凪、後席の受信機をこっちへ。……いまの汽笛、二度目だけ少し長い。録音じゃない。人が鳴らしてる。"};
+    }
+    if (scene == 2 && index == 1) {
+        if (pilot == Pilot::Kohaku) return {Speaker::Kohaku, "この高架は足で覚えてる。電気が落ちても私が先を照らす。凪、車内放送を拾って。"};
+        return {Speaker::Shion, "車内放送のスイッチが入った。後ろの車両から。凪、この周波数を空けておいて。"};
+    }
+    if (scene == 3 && index == 3) {
+        if (pilot == Pilot::Kohaku) return {Speaker::Kohaku, "検問が開いた。律さん、次は変電所よ。私の配達帳には、あそこで荷物を受け取る人の名前がある。"};
+        return {Speaker::Shion, "変電所の回線にも人の息が乗ってる。律さん、そこはまだ名簿を閉じないで。"};
+    }
+    return original;
+}
+
 // Text appears one character at a time. A press while it is still appearing shows the whole line.
 inline constexpr float DialogueCharacterSeconds = 0.035f;
 
@@ -166,7 +188,11 @@ inline constexpr float revealSeconds(std::string_view text) {
     return characterCount(text) * DialogueCharacterSeconds;
 }
 
-inline constexpr const DialogueLine& bossLineFor(int index, StoryState story) {
+inline constexpr DialogueLine bossLineFor(int index, StoryState story, Pilot pilot = Pilot::Nagi) {
+    if (index == 2 && pilot == Pilot::Kohaku)
+        return {Speaker::Kohaku, "榊さんの帰り道は私が開ける。凪、着陸まで呼び続けて。"};
+    if (index == 2 && pilot == Pilot::Shion)
+        return {Speaker::Shion, "この回線は切らせない。凪、呼んで。あなたの声なら届く。"};
     return story.gateLink ? dialogue::bossLines[index] : dialogue::bossWithoutGate[index];
 }
 

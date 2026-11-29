@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace neon {
 namespace {
@@ -17,6 +18,28 @@ float distanceSquared(Vec2 a, Vec2 b) {
 
 bool overlaps(Vec2 a, Vec2 b, float radius) {
     return distanceSquared(a, b) <= radius * radius;
+}
+
+void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focused, float dt) {
+    shot.nextScan -= dt;
+    if (shot.nextScan <= 0.f) {
+        shot.nextScan = 0.1f;
+        shot.aimVelocityX = shot.velocity.x;
+        float best = std::numeric_limits<float>::max();
+        for (const Enemy& enemy : enemies) {
+            const float ahead = shot.pos.y - enemy.pos.y;
+            const float dx = enemy.pos.x - shot.pos.x;
+            const float offset = std::abs(dx);
+            if (enemy.hp <= 0 || enemy.pos.y < 0.f || ahead <= 0.f ||
+                offset > enemy.radius + ahead * (focused ? .48f : 1.4f)) continue;
+            const float rank = ahead + offset * (focused ? 3.f : .7f);
+            if (rank >= best) continue;
+            best = rank;
+            shot.aimVelocityX = std::clamp(dx * -shot.velocity.y / std::max(24.f, ahead), -455.f, 455.f);
+        }
+    }
+    const float turn = 1750.f * dt;
+    shot.velocity.x += std::clamp(shot.aimVelocityX - shot.velocity.x, -turn, turn);
 }
 
 // The shot's end is inside the target. Find where this step first touched it.
@@ -93,7 +116,10 @@ void Game::setFieldWidth(float width) {
         v.x *= correction;
         v.y *= correction;
     };
-    for (auto& shot : shots) refitShot(shot);
+    for (auto& shot : shots) {
+        refitShot(shot);
+        shot.nextScan = 0.f;
+    }
     for (auto& bullet : bullets) refitShot(bullet);
     for (auto& event : events) event.pos.x *= ratio;
 }
@@ -118,7 +144,9 @@ void Game::startPractice(int number) {
 void Game::startRun(int number, bool isPractice) {
     const float width = fieldWidth;
     const int first = startSector;
+    const Pilot selected = pilot;
     *this = Game{};
+    pilot = selected;
     setFieldWidth(width);
     practice = isPractice;
     practiceSector = number;
@@ -178,7 +206,8 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::Dialogue) {
         const auto lines = dialogueFor(scene(), story);
-        const float reveal = dialogueLine < static_cast<int>(lines.size()) ? revealSeconds(lines[dialogueLine].text) : 0.0f;
+        const float reveal = dialogueLine < static_cast<int>(lines.size()) ?
+            revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine).text) : 0.0f;
         dialogueAge += std::clamp(dt, 0.0f, 0.25f);
         if (advanceLine) {
             if (dialogueAge < reveal) {
@@ -295,7 +324,6 @@ void Game::advance(float dt, const Input& input) {
     player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel, 14.0f, FieldHeight - 15.0f);
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
     if (input.fire && fireTimer_ <= 0.0f) {
-        fireTimer_ = 0.08f;
         firePlayerVolley();
     }
     if (bossPhase > 0 && phaseBreak == 0.0f) bossPhaseTime_ += dt;
@@ -309,23 +337,44 @@ void Game::advance(float dt, const Input& input) {
 }
 
 void Game::firePlayerVolley() {
-    const auto shot = [&](float offset, float lateralSpeed) {
-        shots.push_back({{player.pos.x + offset, player.pos.y - 12.0f}, {lateralSpeed, -840.0f}});
+    const auto shot = [&](float offset, float lateralSpeed, float speed = 840.f, ShotKind kind = ShotKind::Lance) {
+        shots.push_back({{player.pos.x + offset, player.pos.y - 12.f}, {lateralSpeed, -speed}, kind});
     };
-    for (float side : {-1.f, 1.f})
-        shot(side * (player.focused ? 5.f : 10.f), side * (player.focused ? 0.f : 20.f));
-
-    // Keep the primary guns' rhythm. Every fourth volley also fires the support bank.
-    if (volleysUntilSupport_ == 0) {
-        if (player.power == 2 || player.power == MaxPower) shot(0.f, 0.f);
-        if (player.power >= 3) {
+    const bool focused = player.focused;
+    const int extra = volleysUntilSupport_ == 0 ? player.power - 1 : 0;
+    switch (pilot) {
+    case Pilot::Nagi:
+        fireTimer_ = .08f;
+        for (float side : {-1.f, 1.f}) shot(side * (focused ? 5.f : 10.f), side * (focused ? 0.f : 20.f));
+        if (extra == 1 || extra == 3) shot(0.f, 0.f);
+        if (extra >= 2) {
             for (float side : {-1.f, 1.f})
-                shot(side * (player.focused ? 11.f : 16.f), side * (player.focused ? 0.f : 125.f));
+                shot(side * (focused ? 11.f : 16.f), side * (focused ? 0.f : 125.f));
         }
-        volleysUntilSupport_ = 3;
-    } else {
-        --volleysUntilSupport_;
+        break;
+    case Pilot::Kohaku: {
+        fireTimer_ = .115f;
+        const int rays = 3 + extra;
+        for (int i = 0; i < rays; ++i) {
+            const float lane = 2.f * i / (rays - 1) - 1.f;
+            shot(lane * 5.f, lane * (focused ? 45.f : 315.f), 765.f, ShotKind::Fan);
+        }
+        break;
     }
+    case Pilot::Shion: {
+        fireTimer_ = .095f;
+        shot(0.f, 0.f);
+        const int seekers = 1 + extra;
+        const float rail = volleysUntilSupport_ % 2 == 0 ? -1.f : 1.f;
+        for (int i = 0; i < seekers; ++i) {
+            const float lane = seekers == 1 ? rail : 2.f * i / (seekers - 1) - 1.f;
+            shot(lane * (focused ? 5.f : 11.f), lane * (focused ? 20.f : 115.f), 565.f, ShotKind::Seeker);
+        }
+        break;
+    }
+    }
+    // Every fourth volley brings the power cores' support bank online.
+    volleysUntilSupport_ = volleysUntilSupport_ == 0 ? 3 : volleysUntilSupport_ - 1;
     events.push_back({EventKind::PlayerShot, player.pos});
 }
 
@@ -678,6 +727,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
 void Game::updateShots(float dt) {
     std::erase_if(shots, [&](PlayerShot& shot) {
         const Vec2 start = shot.pos;
+        if (shot.kind == ShotKind::Seeker) guideSeeker(shot, enemies, player.focused, dt);
         shot.pos.x += shot.velocity.x * dt;
         shot.pos.y += shot.velocity.y * dt;
         if (outside(shot.pos, 16.0f, fieldWidth)) return true;
