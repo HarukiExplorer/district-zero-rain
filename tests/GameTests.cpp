@@ -257,6 +257,91 @@ void placeNearMiss(Game& game) {
     game.bullets.push_back({{game.player.pos.x + 14.0f, game.player.pos.y}, {}, BulletKind::Orb, 3.0f});
 }
 
+void checkPowerDrops() {
+    Game game = collisionFixture();
+    const Vec2 origin{100.f, 100.f};
+    auto target = [&](EnemyKind kind) {
+        Enemy enemy{};
+        enemy.kind = kind;
+        enemy.pos = enemy.origin = origin;
+        enemy.hp = enemy.maxHp = 1;
+        enemy.radius = 20.f;
+        enemy.shotTimer = 5.f;
+        game.enemies.push_back(enemy);
+    };
+    for (int kill = 1; kill <= 5; ++kill) {
+        target(EnemyKind::Scout);
+        game.shots.push_back({origin, {}});
+        game.update(Tick, {});
+        require(game.enemies.empty() && game.powerItems.size() == (kill < 5 ? 1u : 2u),
+                "Scout drop cadence changed or a kill produced duplicate cores");
+    }
+    target(EnemyKind::Relay);
+    Input bomb{};
+    bomb.bomb = true;
+    game.update(Tick, bomb);
+    require(game.powerItems.size() == 3 && game.enemies.empty(), "A relay destroyed by a bomb lost its guaranteed core");
+    const auto item = game.powerItems.front();
+    game.setFieldWidth(game.fieldWidth * .5f);
+    require(std::abs(game.powerItems.front().pos.x - item.pos.x * .5f) < .001f, "Resizing displaced a dropped core");
+    Input pause{}; pause.pause = true;
+    game.update(Tick, pause);
+    game.update(.25f, {});
+    require(game.powerItems.front().age == item.age, "A paused power core kept falling");
+    game.update(Tick, pause);
+    game.powerItems = {{{game.player.pos.x - 65.f, game.player.pos.y}, .5f}};
+    game.update(Tick, {});
+    require(!game.powerItems.front().attracted, "A core outside the normal capture range latched early");
+    Input focus{}; focus.focus = true;
+    game.update(Tick, focus);
+    require(game.powerItems.front().attracted, "Focus failed to attract a nearby core");
+    for (int i = 0; i < 40 && !game.powerItems.empty(); ++i) game.update(Tick, {});
+    require(game.player.power == 2 && game.powerItems.empty() && countEvent(game, EventKind::PowerCollected) == 1 &&
+            game.events.back().value == 2, "A homing core failed to upgrade the ship exactly once");
+    game.powerItems = {{game.player.pos}, {game.player.pos}, {game.player.pos}};
+    const int score = game.player.score;
+    game.update(Tick, {});
+    require(game.player.power == MaxPower && countEvent(game, EventKind::PowerCollected) == 2 &&
+            countEvent(game, EventKind::PowerMaxBonus) == 1 && game.player.score == score + MaxPowerBonus,
+            "Simultaneous pickups exceeded the cap or rewarded the wrong number of bonus cores");
+    game.powerItems = {{{20.f, FieldHeight + 16.f}, 1.f}};
+    game.update(Tick, {});
+    require(game.powerItems.empty() && game.player.score == score + MaxPowerBonus, "An escaped core awarded a bonus");
+    game.powerItems.push_back({origin});
+    game.sectorTime = SectorDuration - Tick * .5f;
+    game.update(Tick, {});
+    require(game.screen == Screen::Dialogue && game.player.power == MaxPower && game.powerItems.empty(),
+            "Changing districts carried a loose core or lost the equipped weapon");
+    game.startPractice(3);
+    require(game.player.power == 1 && game.powerItems.empty() && game.player.score == 0,
+            "A separate drill inherited campaign power or score");
+}
+
+void checkPowerWeapons() {
+    for (int level = 1; level <= MaxPower; ++level) for (const bool focused : {false, true}) {
+        Game game = collisionFixture();
+        game.player.power = level;
+        Input in{};
+        in.fire = true;
+        in.focus = focused;
+        int volleys{};
+        for (int tick = 0; tick < 30 && volleys < 5; ++tick) {
+            game.shots.clear();
+            game.update(Tick, in);
+            if (!countEvent(game, EventKind::PlayerShot)) continue;
+            const bool support = volleys % 4 == 0;
+            const auto count = static_cast<std::size_t>(2 + (support ? level - 1 : 0));
+            require(game.shots.size() == count, "Power level changed the primary rhythm or support volley size");
+            if (focused)
+                require(std::all_of(game.shots.begin(), game.shots.end(), [](const PlayerShot& shot) {
+                    return shot.velocity.x == 0.f;
+                }), "Focus did not concentrate the support guns");
+            ++volleys;
+        }
+        require(volleys == 5, "Upgraded guns stopped firing");
+    }
+}
+
 void checkGrazeChain() {
     Game game = collisionFixture();
     int expectedScore = 0;
@@ -724,6 +809,8 @@ void checkFloodgate(Game game, AttackTell warning) {
             warning.gateX >= warning.gateHalfWidth && warning.gateX + warning.gateHalfWidth <= game.fieldWidth,
             "Floodgate did not teach a wider, well-telegraphed lane before the double boss gate");
     require(countEvent(game, EventKind::CurtainWarning) == 1, "Relay did not announce the first frame of its curtain");
+    // Observe the uninterrupted attack. An upgraded salvo already in flight can destroy the relay.
+    game.shots.clear();
     for (int tick = 0; tick < 90; ++tick) {
         game.update(Tick, {});
         require(countEvent(game, EventKind::CurtainWarning) == 0, "Relay repeated the cue for the same gate");
@@ -905,6 +992,8 @@ int main() {
     try {
         checkMenuGeometry();
         checkControlsAndDamage();
+        checkPowerDrops();
+        checkPowerWeapons();
         checkGrazeChain();
         checkDeathbomb();
         checkShotImpact();

@@ -21,6 +21,8 @@ inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
 inline constexpr float GrazeWindow = 2.0f;
 inline constexpr float DeathbombWindow = 0.11f;
+inline constexpr int MaxPower = 4;
+inline constexpr int MaxPowerBonus = 250;
 inline constexpr float BossFinale = 3.0f;      // Seconds the Sentinel takes to break apart.
 
 struct Vec2 { float x{}, y{}; };
@@ -56,7 +58,8 @@ struct AttackTell {
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
-                       GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown };
+                       GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
+                       PowerCollected, PowerMaxBonus };
 
 // Movement and fire are held. start, pause, bomb and advance are pressed edges.
 // chooseSector is a pressed edge too: -1 or +1 steps the starting district on the title.
@@ -69,6 +72,7 @@ struct Input {
 struct Player {
     Vec2 pos{FieldWidth * 0.5f, 550.0f};
     int lives{3}, bombs{3}, score{}, grazes{};
+    int power{1};
     float invulnerable{};
     bool focused{}, firing{};
     int grazeChain{}, bestGrazeChain{};
@@ -99,6 +103,11 @@ struct EnemyBullet {
 };
 
 struct PlayerShot { Vec2 pos{}, velocity{}; };
+struct PowerItem {
+    Vec2 pos{};
+    float age{};
+    bool attracted{};
+};
 struct Event { EventKind kind{}; Vec2 pos{}; int value{}; }; // GrazeTier carries the new multiplier.
 
 class Game {
@@ -130,12 +139,15 @@ public:
     std::vector<Enemy> enemies;
     std::vector<EnemyBullet> bullets;
     std::vector<PlayerShot> shots;
+    std::vector<PowerItem> powerItems;
     std::vector<Event> events;
 
 private:
     std::uint32_t seed_{};
     bool advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
+    int killsUntilPower_{1};
+    int volleysUntilSupport_{};
     float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{}, nextBlast_{};
     float signalGrace_{};
 
@@ -149,6 +161,9 @@ private:
     AttackTell planVolley(const Enemy& enemy, float duration);
     void fireVolley(Enemy& enemy);
     void updateShots(float dt);
+    void firePlayerVolley();
+    void dropPower(Vec2 position);
+    void updatePowerItems(float dt);
     void updateThreats(float dt);
     void updateSignal(float dt);
     void hurtPlayer();

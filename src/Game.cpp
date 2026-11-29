@@ -67,6 +67,7 @@ void Game::setFieldWidth(float width) {
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
     signal.pos.x *= ratio;
     wreck.x *= ratio;
+    for (auto& item : powerItems) item.pos.x = clampPlayerX(item.pos.x * ratio, width);
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
@@ -139,9 +140,11 @@ void Game::enterSector(int number) {
     signalReceived_ = false;
     formation_ = 0;
     nextFormation_ = RadioWindow;
+    volleysUntilSupport_ = 0;
     enemies.clear();
     bullets.clear();
     shots.clear();
+    powerItems.clear();
     bombFlash = 0.0f;
     player.resetGrazeChain();
     player.firing = player.focused = false;
@@ -220,6 +223,7 @@ void Game::finishPractice() {
     enemies.clear();
     bullets.clear();
     shots.clear();
+    powerItems.clear();
     player.resetGrazeChain();
     player.firing = player.focused = false;
     screen = Screen::PracticeClear;
@@ -292,18 +296,73 @@ void Game::advance(float dt, const Input& input) {
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
     if (input.fire && fireTimer_ <= 0.0f) {
         fireTimer_ = 0.08f;
-        for (float side : {-1.0f, 1.0f}) {
-            const float offset = input.focus ? 5.0f : 10.0f;
-            shots.push_back({{player.pos.x + side * offset, player.pos.y - 12.0f},
-                             {side * (input.focus ? 0.0f : 20.0f), -840.0f}});
-        }
-        events.push_back({EventKind::PlayerShot, player.pos});
+        firePlayerVolley();
     }
     if (bossPhase > 0 && phaseBreak == 0.0f) bossPhaseTime_ += dt;
     moveEnemies(dt);
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt);
-    if (screen == Screen::Playing && player.deathbombTime == 0.0f) updateSignal(dt);
+    if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
+        updateSignal(dt);
+        updatePowerItems(dt);
+    }
+}
+
+void Game::firePlayerVolley() {
+    const auto shot = [&](float offset, float lateralSpeed) {
+        shots.push_back({{player.pos.x + offset, player.pos.y - 12.0f}, {lateralSpeed, -840.0f}});
+    };
+    for (float side : {-1.f, 1.f})
+        shot(side * (player.focused ? 5.f : 10.f), side * (player.focused ? 0.f : 20.f));
+
+    // Keep the primary guns' rhythm. Every fourth volley also fires the support bank.
+    if (volleysUntilSupport_ == 0) {
+        if (player.power == 2 || player.power == MaxPower) shot(0.f, 0.f);
+        if (player.power >= 3) {
+            for (float side : {-1.f, 1.f})
+                shot(side * (player.focused ? 11.f : 16.f), side * (player.focused ? 0.f : 125.f));
+        }
+        volleysUntilSupport_ = 3;
+    } else {
+        --volleysUntilSupport_;
+    }
+    events.push_back({EventKind::PlayerShot, player.pos});
+}
+
+void Game::dropPower(Vec2 position) {
+    if (position.y < 0.f || position.y > FieldHeight) return;
+    position.x = clampPlayerX(position.x, fieldWidth);
+    powerItems.push_back({position});
+}
+
+void Game::updatePowerItems(float dt) {
+    constexpr float collectionRadius = 14.f;
+    const float attractionRadius = player.focused ? 84.f : 46.f;
+    std::erase_if(powerItems, [&](PowerItem& item) {
+        item.age += dt;
+        if (!item.attracted) {
+            item.pos.y += std::min(138.f, -50.f + 215.f * item.age) * dt;
+            item.attracted = overlaps(item.pos, player.pos, attractionRadius);
+        }
+        if (!item.attracted) return item.pos.y > FieldHeight + 12.f;
+        const Vec2 delta{player.pos.x - item.pos.x, player.pos.y - item.pos.y};
+        const float distance = std::hypot(delta.x, delta.y);
+        const float travel = 510.f * dt;
+        if (distance > collectionRadius + travel) {
+            item.pos.x += delta.x * travel / distance;
+            item.pos.y += delta.y * travel / distance;
+            return false;
+        }
+        if (player.power < MaxPower) {
+            ++player.power;
+            volleysUntilSupport_ = 0;
+            events.push_back({EventKind::PowerCollected, player.pos, player.power});
+        } else {
+            player.score += MaxPowerBonus;
+            events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
+        }
+        return true;
+    });
 }
 
 void Game::updateSignal(float dt) {
@@ -585,18 +644,26 @@ void Game::damageEnemy(Enemy& e, int damage) {
             e.shotTimer = 0.7f;
             bullets.clear();
             player.score += 1500;
+            dropPower(e.pos);
             events.push_back({EventKind::BossPhase, e.pos});
         }
     }
     if (e.hp > 0) return;
     e.hp = 0;
     events.push_back({EventKind::Destroy, e.pos});
+    if (e.kind == EnemyKind::Relay) {
+        dropPower(e.pos);
+    } else if ((e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) && --killsUntilPower_ == 0) {
+        dropPower(e.pos);
+        killsUntilPower_ = 4;
+    }
     switch (e.kind) {
     case EnemyKind::Scout: player.score += 120; break;
     case EnemyKind::Lancer: player.score += 260; break;
     case EnemyKind::Relay: player.score += 420; break;
     case EnemyKind::Boss:
         bullets.clear();
+        powerItems.clear();
         player.resetGrazeChain();
         if (!practice) player.score += 10000 + 1000 * player.lives;
         finale = BossFinale;
@@ -672,6 +739,7 @@ void Game::hurtPlayer() {
     bullets.clear();
     if (--player.lives == 0) {
         player.firing = false;
+        powerItems.clear();
         screen = Screen::GameOver;
         events.push_back({EventKind::GameOver, player.pos});
         return;
