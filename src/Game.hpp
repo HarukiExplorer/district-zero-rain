@@ -18,6 +18,7 @@ inline constexpr float SectorDuration = 28.0f;
 inline constexpr float SignalOpen = 7.0f;
 inline constexpr float SignalClose = 23.0f;
 inline constexpr float SignalHold = 0.8f;
+inline constexpr float WithdrawalLimit = 9.0f;  // Longest wait for the sky to empty after a district.
 inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
 inline constexpr float GrazeWindow = 2.0f;
@@ -90,7 +91,7 @@ struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
     int hp{}, maxHp{}, variant{}, volley{};
-    float radius{}, age{}, shotTimer{}, flash{};
+    float radius{}, age{}, shotTimer{}, flash{}, leaving{};
     bool retreat{};
     AttackTell tell{};
     bool impactSent{};
@@ -137,6 +138,7 @@ public:
     int startSector{1};        // Chosen on the title and kept across retries.
     int dialogueLine{};        // Zero-based index into dialogueFor(scene(), story).
     float dialogueAge{};       // Seconds the current line has been shown.
+    bool withdrawing{};        // Approach complete; hostiles cease fire and leave before the boss conversation.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
     float finale{};            // Counts down after a sector boss is defeated.
     Vec2 wreck{};

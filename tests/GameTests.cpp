@@ -71,6 +71,11 @@ void readBriefing(Game& game) {
             "Closing the pre-boss conversation did not start this district's boss at full health");
 }
 
+bool atEndOfApproach(const Game& game) {
+    return !game.withdrawing && game.sectorTime >= SectorDuration &&
+           game.sectorTime < SectorDuration + WithdrawalLimit + 2 * Tick;
+}
+
 void approachBoss(Game& game) {
     game.sectorTime = SectorDuration - Tick * .5f;
     game.update(Tick, {});
@@ -505,6 +510,7 @@ void checkGrazeChain() {
     placeNearMiss(game);
     game.update(Tick, {});
     require(game.player.grazeChain == 1 && game.player.bestGrazeChain == 10, "A new chain replaced a better record");
+    game.bullets.clear(); // Remove the stationary near-miss fixture before the approach ends.
     game.sectorTime = SectorDuration - .001f;
     game.update(Tick, {});
     require(game.screen == Screen::Dialogue && game.player.grazeChain == 0 && game.player.bestGrazeChain == 10,
@@ -968,7 +974,7 @@ void checkPractice() {
         float firstArrival = 0.0f;
         for (int tick = 0; tick < 120 * 60 && game.screen != Screen::PracticeClear; ++tick) {
             if (game.screen == Screen::Dialogue) {
-                require(!game.epilogue && ++briefings == 1 && std::abs(game.sectorTime - SectorDuration) < 2 * Tick,
+                require(!game.epilogue && ++briefings == 1 && atEndOfApproach(game),
                         "Practice skipped its approach or repeated a boss conversation");
                 readBriefing(game);
             } else {
@@ -1043,6 +1049,7 @@ void checkFullClear(float width) {
     start(game);
     int sectors = 1;
     bool gate = false, crossingFan = false, victoryEvent = false;
+    bool sawWithdrawal = false;
     std::array<int, FinalSector> conversations{}, phases{}, defeats{};
     std::array<bool, FinalSector> roadWaves{};
     std::array<std::vector<std::size_t>, FinalSector> roadCounts, bossCounts;
@@ -1051,21 +1058,34 @@ void checkFullClear(float width) {
         const auto before = game.player;
         if (game.screen == Screen::Dialogue) {
             if (!game.epilogue) {
-                require(++conversations[game.sector-1] == 1 && std::abs(game.sectorTime - SectorDuration) < 2 * Tick &&
+                require(++conversations[game.sector-1] == 1 && atEndOfApproach(game) &&
                         game.bossPhase == 0 && game.enemies.empty() && game.shots.empty() && game.bullets.empty(),
                         "Boss conversation began too early, repeated, or overlapped combat");
             }
             readBriefing(game);
         } else {
             require(game.screen == Screen::Playing, "Campaign flight ended before the epilogue");
+            const auto bulletsBefore = game.bullets.size();
+            const bool hadThreats = !game.enemies.empty() || bulletsBefore > 0;
             game.update(Tick, pilot(game));
+            if (game.withdrawing) {
+                sawWithdrawal = true;
+                require(game.bullets.size() <= bulletsBefore && countEvent(game, EventKind::EnemyShot) == 0,
+                        "A hostile fired during withdrawal");
+                for (const Enemy& enemy : game.enemies)
+                    require(enemy.tell.pattern == AttackPattern::None, "A withdrawing hostile signalled another attack");
+            }
+            if (game.screen == Screen::Dialogue && !game.epilogue)
+                require(!hadThreats || countEvent(game, EventKind::Bomb) || countEvent(game, EventKind::Deathbomb) ||
+                        game.sectorTime >= SectorDuration + WithdrawalLimit,
+                        "The boss opened its channel before the sky was clear");
         }
         require(game.sector >= 1 && game.sector <= FinalSector, "Sector index left the campaign");
         const int stage = game.sector - 1;
         if (game.sectorTime < RadioWindow) {
             require(game.enemies.empty() && game.bullets.empty() && game.bossPhase == 0,
                     "Hostiles or a boss phase appeared during a sector's safe radio window");
-        } else if (game.screen == Screen::Playing && game.finale == 0.0f) {
+        } else if (game.screen == Screen::Playing && game.finale == 0.0f && !game.withdrawing) {
             if (game.bossPhase == 0) {
                 roadCounts[stage].push_back(game.bullets.size());
             } else {
@@ -1115,6 +1135,7 @@ void checkFullClear(float width) {
             if (event.kind == EventKind::Victory) victoryEvent = true;
         }
     }
+    require(sawWithdrawal, "No district waited for threats to withdraw");
     require(game.epilogue, "The campaign clear skipped its closing conversation");
     require(game.screen == Screen::Victory && victoryEvent && sectors == FinalSector,
             "Pilot could not clear the campaign and finish the epilogue");
