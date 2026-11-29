@@ -65,6 +65,7 @@ Clip composerTrack(const Game& game) {
 Clip soundtrack(const Game& game) {
     switch (game.screen) {
     case Screen::Title:
+    case Screen::PilotSelect:
     case Screen::PracticeSelect: return Skyline;
     case Screen::Victory: return Sunrise;
     case Screen::GameOver: return Aftermath;

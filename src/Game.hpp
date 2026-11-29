@@ -4,6 +4,7 @@
 #include "StoryState.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace neon {
@@ -38,7 +39,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect };
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
@@ -63,12 +64,17 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus };
 
-// Movement and fire are held. start, pause, bomb and advance are pressed edges.
-// chooseSector is a pressed edge too: -1 or +1 steps the starting district on the title.
+struct MenuInput {
+    bool openPractice{}, back{};
+    int direction{}, practiceStage{};
+    std::optional<Pilot> pilot{};
+};
+
+// Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
 struct Input {
     float moveX{}, moveY{};
     bool fire{}, focus{}, bomb{}, start{}, pause{}, advance{};
-    int chooseSector{};
+    MenuInput menu{};
 };
 
 struct Player {
@@ -124,7 +130,6 @@ public:
     void setFieldWidth(float width);
     // Start the selected 1-based stage with a fresh ship and local practice score.
     void startPractice(int number);
-    void chooseStartSector(int number);
     int recordScore() const { return practice ? 0 : player.score; }
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
@@ -135,7 +140,6 @@ public:
     StoryState story{};
     SignalObjective signal{};
     int sector{1};
-    int startSector{1};        // Chosen on the title and kept across retries.
     int dialogueLine{};        // Zero-based index into dialogueFor(scene(), story).
     float dialogueAge{};       // Seconds the current line has been shown.
     bool withdrawing{};        // Approach complete; hostiles cease fire and leave before the boss conversation.
@@ -153,7 +157,7 @@ public:
 
 private:
     std::uint32_t seed_{};
-    bool advanceHeld_{}, bombHeld_{}, signalReceived_{};
+    bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     int killsUntilPower_{1};
     int volleysUntilSupport_{};
