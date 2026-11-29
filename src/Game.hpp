@@ -12,6 +12,7 @@ inline constexpr float PlayerGrazeRadius = 18.0f;
 inline constexpr int FinalSector = 5;
 inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
+inline constexpr float WithdrawalLimit = 9.0f;  // Longest wait for the sky to empty after a district.
 inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
 inline constexpr float BossFinale = 3.0f;      // Seconds the Sentinel takes to break apart.
@@ -60,7 +61,7 @@ struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
     int hp{}, maxHp{}, variant{}, volley{};
-    float radius{}, age{}, shotTimer{}, flash{};
+    float radius{}, age{}, shotTimer{}, flash{}, leaving{};
     bool retreat{};
     AttackTell tell{};
 };
@@ -92,6 +93,7 @@ public:
     int startSector{1};        // Chosen on the title and kept across retries.
     int dialogueLine{};        // Zero-based index into dialogueFor(scene()).
     float dialogueAge{};       // Seconds the current line has been shown.
+    bool withdrawing{};        // District is over: hostiles hold fire and leave before the next scene.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
     float finale{};            // Counts down from BossFinale while the Sentinel breaks apart.
     Vec2 wreck{};              // Where the Sentinel fell.

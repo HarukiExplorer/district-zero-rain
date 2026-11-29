@@ -410,13 +410,24 @@ void checkFullClear(float width) {
     int sectors = 1, phases = 0;
     bool gate = false, crossingFan = false, victoryEvent = false;
     std::array<std::vector<std::size_t>, FinalSector> counts;
-    for (int tick = 0; tick < 210 * 60 && game.screen == Screen::Playing; ++tick) {
+    float sectorStart = 0.0f;
+    bool withdrew = false;
+    for (int tick = 0; tick < 250 * 60 && game.screen == Screen::Playing; ++tick) {
+        const std::size_t threats = game.enemies.size() + game.bullets.size();
+        const bool leaving = game.withdrawing;
+        const std::size_t bulletsBefore = game.bullets.size();
         game.update(Tick, pilot(game));
+        if (leaving && game.withdrawing) {
+            withdrew = true;
+            require(game.bullets.size() <= bulletsBefore, "A hostile fired after its district was over");
+            for (const Enemy& enemy : game.enemies)
+                require(enemy.tell.pattern == AttackPattern::None, "A hostile wound up an attack while withdrawing");
+        }
         require(game.sector >= 1 && game.sector <= FinalSector, "Sector index left the campaign");
         if (game.sectorTime < RadioWindow) {
             require(game.enemies.empty() && game.bullets.empty() && game.bossPhase == 0,
                     "Hostiles or a boss phase appeared during a sector's safe radio window");
-        } else if (game.screen == Screen::Playing && game.finale == 0.0f) {
+        } else if (game.screen == Screen::Playing && game.finale == 0.0f && !game.withdrawing) {
             counts[game.sector - 1].push_back(game.bullets.size());
         }
         if (game.sector < FinalSector) {
@@ -434,9 +445,15 @@ void checkFullClear(float width) {
         for (const Event& event : game.events) {
             if (event.kind == EventKind::SectorChange) {
                 require(game.sector == ++sectors, "Sector order skipped or repeated a sector");
-                require(game.screen == Screen::Dialogue && game.sectorTime == 0.0f &&
-                        std::abs(game.elapsed - SectorDuration * (sectors - 1)) < 0.15f,
+                const float flown = game.elapsed - sectorStart;
+                require(game.screen == Screen::Dialogue && game.sectorTime == 0.0f && !game.withdrawing &&
+                        flown >= SectorDuration - Tick && flown < SectorDuration + WithdrawalLimit,
                         "Sector change missed its briefing or occurred at the wrong game time");
+                // A bomb on the last frame empties the screen by itself.
+                bool bombed = false;
+                for (const Event& other : game.events) bombed |= other.kind == EventKind::Bomb;
+                require(threats == 0 || bombed, "A conversation opened while hostiles or bullets were still on screen");
+                sectorStart = game.elapsed;
             }
             if (event.kind == EventKind::BossPhase) {
                 require(game.sector == FinalSector && game.bossPhase == ++phases,
@@ -456,6 +473,7 @@ void checkFullClear(float width) {
         }
     }
     require(game.epilogue, "The campaign clear skipped its closing conversation");
+    require(withdrew, "Hostiles never had to leave the screen before a conversation");
     require(game.screen == Screen::Victory && victoryEvent && phases == 3 && sectors == 5,
             "Pilot could not clear all five sectors and three boss phases");
     require(gate && crossingFan, "Fourth stage lost its floodgate relay or flanking fan attack");
