@@ -8,7 +8,7 @@
 
 ![雨に濡れたコックピットから街を見渡す、赤いジャケットのパイロット](media/DistrictZeroRain-PV.jpg)
 
-[30秒の実機PVを見る（MP4）](media/DistrictZeroRain-PV.mp4)
+[30秒の実機PVを見る（1440p・60fps／MP4）](media/DistrictZeroRain-PV.mp4)
 
 ## 物語
 

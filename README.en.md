@@ -10,7 +10,7 @@ In-game menus and dialogue are in Japanese.
 
 ![A pilot in a red jacket looks out over the city from a rain-soaked cockpit](media/DistrictZeroRain-PV.jpg)
 
-[Watch the 30-second gameplay trailer (MP4)](media/DistrictZeroRain-PV.mp4)
+[Watch the 30-second gameplay trailer (1440p, 60 fps, MP4)](media/DistrictZeroRain-PV.mp4)
 
 ## Story
 
