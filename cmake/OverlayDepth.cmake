@@ -13,8 +13,14 @@ function(district_enable_overlay_depth)
     if(position EQUAL -1)
         message(FATAL_ERROR "Could not locate the engine's window swap-chain setup")
     endif()
+    # Reverse Z retains precision on distant rail joints with floating depth.
+    # The D3D11 overlay does not use stencil; D32F fits in the same four bytes.
+    set(window_depth D24S8)
+    if(WIN32)
+        set(window_depth D32F)
+    endif()
     string(REPLACE "${anchor}"
-        "swapChain.formatDepthStencil = bgfx::TextureFormat::D24S8;\n            ${anchor}" source "${source}")
+        "swapChain.formatDepthStencil = bgfx::TextureFormat::${window_depth};\n            ${anchor}" source "${source}")
     set(patched "${CMAKE_CURRENT_BINARY_DIR}/district-renderer/GraphicsContext.cpp")
     file(CONFIGURE OUTPUT "${patched}" CONTENT "${source}" @ONLY)
     get_target_property(sources Tsukino.Renderer SOURCES)
