@@ -52,7 +52,8 @@ namespace Tsukino::IO {
                     static constexpr std::pair<std::string_view, const char*> resources[] = {
                         {"curtain-coils.wav", "DZR_CURTAIN_COILS"}, {"shatter.wav", "DZR_SHATTER"},
                         {"overload.wav", "DZR_OVERLOAD"}, {"power-coupler.wav", "DZR_POWER_COUPLER"},
-                        {"seeker-carrier.wav", "DZR_SEEKER_CARRIER"}
+                        {"seeker-carrier.wav", "DZR_SEEKER_CARRIER"}, {"seeker-focused.wav", "DZR_SEEKER_FOCUSED"},
+                        {"boss-salvo.wav", "DZR_BOSS_SALVO"}
                     };
                     for(const auto& [name, key] : resources) {
                         if(filename != name) continue;
