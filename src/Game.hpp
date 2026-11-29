@@ -43,6 +43,8 @@ enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, Practic
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
+// Ordered by salience when different volleys launch on the same tick.
+enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain };
 struct VolleyRays {
     int count{};
     BulletKind kind{};
@@ -121,7 +123,12 @@ struct PowerItem {
     float age{};
     bool attracted{};
 };
-struct Event { EventKind kind{}; Vec2 pos{}; int value{}; }; // GrazeTier carries the new multiplier.
+struct Event {
+    EventKind kind{};
+    Vec2 pos{};
+    int value{};               // GrazeTier carries the new multiplier.
+    EnemyAttack enemyAttack{}; // For EnemyShot, describes the whole volley, including its echo.
+};
 
 class Game {
 public:
