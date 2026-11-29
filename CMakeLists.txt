@@ -49,6 +49,17 @@ if(BUILD_TESTING)
     target_compile_options(GameTests PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
     target_include_directories(GameTests PRIVATE src)
     add_test(NAME gameplay COMMAND GameTests)
+    if(WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release")
+        # Release resolves the engine root beside the executable, so the junction
+        # fixture can run entirely in a temporary directory.
+        add_executable(FontCacheTests tests/FontCacheTests.cpp)
+        target_compile_features(FontCacheTests PRIVATE cxx_std_20)
+        target_compile_options(FontCacheTests PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
+        target_link_libraries(FontCacheTests PRIVATE Tsukino.Engine)
+        add_test(NAME font_cache COMMAND powershell -NoProfile -NonInteractive
+            -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/FontCacheTests.ps1"
+            "$<TARGET_FILE:FontCacheTests>" "${TSUKINO_ASSIMP_RUNTIME_DLL}")
+    endif()
 endif()
 
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
