@@ -26,6 +26,7 @@ if(WIN32)
 endif()
 
 add_subdirectory(External/TsukinoEngine)
+include(cmake/tsukino-font-cache/Backport.cmake)
 set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets")
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
     set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio" "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")

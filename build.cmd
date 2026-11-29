@@ -19,7 +19,7 @@ if errorlevel 1 goto :done
 if defined CUSTOM_BUILD goto :custom
 cmake --build --preset %PRESET% --parallel 16
 if errorlevel 1 goto :done
-ctest --preset %PRESET% -R "^gameplay$"
+ctest --preset %PRESET%
 if errorlevel 1 goto :done
 if /I "%PRESET%"=="windows-release" cmake --build --preset %PRESET% --target portable-zip
 goto :done
