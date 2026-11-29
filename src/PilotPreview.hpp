@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace neon {
 
@@ -16,6 +17,9 @@ public:
     void update(Pilot pilot, float dt) {
         const bool newPilot = lanes_[0].screen != Screen::Playing || lanes_[0].pilot != pilot;
         if (newPilot || lanes_[0].elapsed >= Cycle) {
+            for (auto& sample : trail_) sample.counts = {};
+            nextSlot_ = 0;
+            nextSampleAt_ = SampleInterval;
             for (Game& game : lanes_) {
                 game.pilot = pilot;
                 game.setFieldWidth(Width);
@@ -42,11 +46,31 @@ public:
 
     const Game& flight(bool focused) const { return lanes_[focused ? 1 : 0]; }
 
+    template<class Draw>
+    void forEachTrail(bool focused, Draw&& draw) const {
+        const std::size_t lane = focused ? 1 : 0;
+        for (const auto& sample : trail_) {
+            const float opacity = 1.f - (lanes_[lane].elapsed - sample.time) / TrailLifetime;
+            if (opacity <= 0.f) continue;
+            for (std::size_t i = 0; i < sample.counts[lane]; ++i)
+                draw(sample.positions[lane][i], opacity);
+        }
+    }
+
 private:
     // Restart before the stage can spawn a formation. Allow the last salvo
     // time to leave the panel before the targets return to their start positions.
     static constexpr float Cycle = 3.5f;
+    static constexpr float SampleInterval = .04f, TrailLifetime = .20f;
+    struct TrailSample {
+        float time{};
+        std::array<std::size_t, 2> counts{};
+        std::array<std::array<Vec2, 32>, 2> positions{};
+    };
     std::array<Game, 2> lanes_{};
+    std::array<TrailSample, 6> trail_{};
+    std::size_t nextSlot_{};
+    float nextSampleAt_{SampleInterval};
 
     void advance(float dt) {
         Input input{};
@@ -54,6 +78,19 @@ private:
         lanes_[0].update(dt, input);
         input.focus = true;
         lanes_[1].update(dt, input);
+
+        const float now = lanes_[0].elapsed;
+        if (now < nextSampleAt_) return;
+        nextSampleAt_ = (std::floor(now / SampleInterval) + 1.f) * SampleInterval;
+        auto& sample = trail_[nextSlot_];
+        nextSlot_ = (nextSlot_ + 1) % trail_.size();
+        sample.time = now;
+        for (std::size_t lane = 0; lane < lanes_.size(); ++lane) {
+            const auto& shots = lanes_[lane].shots;
+            sample.counts[lane] = std::min(shots.size(), sample.positions[lane].size());
+            for (std::size_t i = 0; i < sample.counts[lane]; ++i)
+                sample.positions[lane][i] = shots[i].pos;
+        }
     }
 };
 
