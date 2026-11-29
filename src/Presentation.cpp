@@ -720,6 +720,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     // Keep the central skyline brighter than the cockpit walls.
     cover(Key,0,0,screenW,screenH,.54f,.48f,1.03f,.19f);
     rect(0,0,view.field.x,screenH,Ink,.42f);
+    rect(view.right.x,0,view.right.width,screenH,Ink,.72f);
     const float strokeWidth=std::max(1.f,view.scale());
     stroke(view.field.x-strokeWidth,view.field.y-strokeWidth,view.field.width+2*strokeWidth,
            view.field.height+2*strokeWidth,Ice,.62f);

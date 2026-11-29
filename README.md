@@ -26,9 +26,9 @@
 
 飛行中、無線の向こうで誰かが合図を送ってくることがあります。弾の合間を縫って応えるか、そのまま先を急ぐか。凪が拾った声によって、次に交わす言葉も、夜明けに待つ結末も変わります。
 
-| 雨の旧市街 | 中枢聖堂のセンチネル |
+| 天楼通信街のPコア | 中枢聖堂のセンチネル |
 | --- | --- |
-| [![雨の水路で編隊の扇弾をかわす自機](media/Gameplay.jpg)](media/Gameplay.jpg) | [![金と紅の二重螺旋をくぐってボスに迫る自機](media/Sentinel.jpg)](media/Sentinel.jpg) |
+| [![天楼通信街の弾幕の間を落ちる緑のPコアと、右枠の火力ゲージ](media/Gameplay.jpg)](media/Gameplay.jpg) | [![センチネルが放つ金色の弾の壁を抜ける自機](media/Sentinel.jpg)](media/Sentinel.jpg) |
 
 ## 遊び方
 

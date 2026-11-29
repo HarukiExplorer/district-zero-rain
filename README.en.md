@@ -26,9 +26,9 @@ Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold sl
 
 You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. Listen for calls over the radio as you fly. The voices Nagi picks up can change the conversations ahead and the morning that follows.
 
-| The Rainy Old Quarter | Sentinel of the Central Cathedral |
+| Power cores over the Spire Network | Sentinel of the Central Cathedral |
 | --- | --- |
-| [![The player's ship dodges a formation's fan of bullets over a rainy canal](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The player's ship weaves through a gold and crimson double helix toward the boss](media/Sentinel.jpg)](media/Sentinel.jpg) |
+| [![Green P cores fall between volleys over the Spire Network. The right panel shows the weapon at full power.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
 
 ## How to Play
 
