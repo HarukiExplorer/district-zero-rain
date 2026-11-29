@@ -17,8 +17,8 @@ struct MenuButton {
     }
 };
 
-inline constexpr MenuButton LaunchButton{69, 540, 310, 57};
-inline constexpr MenuButton PracticeButton{398, 540, 180, 57};
+inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
+inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};

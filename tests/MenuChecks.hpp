@@ -42,6 +42,18 @@ inline void checkMenuGeometry() {
             hit(Screen::Title, select, {69, 606, 509, 43}) != Command::None ||
             hit(Screen::Title, select, {69, 475, 38, 40}) != Command::None)
             throw std::runtime_error("Title activities share an input target");
+        const float launchRight = LaunchButton.x + LaunchButton.width;
+        const float practiceRight = PracticeButton.x + PracticeButton.width;
+        const int rowY = std::lround(select.y + (PracticeButton.y + PracticeButton.height * .5f) * select.scale);
+        const auto titleAtX = [&](float x) {
+            return menuAt(Screen::Title, std::lround(select.x + x * select.scale), rowY, w, h);
+        };
+        if (titleAtX(launchRight - 2) != Command::Launch ||
+            titleAtX((launchRight + PracticeButton.x) * .5f) != Command::None ||
+            titleAtX(PracticeButton.x + 2) != Command::OpenPractice ||
+            titleAtX(practiceRight - 2) != Command::OpenPractice ||
+            titleAtX(practiceRight + 2) != Command::None)
+            throw std::runtime_error("Title button padding and the gap do not match the click targets");
         for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
             const auto tab = pilotCard(pilot, select.compact);
             if (pilotForCommand(hit(Screen::PilotSelect, select, tab)) != pilot)
