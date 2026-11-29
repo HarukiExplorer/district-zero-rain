@@ -22,7 +22,9 @@ Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only 
 
 Read the warning glow that runs along enemy wings, then slip into the gaps of their fanning bullet spreads. Make wide sweeps most of the time, and switch to slow movement only when the bullets close in. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
 
-You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. The voices of the city come through short radio calls between battles.
+Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
+
+You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. Listen for calls over the radio as you fly. The voices Nagi picks up can change the conversations ahead and the morning that follows.
 
 | The Rainy Old Quarter | Sentinel of the Central Cathedral |
 | --- | --- |
@@ -40,6 +42,7 @@ Choose 「ステージ練習」 (Stage Practice) to fly any one district with th
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
 | Sortie / Retry | Enter | Start / A |
+| Cycle starting district (01 for campaign, 02–05 for practice) | Left / Right or A / D on the title screen | D-pad left / right on the title screen |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
 | Advance dialogue | Left click / Enter / Space | A |

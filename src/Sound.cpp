@@ -27,7 +27,7 @@ enum Clip : std::size_t {
     Pulse, Tracer, Shatter, NearMiss, Overload, Breach, Signal, Redline,
     Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver,
     ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
-    CanopyStrike, PressureReversal, PracticeLock, ClipCount
+    CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -39,7 +39,7 @@ constexpr std::array<const char*, ClipCount> Files{
     "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav",
     "armor-rivet.wav", "armor-seam.wav", "curtain-coils.wav", "slipstream-2.wav",
     "slipstream-3.wav", "slipstream-4.wav", "canopy-strike.wav",
-    "pressure-reversal.wav", "practice-lock.wav"
+    "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav"
 };
 
 Clip composerTrack(const Game& game) {
@@ -94,6 +94,8 @@ Effect cue(const Event& event, SignalKind signal) {
         return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, Radio, .94f, .15f, .38f};
     case EventKind::PlayerShot: return {Pulse, Weapon, .62f, .095f};
     case EventKind::EnemyShot: return {Tracer, Weapon, .75f, .22f};
+    case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
+    case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
     case EventKind::ShotImpact: return {ArmorRivet, Contact, .76f, .125f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
     case EventKind::Destroy: return {Shatter, Destroy, .86f, .11f};
