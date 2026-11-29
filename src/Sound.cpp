@@ -40,6 +40,8 @@ Clip soundtrack(const Game& game) {
     case Screen::Dialogue:
     case Screen::Playing:
     case Screen::Paused:
+        // The dawn theme rises as the Sentinel breaks apart and carries the closing conversation.
+        if (game.finale > 0.0f || game.epilogue) return Sunrise;
         if (game.sector == FinalSector && game.bossPhase > 0)
             return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
         return CelticDanmaku;
@@ -63,6 +65,7 @@ Effect cue(EventKind event) {
     case EventKind::Resume: return {Resume, .12f};
     case EventKind::Victory: return {Transmission, .5f};
     case EventKind::GameOver: return {Blackout, .5f};
+    case EventKind::BossDown: return {Overload, .28f};
     }
     return {ClipCount, 0};
 }
