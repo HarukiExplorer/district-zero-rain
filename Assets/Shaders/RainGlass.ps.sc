@@ -96,7 +96,10 @@ void main()
     float outer = smoothstep(0.16,0.49,abs(uv.x-0.5));
     float redSky = 0.5+0.5*sin(world.y*8.0+world.x*4.0);
     wet += outer*lamps*(vec3(0.13,0.013,0.007)*redSky + vec3(0.002,0.031,0.041)*(1.0-redSky));
-    vec2 rainUv = vec2(screenUv.x*mix(aspect,u_user0[8].w,cameraMix), screenUv.y);
+    // Keep rain in lens space. The flight field and the full-width cinematic
+    // share their optical centre even while instruments develop at the edges.
+    float frameAspect=cameraMix>0.0?u_user0[8].w:aspect;
+    vec2 rainUv = vec2((screenUv.x-0.5)*frameAspect+0.5*aspect, screenUv.y);
     float rain = rainfall(rainUv,t,vec2(70.0,16.0),4.8)
                + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
@@ -108,6 +111,7 @@ void main()
         vec3 haze = sky*mix(0.44,0.79,u_user0[8].z) + vec3(0.018,0.022,0.032) + neon*0.012;
         wet = mix(wet,haze,distanceFog);
     }
-    float vignette = 1.0-0.32*smoothstep(0.25,0.77,length((screenUv-0.5)*vec2(1.0,0.76)));
+    float aperture=frameAspect/mix(aspect,frameAspect,cameraMix);
+    float vignette = 1.0-0.32*smoothstep(0.25,0.77,length((screenUv-0.5)*vec2(aperture,0.76)));
     gl_FragColor = vec4(wet*vignette,1.0);
 }
