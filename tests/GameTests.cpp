@@ -68,12 +68,13 @@ void readBriefing(Game& game) {
     if (before.epilogue) {
         bool victoryEvent = false;
         for (const Event& event : game.events) victoryEvent |= event.kind == EventKind::Victory;
-        require(game.screen == Screen::Victory && victoryEvent && game.elapsed == before.elapsed,
+        require(game.screen == Screen::Victory && !game.bossIntro.active() && victoryEvent && game.elapsed == before.elapsed,
                 "Acknowledging the last closing line did not open the result screen");
         return;
     }
     require(game.screen == Screen::Playing && game.sector == before.sector && game.elapsed == before.elapsed &&
             game.sectorTime == before.sectorTime && game.bossPhase == 1 && countEvent(game, EventKind::BossPhase) == 1 &&
+            game.bossIntro.active() && game.bossIntro.progress() == 0.f && game.bossIntro.cameraBlend() == 0.f &&
             game.enemies.size() == 1 && game.enemies.front().kind == EnemyKind::Boss &&
             game.enemies.front().hp == bossFor(game.sector).hp,
             "Closing the pre-boss conversation did not start this district's boss at full health");
@@ -135,6 +136,65 @@ void checkDialogueReveal() {
     game.update(Tick, next);
     require(game.dialogueLine == 1 && game.dialogueAge == 0.0f, "A press on a fully shown line did not move on");
     require(characterCount("凪、") == 2 && characterCount("ab") == 2, "Character count did not follow UTF-8 characters");
+}
+
+void checkBossIntroduction() {
+    Game opening;
+    opening.startPractice(3);
+    approachBoss(opening);
+    readBriefing(opening);
+    Game natural = opening;
+    Input held{};
+    held.fire = held.focus = held.bomb = held.advance = true;
+    held.moveX = 1.f;
+    for (int i = 0; i < 14; ++i) {
+        natural.update(.25f, held);
+        require(natural.bossIntro.active() && natural.elapsed == opening.elapsed && natural.sectorTime == opening.sectorTime &&
+                natural.player.pos.x == opening.player.pos.x && natural.player.bombs == opening.player.bombs &&
+                natural.shots.empty() && natural.bullets.empty() && natural.events.empty(),
+                "Cutaway consumed resources, advanced combat or skipped on the held final dialogue input");
+        if (i == 6) require(natural.bossIntro.cameraBlend() == 1.f, "Camera never reached the oblique view");
+    }
+    natural.update(.11f, held);
+    require(!natural.bossIntro.active() && natural.bossIntro.cameraBlend() == 0.f &&
+            natural.enemies.front().pos.y == 98.f && natural.phaseBreak == opening.phaseBreak && natural.shots.empty(),
+            "Boss combat opened before the camera and actor reached their gameplay poses");
+    const Enemy ready = natural.enemies.front();
+    natural.update(Tick, held);
+    require(natural.player.pos.x > opening.player.pos.x && natural.player.focused &&
+            countEvent(natural, EventKind::PlayerShot) == 1 && natural.player.bombs == opening.player.bombs,
+            "Held flight controls or bomb edge leaked across the cutaway");
+
+    Input pause{};
+    pause.pause = true;
+    Input skip{};
+    skip.advance = true;
+    for (int offset : {16, 85, 191}) {
+        Game cut = opening;
+        for (int i = 0; i < offset; ++i) cut.update(Tick, {});
+        const float blend = cut.bossIntro.cameraBlend();
+        cut.update(0.f, skip);
+        require(cut.bossIntro.cameraBlend() == blend, "Skip jumped to a different camera pose");
+        cut.update(Tick, pause);
+        cut.update(.25f, {});
+        require(cut.screen == Screen::Paused && cut.bossIntro.cameraBlend() == blend,
+                "Pausing the cutaway failed to freeze its return");
+        cut.update(Tick, pause);
+        cut.setFieldWidth(480.f);
+        float previous = blend;
+        for (int i = 0; i < 26 && cut.bossIntro.active(); ++i) {
+            cut.update(Tick, {});
+            const float current = cut.bossIntro.cameraBlend();
+            require(current <= previous && cut.bullets.empty() && cut.events.empty(),
+                    "The skipped camera moved away from gameplay or emitted combat feedback");
+            previous = current;
+        }
+        const auto& boss = cut.enemies.front();
+        require(!cut.bossIntro.active() && cut.bossIntro.cameraBlend() == 0.f &&
+                boss.pos.x == 240.f && boss.pos.y == ready.pos.y &&
+                boss.hp == ready.hp && boss.shotTimer == ready.shotTimer,
+                "Skipping or refitting the window changed the initial boss encounter");
+    }
 }
 
 void checkFinale() {
@@ -744,6 +804,7 @@ void checkEnemyAttackCues() {
 }
 
 void checkBossTell(Game game) {
+    while (game.bossIntro.active()) game.update(.25f, {});
     const int phase = game.bossPhase;
     const float escapeDirection = game.player.pos.x < game.fieldWidth * 0.5f ? 1.0f : -1.0f;
     AttackTell locked{};
@@ -1063,6 +1124,7 @@ void checkPractice() {
                 game.player.bestGrazeChain == 0 && game.bossPhase == 0, "Practice clear retried the wrong stage or kept its score");
         approachBoss(game);
         readBriefing(game);
+        while (game.bossIntro.active()) game.update(.25f, {});
         game.player.invulnerable = 0;
         game.player.lives = 1;
         game.player.bombs = 0;
@@ -1143,7 +1205,7 @@ void checkFullClear(float width) {
         if (game.sectorTime < RadioWindow) {
             require(game.enemies.empty() && game.bullets.empty() && game.bossPhase == 0,
                     "Hostiles or a boss phase appeared during a sector's safe radio window");
-        } else if (game.screen == Screen::Playing && game.finale == 0.0f && !game.withdrawing) {
+        } else if (game.screen == Screen::Playing && game.finale == 0.0f && !game.withdrawing && !game.bossIntro.active()) {
             if (game.bossPhase == 0) {
                 roadCounts[stage].push_back(game.bullets.size());
             } else {
@@ -1306,6 +1368,7 @@ int main() {
         checkSignalRoute(480.0f, {false, true});
         checkSignalRoute(FieldWidth, {true, true});
         checkDialogueReveal();
+        checkBossIntroduction();
         checkFinale();
         checkPilotSelection();
         checkFullClear(FieldWidth);

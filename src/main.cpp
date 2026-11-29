@@ -255,11 +255,11 @@ private:
         pending_.moveY = -static_cast<float>(axis.y);
         pending_.fire = actions_.IsDown(input, Fire);
         pending_.focus = actions_.IsDown(input, Focus);
-        pending_.bomb |= focused && game_.screen == Screen::Playing && actions_.IsPressed(input, Bomb);
+        pending_.bomb |= focused && game_.screen == Screen::Playing && !game_.bossIntro.active() && actions_.IsPressed(input, Bomb);
         if (focused && !changedMenu) {
             if (game_.screen == Screen::Title || selector || result)
                 pending_.start |= pressed(Launch) || clicked == neon::MenuCommand::Launch;
-            if (game_.screen == Screen::Dialogue)
+            if (game_.screen == Screen::Dialogue || (game_.screen == Screen::Playing && game_.bossIntro.active()))
                 pending_.advance |= menuArmed_ && actions_.IsPressed(input, AdvanceDialogue);
             if (game_.screen == Screen::Playing || game_.screen == Screen::Paused)
                 pending_.pause |= (menuArmed_ && actions_.IsPressed(input, Pause)) || clicked == neon::MenuCommand::Resume ||
