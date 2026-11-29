@@ -40,9 +40,11 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ## How to Play
 
-Extract the Windows ZIP, run `DistrictZeroRain.exe`, and choose 「出撃する」 (Sortie) on the title screen. Flight pauses during conversations. Click to finish the current line, then click again to advance.
+Extract the Windows ZIP, run `DistrictZeroRain.exe`, and choose 「出撃する」 (Sortie) on the title screen. You can steer and fire as the district name appears. At the end of each route, the local boss opens a channel. Flight pauses during the conversation. Click to reveal the current line, then click again to advance.
 
-Choose 「ステージ練習」 (Stage Practice) to fly any one district with three lives and three bombs. You can retry the same stage after a clear or a loss. Campaign flights set your high score.
+When the channel closes, the boss attacks. Watch its weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
+
+Choose 「ステージ練習」 (Stage Practice) to fly any one district with three lives and three bombs. Defeat that district's boss to clear practice. The result screen lets you retry the same stage. Campaign flights set your high score.
 
 <details>
 <summary>Show controls</summary>
