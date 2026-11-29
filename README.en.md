@@ -48,7 +48,9 @@ Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on t
 
 When the enemy formation clears the sky, the local boss opens a channel. Flight pauses as the speakers and their words fade in over the stretch of city you just crossed. Click to advance one line at a time. Clicking while a line is appearing reveals the rest of it.
 
-When the channel closes, the boss attacks. Watch its weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
+When the channel closes, the camera tilts behind your craft and the boss comes into view over the rainlit city. Combat begins when the overhead view returns. Left-click, press Enter, or press A on a gamepad to skip the flyby.
+
+Watch the boss's weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
 
 Choose 「ステージ練習」 (Stage Practice), pick a district, then select your pilot. Back out of pilot selection to choose another district. Practice starts with three lives and three bombs and ends when you defeat the boss. Retry from the result screen to fly the same stage with the same pilot. Campaign flights set your high score.
 
