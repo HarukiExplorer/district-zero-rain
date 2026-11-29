@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace neon {
 namespace {
@@ -29,7 +30,7 @@ enum Clip : std::size_t {
     ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
     CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
     FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
-    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, ClipCount
+    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -44,7 +45,7 @@ constexpr std::array<const char*, ClipCount> Files{
     "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
     "fan-discharge.wav", "seeker-carrier.wav", "pulse-focused.wav", "fan-focused.wav", "seeker-focused.wav",
     "enemy-needle.wav", "enemy-fan.wav", "enemy-ring.wav", "boss-salvo.wav", "boss-spiral.wav", "curtain-release.wav",
-    "flyby-draft.wav"
+    "flyby-draft.wav", "canopy-wake.wav"
 };
 
 Clip composerTrack(const Game& game) {
@@ -153,7 +154,7 @@ struct Sound::Impl {
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
     float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
-    float flybyLevel{};
+    float engineLevel{}, wakeLevel{}, previousDepth{}, returnSpeed{};
     int musicLevel{10}, effectsLevel{10};
     bool secondImpact{};
     bool muted{};
@@ -199,6 +200,9 @@ struct Sound::Impl {
         Effect volley;
         EnemyAttack strongest = EnemyAttack::Needle;
         for (const auto& event : game.events) {
+            // The first sight of the boss is underscored by the passing ship.
+            // Keep the alarm and its music duck for actual changes of attack.
+            if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
             if (effect.clip == ClipCount || !clips[effect.clip] || cooldowns[effect.cooldownKey()] > 0.f) continue;
             if (event.kind == EventKind::EnemyShot) {
@@ -225,22 +229,42 @@ struct Sound::Impl {
         }
     }
 
-    void advanceFlyby(const Game& game, float dt) {
-        const float target = game.screen == Screen::Playing && game.bossIntro.active() && !muted && effectsLevel > 0
-                           ? .68f * game.bossIntro.cameraBlend() : 0.f;
-        const float next = flybyLevel + std::clamp(target - flybyLevel, -6.f * dt, 4.f * dt);
-        if (next == flybyLevel || !clips[FlybyDraft]) return;
-        const auto& draft = *clips[FlybyDraft];
+    void followLoop(Clip clip, float& level, float target, float attack, float release, float dt) {
+        if ((level == 0.f && target == 0.f) || !clips[clip]) return;
+        const float response = -std::expm1(-dt / (target > level ? attack : release));
+        float next = level + (target - level) * response;
+        if (next < .001f && target < .001f) next = 0.f;
+        if (next == level) return;
+        const auto& voice = *clips[clip];
         if (next == 0.f) {
-            mixer->Stop(draft);
-        } else if (flybyLevel == 0.f) {
-            if (!mixer->IsPrepared(draft)) return;
-            mixer->Play(draft, true, next, EffectsBus);
-            if (!mixer->IsPlaying(draft)) return;
+            mixer->Stop(voice);
+        } else if (level == 0.f) {
+            if (!mixer->IsPrepared(voice)) return;
+            mixer->Play(voice, true, next, EffectsBus);
+            if (!mixer->IsPlaying(voice)) return;
         } else {
-            mixer->SetVolume(draft, next);
+            mixer->SetVolume(voice, next);
         }
-        flybyLevel = next;
+        level = next;
+    }
+
+    void advanceFlyby(const Game& game, float dt) {
+        const float depth = game.bossIntro.active() ? game.bossIntro.cameraBlend() : 0.f;
+        const bool audible = game.screen == Screen::Playing && !muted && effectsLevel > 0;
+        if (depth == 0.f && previousDepth == 0.f && engineLevel == 0.f && wakeLevel == 0.f) {
+            returnSpeed = 0.f;
+            return;
+        }
+        const float pullAway = dt > 0.f ? std::clamp((previousDepth - depth) * .82f / dt, 0.f, 1.f) : 0.f;
+        previousDepth = depth;
+        if (audible) returnSpeed += (pullAway - returnSpeed) * -std::expm1(-11.f * dt);
+        else returnSpeed = 0.f;
+        // The close engine moves with camera distance. Diffuse air persists as
+        // the lens climbs and subsides beneath the first controllable shot.
+        followLoop(FlybyDraft, engineLevel, audible ? .82f * depth * (.49f + .51f * depth) : 0.f,
+                   .085f, audible ? .14f : .045f, dt);
+        followLoop(CanopyWake, wakeLevel, audible ? .30f * depth + .59f * returnSpeed : 0.f,
+                   .13f, audible ? .28f : .045f, dt);
     }
 
     void advanceMusic(const Game& game, float dt) {
