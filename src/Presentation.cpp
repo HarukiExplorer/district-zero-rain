@@ -1,5 +1,6 @@
 #include "Presentation.hpp"
 #include "CampaignDialogue.hpp"
+#include "DistrictBosses.hpp"
 #include "Game.hpp"
 #include "FlightLayout.hpp"
 #include "Menu.hpp"
@@ -136,6 +137,7 @@ std::string_view firstCharacters(std::string_view text,int count) {
     return text.substr(0,at);
 }
 int speakerInk(Speaker speaker) {
+    if (const int sector=bossSpeakerSector(speaker)) return bossFor(sector).accent;
     if (speaker==Speaker::Kohaku) return pilotInfo(Pilot::Kohaku).accent;
     if (speaker==Speaker::Shion) return pilotInfo(Pilot::Shion).accent;
     return speaker==Speaker::Nagi?Teal:speaker==Speaker::Sentinel?Pink:Gold;
@@ -153,10 +155,11 @@ struct Presentation::Impl {
     Vec2 pulseCenter{FieldWidth * .5f,550};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, SentinelStanding,
-        KohakuPortrait, ShionPortrait, ArtCount };
+        KohakuPortrait, ShionPortrait, DistrictWardens, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     std::array<Image, ArtCount> artImages{};
     std::array<bool,2> portraitRequested{};
+    bool wardensRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -172,7 +175,7 @@ struct Presentation::Impl {
     float lineAge{};
     float shake{}, shakePower{};     // Remaining seconds and peak offset of the field camera shake.
     int seenBossPhase{};
-    float bossClock{};               // Seconds since the Sentinel entered its current phase.
+    float bossClock{};               // Seconds since the boss entered its current phase.
 
     void kick(float seconds,float power) {
         if (shake<=0) shakePower=0;
@@ -383,7 +386,8 @@ struct Presentation::Impl {
     void field(const Game& game,int best);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
     void launch(const Game& game);
-    void enemyCraft(const Enemy& enemy,int phase);
+    void bossHull(int sector,float x,float y,float w,float h,float alpha=1,float angle=0,int tint=0xffffff);
+    void enemyCraft(const Enemy& enemy,int sector,int phase);
     void warning(const Enemy& enemy,float width);
     void syncLamp(const Game& game);
     void interceptor(const Game& game);
@@ -599,11 +603,28 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
         const float top=narrow?56.f:725.f-height;
         image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0xa2b6bd,speaking?1.f:.80f,0,id==NagiStanding);
     };
-    const Art adversary=opponent==Speaker::Ritsu?RitsuStanding:
-                        opponent==Speaker::Iori?IoriStanding:SentinelStanding;
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
+    const auto drawOpponent=[&](bool speaking) {
+        const int id=bossSpeakerSector(opponent);
+        if (!id) {
+            const Art portrait=opponent==Speaker::Ritsu?RitsuStanding:
+                               opponent==Speaker::Iori?IoriStanding:SentinelStanding;
+            standing(portrait,right,speaking);
+            return;
+        }
+        const auto& boss=bossFor(id);
+        const float size=std::min(366.f,stageWidth*.44f);
+        const float cx=right, cy=panelY-30-size*.50f, signal=speaking?1.f:.65f;
+        rect(cx-size*.5f,cy-size*.5f,size,size,Ink,.88f);
+        stroke(cx-size*.5f,cy-size*.5f,size,size,boss.accent,.48f*signal);
+        for (int quadrant=0;quadrant<4;++quadrant)
+            arc(cx,cy,size*.39f,size*.39f,quadrant*Pi*.5f+.12f,1.27f,1.4f,boss.accent,.49f*signal);
+        bossHull(id,cx,cy,size*.85f,size*.82f,signal);
+        rect(cx-size*.5f,cy+size*.5f-24,size,24,Ink,.90f);
+        code(boss.callsign,cx,cy+size*.5f-7,size<155?10.f:14.f,boss.accent,.5f);
+    };
     if (cockpitSpeaks) {
-        standing(adversary,right,false);
+        drawOpponent(false);
         if (guestPilot) {
             const float cardW=std::min(315.f,stageWidth*.43f), cardH=cardW*1.22f;
             const float cardX=left-cardW*.5f, cardY=panelY-cardH-8;
@@ -614,7 +635,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
         } else standing(NagiStanding,left,true);
     } else {
         standing(NagiStanding,left,false);
-        standing(adversary,right,true);
+        drawOpponent(true);
     }
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
@@ -975,23 +996,50 @@ void Presentation::Impl::launch(const Game& g) {
     arc(w*.5f,h*.5f,radius,radius*.72f,.33f,1.22f,1.2f,Vermilion,(1-u)*.64f);
 }
 
-void Presentation::Impl::enemyCraft(const Enemy& e,int phase) {
+void Presentation::Impl::bossHull(int sector,float x,float y,float w,float h,float alpha,float angle,int tint) {
+    if (sector==FinalSector) {
+        fitArt(Sentinel,art::Crown,x,y,w,h,alpha,angle,1,tint);
+        return;
+    }
+    if (!wardensRequested) {
+        wardensRequested=true;
+        loadArtwork(DistrictWardens,"district-wardens",Tsukino::IO::FileSystem::GetAssetRootPath());
+    }
+    const int cell=sector-1;
+    Image hull=artImages[DistrictWardens];
+    if (!hull.texture.IsValid()) {
+        constexpr std::array<Art,4> fallback{ScoutArt,LancerArt,RelayArt,Sentinel};
+        fitArt(fallback[cell],art::Crown,x,y,w,h,alpha,angle,1,tint);
+        return;
+    }
+    const int col=cell%2,row=cell/2;
+    const int width=hull.area.right,height=hull.area.bottom;
+    hull.area={col*width/2,row*height/2,(col+1)*width/2,(row+1)*height/2};
+    const int sw=hull.area.right-hull.area.left,sh=hull.area.bottom-hull.area.top;
+    const float scale=std::min(w/sw,h/sh);
+    image(hull,x,y,sw*scale,sh*scale,tint,alpha,angle);
+}
+
+void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase) {
     const float x=e.pos.x,y=e.pos.y;
     if(e.kind==EnemyKind::Boss) {
-        const int accent=phase==0?0xfc5786:phase==1?0xef8ccf:Red;
+        const bool sentinel=sector==FinalSector;
+        const int accent=sentinel?(phase==0?0xfc5786:phase==1?0xef8ccf:Red):bossFor(sector).accent;
         const float bank=.025f*std::sin(e.age*1.1f);
-        // The red orbit over the skyline on the title reappears over the Sentinel.
-        const float orbitWidth=87.f+phase*9.f;
-        arc(x,y-23,orbitWidth,12,0,2*Pi,2.6f,Vermilion,.24f);
-        arc(x,y-23,orbitWidth,12,Pi*.95f,Pi*1.12f,1.1f,0xff9b78,.72f);
+        if (sentinel) {
+            const float orbitWidth=87.f+phase*9.f;
+            arc(x,y-23,orbitWidth,12,0,2*Pi,2.6f,Vermilion,.24f);
+            arc(x,y-23,orbitWidth,12,Pi*.95f,Pi*1.12f,1.1f,0xff9b78,.72f);
+        }
         shape(art::Halo,x,y,178,108,accent,.25f);
         for(int side:{-1,1}) {
             const float px=x+side*49;
             shape(art::Needle,px,y-20,9,39,accent,.32f+.14f*wave(e.age*18));
             shape(art::Needle,px,y-13,3.3f,21,Paper,.69f);
         }
-        fitArt(Sentinel,art::Crown,x+2,y+6,163,115,.43f,bank,1,Ink);
-        fitArt(Sentinel,art::Crown,x,y,163,115,1,bank);
+        const float hullW=sentinel?163.f:143.f+sector*5.f,hullH=sentinel?115.f:hullW;
+        bossHull(sector,x+2,y+6,hullW,hullH,.43f,bank,Ink);
+        bossHull(sector,x,y,hullW,hullH,1,bank);
         shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(e.age*6));
         if(e.flash>0) {
             const float f=std::min(1.f,e.flash/.075f);
@@ -1184,6 +1232,7 @@ void Presentation::Impl::field(const Game& g,int best) {
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
     const float width=g.fieldWidth, middle=width*.5f;
     const int sector=std::clamp(g.sector,1,FinalSector);
+    const auto& guardian=bossFor(sector);
     const int phase=std::clamp(g.bossPhase,1,3)-1;
     const float t=g.elapsed;
     const Art background=backgrounds[sector-1];
@@ -1222,7 +1271,7 @@ void Presentation::Impl::field(const Game& g,int best) {
         }
     }
     for(const auto& e:g.enemies) {
-        enemyCraft(e,phase);
+        enemyCraft(e,sector,phase);
         warning(e,width);
     }
     wreck(g);
@@ -1276,15 +1325,14 @@ void Presentation::Impl::field(const Game& g,int best) {
                 line(x+5*std::cos(a),y+5*std::sin(a),x+(7+12*u)*std::cos(a),y+(7+12*u)*std::sin(a),1,Gold,fade);
             }
         } else if(e.type==EventKind::BossPhase) {
-            // The Sentinel's shell breaks: a wide shockwave and a white core flash.
             const float d=60+ease(u)*980;
-            shape(art::Ring,x,y,d,d*.82f,Pink,.55f*fade);
+            shape(art::Ring,x,y,d,d*.82f,sector==FinalSector?Pink:guardian.accent,.55f*fade);
             shape(art::Ring,x,y,d*.74f,d*.6f,Paper,.30f*fade);
             shape(art::Halo,x,y,150*(1-u)+40,150*(1-u)+40,Paper,.85f*fade*fade);
         } else if(e.type==EventKind::BossDown) {
             const float d=80+ease(u)*1400;
             shape(art::Halo,x,y,260+u*240,200+u*180,Paper,.75f*fade);
-            shape(art::Ring,x,y,d,d*.78f,Red,.62f*fade);
+            shape(art::Ring,x,y,d,d*.78f,sector==FinalSector?Red:guardian.accent,.62f*fade);
             shape(art::Ring,x,y,d*.66f,d*.52f,Gold,.48f*fade);
         } else {
             const bool playerHit=e.type==EventKind::PlayerHit;
@@ -1343,19 +1391,27 @@ void Presentation::Impl::field(const Game& g,int best) {
         shape(art::FadeX,width-34,320,68,FieldHeight,Red,alarm,Pi);
     }
     if(g.finale>0) {
-        // The last blast whites out the field, and the epilogue fades in from that white.
         const float u=1.f-g.finale/BossFinale;
-        const float flash=ease((u-.72f)/.08f)*(1.f-.25f*ease((u-.86f)/.14f));
-        rect(0,0,width,FieldHeight,Paper,.92f*flash);
+        if(sector==FinalSector) {
+            const float flash=ease((u-.72f)/.08f)*(1.f-.25f*ease((u-.86f)/.14f));
+            rect(0,0,width,FieldHeight,Paper,.92f*flash);
+        } else {
+            const float a=ease((u-.35f)/.15f)*ease((1.f-u)/.15f);
+            const float y=FieldHeight*.46f;
+            shape(art::FadeX,width*.25f,y,width*.5f,50,Ink,.68f*a,Pi);
+            shape(art::FadeX,width*.75f,y,width*.5f,50,Ink,.68f*a);
+            text(std::string(guardian.name)+"　撃破",middle,y+9,25,guardian.accent,Type::Display,.5f,a);
+        }
     }
     const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){return e.kind==EnemyKind::Boss;});
     if(boss!=g.enemies.end()) {
         const float bar=std::min(410.f,width-32.f), left=middle-bar*.5f;
         rect(left,9,bar,27,Ink,.75f);
-        code("SENTINEL",left+7,23,12,Ice);
-        code("P0"+digits(phase+1),left+bar-7,23,12,Red,1);
+        text(guardian.name,left+7,24,14,Paper);
+        if(bar>=296.f) code(guardian.callsign,left+99,23,11,Ice);
+        code("P"+digits(phase+1)+"/"+digits(guardian.phases),left+bar-7,23,12,guardian.accent,1);
         rect(left+6,28,bar-12,3,0x34424c);
-        rect(left+6,28,(bar-12)*std::max(0,boss->hp)/boss->maxHp,3,Pink);
+        rect(left+6,28,(bar-12)*std::max(0,boss->hp)/boss->maxHp,3,guardian.accent);
     }
     radio(g);
     districtCard(g);
@@ -1413,42 +1469,42 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
 }
 
 void Presentation::Impl::districtCard(const Game& g) {
-    constexpr float in=.30f, out=2.8f;
+    constexpr float out=2.8f;
     const float t=g.sectorTime;
-    if(t<in || t>=out || g.finale>0) return;
-    const float a=ease((t-in)/.35f)*ease((out-t)/.5f);
-    if(a<=0) return;
+    if(t>=out || g.bossPhase!=0 || g.finale>0) return;
+    const float a=(.70f+.30f*ease(t/.24f))*ease((out-t)/.5f);
     const int sector=std::clamp(g.sector,1,FinalSector);
     const auto& brief=districts[sector-1];
-    const float width=g.fieldWidth, middle=width*.5f, y=FieldHeight*.34f;
-    const bool bonus=g.sector>g.startSector;
-    const float bottom=bonus?66.f:44.f;
-    shape(art::FadeX,middle-width*.25f,y+(bottom-50)*.5f,width*.5f,50+bottom,Ink,.62f*a,Pi);
-    shape(art::FadeX,middle+width*.25f,y+(bottom-50)*.5f,width*.5f,50+bottom,Ink,.62f*a);
-    const float reach=std::min(260.f,width*.42f)*ease((t-in)/.7f);
+    const float width=g.fieldWidth, middle=width*.5f;
+    const float y=FieldHeight*(width<370?.47f:.34f);
+    shape(art::FadeX,middle-width*.25f,y-3,width*.5f,94,Ink,.69f*a,Pi);
+    shape(art::FadeX,middle+width*.25f,y-3,width*.5f,94,Ink,.69f*a);
+    const float reach=std::min(260.f,width*.42f)*(.35f+.65f*ease(t/.55f));
     rect(middle-reach,y-50,reach*2,1,brief.accent,.85f*a);
-    rect(middle-reach*.6f,y+bottom,reach*1.2f,1,brief.accent,.55f*a);
-    text("DISTRICT  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
-    text(brief.name,middle,y+20,width<520?32.f:42.f,Paper,Type::Display,.5f,a);
-    if(bonus) text("区間突破  +1000      ボム補給",middle,y+50,15,Ice,Type::Japanese,.5f,a);
+    rect(middle-reach*.6f,y+44,reach*1.2f,1,brief.accent,.55f*a);
+    text("STAGE  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
+    const float typeSize=std::min(width<520?32.f:42.f,width*.14f);
+    text(brief.name,middle,y+20,typeSize,Paper,Type::Display,.5f,a);
 }
 
 void Presentation::Impl::bossWarning(const Game& g) {
-    constexpr float span=2.4f;
-    if(g.sector!=FinalSector || g.bossPhase!=1 || bossClock>=span) return;
+    const float span=g.sector==FinalSector?2.4f:1.65f;
+    if(g.bossPhase!=1 || g.finale>0 || bossClock>=span) return;
     const float a=ease(bossClock/.18f)*ease((span-bossClock)/.35f);
     if(a<=0) return;
     const float width=g.fieldWidth, middle=width*.5f, y=FieldHeight*.42f;
+    const auto& guardian=bossFor(g.sector);
+    const int accent=g.sector==FinalSector?Red:guardian.accent;
     const float reveal=ease(bossClock/.32f);
     rect(middle-width*.5f*reveal,y-45,width*reveal,90,0x2a0710,.74f*a);
     const float slide=std::fmod(clock*70.f,22.f);
     for(float px=-22+slide;px<width+22;px+=22) {
-        line(px,y-37,px+9,y-46,4,Red,.75f*a);
-        line(px,y+46,px+9,y+37,4,Red,.75f*a);
+        line(px,y-37,px+9,y-46,4,accent,.75f*a);
+        line(px,y+46,px+9,y+37,4,accent,.75f*a);
     }
     const float blink=.62f+.38f*wave(clock*14.f);
-    text("WARNING",middle,y+4,34,Red,Type::Mono,.5f,a*blink);
-    text("中枢聖堂  センチネル接近",middle,y+29,14,Paper,Type::Japanese,.5f,a);
+    text("WARNING",middle,y+4,34,accent,Type::Mono,.5f,a*blink);
+    text(std::string(guardian.name)+"  接近",middle,y+29,16,Paper,Type::Japanese,.5f,a);
 }
 
 void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
@@ -1482,8 +1538,11 @@ void Presentation::Impl::wreck(const Game& g) {
     if(fade<=0) return;
     const float tremble=4.f*(1-u);
     const float x=g.wreck.x+tremble*std::sin(clock*61.f), y=g.wreck.y+u*u*70.f+tremble*std::cos(clock*47.f);
-    shape(art::Halo,x,y,200+90*u,130+70*u,Red,(.28f+.30f*wave(clock*21.f))*fade);
-    fitArt(Sentinel,art::Crown,x,y,163,115,fade,.22f*u*std::sin(clock*3.f),1,u>.35f?0xffa597:0xffffff);
+    const bool sentinel=g.sector==FinalSector;
+    const int accent=sentinel?Red:bossFor(g.sector).accent;
+    shape(art::Halo,x,y,200+90*u,130+70*u,accent,(.28f+.30f*wave(clock*21.f))*fade);
+    const float hullW=sentinel?163.f:143.f+g.sector*5.f;
+    bossHull(g.sector,x,y,hullW,sentinel?115.f:hullW,fade,.22f*u*std::sin(clock*3.f),u>.35f?0xffa597:0xffffff);
     for(int i=0;i<7;++i) {
         const float angle=i*1.71f+.4f, reach=20+70*ease(u/.7f)*(.55f+.09f*(i%5));
         line(x,y,x+std::cos(angle)*reach,y+std::sin(angle)*reach*.7f,1.6f,Paper,.85f*fade*ease(u/.3f));
