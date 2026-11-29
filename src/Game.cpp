@@ -10,6 +10,8 @@ namespace neon {
 namespace {
 constexpr float Pi = 3.14159265f;
 constexpr float Tau = 2.0f * Pi;
+constexpr float BossHoverY = 98.f;
+constexpr float BossEntrySpeed = 118.f;
 
 float distanceSquared(Vec2 a, Vec2 b) {
     const float x = a.x - b.x;
@@ -73,6 +75,15 @@ float clampPlayerX(float x, float width) {
     return std::clamp(x, margin, width - margin);
 }
 
+float smoothUnit(float value) {
+    const float t = std::clamp(value, 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+
+float introCameraAt(float age) {
+    return smoothUnit(age / 1.05f) * smoothUnit(BossIntroDuration - age);
+}
+
 Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     Enemy enemy;
     enemy.kind = kind;
@@ -91,6 +102,24 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     return enemy;
 }
 }  // namespace
+
+void BossIntro::begin() {
+    age_ = 0.f;
+    skipAt_ = -1.f;
+}
+
+void BossIntro::update(float dt, bool skip) {
+    if (skip && skipAt_ < 0.f && active()) skipAt_ = age_;
+    constexpr float returnTime = .42f;
+    const float speed = skipAt_ < 0.f ? 1.f : std::max(1.f, (BossIntroDuration - skipAt_) / returnTime);
+    age_ = std::min(BossIntroDuration, age_ + dt * speed);
+}
+
+float BossIntro::cameraBlend() const {
+    if (skipAt_ < 0.f) return introCameraAt(age_);
+    const float remaining = (BossIntroDuration - age_) / (BossIntroDuration - skipAt_);
+    return introCameraAt(skipAt_) * smoothUnit(remaining);
+}
 
 void Game::setFieldWidth(float width) {
     if (!std::isfinite(width) || width < 1.0f || width == fieldWidth) return;
@@ -168,6 +197,7 @@ void Game::enterSector(int number) {
     bossPhase = 0;
     phaseBreak = bossPhaseTime_ = bossDriftPhase_ = 0.0f;
     finale = nextBlast_ = 0.0f;
+    bossIntro = {};
     epilogue = false;
     wreck = {};
     signal = {};
@@ -208,8 +238,8 @@ void Game::beginBossDialogue() {
 void Game::launchBoss() {
     screen = Screen::Playing;
     bossPhase = 1;
+    bossIntro.begin();
     phaseBreak = 1.9f;
-    player.invulnerable = std::max(player.invulnerable, phaseBreak);
     fireTimer_ = 0.0f;
     const float center = fieldWidth * 0.5f;
     enemies.push_back(makeEnemy(EnemyKind::Boss, {center, -60.0f}, 0, sector));
@@ -293,6 +323,17 @@ void Game::update(float dt, const Input& input) {
     if (input.pause) {
         screen = Screen::Paused;
         events.push_back({EventKind::Pause, player.pos});
+        return;
+    }
+
+    if (bossIntro.active()) {
+        bossIntro.update(std::clamp(dt, 0.f, .25f), advanceLine);
+        auto& boss = enemies.front();
+        const float arrival = smoothUnit(bossIntro.progress() / .48f);
+        boss.pos.y = boss.origin.y + (BossHoverY - boss.origin.y) * arrival;
+        // Ordinary boss flight uses this age and origin on the next combat tick.
+        boss.age = (boss.pos.y - boss.origin.y) / BossEntrySpeed;
+        if (!bossIntro.active()) player.invulnerable = std::max(player.invulnerable, phaseBreak);
         return;
     }
 
@@ -624,7 +665,7 @@ void Game::moveEnemies(float dt) {
         e.age += dt;
         e.flash = std::max(0.0f, e.flash - dt);
         if (e.kind == EnemyKind::Boss) {
-            e.pos.y = std::min(98.0f, e.origin.y + e.age * 118.0f);
+            e.pos.y = std::min(BossHoverY, e.origin.y + e.age * BossEntrySpeed);
             const float amplitude = fieldWidth * 0.12f;
             bossDriftPhase_ += std::min(0.48f, 72.0f / amplitude) * dt;
             e.pos.x = fieldWidth * 0.5f + amplitude * std::sin(bossDriftPhase_);

@@ -29,7 +29,7 @@ enum Clip : std::size_t {
     ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
     CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
     FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
-    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, ClipCount
+    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -43,7 +43,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "slipstream-3.wav", "slipstream-4.wav", "canopy-strike.wav",
     "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
     "fan-discharge.wav", "seeker-carrier.wav", "pulse-focused.wav", "fan-focused.wav", "seeker-focused.wav",
-    "enemy-needle.wav", "enemy-fan.wav", "enemy-ring.wav", "boss-salvo.wav", "boss-spiral.wav", "curtain-release.wav"
+    "enemy-needle.wav", "enemy-fan.wav", "enemy-ring.wav", "boss-salvo.wav", "boss-spiral.wav", "curtain-release.wav",
+    "flyby-draft.wav"
 };
 
 Clip composerTrack(const Game& game) {
@@ -152,6 +153,7 @@ struct Sound::Impl {
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
     float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
+    float flybyLevel{};
     int musicLevel{10}, effectsLevel{10};
     bool secondImpact{};
     bool muted{};
@@ -223,6 +225,24 @@ struct Sound::Impl {
         }
     }
 
+    void advanceFlyby(const Game& game, float dt) {
+        const float target = game.screen == Screen::Playing && game.bossIntro.active() && !muted && effectsLevel > 0
+                           ? .68f * game.bossIntro.cameraBlend() : 0.f;
+        const float next = flybyLevel + std::clamp(target - flybyLevel, -6.f * dt, 4.f * dt);
+        if (next == flybyLevel || !clips[FlybyDraft]) return;
+        const auto& draft = *clips[FlybyDraft];
+        if (next == 0.f) {
+            mixer->Stop(draft);
+        } else if (flybyLevel == 0.f) {
+            if (!mixer->IsPrepared(draft)) return;
+            mixer->Play(draft, true, next, EffectsBus);
+            if (!mixer->IsPlaying(draft)) return;
+        } else {
+            mixer->SetVolume(draft, next);
+        }
+        flybyLevel = next;
+    }
+
     void advanceMusic(const Game& game, float dt) {
         const Clip custom = composerTrack(game);
         const Clip next = custom != ClipCount && clips[custom] && mixer->IsPrepared(*clips[custom]) ?
@@ -284,6 +304,7 @@ void Sound::update(const Game& game, float deltaTime) {
     if (!impl_->mixer) return;
     const float dt = std::clamp(deltaTime, 0.0f, .25f);
     impl_->advanceEffects(game, dt);
+    impl_->advanceFlyby(game, dt);
     float target = .86f;
     if (game.screen == Screen::Paused) target = .24f;
     else if (game.screen == Screen::Dialogue) target = .42f;

@@ -2,7 +2,8 @@ $input v_texcoord0
 #include <bgfx_shader.sh>
 
 SAMPLER2D(s_albedo, 0);
-uniform vec4 u_user0[4];
+SAMPLER2D(s_emissiveMap, 3);
+uniform vec4 u_user0[9];
 
 float randomCell(vec2 cell)
 {
@@ -25,12 +26,32 @@ float rainfall(vec2 uv, float t, vec2 grid, float speed)
 vec2 cityUv(vec2 p)
 {
     // Mirror only the vertical axis so the flight never crosses a hard texture seam.
-    return vec2(clamp(p.x, 0.001, 0.999), 1.0 - abs(fract(p.y*0.5)*2.0-1.0));
+    float wrappedX=1.0-abs(fract(p.x*0.5)*2.0-1.0);
+    return vec2(mix(clamp(p.x, 0.001, 0.999),wrappedX,u_user0[4].w), 1.0 - abs(fract(p.y*0.5)*2.0-1.0));
 }
 
 void main()
 {
     vec2 uv = v_texcoord0;
+    vec2 screenUv = uv;
+    float cameraMix = u_user0[4].w;
+    float distanceFog = 0.0;
+    vec2 skylineUv = vec2(0.5, 0.5);
+    if (cameraMix > 0.0)
+    {
+        vec3 eye = u_user0[4].xyz;
+        vec3 ray = u_user0[7].xyz + (2.0*uv.x-1.0)*u_user0[5].xyz*u_user0[5].w
+                                  + (1.0-2.0*uv.y)*u_user0[6].xyz*u_user0[6].w;
+        float travel = min(3500.0, eye.y / max(-ray.y,0.0001));
+        vec3 ground = eye + travel*ray;
+        uv = vec2(0.5+ground.x/u_user0[7].w,0.5-ground.z/640.0);
+        distanceFog = smoothstep(645.0,1310.0,travel)*cameraMix;
+        vec3 direction=normalize(ray);
+        // The city silhouettes sit below the mathematical horizon; looking
+        // slightly downward should still expose the illuminated cloud ceiling.
+        skylineUv=clamp(vec2(0.5+atan2(direction.x,direction.z)*0.43,
+                             0.40-direction.y*1.12),vec2(0.004,0.004),vec2(0.996,0.996));
+    }
     float t = u_user0[1].x;
     float zone = u_user0[1].y;
     float damage = u_user0[1].z;
@@ -75,11 +96,18 @@ void main()
     float outer = smoothstep(0.16,0.49,abs(uv.x-0.5));
     float redSky = 0.5+0.5*sin(world.y*8.0+world.x*4.0);
     wet += outer*lamps*(vec3(0.13,0.013,0.007)*redSky + vec3(0.002,0.031,0.041)*(1.0-redSky));
-    vec2 rainUv = vec2(uv.x*aspect, uv.y);
+    vec2 rainUv = vec2(screenUv.x*mix(aspect,u_user0[8].w,cameraMix), screenUv.y);
     float rain = rainfall(rainUv,t,vec2(70.0,16.0),4.8)
                + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
     wet += (vec3(0.12,0.72,0.63)*ring*0.28 + vec3(0.30,0.035,0.12)*boss*sweep*0.09);
-    float vignette = 1.0-0.32*smoothstep(0.25,0.77,length((uv-0.5)*vec2(1.0,0.76)));
+    if (distanceFog>0.0)
+    {
+        vec3 sky = texture2D(s_emissiveMap,skylineUv).rgb;
+        // Keep the distant ink and selected window lights visible through rain.
+        vec3 haze = sky*mix(0.44,0.79,u_user0[8].z) + vec3(0.018,0.022,0.032) + neon*0.012;
+        wet = mix(wet,haze,distanceFog);
+    }
+    float vignette = 1.0-0.32*smoothstep(0.25,0.77,length((screenUv-0.5)*vec2(1.0,0.76)));
     gl_FragColor = vec4(wet*vignette,1.0);
 }

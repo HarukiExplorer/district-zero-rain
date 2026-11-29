@@ -27,6 +27,20 @@ inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
+inline constexpr float BossIntroDuration = 3.6f;
+
+class BossIntro {
+public:
+    bool active() const { return age_ < BossIntroDuration; }
+    float progress() const { return age_ / BossIntroDuration; }
+    float cameraBlend() const;
+    void begin();
+    void update(float dt, bool skip);
+
+private:
+    float age_{BossIntroDuration};
+    float skipAt_{-1.f};
+};
 
 struct Vec2 { float x{}, y{}; };
 
@@ -151,6 +165,7 @@ public:
     float dialogueAge{};       // Seconds the current line has been shown.
     bool withdrawing{};        // Approach complete; hostiles cease fire and leave before the boss conversation.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
+    BossIntro bossIntro{};
     float finale{};            // Counts down after a sector boss is defeated.
     Vec2 wreck{};
     int scene() const;         // Conversation shown on the dialogue screen.

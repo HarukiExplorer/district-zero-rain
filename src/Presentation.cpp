@@ -2,6 +2,7 @@
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
 #include "Game.hpp"
+#include "FlightCinematic.hpp"
 #include "FlightLayout.hpp"
 #include "Menu.hpp"
 #include "PilotPreview.hpp"
@@ -153,9 +154,13 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> rainPipeline;
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
+    FlightCamera camera;
+    std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
+    Tsukino::Renderer::BufferHandle facadeConstants;
+    std::array<Tsukino::Renderer::MeshBuffer,FinalSector> facades{};
     Vec2 pulseCenter{FieldWidth * .5f,550};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
-        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, SentinelStanding,
+        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, SentinelStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, DistrictWardens, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     std::array<Image, ArtCount> artImages{};
@@ -164,7 +169,7 @@ struct Presentation::Impl {
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
     PilotPreview pilotPreview;
-    float clock{}, zoom{1}, originX{}, originY{}, alarm{};
+    float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     float powerFlash{};
     float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{};
     Vec2 lastFlyPosition{}, exhaustDrift{};
@@ -187,6 +192,7 @@ struct Presentation::Impl {
     ~Impl() {
         if (resources && atlas.IsValid()) resources->DestroyTexture(atlas);
         if (resources && rainConstants.IsValid()) resources->DestroyBuffer(rainConstants);
+        if (resources && facadeConstants.IsValid()) resources->DestroyBuffer(facadeConstants);
     }
 
     void loadArtwork(Art id,const char* name,const Tsukino::Core::Path& assetRoot) {
@@ -226,7 +232,8 @@ struct Presentation::Impl {
         mono = systemFont(*resources,"consola.ttf");
         constexpr std::array paths{
             "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay",
-            "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing","sentinel-standing"
+            "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing","sentinel-standing",
+            "distant-skyline","flyby-facade"
         };
         static_assert(paths.size()==KohakuPortrait);
         const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
@@ -239,13 +246,23 @@ struct Presentation::Impl {
         if(vs && ps) {
             rainPipeline = resources->GetPipelineFactory()->Create(*vs,*ps,Tsukino::GraphicsCommon::VertexFormat::Sprite,
                     Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Opaque,Tsukino::Renderer::CullMode::None);
-            rainConstants = resources->CreateUserConstantBuffer(sizeof(float)*16);
+            rainConstants = resources->CreateUserConstantBuffer(sizeof(float)*36);
             rainQuad = resources->GetPrimitiveMesh(Tsukino::GraphicsCommon::PrimitiveType::Quad);
         }
         if(rainPipeline && rainQuad && rainConstants.IsValid())
             Tsukino::Core::Log::Info("RainGlass: city rain and refraction GPU pipeline ready.");
         else
             Tsukino::Core::Log::Warn("RainGlass: city rain pipeline unavailable. Drawing the original district artwork.");
+        const auto facadeVS=shader("DistrictFacades.vs.sc"), facadePS=shader("DistrictFacades.ps.sc");
+        if (facadeVS && facadePS) {
+            facadePipeline=resources->GetPipelineFactory()->Create(*facadeVS,*facadePS,
+                Tsukino::GraphicsCommon::VertexFormat::PositionNormalUV,Tsukino::Renderer::DepthMode::None,
+                Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
+            if (facadePipeline) {
+                facadeConstants=resources->CreateUserConstantBuffer(sizeof(float)*36);
+                for (int i=0;i<FinalSector;++i) facades[i]=resources->CreateMesh(districtArchitecture(i+1));
+            }
+        }
         quads.reserve(4000);
     }
 
@@ -413,6 +430,7 @@ struct Presentation::Impl {
     void syncLamp(const Game& game);
     void interceptor(const Game& game);
     bool atmosphere(const Game& game, Art background,const FlightRect& bounds);
+    void projectActor(std::size_t first,Vec2 centre,float altitude);
     void modal(const Game& game,int best);
     void districtCard(const Game& game);
     void bossWarning(const Game& game);
@@ -969,7 +987,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     code("CHAIN",right,474,13,Muted);
     code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,475,19,p.grazeChain?Gold:Ice,1);
     if(p.chainTime>0) rect(right,491,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,Gold,.85f);
-    bossCutIn(g,right,530,w);
+    if (!g.bossIntro.active()) bossCutIn(g,right,530,w);
     fadeSpritesFrom(firstInstrument,instruments);
 }
 
@@ -978,7 +996,8 @@ void Presentation::Impl::event(const Event& e) {
     switch(e.kind) {
     case EventKind::Start:
     case EventKind::SectorChange:
-        effects.clear(); powerFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0; return;
+        effects.clear(); powerFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
+        cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::EnemyShot: duration=.13f; break;
     case EventKind::ShotImpact: duration=.15f; break;
@@ -1288,27 +1307,34 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     const auto& img=artImages[background];
     if(!rainPipeline || !rainQuad || !rainConstants.IsValid() || !img.texture.IsValid()) return false;
     const float sw=static_cast<float>(context->window->GetWidth()),sh=static_cast<float>(context->window->GetHeight());
-    const float cw=g.fieldWidth*zoom,ch=FieldHeight*zoom;
     const float aspect=static_cast<float>(img.area.right)/img.area.bottom, target=g.fieldWidth/FieldHeight;
     const float cropX=std::min(1.f,target/aspect)*.94f,cropY=std::min(1.f,aspect/target)*.94f;
     const float bomb=std::clamp(g.bombFlash/.65f,0.f,1.f);
     constexpr std::array<float,FinalSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f};
     constexpr std::array<float,FinalSector> lightPalette{1,2,3,2,4};
     const int district=std::clamp(g.sector,1,FinalSector)-1;
-    const float transit=g.sectorTime*scrollSpeed[district]
+    const float transit=(g.sectorTime+cinematicRainTime)*scrollSpeed[district]
         +.10f*(1.f-std::exp(-2.f*g.sectorTime));
-    const std::array<float,16> values{
-        originX*2/sw-1,1-originY*2/sh,cw*2/sw,-ch*2/sh,
-        g.elapsed,lightPalette[district],std::clamp(alarm/.42f,0.f,1.f),bomb,
+    std::array<float,36> values{
+        bounds.x*2/sw-1,1-bounds.y*2/sh,bounds.width*2/sw,-bounds.height*2/sh,
+        g.elapsed+cinematicRainTime,lightPalette[district],std::clamp(alarm/.42f,0.f,1.f),bomb,
         pulseCenter.x/g.fieldWidth,pulseCenter.y/FieldHeight,g.sector==FinalSector?1.f:0.f,
         transit,
         cropX,cropY,target,std::clamp(g.player.pos.x/g.fieldWidth-.5f,-.5f,.5f)
     };
+    if (camera.blend>0) {
+        camera.pack(values.data()+16);
+        values[32]=static_cast<float>(g.sector); values[33]=camera.progress;
+        values[34]=artImages[DistantSkyline].texture.IsValid()?1.f:0.f;
+        values[35]=bounds.width/bounds.height;
+    }
     resources->UpdateUserConstantBuffer(rainConstants,values.data(),sizeof(values));
     auto& queue=context->renderer->GetDrawQueue();
     auto& material=queue.AllocMaterial();
     material.SetPipeline(rainPipeline.get());
     material.SetTexture(img.texture);
+    material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
+                        artImages[DistantSkyline].texture.IsValid()?artImages[DistantSkyline].texture:img.texture);
     material.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
     Tsukino::Renderer::DrawCommand cmd{};
     cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
@@ -1319,7 +1345,42 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     cmd.clipRect=clipRect(bounds);
     cmd.userConstantBuffer=rainConstants;
     queue.Push(cmd);
+    if (camera.blend>.08f && facadePipeline && facadeConstants.IsValid() && facades[district].gpu) {
+        const auto accent=color(districts[district].accent,1.f);
+        values[12]=float(accent.x); values[13]=float(accent.y); values[14]=float(accent.z);
+        const auto& facadeSheet=artImages[FacadeSheet];
+        const bool painted=facadeSheet.texture.IsValid() && facadeSheet.area.bottom>0;
+        values[34]=painted?1.f:0.f;
+        values[35]=painted?static_cast<float>(facadeSheet.area.right)/facadeSheet.area.bottom:1.f;
+        resources->UpdateUserConstantBuffer(facadeConstants,values.data(),sizeof(values));
+        auto& surfaces=queue.AllocMaterial();
+        surfaces.SetPipeline(facadePipeline.get());
+        surfaces.SetTexture(painted?facadeSheet.texture:img.texture);
+        surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,img.texture);
+        surfaces.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
+        cmd.sortOrder=layer++; cmd.material=&surfaces; cmd.mesh=&facades[district];
+        cmd.userConstantBuffer=facadeConstants;
+        queue.Push(cmd);
+    }
     return true;
+}
+
+void Presentation::Impl::projectActor(std::size_t first,Vec2 centre,float altitude) {
+    if (camera.blend<=0) return;
+    Vec2 screen{};
+    float scale{};
+    if (!camera.project(centre,altitude,screen,scale)) {
+        quads.resize(first);
+        return;
+    }
+    const float cx=originX+zoom*centre.x,cy=originY+zoom*centre.y;
+    const float ratio=scale/zoom;
+    for(auto i=first;i<quads.size();++i) {
+        auto& q=quads[i];
+        q.x=screen.x+(q.x-cx)*ratio;
+        q.y=screen.y+(q.y-cy)*ratio;
+        q.scaleX*=ratio; q.scaleY*=ratio;
+    }
 }
 
 void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
@@ -1339,8 +1400,20 @@ void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
 
 void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float originalX=originX, originalY=originY, originalZoom=zoom;
+    const float windowWidth=static_cast<float>(context->window->GetWidth());
+    const float windowHeight=static_cast<float>(context->window->GetHeight());
     const auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
-    flightHud(g,view,best,instruments);
+    const bool filming=g.bossIntro.active();
+    camera.blend=0;
+    if (filming) camera.frameShot(g,view,windowWidth,windowHeight);
+    const auto& frame=filming?camera.frame:view.field;
+    const float dialogueExit=filming?1.f-ease(g.bossIntro.progress()/.075f):0.f;
+    const float visibility=(1.f-camera.blend)*(1.f-dialogueExit);
+    flightHud(g,view,best,instruments*visibility);
+    if (camera.blend>0) {
+        originX=originY=0; zoom=1;
+        rect(0,0,windowWidth,windowHeight,Ink,camera.blend);
+    }
     flush();
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
     const float width=g.fieldWidth, middle=width*.5f;
@@ -1349,19 +1422,21 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const int phase=std::clamp(g.bossPhase,1,3)-1;
     const float t=g.elapsed;
     const Art background=backgrounds[sector-1];
-    if(atmosphere(g,background,view.field)) {
-        rain(0,0,width,FieldHeight,30,t*1.65f,.15f);
+    const float filmLeft=(frame.x-originX)/zoom,filmTop=(frame.y-originY)/zoom;
+    const float filmWidth=frame.width/zoom,filmHeight=frame.height/zoom;
+    if(atmosphere(g,background,frame)) {
+        rain(filmLeft,filmTop,filmWidth,filmHeight,30,(t+cinematicRainTime)*1.65f,.15f);
     } else {
-        rect(0,0,width,FieldHeight,0x112732);
-        cover(artImages[background].texture.IsValid()?background:City,0,0,width,FieldHeight,.49f+.16f*std::sin(t*.043f),
+        rect(filmLeft,filmTop,filmWidth,filmHeight,0x112732);
+        cover(artImages[background].texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
               .52f+.46f*std::cos(t*.085f),1.13f);
-        rect(0,0,width,FieldHeight,sector==FinalSector?0x241020:Ink,.39f);
-        rain(0,0,width,FieldHeight,68,t*1.65f,.24f);
+        rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
+        rain(filmLeft,filmTop,filmWidth,filmHeight,68,t*1.65f,.24f);
     }
-    shape(art::FadeY,middle,32,width,64,Ink,.65f);
-    shape(art::FadeY,middle,FieldHeight-21,width,42,Ink,.38f,Pi);
+    shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+32,filmWidth,64,Ink,.65f-.35f*camera.blend);
+    shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
     // Shake the world, not the instruments: HUD, radio and captions stay still.
-    const float tremor=g.screen==Screen::Paused?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
+    const float tremor=g.screen==Screen::Paused || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
     const float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
     const float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
     originX+=shakeX; originY+=shakeY;
@@ -1371,7 +1446,14 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
+        if (camera.blend>0 && e.kind==EnemyKind::Boss) {
+            const auto ground=quads.size();
+            shape(art::Halo,e.pos.x,e.pos.y,158.f,44.f,Ink,.52f*camera.blend);
+            projectActor(ground,e.pos,0);
+        }
+        const auto aircraft=quads.size();
         enemyCraft(e,sector,phase);
+        projectActor(aircraft,e.pos,77.f);
         warning(e,width);
     }
     wreck(g);
@@ -1380,9 +1462,39 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         powerBadge(item.pos.x,item.pos.y,18.f,glow);
     }
     const auto& p=g.player;
+    if (camera.blend>0) {
+        const auto ground=quads.size();
+        shape(art::Halo,p.pos.x,p.pos.y,44.f,15.f,Ink,.52f*camera.blend);
+        projectActor(ground,p.pos,0);
+        // Engine wash falls behind the camera-facing sprite in actual depth.
+        // Its two nozzle anchors stay attached even as the lens banks.
+        Vec2 shipScreen;
+        float shipScale;
+        if (camera.project(p.pos,40.f,shipScreen,shipScale)) {
+            for (int side:{-1,1}) {
+                Vec2 last{shipScreen.x+side*6.8f*shipScale,shipScreen.y+15.f*shipScale};
+                for (int i=1;i<=4;++i) {
+                    Vec2 next; float nextScale;
+                    const float u=i*.25f;
+                    const float curl=std::sin(cinematicRainTime*4.8f-u*4.5f+side)*3.7f*u;
+                    if (!camera.project({p.pos.x+side*(7.f+u*8.f)+curl,p.pos.y+16.f+u*100.f},
+                                        40.f-24.f*u,next,nextScale)) break;
+                    const float a=camera.blend*(1.12f-u);
+                    const float x=(last.x-originX)/zoom,y=(last.y-originY)/zoom;
+                    const float xx=(next.x-originX)/zoom,yy=(next.y-originY)/zoom;
+                    line(x,y,xx,yy,5.8f*(1.2f-u),shotInk,.17f*a);
+                    line(x,y,xx,yy,1.7f*(1.2f-u),i==1?Ice:shotInk,.53f*a);
+                    last=next;
+                }
+            }
+        }
+    }
+    const auto aircraft=quads.size();
     interceptor(g);
+    projectActor(aircraft,p.pos,40.f);
     // Keep hostile cores on top of ship art, fire and explosions even in dense patterns.
     for(const auto& e:effects) {
+        if (filming && e.type==EventKind::BossPhase) continue;
         const float u=std::clamp(e.age/e.duration,0.f,1.f), fade=1-u;
         const float x=e.position.x,y=e.position.y;
         if(e.type==EventKind::Bomb || e.type==EventKind::Deathbomb) {
@@ -1467,7 +1579,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     if(g.bombFlash>0) {
         rect(0,0,width,FieldHeight,Teal,.085f*g.bombFlash/.65f);
     }
-    if(p.lives>0 && (p.focused || p.deathbombTime>0)) {
+    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
         const float diameter=PlayerHitRadius*2;
         const bool urgent=p.deathbombTime>0;
@@ -1486,6 +1598,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         }
     }
     originX=view.field.x; originY=view.field.y;
+    const auto firstInstrument=quads.size();
     if(alarm>0) {
         shape(art::FadeX,34,320,68,640,Red,alarm);
         shape(art::FadeX,width-34,320,68,FieldHeight,Red,alarm,Pi);
@@ -1513,16 +1626,19 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         rect(left+6,28,bar-12,3,0x34424c);
         rect(left+6,28,(bar-12)*std::max(0,boss->hp)/boss->maxHp,3,guardian.accent);
     }
-    radio(g);
-    districtCard(g);
-    bossWarning(g);
-    if(!view.sidePanels) {
+    if(!filming) {
+        radio(g);
+        districtCard(g);
+        bossWarning(g);
+    }
+    if(!view.sidePanels && !filming) {
         const float w=std::min(430.f,width-28);
         const float y=p.pos.y>FieldHeight*.52f?45.f:FieldHeight-(w<340?128.f:90.f);
         bossCutIn(g,width-w-14,y,w);
     }
+    fadeSpritesFrom(firstInstrument,visibility);
     originX=originalX; originY=originalY; zoom=originalZoom;
-    flush(&view.field);
+    flush(&frame);
 }
 
 void Presentation::Impl::pause(const Game& g,bool muted) {
@@ -1744,6 +1860,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
     if(game.screen!=Screen::Paused) {
+        if(game.bossIntro.active()) cinematicRainTime+=dt;
         for(auto& e:effects) e.age+=dt;
         std::erase_if(effects,[](const auto& e){return e.age>=e.duration;});
         alarm=std::max(0.f,alarm-dt);
@@ -1777,9 +1894,13 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         modal(game,best);
     } else {
         field(game,best);
+        if(game.bossIntro.active() && dialogueScene==game.scene()) {
+            const float outgoing=1.f-ease(game.bossIntro.progress()/.075f);
+            if(outgoing>0.f) dialogue(game,0.f,outgoing);
+        }
         if(game.screen==Screen::Paused) pause(game,muted);
     }
-    if(game.screen!=Screen::Dialogue) dialogueScene=0;
+    if(game.screen!=Screen::Dialogue && !game.bossIntro.active()) dialogueScene=0;
     flush();
 }
 
