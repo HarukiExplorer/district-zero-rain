@@ -111,6 +111,7 @@ void Game::enterSector(int number) {
     screen = Screen::Dialogue;
     dialogueLine = 0;
     dialogueAge = 0.0f;
+    withdrawing = false;
     sectorTime = 0.0f;
     formation_ = 0;
     nextFormation_ = RadioWindow;
@@ -210,7 +211,10 @@ void Game::advance(float dt, const Input& input) {
             return;
         }
     }
-    if (sector < FinalSector && sectorTime >= SectorDuration) {
+    if (sector < FinalSector && sectorTime >= SectorDuration) withdrawing = true;
+    // The next conversation waits until every hostile and every bullet has left the screen.
+    if (withdrawing && ((enemies.empty() && bullets.empty()) || sectorTime >= SectorDuration + WithdrawalLimit)) {
+        withdrawing = false;
         if (practice()) {
             enemies.clear();
             bullets.clear();
@@ -358,11 +362,13 @@ void Game::moveEnemies(float dt) {
         } else {
             const float hover = 105.0f + static_cast<float>(e.variant % 3) * 28.0f;
             const float exitTime = e.kind == EnemyKind::Relay ? 6.6f : 5.0f;
-            e.retreat = e.age > exitTime;
-            e.pos.y = std::min(hover, e.origin.y + e.age * 123.0f) + std::max(0.0f, e.age - exitTime) * 176.0f;
+            e.retreat = withdrawing || e.age > exitTime;
+            if (withdrawing) e.leaving += dt;
+            e.pos.y = std::min(hover, e.origin.y + e.age * 123.0f) +
+                      (std::max(0.0f, e.age - exitTime) + e.leaving) * 176.0f;
             e.pos.x = e.origin.x + fieldWidth * (29.0f / 480.0f) * std::sin(e.age * 0.85f + e.variant);
         }
-        if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || phaseBreak > 0.0f) {
+        if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
             continue;
         }
