@@ -49,21 +49,25 @@ public:
             if (file >> music >> effects) {
                 musicLevel = std::clamp(music, 0, 10);
                 effectsLevel = std::clamp(effects, 0, 10);
+                int selection;
+                if (file >> selection && selection >= 0 && selection < static_cast<int>(neon::pilots.size()))
+                    pilot = static_cast<neon::Pilot>(selection);
             }
         }
     }
 
-    void save(int score, bool silence, int music, int effects) {
-        if (score <= best && muted == silence && musicLevel == music && effectsLevel == effects && !dirty) return;
+    void save(int score, bool silence, int music, int effects, neon::Pilot selected) {
+        if (score <= best && muted == silence && musicLevel == music && effectsLevel == effects && pilot == selected && !dirty) return;
         best = std::max(best, score);
         muted = silence;
         musicLevel = music;
         effectsLevel = effects;
+        pilot = selected;
         if (directory.empty()) return;
         dirty = true;
         const auto temporary = directory / "record.tmp";
         std::ofstream file(temporary, std::ios::trunc);
-        file << best << ' ' << static_cast<int>(muted) << ' ' << music << ' ' << effects << '\n';
+        file << best << ' ' << static_cast<int>(muted) << ' ' << music << ' ' << effects << ' ' << static_cast<int>(pilot) << '\n';
         file.close();
         if (!file) return;
         std::error_code error;
@@ -75,6 +79,7 @@ public:
     int best{};
     bool muted{};
     int musicLevel{10}, effectsLevel{10};
+    neon::Pilot pilot{neon::Pilot::Nagi};
 private:
     bool dirty{};
     std::filesystem::path directory;
@@ -111,7 +116,7 @@ private:
 
     void saveRecord() {
         record_.save(game_.recordScore(), sound_.muted(),
-                     record_.musicLevel, record_.effectsLevel);
+                     record_.musicLevel, record_.effectsLevel, game_.pilot);
     }
 
     void setLevels(int music, int effects) {
@@ -121,7 +126,7 @@ private:
         sound_.setLevels(music, effects);
         if (preview) sound_.previewEffects();
         presentation_.setLevels(music, effects);
-        record_.save(record_.best, sound_.muted(), music, effects);
+        record_.save(record_.best, sound_.muted(), music, effects, game_.pilot);
     }
 
     void leaveFlight(float fieldWidth) {
@@ -130,6 +135,7 @@ private:
         const int sector = game_.practiceSector;
         const int chosen = game_.startSector;
         game_ = {};
+        game_.pilot = record_.pilot;
         game_.chooseStartSector(chosen);
         game_.setFieldWidth(fieldWidth);
         if (selectPractice) {
@@ -140,6 +146,7 @@ private:
     }
 
     void OnInitialize(EngineAPI&) override {
+        game_.pilot = record_.pilot;
         actions_.SetBinding(Fire, {{Key::Z, Key::Space}, {Pad::A}});
         actions_.SetBinding(Focus, {{Key::Shift}, {Pad::LeftShoulder}});
         actions_.SetBinding(Bomb, {{Key::X}, {Pad::B}});
@@ -215,6 +222,12 @@ private:
             game_.screen = Screen::PracticeSelect;
             pending_ = {};
             changedMenu = true;
+        } else if (game_.screen == Screen::Title) {
+            const int step = int(pressed(Down) || clicked == neon::MenuCommand::NextPilot) - int(pressed(Up));
+            if (step) {
+                game_.pilot = neon::cyclePilot(game_.pilot, step);
+                saveRecord();
+            }
         } else if (selector) {
             const int direction = int(pressed(Down)) - int(pressed(Up));
             if (direction) {
@@ -236,7 +249,7 @@ private:
         presentation_.setHover(pointerActive_ && !changedMenu ? hover : neon::MenuCommand::None);
         if (focused && actions_.IsPressed(input, Mute)) {
             sound_.toggleMute();
-            record_.save(record_.best, sound_.muted(), record_.musicLevel, record_.effectsLevel);
+            record_.save(record_.best, sound_.muted(), record_.musicLevel, record_.effectsLevel, game_.pilot);
         }
         if (focused && actions_.IsPressed(input, Fullscreen)) {
             fullscreen_ = !fullscreen_;

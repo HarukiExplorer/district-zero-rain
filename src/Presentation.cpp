@@ -3,6 +3,7 @@
 #include "Game.hpp"
 #include "FlightLayout.hpp"
 #include "Menu.hpp"
+#include "Pilots.hpp"
 #include "SpriteAtlas.hpp"
 
 #include <Tsukino/BuiltIn/BuiltInAssets.hpp>
@@ -135,6 +136,8 @@ std::string_view firstCharacters(std::string_view text,int count) {
     return text.substr(0,at);
 }
 int speakerInk(Speaker speaker) {
+    if (speaker==Speaker::Kohaku) return pilotInfo(Pilot::Kohaku).accent;
+    if (speaker==Speaker::Shion) return pilotInfo(Pilot::Shion).accent;
     return speaker==Speaker::Nagi?Teal:speaker==Speaker::Sentinel?Pink:Gold;
 }
 
@@ -149,9 +152,11 @@ struct Presentation::Impl {
     Tsukino::Renderer::MeshBuffer* rainQuad{};
     Vec2 pulseCenter{FieldWidth * .5f,550};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
-        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, SentinelStanding, ArtCount };
+        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, SentinelStanding,
+        KohakuPortrait, ShionPortrait, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     std::array<Image, ArtCount> artImages{};
+    std::array<bool,2> portraitRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -180,6 +185,28 @@ struct Presentation::Impl {
         if (resources && rainConstants.IsValid()) resources->DestroyBuffer(rainConstants);
     }
 
+    void loadArtwork(Art id,const char* name,const Tsukino::Core::Path& assetRoot) {
+        const std::string stem=std::string("Assets/Art/")+name;
+        const std::string cooked=stem+".ktx";
+        Tsukino::Asset::AssetHandle handle;
+        if(Tsukino::IO::FileSystem::Exists(assetRoot/cooked)) {
+            auto asset=Tsukino::Asset::TextureLoader{}.Load(assetRoot/cooked);
+            if(asset) {
+                handle=Tsukino::Asset::AssetHandleGenerator::GenerateFromKey(cooked);
+                asset->SetHandle(handle);
+                context->assetManager->RegisterAsset(handle,asset);
+            }
+        } else {
+            handle=context->assetManager->Load(assetRoot/(stem+".png"));
+        }
+        auto texture=std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
+        if(texture && texture->width && texture->height) {
+            artImages[id]={resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
+        } else {
+            Tsukino::Core::Log::Error("Unable to load game artwork: "+stem);
+        }
+    }
+
     void init(Tsukino::ECS::Scene& scene) {
         context = &Tsukino::EngineIntegration::GetEngineContext(scene);
         resources = &context->renderer->GetResources();
@@ -193,32 +220,13 @@ struct Presentation::Impl {
             japanese = std::make_unique<DynamicFontAtlas>(*resources,font->fontFileData.data(),font->fontFileData.size(),32.f);
         display = systemFont(*resources,"yumindb.ttf");
         mono = systemFont(*resources,"consola.ttf");
-        constexpr std::array<const char*, ArtCount> paths{
+        constexpr std::array paths{
             "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay",
             "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing","sentinel-standing"
         };
+        static_assert(paths.size()==KohakuPortrait);
         const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
-        for (std::size_t i = 0; i < paths.size(); ++i) {
-            const std::string stem = std::string("Assets/Art/") + paths[i];
-            const std::string cooked = stem + ".ktx";
-            Tsukino::Asset::AssetHandle handle;
-            if (Tsukino::IO::FileSystem::Exists(assetRoot / cooked)) {
-                auto asset = Tsukino::Asset::TextureLoader{}.Load(assetRoot / cooked);
-                if (asset) {
-                    handle = Tsukino::Asset::AssetHandleGenerator::GenerateFromKey(cooked);
-                    asset->SetHandle(handle);
-                    context->assetManager->RegisterAsset(handle, asset);
-                }
-            } else {
-                handle = context->assetManager->Load(assetRoot / (stem + ".png"));
-            }
-            auto texture = std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
-            if (texture && texture->width && texture->height) {
-                artImages[i] = {resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
-            } else {
-                Tsukino::Core::Log::Error("Unable to load game artwork: " + stem);
-            }
-        }
+        for(std::size_t i=0;i<paths.size();++i) loadArtwork(static_cast<Art>(i),paths[i],assetRoot);
         const auto shader = [&](const char* name) {
             const auto handle = context->assetManager->Load(Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Shaders" / name);
             return std::static_pointer_cast<Tsukino::Asset::ShaderAsset>(context->assetManager->Get(handle));
@@ -269,6 +277,19 @@ struct Presentation::Impl {
         if (!img.texture.IsValid()) { image(tile(fallback),x,y,w*squeeze,h,tint,alpha,rotation); return; }
         const float scale=std::min(w/img.area.right,h/img.area.bottom);
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
+    }
+    void pilotPortrait(Pilot pilot,float x,float y,float w,float h,float opacity=1) {
+        if(pilot==Pilot::Nagi) {
+            cover(Key,x,y,w,h,.85f,.32f,2.15f,opacity);
+            return;
+        }
+        const Art id=pilot==Pilot::Kohaku?KohakuPortrait:ShionPortrait;
+        auto& requested=portraitRequested[id-KohakuPortrait];
+        if(!requested) {
+            requested=true;
+            loadArtwork(id,pilot==Pilot::Kohaku?"pilot-kohaku":"pilot-shion",Tsukino::IO::FileSystem::GetAssetRootPath());
+        }
+        cover(id,x,y,w,h,.54f,.24f,1.18f,opacity);
     }
     void shape(art::Tile id,float x,float y,float w,float h,int tint,float alpha=1,float angle=0) {
         image(tile(id),x,y,w,h,tint,alpha,angle);
@@ -411,7 +432,6 @@ void Presentation::Impl::title(const Game& game,int best,bool muted) {
     stroke(practice.x,practice.y,practice.width,practice.height,Ice,practiceHot?.88f:.38f);
     key(practice.x+12,practice.y+17,27,"T");
     text("ステージ練習",practice.x+48,practice.y+37,21,practiceHot?Teal:Paper);
-    code("PAD  /  A  OR  START",70,626,13,Muted);
     const int start=std::clamp(game.startSector,1,FinalSector);
     const auto& chosen=districts[start-1];
     auto arrow=[&](const MenuButton& button,MenuCommand command,bool enabled,float direction) {
@@ -431,7 +451,17 @@ void Presentation::Impl::title(const Game& game,int best,bool muted) {
     rect(labelX,PreviousSectorButton.y,labelWidth,PreviousSectorButton.height,Ink,.87f);
     code(digits(start,2),labelX+12,501,18,chosen.accent);
     text(chosen.name,labelX+43,501,18,Paper);
-    code("PAD  /  Y",practice.x,626,13,Muted);
+    const auto& pilot=pilotInfo(game.pilot);
+    const auto& selector=PilotButton;
+    const bool selecting=hover==MenuCommand::NextPilot;
+    rect(selector.x,selector.y,selector.width,selector.height,selecting?0x21313d:Ink,.94f);
+    pilotPortrait(game.pilot,selector.x+1,selector.y+1,63,selector.height-2);
+    rect(selector.x+64,selector.y+1,2,selector.height-2,pilot.accent);
+    stroke(selector.x,selector.y,selector.width,selector.height,pilot.accent,selecting?.90f:.46f);
+    code("PILOT  /  "+digits(1+static_cast<int>(game.pilot),2),selector.x+78,selector.y+14,11,pilot.accent);
+    text(pilot.name,selector.x+78,selector.y+36,20,Paper,Type::Display);
+    text(pilot.weapon,selector.x+152,selector.y+28,17,Ice);
+    text("↑↓  交代",selector.x+selector.width-13,selector.y+28,15,selecting?Paper:Ice,Type::Japanese,1);
     rect(68,662,width-136,1,Ice,.27f);
     code("BEST  "+digits(best,8),69,693,14,Ice);
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
@@ -519,7 +549,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
     const int district=std::clamp(g.sector,1,FinalSector)-1;
     const bool closing=g.epilogue;
     const int index=std::clamp(static_cast<int>(g.dialogueLine),0,static_cast<int>(lines.size())-1);
-    const auto& script=lines[index];
+    const auto script=pilotDialogueLine(g.scene(),g.story,g.pilot,index);
     if (dialogueSector!=g.sector || lastDialogueLine!=index) {
         dialogueSector=g.sector;
         lastDialogueLine=index;
@@ -529,11 +559,12 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
     }
     const float settled=ease(lineAge/.18f);
     const auto& location=districts[district];
-    // The figure opposite Nagi is whoever last spoke to her in this scene.
+    // Keep the last outside caller visible while the cockpit crew takes turns.
     auto opponent=opponentFor(g.scene());
     for (int i=index;i>=0;--i)
         if (lines[i].speaker!=Speaker::Nagi) { opponent=lines[i].speaker; break; }
-    const bool nagiSpeaks=script.speaker==Speaker::Nagi;
+    const bool guestPilot=script.speaker==Speaker::Kohaku || script.speaker==Speaker::Shion;
+    const bool cockpitSpeaks=script.speaker==Speaker::Nagi || guestPilot;
     const int colorKey=speakerInk(script.speaker);
     const int badgeInk=closing?Teal:location.accent;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
@@ -571,9 +602,16 @@ void Presentation::Impl::dialogue(const Game& g,float dt) {
     const Art adversary=opponent==Speaker::Ritsu?RitsuStanding:
                         opponent==Speaker::Iori?IoriStanding:SentinelStanding;
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
-    if (nagiSpeaks) {
+    if (cockpitSpeaks) {
         standing(adversary,right,false);
-        standing(NagiStanding,left,true);
+        if (guestPilot) {
+            const float cardW=std::min(315.f,stageWidth*.43f), cardH=cardW*1.22f;
+            const float cardX=left-cardW*.5f, cardY=panelY-cardH-8;
+            pilotPortrait(g.pilot,cardX,cardY,cardW,cardH);
+            stroke(cardX,cardY,cardW,cardH,colorKey,.72f);
+            rect(cardX,cardY+cardH-24,cardW,24,Ink,.85f);
+            code(pilotInfo(g.pilot).callsign,cardX+11,cardY+cardH-7,13,colorKey);
+        } else standing(NagiStanding,left,true);
     } else {
         standing(NagiStanding,left,false);
         standing(adversary,right,true);
@@ -690,6 +728,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     const float screenW=static_cast<float>(context->window->GetWidth());
     const float screenH=static_cast<float>(context->window->GetHeight());
     const auto& p=g.player;
+    const auto& pilot=pilotInfo(g.pilot);
     const int sector=std::clamp(g.sector,1,FinalSector);
     zoom=1; originX=originY=0;
     rect(0,0,screenW,screenH,Ink);
@@ -699,8 +738,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         if(zoom<=0) return;
         originX=hud.x+(hud.width-480*zoom)*.5f;
         originY=hud.y+(hud.height-54*zoom)*.5f;
-        cover(Key,6,5,40,43,.84f,.30f,2.25f,.83f);
-        rect(6,46,13,2,Red);
+        pilotPortrait(g.pilot,6,5,40,43,.93f);
+        rect(6,46,13,2,pilot.accent);
         code((g.practice?"PRACTICE ":"STAGE ")+digits(sector,2)+"/05",55,18,12,Ice);
         code(digits(p.score,8),54,43,22,Paper);
         shape(art::Fighter,193,16,16,20,Ice);
@@ -761,12 +800,15 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     }
 
     constexpr float cardY=493.f,cardH=102.f;
-    cover(Key,left,cardY,w,cardH,.89f,.34f,1.35f);
-    shape(art::FadeX,left+w*.30f,cardY+cardH*.5f,w*.60f,cardH,Ink,.93f);
-    stroke(left,cardY,w,cardH,Ice,.43f);
-    code("PILOT  /  01",left+12,cardY+25,12,Teal);
-    text("凪",left+12,cardY+65,28,Paper,Type::Display);
-    code("INTERCEPTOR",left+13,cardY+86,11,Ice);
+    rect(left,cardY,w,cardH,Ink,.90f);
+    const float pictureWidth=w*.56f;
+    const float pictureX=left+w-pictureWidth;
+    pilotPortrait(g.pilot,pictureX,cardY,pictureWidth,cardH);
+    shape(art::FadeX,pictureX+pictureWidth*.18f,cardY+cardH*.5f,pictureWidth*.36f,cardH,Ink,.98f);
+    stroke(left,cardY,w,cardH,pilot.accent,.44f);
+    code("PILOT  /  "+digits(1+static_cast<int>(g.pilot),2),left+12,cardY+25,12,pilot.accent);
+    text(pilot.name,left+12,cardY+65,28,Paper,Type::Display);
+    code(pilot.callsign,left+13,cardY+86,11,Ice);
     rect(left,638,w,1,Ice,.31f);
     code("FLIGHT TIME",left,669,13,Muted);
     code(clockText(g.elapsed),left+w,671,23,Paper,1);
@@ -1054,6 +1096,7 @@ void Presentation::Impl::interceptor(const Game& g) {
     const float alpha=player.invulnerable>0?.64f+.36f*wave(t*17):1.f;
     const float burn=.68f+.19f*wave(t*40.f)+.13f*wave(t*57.f);
     const float power=player.focused?.64f:1.f;
+    const int nozzle=g.pilot==Pilot::Nagi?ArcBlue:static_cast<int>(pilotInfo(g.pilot).accent);
     const float thrust=std::min(1.f,std::hypot(exhaustDrift.x,exhaustDrift.y));
     for(int side:{-1,1}) {
         const float spread=6.8f*side;
@@ -1061,13 +1104,13 @@ void Presentation::Impl::interceptor(const Game& g) {
         const auto outlet=port(spread,14);
         const auto bend=port(spread,16+plume*.65f);
         const Vec2 tip{bend.x-24*exhaustDrift.x,bend.y+plume*(.66f-.55f*exhaustDrift.y)};
-        line(outlet.x,outlet.y,bend.x,bend.y,2.8f,ArcBlue,.44f*alpha*thrust);
-        line(bend.x,bend.y,tip.x,tip.y,1.3f,ArcBlue,.33f*alpha*thrust);
+        line(outlet.x,outlet.y,bend.x,bend.y,2.8f,nozzle,.44f*alpha*thrust);
+        line(bend.x,bend.y,tip.x,tip.y,1.3f,nozzle,.33f*alpha*thrust);
         const auto diffusion=port(spread,14.f+plume*.37f);
         const auto flame=port(spread,13.f+plume*.40f);
         const auto core=port(spread,15.f);
-        shape(art::Halo,diffusion.x,diffusion.y,13.f,plume*1.55f,0x188db8,.43f*alpha,bank);
-        shape(art::Needle,flame.x,flame.y,5.0f,plume,ArcBlue,.82f*alpha,bank);
+        shape(art::Halo,diffusion.x,diffusion.y,13.f,plume*1.55f,g.pilot==Pilot::Nagi?0x188db8:nozzle,.43f*alpha,bank);
+        shape(art::Needle,flame.x,flame.y,5.0f,plume,nozzle,.82f*alpha,bank);
         shape(art::Needle,core.x,core.y,2.6f,10.f,0xedfffb,.98f*alpha,bank);
     }
     const float squeeze=1.f-.40f*std::abs(bank);
@@ -1077,7 +1120,7 @@ void Presentation::Impl::interceptor(const Game& g) {
         const float f=gunFlare/.095f;
         for(int side:{-1,1}) {
             const auto cannon=port(side*(player.focused?4.4f:7.6f),-11.f);
-            shape(art::Halo,cannon.x,cannon.y,9,13,ArcBlue,.46f*f,bank);
+            shape(art::Halo,cannon.x,cannon.y,9,13,nozzle,.46f*f,bank);
             shape(art::Needle,cannon.x,cannon.y-2,1.8f,10.f*f,Paper,.85f*f,bank);
         }
     }
@@ -1163,10 +1206,20 @@ void Presentation::Impl::field(const Game& g,int best) {
     launch(g);
     syncLamp(g);
 
+    const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& s:g.shots) {
         const float a=std::atan2(s.velocity.y,s.velocity.x)+Pi*.5f;
-        shape(art::Needle,s.pos.x,s.pos.y+5,7,32,Teal,.56f,a);
-        shape(art::Needle,s.pos.x,s.pos.y,3.3f,20,0xdefff8,.98f,a);
+        if(s.kind==ShotKind::Lance) {
+            shape(art::Needle,s.pos.x,s.pos.y+5,7,32,shotInk,.56f,a);
+            shape(art::Needle,s.pos.x,s.pos.y,3.3f,20,0xdefff8,.98f,a);
+        } else {
+            const bool seeker=s.kind==ShotKind::Seeker;
+            const float wake=seeker?11.f:6.f;
+            shape(art::Needle,s.pos.x-wake*std::sin(a),s.pos.y+wake*std::cos(a),
+                  seeker?3.6f:2.4f,wake*2.4f,shotInk,.69f,a);
+            shape(art::Chev,s.pos.x,s.pos.y,seeker?8.f:13.f,seeker?16.f:9.f,shotInk,.92f,a+Pi);
+            shape(art::Needle,s.pos.x,s.pos.y,2.2f,seeker?15.f:7.f,Paper,.96f,a);
+        }
     }
     for(const auto& e:g.enemies) {
         enemyCraft(e,phase);
@@ -1194,13 +1247,13 @@ void Presentation::Impl::field(const Game& g,int best) {
                     arc(x,y,radius,radius,Pi*(.08f+i*.5f)+u*.35f,.72f,2.5f,Gold,fade*fade);
             }
         } else if(e.type==EventKind::ShotImpact) {
-            shape(art::Halo,x,y,22*fade+7,17*fade+7,ArcBlue,.61f*fade);
+            shape(art::Halo,x,y,22*fade+7,17*fade+7,shotInk,.61f*fade);
             shape(art::Needle,x,y,12*fade+3,2.6f,Paper,fade);
             for(int i=0;i<3;++i) {
                 const float angle=-2.78f+i*1.13f+.11f*(e.seed%3);
                 const float nx=std::cos(angle),ny=std::sin(angle);
                 const float radius=2+u*10;
-                line(x+nx*radius,y+ny*radius,x+nx*(radius+2+4*fade),y+ny*(radius+2+4*fade),1.4f,Teal,fade);
+                line(x+nx*radius,y+ny*radius,x+nx*(radius+2+4*fade),y+ny*(radius+2+4*fade),1.4f,shotInk,fade);
             }
         } else if(e.type==EventKind::EnemyShot) {
             shape(art::Halo,x,y,23+u*9,20+u*8,Red,.60f*fade);
@@ -1410,7 +1463,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
     if(index<0) return;
     const float until=from+(index==3?2.0f:3.6f);
     if(t<from || t>=until) return;
-    const auto bark=bossLineFor(index,g.story);
+    const auto bark=bossLineFor(index,g.story,g.pilot);
     const float a=ease((t-from)/.2f)*ease((until-t)/.35f);
     const float h=w<230?138.f:w<340?108.f:74.f;
     if(w<132 || a<=0) return;

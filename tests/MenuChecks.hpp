@@ -10,6 +10,7 @@
 inline void checkMenuGeometry() {
     using namespace neon;
     using Command = MenuCommand;
+    static_assert(cyclePilot(Pilot::Nagi, -1) == Pilot::Shion && cyclePilot(Pilot::Shion, 1) == Pilot::Nagi);
     const std::array sizes{std::pair{1280,720}, std::pair{540,720}, std::pair{1920,800}, std::pair{1024,768}};
     for (const auto& [w, h] : sizes) {
         const auto flight = flightLayout(w, h);
@@ -38,6 +39,7 @@ inline void checkMenuGeometry() {
         };
         if (hit(Screen::Title, select, LaunchButton) != Command::Launch ||
             hit(Screen::Title, select, PracticeButton) != Command::OpenPractice ||
+            hit(Screen::Title, select, PilotButton) != Command::NextPilot ||
             hit(Screen::Title, select, PreviousSectorButton) != Command::PreviousSector ||
             hit(Screen::Title, select, NextSectorButton) != Command::NextSector)
             throw std::runtime_error("Title activities share an input target");
