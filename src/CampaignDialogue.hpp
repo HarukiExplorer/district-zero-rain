@@ -9,7 +9,7 @@
 
 namespace neon {
 
-enum class Speaker { Nagi, Ritsu, Iori, Sentinel, Kohaku, Shion, Hound, Raven, Echo, Undertow };
+enum class Speaker { Nagi, Ritsu, Iori, Kohaku, Shion, Hasegawa, Tsubame, Saku, Tomoe, Haruna };
 
 struct DialogueLine {
     Speaker speaker;
@@ -18,10 +18,11 @@ struct DialogueLine {
 
 inline constexpr int bossSpeakerSector(Speaker speaker) {
     switch (speaker) {
-    case Speaker::Hound: return 1;
-    case Speaker::Raven: return 2;
-    case Speaker::Echo: return 3;
-    case Speaker::Undertow: return 4;
+    case Speaker::Hasegawa: return 1;
+    case Speaker::Tsubame: return 2;
+    case Speaker::Saku: return 3;
+    case Speaker::Tomoe: return 4;
+    case Speaker::Haruna: return 5;
     default: return 0;
     }
 }
@@ -31,13 +32,13 @@ inline constexpr std::string_view speakerName(Speaker speaker) {
     case Speaker::Nagi:     return "凪";
     case Speaker::Ritsu:    return "警備隊長・律";
     case Speaker::Iori:     return "防衛管制官・伊織";
-    case Speaker::Sentinel: return "センチネル";
     case Speaker::Kohaku:   return pilotInfo(Pilot::Kohaku).name;
     case Speaker::Shion:    return pilotInfo(Pilot::Shion).name;
-    case Speaker::Hound:
-    case Speaker::Raven:
-    case Speaker::Echo:
-    case Speaker::Undertow: return bossFor(bossSpeakerSector(speaker)).name;
+    case Speaker::Hasegawa:
+    case Speaker::Tsubame:
+    case Speaker::Saku:
+    case Speaker::Tomoe:
+    case Speaker::Haruna:   return bossFor(bossSpeakerSector(speaker)).pilotName;
     }
     return {};
 }
@@ -46,30 +47,34 @@ namespace dialogue {
 using enum Speaker;
 
 inline constexpr DialogueLine oldQuarter[] {
-    {Ritsu, "凪、そこで止まれ。駅前の遮断機が下りた。『番犬』は私の署名がある限り、誰も通さない。"},
+    {Ritsu, "凪、駅前の遮断機が下りた。『番犬』の長谷川は、私が封鎖を解くまで持ち場を離れない。"},
     {Nagi, "じゃあ、この音は何？　運転士がさっきから汽笛を鳴らしてる。"},
-    {Hound, "避難完了。踏切内の車両はすべて無人です。遮断を続行します。"},
+    {Hasegawa, "番犬から隊長。踏切にまだ小さい靴が片方ある。誰のだ。俺はここを開けていいのか。"},
     {Ritsu, "……七両目。昨日、私が空欄のまま通した車両だ。"},
-    {Nagi, "律、列車に青を。こいつはこっちを向いてる。今なら渡せる。"},
+    {Nagi, "長谷川さん、靴は任せた。律、列車に青を。番犬の正面は私が抜ける。"},
+    {Hasegawa, "……隊長の署名はまだ赤だ。来るなら前から来い。踏切には一発も落とすなよ。"},
 };
 inline constexpr DialogueLine viaduct[] {
-    {Iori, "分岐器の上を見ろ。『渡り鴉』が架線に爪を掛けた。あれが飛び立てば、列車の電気が落ちる。"},
+    {Iori, "分岐器の上に『渡り鴉』。燕が架線に回収爪を掛けた。飛び立てば、列車の電気が落ちる。"},
     {Nagi, "最後尾の灯は消えた。でも、まだ車輪の音がする。甲斐さん、そのまま走って。"},
-    {Raven, "最終便は通過済みです。架線を回収します。"},
-    {Nagi, "あの人たちが渡るまでは最終じゃない。伊織さん、線をもう少しだけ生かして。"},
+    {Tsubame, "風防に焼けた碍子が降ってくる。橋の下にはうちの班が三人。私が線を引き受ける。離れて。"},
+    {Nagi, "燕、最後尾の赤が分岐器を越えるまで待って。そこまで私が火の粉を引き受ける。"},
+    {Tsubame, "だったら、あんたの翼を見せて。赤い灯を見失ったら、私はこの爪を引くよ。"},
 };
 inline constexpr DialogueLine viaductVoices[] {
     viaduct[0],
     {Nagi, "七両目から『聞こえますか』って。聞こえるよ。切らずに、そのまま話して。"},
     viaduct[2],
     {Iori, "……架線をあと一分だけ持たせる。その声、消さないでくれ。"},
+    viaduct[4],
 };
 inline constexpr DialogueLine relayDistrict[] {
     {Ritsu, "七両目の録音は空か。聖堂の名簿には、私の署名しか残ってない。"},
     {Nagi, "だったら私が証人になる。すぐ横を飛んだ。窓が人の息で曇ってた。"},
     {Ritsu, "……検問を開ける。空欄にあんたの名前は書かない。訂正するのも私の仕事だ。"},
     {Nagi, "塔の『反響』が空の乗車簿を送り続けてる。あの送信を止める。"},
-    {Echo, "最後に受理した名簿を再送します。零名。零名。"},
+    {Saku, "反響の朔です。送信を切れば、救難用の灯まで落ちる。僕はこの操縦桿を渡せません。"},
+    {Nagi, "灯は残そう。あなたの翼から中継器だけ外す。朔、最後まで回線を開けて。"},
 };
 inline constexpr DialogueLine relayVoices[] {
     {Ritsu, "録音をもう一度。後ろで小さい声がする。『お母さん、次は私？』って。"},
@@ -77,11 +82,12 @@ inline constexpr DialogueLine relayVoices[] {
     {Ritsu, "私が消した一行に、こんなに……。凪、検問を開ける。録音は私にも預けて。"},
     {Nagi, "最後の人まで聞いてね。塔の『反響』に、もう誰の声も上書きさせない。"},
     relayDistrict[4],
+    {Nagi, "中継器だけを切り離す。朔、録音の最後の子の名前を、あなたの声で読んで。"},
 };
 inline constexpr DialogueLine tideworks[] {
     {Iori, "『逆潮』のポンプが回り始めた。榊さんはまだ、その真下でレバーを握ってる。"},
     {Nagi, "返事が聞こえない。伊織さん、入口の灯だけでも消さないで。"},
-    {Undertow, "点検者の退出を確認。排水を開始します。"},
+    {Tomoe, "逆潮の巴だ。水位はもう赤線を越えた。私がポンプを絞れば、低地の病室に水が入る。"},
     {Nagi, "まだ誰も扉から出てない。ポンプを止める。"},
 };
 inline constexpr DialogueLine tideworksVoices[] {
@@ -98,29 +104,29 @@ inline constexpr DialogueLine tideworksBoth[] {
     tideworksVoices[0], tideworksGate[1], tideworks[2], tideworksGate[3],
 };
 inline constexpr DialogueLine cathedral[] {
-    {Sentinel, "最終列車、通過。零番街の在留者、零。潮門への送電を終了する。"},
+    {Haruna, "センチネルの榛名です。空の乗車簿に最後の印を押すのは私。潮門の送電を終えます。"},
     {Nagi, "待って。運転席に甲斐さんがいた。変電所には榊さんがいる。"},
-    {Sentinel, "照合できる記録がありません。迎撃を開始します。"},
+    {Haruna, "私もその二人を知っている。だからこそ、空耳で街一つの電気は戻せない。そこを退いて。"},
     {Nagi, "じゃあ私の名前は残して。凪。これから変電所へ迎えに行く。"},
 };
 inline constexpr DialogueLine cathedralVoices[] {
-    {Sentinel, "最終列車、通過。零番街の在留者、零。"},
+    cathedral[0],
     {Nagi, "七両目の録音を送る。この人たちが帰る街を、まだ閉じないで。"},
-    {Sentinel, "乗客の記録を受理。変電所内の生存信号は確認できません。迎撃に移ります。"},
+    {Haruna, "確かに乗客の声ね。……変電所は静かなまま。あの扉を開けて、誰もいなかったらどうするの。"},
     {Nagi, "返事がないなら、会いに行く。律、その録音をなくさないで。"},
 };
 inline constexpr DialogueLine cathedralGate[] {
-    {Sentinel, "最終列車、通過。変電所から未登録の機械音を検出。回線を閉じます。"},
+    {Haruna, "センチネルの榛名です。変電所から打音がした。あれを人の返事として記録する根拠はある？"},
     {Nagi, "榊さん、もう一度。……ほら、二回。私の呼びかけに答えてる。"},
-    {Sentinel, "作業者番号がありません。迎撃機は退避せよ。"},
+    {Haruna, "番号が載っていない。……昔、その音を壁越しに聞いたわ。もう一度、私にも聞かせて。"},
     {Nagi, "榊さん、迎えに行く。今度は私がそっちの扉を二度叩くから。"},
 };
 inline constexpr DialogueLine cathedralBoth[] {
-    {Sentinel, "最終列車、通過。残留者の申告はありますか。"},
+    {Haruna, "センチネルの榛名です。私の手で閉じる前に、残っている人がいたら呼んで。回線は開けておく。"},
     {Nagi, "七両目のみんな、マイクを変電所へ。一緒に榊さんを呼んで。"},
-    {Sentinel, "乗客の呼びかけに、変電所から二度の応答。照合中。迎撃命令は解除できません。"},
+    {Haruna, "いま二回、返った。聞いたわ。送電を手動に戻す間、この機体は聖堂の迎撃回路につながったままよ。"},
     {Nagi, "律、送電をつなぎ直して。榊さんが手を離すまで、迎撃機は私が引き受ける。"},
-    {Sentinel, "訂正を受理。零番街の在留者、一名。"},
+    {Haruna, "在留者、一名。榛名の名で訂正します。……凪、操縦桿を握って。"},
 };
 // After the Sentinel falls. The tide gate keeps its power and Sakaki can let go of the lever.
 inline constexpr DialogueLine epilogue[] {
@@ -150,17 +156,17 @@ inline constexpr DialogueLine epilogueGate[] {
 
 // One line per Sentinel phase (entry, second, third), then one as it breaks apart.
 inline constexpr DialogueLine bossLines[] {
-    {Sentinel, "迎撃機を確認。避難完了区域への侵入を排除する。"},
-    {Sentinel, "在留者、零。在留者、零。……送電回線に、未登録の打音を検出。"},
+    {Haruna, "私の機体を越えて。潮門までの最後の回路は、その先にある。"},
+    {Haruna, "……また二回。操縦席の骨まで響く。あの扉を、誰かが叩いてる。"},
     {Nagi, "聞こえるでしょう。あれが、ここにいる人の返事だよ。"},
-    {Sentinel, "……在留者、一。潮門への送電を、継続——"},
+    {Haruna, "在留者、一。手動に切り替えた。榛名、これより脱出します。"},
 };
 
 inline constexpr DialogueLine bossWithoutGate[] {
     bossLines[0],
-    {Sentinel, "潮門を切り離します。手動回路の応答を待っています。"},
+    {Haruna, "手動回路をつないだわ。潮門の向こうから返事は、まだ？"},
     {Nagi, "私が降りて、扉を開ける。それまで電気を切らないで。"},
-    {Sentinel, "……照合を中断。潮門への送電を、継続——"},
+    {Haruna, "照合はここまで。潮門の灯は残すわ。……脱出レバー、引きます。"},
 };
 } // namespace dialogue
 
@@ -231,11 +237,6 @@ inline constexpr DialogueLine bossLineFor(int index, StoryState story, Pilot pil
     if (index == 2 && pilot == Pilot::Shion)
         return {Speaker::Shion, "この回線は切らせない。凪、呼んで。あなたの声なら届く。"};
     return story.gateLink ? dialogue::bossLines[index] : dialogue::bossWithoutGate[index];
-}
-
-inline constexpr Speaker opponentFor(int sector) {
-    const auto scene = dialogueFor(sector);
-    return scene.empty() ? Speaker::Sentinel : scene.front().speaker;
 }
 
 struct StoryEnding {

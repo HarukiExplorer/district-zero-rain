@@ -142,7 +142,7 @@ int speakerInk(Speaker speaker) {
     if (const int sector=bossSpeakerSector(speaker)) return bossFor(sector).accent;
     if (speaker==Speaker::Kohaku) return pilotInfo(Pilot::Kohaku).accent;
     if (speaker==Speaker::Shion) return pilotInfo(Pilot::Shion).accent;
-    return speaker==Speaker::Nagi?Teal:speaker==Speaker::Sentinel?Pink:Gold;
+    return speaker==Speaker::Nagi?Teal:Gold;
 }
 
 }
@@ -161,11 +161,13 @@ struct Presentation::Impl {
     std::array<Tsukino::Renderer::MeshBuffer,FinalSector> facades{};
     Vec2 pulseCenter{FieldWidth * .5f,550};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
-        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, SentinelStanding, DistantSkyline, FacadeSheet,
-        KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, DistrictWardens, ArtCount };
+        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
+        KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
+        UndertowPilot, SentinelPilot, DistrictWardens, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
+    static constexpr std::array<Art,FinalSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,ArtCount-KohakuPortrait> artRequested{};
+    std::array<bool,DistrictWardens-KohakuPortrait+1> artRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -233,7 +235,7 @@ struct Presentation::Impl {
         mono = systemFont(*resources,"consola.ttf");
         constexpr std::array paths{
             "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay",
-            "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing","sentinel-standing",
+            "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing",
             "distant-skyline","flyby-facade"
         };
         static_assert(paths.size()==KohakuPortrait);
@@ -305,9 +307,11 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait) {
-            constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing","district-wardens"};
-            static_assert(names.size()==ArtCount-KohakuPortrait);
+        if (id>=KohakuPortrait && id<=DistrictWardens) {
+            constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
+                "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
+                "sentinel-pilot-standing","district-wardens"};
+            static_assert(names.size()==DistrictWardens-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -680,6 +684,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     if (lastDialogueLine!=index) {
         lastDialogueLine=index;
         lineAge=0;
+        if (!closing && index==0) artwork(enemyPilots[district]);
     } else {
         lineAge+=dt;
     }
@@ -687,8 +692,14 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const auto& location=districts[district];
     // Leave each side's last speaker on screen when the other side answers.
     auto cockpit=g.pilot;
-    auto opponent=opponentFor(g.scene());
+    Speaker opponent=lines.front().speaker;
+    auto priorCockpit=cockpit;
+    auto priorOpponent=opponent;
     for (int i=0;i<=index;++i) {
+        if (i==index) {
+            priorCockpit=cockpit;
+            priorOpponent=opponent;
+        }
         const auto speaker=pilotDialogueLine(g.scene(),g.story,g.pilot,i).speaker;
         switch (speaker) {
         case Speaker::Nagi: cockpit=Pilot::Nagi; break;
@@ -727,33 +738,35 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         rect(x,y,w,h,Ink,.42f);
     }
     shape(art::FadeY,stageWidth*.5f,72,stageWidth,144,Ink,.67f);
-    const auto standing=[&](Art id,float cx,bool speaking) {
+    const auto standing=[&](Art id,float cx,bool speaking,float opacity) {
+        if (opacity<=0.f) return;
         const Image im=artwork(id);
         if (!im.texture.IsValid()) return;
         const float base=narrow?std::min(697.f,530.f+.20f*stageWidth):701.f;
         const float height=base+(speaking?3.f*settled:-9.f);
         const float width=height*im.area.right/im.area.bottom;
         const float top=narrow?56.f:725.f-height;
-        image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,1.f,0,id==NagiStanding);
+        image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,opacity,0,id==NagiStanding);
     };
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
-    const auto drawOpponent=[&](bool speaking) {
-        const int id=bossSpeakerSector(opponent);
-        if (!id) {
-            const Art portrait=opponent==Speaker::Ritsu?RitsuStanding:
-                               opponent==Speaker::Iori?IoriStanding:SentinelStanding;
-            standing(portrait,right,speaking);
-            return;
-        }
-        const float size=std::min(415.f,stageWidth*.47f);
-        bossHull(id,right,panelY*.53f,size,size,speaking?1.f:.80f,0,speaking?0xffffff:0xa2b6bd);
+    const auto remotePortrait=[&](Speaker speaker) {
+        if (const int sector=bossSpeakerSector(speaker)) return enemyPilots[sector-1];
+        return speaker==Speaker::Iori?IoriStanding:RitsuStanding;
+    };
+    const auto channel=[&](Art previous,Art current,float centre,bool speaking) {
+        if (index>0 && previous!=current && lineAge<.16f) {
+            // One portrait at a time: the departing channel dims before the
+            // new caller resolves at the same position.
+            if (lineAge<.055f) standing(previous,centre,false,1.f-ease(lineAge/.055f));
+            else standing(current,centre,speaking,ease((lineAge-.055f)/.105f));
+        } else standing(current,centre,speaking,1.f);
     };
     if (cockpitSpeaks) {
-        drawOpponent(false);
-        standing(standingFor(cockpit),left,true);
+        channel(remotePortrait(priorOpponent),remotePortrait(opponent),right,false);
+        channel(standingFor(priorCockpit),standingFor(cockpit),left,true);
     } else {
-        standing(standingFor(cockpit),left,false);
-        drawOpponent(true);
+        channel(standingFor(priorCockpit),standingFor(cockpit),left,false);
+        channel(remotePortrait(priorOpponent),remotePortrait(opponent),right,true);
     }
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
@@ -769,6 +782,8 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     rect(margin,panelY,panelWidth,1,Ice,.43f);
     rect(margin,panelY,6,panelHeight,colorKey,.91f);
     text(speakerName(script.speaker),margin+padding,panelY+36,22,colorKey);
+    if (const int craft=bossSpeakerSector(script.speaker))
+        code(bossFor(craft).callsign,margin+panelWidth-padding,panelY+35,13,colorKey,1);
     // Characters appear at the pace the simulation reveals them, so a press always shows the whole line.
     const int shown=static_cast<int>(g.dialogueAge/DialogueCharacterSeconds);
     const bool revealed=shown>=characterCount(script.text);
@@ -1499,6 +1514,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
+        // The caller closes her channel before her aircraft enters our view.
+        const float arrival=filming && e.kind==EnemyKind::Boss ? ease((g.bossIntro.progress()-.075f)/.055f) : 1.f;
+        if (arrival<=0.f) continue;
+        const auto entranceStart=quads.size();
         if (camera.blend>0 && e.kind==EnemyKind::Boss) {
             const auto ground=quads.size();
             shape(art::Halo,e.pos.x,e.pos.y,158.f,44.f,Ink,.52f*camera.blend);
@@ -1508,6 +1527,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         enemyCraft(e,sector,phase);
         projectActor(aircraft,e.pos,77.f);
         warning(e,width);
+        fadeSpritesFrom(entranceStart,arrival);
     }
     wreck(g);
     for(const auto& item:g.powerItems) {
