@@ -11,6 +11,15 @@
 
 #include <filesystem>
 
+#ifdef DISTRICT_ZERO_EMBEDDED_EFFECTS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <string_view>
+#include <utility>
+#endif
+
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -28,6 +37,37 @@
 // 名前空間 : Tsukino::IO
 namespace Tsukino::IO {
     namespace {
+        SDL_IOStream* OpenForRead(const Tsukino::Core::Path& path) noexcept {
+#ifdef DISTRICT_ZERO_EMBEDDED_EFFECTS
+            // Sound loads from the source tree in Debug and beside the executable in Release.
+            const auto& file = path.string();
+            if(file.ends_with(".wav")) {
+#ifdef DISTRICT_ZERO_AUDIO_SOURCE_DIR
+                static const std::string directory = Tsukino::Core::Path(DISTRICT_ZERO_AUDIO_SOURCE_DIR).string() + "/";
+#else
+                static const std::string directory = (FileSystem::GetAssetRootPath() / "Assets/Audio").string() + "/";
+#endif
+                if(file.starts_with(directory)) {
+                    const std::string_view filename(file.data() + directory.size(), file.size() - directory.size());
+                    static constexpr std::pair<std::string_view, const char*> resources[] = {
+                        {"curtain-coils.wav", "DZR_CURTAIN_COILS"}, {"shatter.wav", "DZR_SHATTER"},
+                        {"overload.wav", "DZR_OVERLOAD"}, {"power-coupler.wav", "DZR_POWER_COUPLER"},
+                        {"seeker-carrier.wav", "DZR_SEEKER_CARRIER"}
+                    };
+                    for(const auto& [name, key] : resources) {
+                        if(filename != name) continue;
+                        const HRSRC resource = FindResourceA(nullptr, key, MAKEINTRESOURCEA(10)); // RT_RCDATA
+                        if(!resource) break;
+                        const void* data = LockResource(LoadResource(nullptr, resource));
+                        const DWORD size = SizeofResource(nullptr, resource);
+                        if(data && size) return SDL_IOFromConstMem(data, size);
+                    }
+                }
+            }
+#endif
+            return SDL_IOFromFile(path.string().c_str(), "rb");
+        }
+
         //-------------------------------------------------------------
         //! SDL でファイルを丸ごと読みます。
         //! @param  [in]  path 読むファイルのパス（UTF-8）
@@ -36,7 +76,8 @@ namespace Tsukino::IO {
         //-------------------------------------------------------------
         void* LoadWholeFile(const Tsukino::Core::Path& path, std::size_t& size) noexcept {
             size = 0;
-            return SDL_LoadFile(path.string().c_str(), &size);
+            SDL_IOStream* stream = OpenForRead(path);
+            return stream ? SDL_LoadFile_IO(stream, &size, true) : nullptr;
         }
     }    // namespace
 
@@ -65,7 +106,7 @@ namespace Tsukino::IO {
     //-------------------------------------------------------------
     std::vector<std::uint8_t> FileSystem::ReadBinaryHead(const Tsukino::Core::Path& path, std::size_t maxBytes) noexcept {
         std::vector<std::uint8_t> buffer;
-        SDL_IOStream*             stream = SDL_IOFromFile(path.string().c_str(), "rb");
+        SDL_IOStream*             stream = OpenForRead(path);
         if(!stream)
             return buffer;
 
@@ -133,7 +174,7 @@ namespace Tsukino::IO {
             return true;
 
         // OS のファイルとしては見えないもの（Android の APK に同梱したアセット）は、SDL で開けるかで確かめる
-        if(SDL_IOStream* stream = SDL_IOFromFile(path.string().c_str(), "rb")) {
+        if(SDL_IOStream* stream = OpenForRead(path)) {
             SDL_CloseIO(stream);
             return true;
         }
