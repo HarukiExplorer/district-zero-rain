@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
+#include "DistrictBosses.hpp"
 #include "MenuChecks.hpp"
 
 #include <algorithm>
@@ -28,7 +29,7 @@ int countEvent(const Game& game, EventKind kind) {
 }
 
 void readBriefing(Game& game) {
-    require(game.screen == Screen::Dialogue && game.dialogueLine == 0, "A new sector did not open on its first line");
+    require(game.screen == Screen::Dialogue && game.dialogueLine == 0, "Conversation did not open on its first line");
     const auto lines = dialogueFor(game.scene(), game.story);
     require(!lines.empty(), "Sector briefing has no lines");
     const Game before = game;
@@ -63,8 +64,19 @@ void readBriefing(Game& game) {
                 "Acknowledging the last closing line did not open the result screen");
         return;
     }
-    require(game.screen == Screen::Playing && game.sectorTime == 0.0f && game.elapsed == before.elapsed,
-            "Acknowledging the last line did not start the sector at time zero");
+    require(game.screen == Screen::Playing && game.sector == before.sector && game.elapsed == before.elapsed &&
+            game.sectorTime == before.sectorTime && game.bossPhase == 1 && countEvent(game, EventKind::BossPhase) == 1 &&
+            game.enemies.size() == 1 && game.enemies.front().kind == EnemyKind::Boss &&
+            game.enemies.front().hp == bossFor(game.sector).hp,
+            "Closing the pre-boss conversation did not start this district's boss at full health");
+}
+
+void approachBoss(Game& game) {
+    game.sectorTime = SectorDuration - Tick * .5f;
+    game.update(Tick, {});
+    require(game.screen == Screen::Dialogue && !game.epilogue && game.bossPhase == 0 &&
+            game.enemies.empty() && game.shots.empty() && game.bullets.empty(),
+            "The approach did not stop for a conversation before the boss");
 }
 
 void checkStoryBranches() {
@@ -72,13 +84,19 @@ void checkStoryBranches() {
     for (std::size_t i = 0; i < routes.size(); ++i) {
         const auto ending = endingFor(routes[i]);
         require(!ending.title.empty() && !ending.first.empty() && !ending.second.empty(), "A route lost part of its ending");
+        for (int sector = 1; sector <= FinalSector; ++sector) {
+            const auto lines = dialogueFor(sector, routes[i]);
+            require(std::any_of(lines.begin(), lines.end(), [sector](const DialogueLine& line) {
+                return sector == FinalSector ? line.speaker == Speaker::Sentinel : bossSpeakerSector(line.speaker) == sector;
+            }), "The district boss did not speak before its encounter");
+        }
         for (std::size_t j = 0; j < i; ++j) {
             for (int sector = 1; sector <= FinalSector; ++sector) {
                 const auto a = dialogueFor(sector, routes[i]), b = dialogueFor(sector, routes[j]);
                 const bool sameScript = std::equal(a.begin(), a.end(), b.begin(), b.end(), [](auto x, auto y) {
                     return x.speaker == y.speaker && x.text == y.text;
                 });
-                const bool shared = sector <= 2 || (sector < FinalSector && routes[i].carriageVoice == routes[j].carriageVoice);
+                const bool shared = sector == 1 || (sector <= 3 && routes[i].carriageVoice == routes[j].carriageVoice);
                 require(sameScript == shared, "Briefing lost a story branch or introduced an outcome ahead of time");
             }
             const auto other = endingFor(routes[j]);
@@ -91,6 +109,7 @@ void checkStoryBranches() {
 void checkDialogueReveal() {
     Game game;
     start(game);
+    approachBoss(game);
     const auto lines = dialogueFor(game.scene());
     require(lines.size() >= 2 && revealSeconds(lines[0].text) > 0.5f, "Opening line is too short to test its reveal");
     Input next{};
@@ -108,17 +127,11 @@ void checkDialogueReveal() {
 void checkFinale() {
     for (bool practice : {false, true}) {
         Game game;
-        if (practice) game.chooseStartSector(FinalSector);
-        start(game);
-        for (int sector = game.sector; sector < FinalSector; ++sector) {
-            readBriefing(game);
-            while (game.screen == Screen::Playing) {
-                game.player.invulnerable = 1.0f;
-                game.update(Tick, {});
-            }
-        }
-        if (!practice) readBriefing(game);
-        while (game.enemies.empty()) game.update(Tick, {});
+        // Isolate the final explosion. checkFullClear reaches the same state by playing all five stages.
+        game.startPractice(FinalSector);
+        game.practice = practice;
+        approachBoss(game);
+        readBriefing(game);
         // Break the Sentinel's three phases directly, waiting out each phase transition.
         Input fire{};
         bool bossDown = false;
@@ -139,7 +152,7 @@ void checkFinale() {
         Input bomb{};
         bomb.bomb = true;
         const int bombs = game.player.bombs;
-        while (game.screen == Screen::Playing) {
+        for (int tick = 0; tick < (BossFinale + 1) / Tick && game.screen == Screen::Playing; ++tick) {
             game.update(Tick, bomb);
             for (const Event& event : game.events) blasts += event.kind == EventKind::Destroy;
             require(game.enemies.empty() && game.bullets.empty() && game.player.lives > 0, "Threats returned during the finale");
@@ -165,11 +178,8 @@ void checkControlsAndDamage() {
     Input select{};
     select.start = select.advance = true;
     game.update(Tick, select);
-    game.update(Tick, select);
-    require(game.screen == Screen::Dialogue && game.dialogueLine == 0,
-            "Holding the title selection skipped the opening line");
-    readBriefing(game);
-    require(game.screen == Screen::Playing && game.player.lives == 3, "Start failed to create a fresh run");
+    require(game.screen == Screen::Playing && game.player.lives == 3 && game.sectorTime == 0.f,
+            "Launch did not enter live flight with a fresh stage clock");
     Input pause{};
     pause.pause = true;
     game.update(Tick, pause);
@@ -211,7 +221,6 @@ void checkControlsAndDamage() {
     }
     require(game.screen == Screen::GameOver, "Final hit did not end the run");
     start(game);
-    readBriefing(game);
     require(game.player.lives == 3 && game.player.bombs == 3 && game.player.score == 0 &&
             game.sector == 1 && game.bullets.empty(), "Retry carried state from the previous run");
 }
@@ -220,7 +229,6 @@ void checkResize() {
     Game game;
     game.setFieldWidth(800.0f);
     start(game);
-    readBriefing(game);
     require(game.fieldWidth == 800.0f && game.player.pos.x == 400.0f, "Starting a run lost the window aspect");
     game.bullets.push_back({{200.0f, 90.0f}, {60.0f, 80.0f}, BulletKind::Orb, 4.0f});
     game.shots.push_back({{300.0f, 80.0f}, {0.0f, -600.0f}});
@@ -248,7 +256,6 @@ void checkResize() {
 Game collisionFixture() {
     Game game;
     start(game);
-    readBriefing(game);
     game.player.invulnerable = 0.0f;
     return game;
 }
@@ -311,7 +318,7 @@ void checkPowerDrops() {
     game.sectorTime = SectorDuration - Tick * .5f;
     game.update(Tick, {});
     require(game.screen == Screen::Dialogue && game.player.power == MaxPower && game.powerItems.empty(),
-            "Changing districts carried a loose core or lost the equipped weapon");
+            "Entering the boss conversation carried a loose core or lost the equipped weapon");
     game.startPractice(3);
     require(game.player.power == 1 && game.powerItems.empty() && game.player.score == 0,
             "A separate drill inherited campaign power or score");
@@ -347,7 +354,8 @@ void checkPilotWeapons() {
         Game game;
         game.pilot = pilot;
         start(game);
-        require(game.pilot == pilot && game.screen == Screen::Dialogue, "Campaign launch lost the selected pilot");
+        require(game.pilot == pilot && game.screen == Screen::Playing, "Campaign launch lost the selected pilot");
+        approachBoss(game);
         Input next{};
         next.advance = true;
         game.update(Tick, next); // Reveal the captain's first line, then advance to the pilot.
@@ -437,9 +445,11 @@ void checkPilotBossDamage() {
         game.setFieldWidth(480.f);
         game.pilot = selected;
         game.startPractice(FinalSector);
+        approachBoss(game);
+        readBriefing(game);
         // Isolate the weapon and boss health gates. All damage comes from actual shots.
         game.player.invulnerable = 60.f;
-        int phases = 0;
+        int phases = countEvent(game, EventKind::BossPhase);
         Input input{};
         input.fire = input.focus = true;
         for (int i = 0; i < 3600 && game.screen == Screen::Playing; ++i) {
@@ -498,7 +508,7 @@ void checkGrazeChain() {
     game.sectorTime = SectorDuration - .001f;
     game.update(Tick, {});
     require(game.screen == Screen::Dialogue && game.player.grazeChain == 0 && game.player.bestGrazeChain == 10,
-            "Sector change did not reset the chain and retain its run record");
+            "Boss conversation did not reset the chain and retain its run record");
 }
 
 void checkDeathbomb() {
@@ -628,7 +638,6 @@ void checkShotImpact() {
 void checkOpeningPace() {
     Game game;
     start(game);
-    readBriefing(game);
     float firstContact = 0.0f, firstVolley = 0.0f;
     int arrivals = 0, openingFormation = 0, volleys = 0;
     for (int tick = 0; tick < static_cast<int>((RadioWindow + 10.0f) / Tick); ++tick) {
@@ -657,7 +666,6 @@ void checkOpeningPace() {
 
     Game moving;
     start(moving);
-    readBriefing(moving);
     const Vec2 spawn = moving.player.pos;
     Input launch{};
     launch.moveX = 1.0f;
@@ -697,10 +705,14 @@ void checkBossTell(Game game) {
         previous = tell.progress;
     }
     require(warningTicks >= 23 && !game.bullets.empty(), "Boss fired without a readable warning or never fired");
-    require(curtainCues == (phase == 3 ? 1 : 0), "Boss repeated a curtain cue or sounded one for a different pattern");
+    const bool curtain = game.sector == 4 || (game.sector == FinalSector && phase == 3);
+    const bool ring = game.sector == 3 || (game.sector == FinalSector && phase == 2);
+    const auto pattern = curtain ? AttackPattern::Curtain : ring ? AttackPattern::Ring : AttackPattern::Fan;
+    require(locked.pattern == pattern && curtainCues == int(curtain),
+            "Boss did not telegraph its district's opening volley or announced a different attack");
     require(game.enemies.front().tell.pattern == AttackPattern::None, "Warning outlived its volley");
-    if (phase == 3) {
-        require(locked.pattern == AttackPattern::Curtain && locked.curtainRows == 2, "Final gate did not announce both rows");
+    if (curtain) {
+        require(locked.curtainRows == (game.sector == 4 ? phase : 2), "Boss gate advertised the wrong number of rows");
         std::size_t shot = 0;
         for (int row = 0; row < locked.curtainRows; ++row) {
             for (float x = 8.0f + row * 10.0f; x < game.fieldWidth; x += 20.0f) {
@@ -711,7 +723,8 @@ void checkBossTell(Game game) {
         }
         require(shot == game.bullets.size(), "Unexpected projectile inside the safe opening");
     } else {
-        require(locked.pattern == (phase == 1 ? AttackPattern::Fan : AttackPattern::Ring) && locked.echo.count > 0 &&
+        const bool layered = game.sector == 2 || (game.sector == 3 && phase == 2) || game.sector == FinalSector;
+        require((locked.echo.count > 0) == layered &&
                 int(game.bullets.size()) == locked.count + locked.echo.count, "Volley layers or shape disagreed with its warning");
         int shot = 0;
         const VolleyRays first{locked.count, locked.kind, locked.angle, locked.spacing, locked.speed};
@@ -724,7 +737,7 @@ void checkBossTell(Game game) {
                         std::abs(bullet.velocity.y - std::sin(angle) * rays.speed) < 0.01f, "Projectile did not follow its telegraphed ray");
             }
         }
-        if (phase == 1) {
+        if (phase == 1 && game.sector == FinalSector) {
             const auto origin = game.enemies.front().pos;
             const float currentAim = std::atan2(game.player.pos.y - origin.y, game.player.pos.x - origin.x);
             require(std::abs(currentAim - locked.angle) > 0.15f, "Player did not get time to evade the locked shot");
@@ -837,11 +850,11 @@ void checkSignalRoute(float width, StoryState route) {
     start(game);
     struct Reception { bool appeared{}, expired{}, checkedPartial{}; int ticks{}, acquisitions{}; };
     std::array<Reception, FinalSector> receptions{};
-    for (int i = 0; i < 210 * 60 && game.screen != Screen::Victory; ++i) {
+    for (int i = 0; i < 360 * 60 && game.screen != Screen::Victory; ++i) {
         if (game.screen == Screen::Dialogue) {
-            require(game.story.carriageVoice == (game.sector > 2 && route.carriageVoice) &&
-                    game.story.gateLink == (game.sector > 4 && route.gateLink),
-                    "Briefing received an incorrect result from an earlier flight");
+            require(game.story.carriageVoice == (game.sector >= 2 && route.carriageVoice) &&
+                    game.story.gateLink == (game.sector >= 4 && route.gateLink),
+                    "Pre-boss dialogue did not receive the signal outcome of this flight");
             readBriefing(game);
             if (game.screen == Screen::Victory) break;
         }
@@ -900,20 +913,18 @@ void checkSignalRoute(float width, StoryState route) {
                 receipt.checkedPartial == collected, "Optional signal was omitted, duplicated, or resolved incorrectly");
     }
     start(game);
-    require(game.screen == Screen::Dialogue && game.sector == 1 && game.dialogueLine == 0 &&
+    require(game.screen == Screen::Playing && game.sector == 1 && game.sectorTime == 0.f &&
             !game.story.carriageVoice && !game.story.gateLink && game.signal.kind == SignalKind::None,
             "Retry preserved a previous route's signal or story flags");
 }
 
 void checkBossWait(Game game) {
-    // Branch from the state reached by playing, then withhold all attacks for 15 seconds.
+    // Wait longer than a full road without attacking. Isolate progression from player survival.
     const int maxHp = game.enemies.front().maxHp;
-    for (int tick = 0; tick < 15 * 60; ++tick) {
-        Input input = pilot(game);
-        input.fire = input.bomb = false;
-        game.update(Tick, input);
-    }
-    require(game.screen == Screen::Playing && game.bossPhase == 1 && game.enemies.size() == 1 &&
+    const int number = game.sector;
+    game.player.invulnerable = SectorDuration + 5.f;
+    for (int tick = 0; tick < (SectorDuration + 1.f) / Tick; ++tick) game.update(Tick, {});
+    require(game.screen == Screen::Playing && game.sector == number && game.bossPhase == 1 && game.enemies.size() == 1 &&
             game.enemies.front().hp == maxHp, "Boss lost health or progressed without player attacks");
 }
 
@@ -949,43 +960,55 @@ void checkPractice() {
         game.practiceSector = number;
         start(game);
         require(game.practice && game.sector == number && game.practiceSector == number &&
-                game.fieldWidth == 795.f && game.screen == Screen::Playing && game.sectorTime == RadioWindow - 1.0f &&
+                game.fieldWidth == 795.f && game.screen == Screen::Playing && game.sectorTime == 0.f &&
                 game.player.score == 0 && game.elapsed == 0 && game.player.bombs == 3 &&
                 countEvent(game, EventKind::SectorChange) == 1, "Practice selector granted skipped stages or resources");
         bool signalAcquired = false;
-        int phases = 0;
+        int phases = 0, briefings = 0, defeats = 0;
         float firstArrival = 0.0f;
-        for (int tick = 0; tick < 120 * 60 && game.screen == Screen::Playing; ++tick) {
-            game.update(Tick, flyStoryRoute(game, {true,true}));
-            if (game.elapsed < 1.0f - Tick)
-                require(game.enemies.empty() && game.bullets.empty(), "Practice lost its one-second runway");
+        for (int tick = 0; tick < 120 * 60 && game.screen != Screen::PracticeClear; ++tick) {
+            if (game.screen == Screen::Dialogue) {
+                require(!game.epilogue && ++briefings == 1 && std::abs(game.sectorTime - SectorDuration) < 2 * Tick,
+                        "Practice skipped its approach or repeated a boss conversation");
+                readBriefing(game);
+            } else {
+                require(game.screen == Screen::Playing, "Practice ended before the selected boss was defeated");
+                game.update(Tick, flyStoryRoute(game, {true,true}));
+            }
+            if (game.elapsed < RadioWindow)
+                require(game.enemies.empty() && game.bullets.empty(), "Practice spawned threats in its opening runway");
             if (firstArrival == 0.0f && !game.enemies.empty()) firstArrival = game.elapsed;
             require(game.sector == number && countEvent(game, EventKind::Victory) == 0 &&
                     countEvent(game, EventKind::SectorChange) == 0, "Practice advanced the campaign or emitted an ending");
             require(!game.story.carriageVoice && !game.story.gateLink, "Practice unlocked a campaign story branch");
             signalAcquired |= countEvent(game, EventKind::SignalAcquired) != 0;
             phases += countEvent(game, EventKind::BossPhase);
+            defeats += countEvent(game, EventKind::BossDown);
         }
         require(game.screen == Screen::PracticeClear && countEvent(game, EventKind::PracticeClear) == 1 &&
-                game.player.lives > 0 && phases == (number == FinalSector ? 3 : 0), "Practice did not finish at the selected stage");
-        require(std::abs(firstArrival - 1.0f) < Tick * 2.0f, "Practice did not begin its encounter after one second");
+                game.player.lives > 0 && briefings == 1 && defeats == 1 && phases == bossFor(number).phases,
+                "Practice did not finish after defeating the selected boss");
+        require(std::abs(firstArrival - RadioWindow) < Tick * 2.0f, "Practice road opened at a different time from the campaign");
         require(signalAcquired == (number == 2 || number == 4), "Practice omitted its optional flight mechanic");
         const float completeTime = game.elapsed;
         game.update(.25f, {});
         require(game.elapsed == completeTime && game.events.empty(), "Practice result repeated or resumed the stage");
         start(game);
         require(game.practice && game.practiceSector == number && game.sector == number && game.player.score == 0 &&
-                game.screen == Screen::Playing && game.sectorTime == RadioWindow - 1.0f &&
+                game.screen == Screen::Playing && game.sectorTime == 0.f &&
                 game.player.bestGrazeChain == 0 && game.bossPhase == 0, "Practice clear retried the wrong stage or kept its score");
+        approachBoss(game);
+        readBriefing(game);
         game.player.invulnerable = 0;
         game.player.lives = 1;
         game.player.bombs = 0;
         game.bullets.push_back({game.player.pos, {}, BulletKind::Orb, 4.f});
         game.update(Tick, {});
-        require(game.screen == Screen::GameOver, "Practice suppressed a real game over");
+        require(game.screen == Screen::GameOver && countEvent(game, EventKind::BossDown) == 0,
+                "Losing the last ship during a boss fight incorrectly cleared the stage");
         start(game);
         require(game.practice && game.sector == number && game.screen == Screen::Playing && game.player.lives == 3 &&
-                game.sectorTime == RadioWindow - 1.0f,
+                game.sectorTime == 0.f,
                 "After losing, practice restarted in the campaign or kept spent stock");
     }
     game.startPractice(0);
@@ -994,31 +1017,67 @@ void checkPractice() {
     require(game.practiceSector == FinalSector, "Practice accepted a stage after the campaign");
     game.screen = Screen::Title;
     start(game);
-    require(!game.practice && game.sector == 1 && game.screen == Screen::Dialogue && countEvent(game, EventKind::Start) == 1,
+    require(!game.practice && game.sector == 1 && game.screen == Screen::Playing && countEvent(game, EventKind::Start) == 1,
             "Launching from the title still started practice");
+}
+
+struct BulletDensity { std::size_t median{}, peak{}; };
+
+template<std::size_t N>
+std::array<BulletDensity, N> reportDensity(const char* group, std::array<std::vector<std::size_t>, N>& counts) {
+    std::array<BulletDensity, N> result{};
+    std::cout << "\n  " << group << " median/peak:";
+    for (std::size_t i = 0; i < N; ++i) {
+        auto& samples = counts[i];
+        require(!samples.empty(), "An encounter had no active frames to sample");
+        std::sort(samples.begin(), samples.end());
+        result[i] = {samples[samples.size() / 2], samples.back()};
+        std::cout << " " << result[i].median << "/" << result[i].peak;
+    }
+    return result;
 }
 
 void checkFullClear(float width) {
     Game game;
     game.setFieldWidth(width);
     start(game);
-    readBriefing(game);
-    int sectors = 1, phases = 0;
+    int sectors = 1;
     bool gate = false, crossingFan = false, victoryEvent = false;
-    std::array<std::vector<std::size_t>, FinalSector> counts;
-    for (int tick = 0; tick < 210 * 60 && game.screen == Screen::Playing; ++tick) {
-        game.update(Tick, pilot(game));
+    std::array<int, FinalSector> conversations{}, phases{}, defeats{};
+    std::array<bool, FinalSector> roadWaves{};
+    std::array<std::vector<std::size_t>, FinalSector> roadCounts, bossCounts;
+    std::array<std::vector<std::size_t>, 3> sentinelCounts;
+    for (int tick = 0; tick < 360 * 60 && game.screen != Screen::Victory; ++tick) {
+        const auto before = game.player;
+        if (game.screen == Screen::Dialogue) {
+            if (!game.epilogue) {
+                require(++conversations[game.sector-1] == 1 && std::abs(game.sectorTime - SectorDuration) < 2 * Tick &&
+                        game.bossPhase == 0 && game.enemies.empty() && game.shots.empty() && game.bullets.empty(),
+                        "Boss conversation began too early, repeated, or overlapped combat");
+            }
+            readBriefing(game);
+        } else {
+            require(game.screen == Screen::Playing, "Campaign flight ended before the epilogue");
+            game.update(Tick, pilot(game));
+        }
         require(game.sector >= 1 && game.sector <= FinalSector, "Sector index left the campaign");
+        const int stage = game.sector - 1;
         if (game.sectorTime < RadioWindow) {
             require(game.enemies.empty() && game.bullets.empty() && game.bossPhase == 0,
                     "Hostiles or a boss phase appeared during a sector's safe radio window");
         } else if (game.screen == Screen::Playing && game.finale == 0.0f) {
-            counts[game.sector - 1].push_back(game.bullets.size());
+            if (game.bossPhase == 0) {
+                roadCounts[stage].push_back(game.bullets.size());
+            } else {
+                bossCounts[stage].push_back(game.bullets.size());
+                if (game.sector == FinalSector && game.phaseBreak == 0.f)
+                    sentinelCounts.at(game.bossPhase - 1).push_back(game.bullets.size());
+            }
         }
-        if (game.sector < FinalSector) {
-            require(game.bossPhase == 0, "Boss phases began on a street stage");
+        if (game.bossPhase == 0) {
             for (const Enemy& enemy : game.enemies) {
-                require(enemy.kind != EnemyKind::Boss, "Boss spawned before the fifth stage");
+                require(enemy.kind != EnemyKind::Boss, "Boss spawned before its confrontation");
+                roadWaves[stage] = true;
                 if (game.sector != 4) continue;
                 if (!gate && enemy.kind == EnemyKind::Relay && enemy.tell.pattern == AttackPattern::Curtain) {
                     checkFloodgate(game, enemy.tell);
@@ -1029,51 +1088,59 @@ void checkFullClear(float width) {
         }
         for (const Event& event : game.events) {
             if (event.kind == EventKind::SectorChange) {
-                require(game.sector == ++sectors, "Sector order skipped or repeated a sector");
-                require(game.screen == Screen::Dialogue && game.sectorTime == 0.0f &&
-                        std::abs(game.elapsed - SectorDuration * (sectors - 1)) < 0.15f,
-                        "Sector change missed its briefing or occurred at the wrong game time");
+                require(game.sector == ++sectors && defeats[stage-1] == 1, "Sector advanced without defeating the preceding boss");
+                require(game.screen == Screen::Playing && game.sectorTime == 0.f && game.bossPhase == 0 &&
+                        game.player.power == before.power && game.player.lives == before.lives &&
+                        game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score + 1000,
+                        "Stage transition paused flight, carried the old clock or lost the player's equipment");
+                Game nextStage = game;
+                Input fly{}; fly.fire = true; fly.moveX = (game.player.pos.x < width * .5f ? 1.f : -1.f);
+                nextStage.update(Tick, fly);
+                require(nextStage.sectorTime > 0.f && nextStage.player.pos.x != game.player.pos.x && !nextStage.shots.empty(),
+                        "Next stage ignored controls during its opening title");
             }
             if (event.kind == EventKind::BossPhase) {
-                require(game.sector == FinalSector && game.bossPhase == ++phases,
+                require(conversations[stage] == 1 && game.bossPhase == ++phases[stage],
                         "Boss phase order skipped or repeated a phase");
                 require(game.phaseBreak > 1.0f && game.bullets.empty(), "Boss phase transition did not clear the field");
-                if (phases == 1) {
-                    require(std::abs(game.sectorTime - RadioWindow) <= 2 * Tick, "Boss did not arrive after its briefing");
-                    checkBossWait(game);
-                }
+                if (game.bossPhase == 1 && width == FieldWidth) checkBossWait(game);
                 if (width == FieldWidth) checkBossTell(game);
+            }
+            if (event.kind == EventKind::BossDown) {
+                ++defeats[stage];
+                require(phases[stage] == bossFor(game.sector).phases && defeats[stage] == 1 &&
+                        game.screen == Screen::Playing && game.finale > 0.f && game.enemies.empty(),
+                        "A boss survived its defeat event or the battle skipped a phase");
             }
             if (event.kind == EventKind::Victory) victoryEvent = true;
         }
-        if (game.screen == Screen::Dialogue) {
-            readBriefing(game);
-            for (const Event& event : game.events) victoryEvent |= event.kind == EventKind::Victory;
-        }
     }
     require(game.epilogue, "The campaign clear skipped its closing conversation");
-    require(game.screen == Screen::Victory && victoryEvent && phases == 3 && sectors == 5,
-            "Pilot could not clear all five sectors and three boss phases");
+    require(game.screen == Screen::Victory && victoryEvent && sectors == FinalSector,
+            "Pilot could not clear the campaign and finish the epilogue");
+    for (int i = 0; i < FinalSector; ++i)
+        require(roadWaves[i] && conversations[i] == 1 && phases[i] == bossFor(i+1).phases && defeats[i] == 1,
+                "A stage omitted its road, confrontation or boss defeat");
     require(gate && crossingFan, "Fourth stage lost its floodgate relay or flanking fan attack");
     require(game.player.score > 10000 && game.player.lives > 0, "Clear did not award score or preserve a surviving player");
-    std::array<std::size_t, FinalSector> median{};
-    std::cout << "Width " << width << ", median/peak bullets by sector:";
-    for (std::size_t i = 0; i < counts.size(); ++i) {
-        auto& samples = counts[i];
-        require(!samples.empty(), "Campaign contained an empty stage");
-        std::sort(samples.begin(), samples.end());
-        median[i] = samples[samples.size() / 2];
-        std::cout << " " << median[i] << "/" << samples.back();
-    }
-    require(median[0] < median[1] && median[1] < median[2] && median[0] < median[3] && median[3] < median[4],
-            "Campaign lost its introductory difficulty ramp or the escalation from floodgate to boss");
+    std::cout << "Width " << width;
+    const auto roads = reportDensity("Roads", roadCounts);
+    const auto bosses = reportDensity("Bosses", bossCounts);
+    const auto sentinel = reportDensity("Sentinel combat phases", sentinelCounts);
+    std::cout << std::endl;
+    require(roads[0].median < roads[1].median && roads[1].median < roads[2].median &&
+            roads[0].median < roads[3].median && roads[0].median < roads[4].median,
+            "The approach waves lost their introductory difficulty ramp");
+    require(roads[3].median < bosses.back().median && roads[3].peak < bosses.back().peak,
+            "Sentinel fight lost its sustained escalation from the floodgate approach");
+    require(sentinel[1].peak > sentinel[0].peak && sentinel[2].peak > roads[0].peak,
+            "The spiral/curtain phases no longer escalate beyond opening volleys");
     if (width == FieldWidth)
-        require(median.back() >= 65 && counts.back().back() >= 155, "Final combat lost its sustained overlapping volleys");
-    std::cout << ". Cleared in " << game.elapsed << " s with " << game.player.lives
+        require(bosses.back().median >= 65 && bosses.back().peak >= 155, "Final combat lost its sustained overlapping volleys");
+    std::cout << "Cleared in " << game.elapsed << " s with " << game.player.lives
               << " lives, " << game.player.grazes << " grazes and " << game.player.score << " points.\n";
     start(game);
-    readBriefing(game);
-    require(game.sector == 1 && game.bossPhase == 0 && game.elapsed == 0.0f && game.player.score == 0 &&
+    require(game.screen == Screen::Playing && game.sector == 1 && game.bossPhase == 0 && game.elapsed == 0.0f && game.player.score == 0 &&
             game.player.lives == 3 && game.player.bombs == 3 && game.fieldWidth == width,
             "Restarting after victory carried progress into the new campaign");
 }
