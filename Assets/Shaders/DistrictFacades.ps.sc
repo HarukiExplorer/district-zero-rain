@@ -6,7 +6,10 @@ uniform vec4 u_user0[9];
 
 float strip(float coordinate, float span, float thickness)
 {
-    return 1.0-smoothstep(thickness,thickness+0.045,abs(fract(coordinate/span)-0.5));
+    float cell=coordinate/span;
+    float footprint=fwidth(cell);
+    return (1.0-smoothstep(thickness,thickness+max(0.045,footprint*0.75),abs(fract(cell)-0.5))) *
+           (1.0-smoothstep(0.20,0.65,footprint));
 }
 
 void main()
@@ -16,11 +19,23 @@ void main()
     vec2 p=v_texcoord0-tile*512.0;
     float finish=tile.x, id=tile.y;
     vec3 world=v_worldPos;
+    float depth=dot(world-u_user0[4].xyz,u_user0[7].xyz);
+    float fog=smoothstep(625.0,1660.0,depth);
+    // Only the furthest rail spans meet the skyline. At all other distances
+    // solid walls and roof decks occlude the pavement even at full overhead.
+    float reach=1.0-smoothstep(1360.0,1680.0,depth);
+    if (finish>5.5) {
+        vec2 border=min(p,vec2(100.0,100.0)-p);
+        float contact=smoothstep(0.0,12.0,min(border.x,border.y));
+        gl_FragColor=vec4(0.004,0.007,0.012,0.54*contact*(1.0-0.7*fog)*reach);
+        return;
+    }
     bool roof=v_normal.y>0.5;
     vec3 palette=u_user0[3].xyz;
     vec3 cold=vec3(0.14,0.53,0.58);
     vec2 wallUv=vec2(dot(world.xz,vec2(-v_normal.z,v_normal.x))*.007,-world.y*.006);
-    vec2 reflectionUv = fract((roof?world.xz*.005:wallUv) + vec2(id*.071,id*.093));
+    vec2 rawUv=(roof?world.xz*.005:wallUv)+vec2(id*.071,id*.093);
+    vec2 reflectionUv=1.0-abs(fract(rawUv*0.5)*2.0-1.0);
     vec3 reflection=texture2D(s_emissiveMap,reflectionUv).rgb;
     float facing = dot(v_normal,vec3(-0.27,0.66,-0.52));
     vec3 base = vec3(0.014,0.022,0.032)*(0.9+facing*0.50);
@@ -33,8 +48,14 @@ void main()
     float lights=strip(p.x,bay,0.26)*strip(p.y,12.0,0.17);
     float bolt=strip(p.x,17.0,0.032)*strip(p.y,19.0,0.034);
     float streak=0.84+0.16*sin(19.7*reflectionUv.x+sin(37.0*reflectionUv.x));
-    if (roof) {
+    if (finish>4.5) {
+        vec3 concrete=vec3(0.057,0.064,0.076)+reflection*0.26;
+        base=concrete*(roof?1.08:0.68)*(0.9+0.15*facing);
+        if (roof) base+=vec3(0.045,0.047,0.052)*strip(world.x+world.z,21.0,0.025);
+    } else if (roof) {
         base = base*(1.0-ribs*0.41-seams*0.23) + vec3(0.025,0.037,0.049)*bolt;
+        if (finish>2.5 && finish<3.5)
+            base+=vec3(0.12,0.088,0.048)*strip(p.x+6.0,38.0,0.022)*step(0.34,fract(p.y/32.0));
     } else if (finish<0.5) {
         float nightWindow=smoothstep(0.66,0.90,seed);
         float wave=0.84+0.16*sin(u_user0[1].x*1.5+row*0.9+world.z*0.013);
@@ -48,8 +69,6 @@ void main()
         float wear=sin(p.y*.78)*.5+.5;
         base=base*(0.90+wear*0.14) + reflection*(0.16+0.14*facing);
         base+=vec3(0.098,0.075,0.056)*bolt;
-        if (roof && finish>2.5)
-            base+=vec3(0.16,0.103,0.049)*strip(p.x+6.0,38.0,0.018)*step(0.34,fract(p.y/32.0));
     } else {
         float diode=strip(p.y,6.0,0.22)*strip(p.x,5.0,0.28);
         base+=mix(palette,vec3(.90,.16,.09),step(.63,fract(id*.39)))*(.12+.47*diode);
@@ -71,11 +90,7 @@ void main()
                       reflection*.045+vec3(.003,.005,.009);
         base=mix(base,wetPaint,.95);
     }
-    float depth = dot(world-u_user0[4].xyz,u_user0[7].xyz);
-    float fog = smoothstep(600.0,1900.0,depth);
-    base = mix(base, vec3(0.037,0.045,0.068)+palette*0.014, fog*0.79);
-    // The elevated rails end in rain before their last span can outline
-    // against the pilot's distant opponent.
-    float reach=1.0-smoothstep(1100.0,1570.0,depth);
-    gl_FragColor=vec4(base,smoothstep(0.08,0.68,u_user0[4].w)*reach);
+    if (!roof) base*=mix(0.62,1.0,smoothstep(0.0,22.0,world.y));
+    base=mix(base,vec3(0.037,0.045,0.068)+palette*0.014,fog*0.88);
+    gl_FragColor=vec4(base,reach);
 }

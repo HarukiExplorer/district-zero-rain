@@ -14,6 +14,15 @@
 
 namespace neon {
 
+// World-space approach to the boss yard. The nose crosses the district
+// threshold before the radio conversation. The same ground stays beneath the
+// craft while the camera circles and after the player regains control.
+inline constexpr float YardApproachSeconds = 7.f;
+inline float yardCameraTravel(float sectorTime) {
+    const float t=std::clamp((sectorTime-SectorDuration+YardApproachSeconds)/YardApproachSeconds,0.f,1.f);
+    return -940.f*(1.f-t)*(1.f-t)*(1.f+2.f*t);
+}
+
 // The flight surface lies in XZ. At the overhead end of the move, the focal
 // length equals the camera's altitude in world units: one unit projects to
 // exactly one gameplay pixel times the normal field scale.
@@ -103,6 +112,16 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
         face({l,y,b},{l,y,f},{l,t,f},{l,t,b},{-1,0,0},d,h);
         face({l,t,f},{r,t,f},{r,t,b},{l,t,b},{0,1,0},w,d);
     };
+    constexpr float curbHeight=3.f;
+    const auto foundation = [&](float x,float z,float width,float depth) {
+        // An apron at pavement level and a narrow raised curb give the eye
+        // a fixed ground contact on all four sides as the camera climbs.
+        const float w=width*.5f+10.f,d=depth*.5f+10.f;
+        material=6;
+        face({x-w,.10f,z-d},{x+w,.10f,z-d},{x+w,.10f,z+d},{x-w,.10f,z+d},
+             {0,1,0},100.f,100.f);
+        box(5,x,0,z,width+5.f,curbHeight,depth+5.f);
+    };
     const auto girder = [&](float x,float y,float z,float yy,float zz,float width) {
         material=2;
         const float length=std::hypot(yy-y,zz-z);
@@ -121,25 +140,33 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
             const unsigned seed=(key*key*731u+key*9863u+743u)^((key*23059u)>>5);
             building=static_cast<int>(seed%63);
             const float z=-330.f+row*138.f;
-            const float x=side*(148.f+float((seed>>7)%42));
-            const float tall=57.f+float((seed>>5)%155);
-            const float towerW=45.f+float((seed>>9)%74);
-            const float towerD=52.f+float((seed>>4)%70);
+            const float x=side*(148.f+float((seed>>7)%57));
+            // Alternate service yards and setbacks instead of putting a
+            // block directly in front of a tower on both sides of every row.
+            const int lot=(row+sector+(side<0?0:3))%6;
+            const bool towerLot=lot==1 || lot==3 || lot==4;
+            const float tall=51.f+float((seed>>5)%96)+(lot==3?34.f:0.f);
+            const float towerW=51.f+float((seed>>9)%55);
+            const float towerD=52.f+float((seed>>4)%46);
             const float frontageEdge=sector==2 ? (side<0?153.f:174.f)+23.f : std::abs(x)+33.f;
-            const float towerX=side*std::max(216.f+float((seed>>3)%128),frontageEdge+15.f+towerW*.5f);
+            const float towerX=side*std::max(235.f+float((seed>>3)%116),frontageEdge+25.f+towerW*.5f);
             const float towerZ=z+float((seed>>6)%17)-8.f;
-            if (seed%6!=0) {
+            if (towerLot) {
                 const int finish=seed%3==1?1:0;
-                box(finish,towerX,0,towerZ,towerW,tall*.69f,towerD);
-                box(finish,towerX+side*6,tall*.69f,towerZ+5,towerW*.76f,tall*.31f,towerD*.78f);
-                box(3,towerX+side*6,tall,towerZ+5,towerW*.79f,3,towerD*.81f);
-                box(1,towerX+side*11,tall+3,towerZ+10,towerW*.31f,9,towerD*.29f);
-                if (seed%4==0) box(2,towerX,tall+3,towerZ,2,34,2);
+                const float setback=lot==1?.83f:.62f;
+                foundation(towerX,towerZ,towerW,towerD);
+                box(finish,towerX,curbHeight,towerZ,towerW,tall*setback-curbHeight,towerD);
+                box(finish,towerX+side*6,tall*setback,towerZ+3,towerW*.73f,tall*(1.f-setback),towerD*.78f);
+                box(3,towerX+side*6,tall,towerZ+3,towerW*.76f,2.8f,towerD*.81f);
+                box(1,towerX+side*10,tall+2.8f,towerZ+8,towerW*.31f,7,towerD*.29f);
+                if (lot==3) box(2,towerX-side*7,tall+2.8f,towerZ-7,2,24,2);
                 if (seed%3==0) box(4,towerX-side*(towerW*.5f+1.5f),tall*.16f,towerZ-17,3,tall*.35f,12);
             }
+            if (sector!=2 && towerLot) continue;
             if (sector==2) {
                 const float track=side*(side<0?153.f:174.f), deck=side<0?51.f:67.f;
-                box(1,track,0,z,16,deck-7,16);
+                foundation(track,z,20,22);
+                box(1,track,curbHeight,z,16,deck-7-curbHeight,16);
                 box(2,track,deck-7,z,46,7,14);
                 box(3,track,deck,z,38,6,138);
                 box(2,track-side*23,deck-5,z,6,3,138);
@@ -158,20 +185,25 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                 }
             } else if (sector==3) {
                 const float roof=48.f+float(seed%50);
-                box(1,x,0,z,53,roof,52); box(2,x,roof,z,16,25,18);
+                foundation(x,z,53,52);
+                box(1,x,curbHeight,z,53,roof-curbHeight,52); box(2,x,roof,z,16,25,18);
                 box(2,x,roof+25,z,2.8f,44,3.2f); box(4,x,roof+43,z,26,2.4f,3);
                 girder(x,roof,z-12,roof+25,z,2.6f);
             } else if (sector==4) {
-                box(1,x,0,z,51,59,44); box(3,x,49,z,65,7,62);
+                foundation(x,z,51,44);
+                box(1,x,curbHeight,z,51,49-curbHeight,44);
+                box(3,x,49,z,65,7,62); box(1,x,56,z,44,4,39);
                 box(2,x+side*25,0,z+37,5,93,6); box(2,x,87,z+37,53,4,5);
                 for(int pipe=0;pipe<3;++pipe) box(2,x-side*(23-pipe*4),7,z+30,2.5f,35,3);
             } else if (sector==5) {
                 const float rise=59.f+float(seed%32);
-                box(1,x,0,z,35,rise,48); box(2,x,rise,z,21,33,29);
+                foundation(x,z,35,48);
+                box(1,x,curbHeight,z,35,rise-curbHeight,48); box(2,x,rise,z,21,33,29);
                 box(4,x,rise+33,z,7,27,9);
             } else {
                 const float height=25.f+float(seed%39);
-                box(1,x,0,towerZ,52,height,71); box(3,x,height,towerZ,60,3,77);
+                foundation(x,towerZ,52,71);
+                box(1,x,curbHeight,towerZ,52,height-curbHeight,71); box(3,x,height,towerZ,60,3,77);
                 box(1,x+side*8,height+3,towerZ+5,16,10,17);
                 box(4,x-side*28,height*.47f,towerZ-13,3,12,15);
             }

@@ -6,8 +6,6 @@ uniform vec4 u_user0[9];
 void main()
 {
     vec3 world = a_position;
-    world.x *= clamp(u_user0[7].w / 480.0, 0.78, 1.45);
-    world.z -= u_user0[8].y * 95.0;
     vec3 d = world-u_user0[4].xyz;
     float depth = dot(d,u_user0[7].xyz);
     vec2 projected = vec2(dot(d,u_user0[5].xyz)/u_user0[5].w,
