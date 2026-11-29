@@ -18,30 +18,61 @@ using Tsukino::Asset::AudioAsset;
 using Tsukino::Audio::AudioBus;
 constexpr AudioBus MusicBus = 1;
 constexpr AudioBus EffectsBus = 2;
+constexpr AudioBus WeaponBus = 3;
 
 enum Clip : std::size_t {
     Skyline, CelticDanmaku, Core1, Core2, Core3, Sunrise, Aftermath,
+    OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral,
+    RollCallMusic, VoicesMusic, KnocksMusic, FirstTrainMusic,
     Pulse, Tracer, Shatter, NearMiss, Overload, Breach, Signal, Redline,
-    Transmission, Blackout, Hold, Resume, ClipCount
+    Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver,
+    ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
+    CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
+    FanDischarge, SeekerCarrier, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
     "core-1.flac", "core-2.flac", "core-3.flac", "sunrise.flac", "aftermath.flac",
+    "stage-01.wav", "stage-02.wav", "stage-03.wav", "stage-04.wav", "stage-05.wav",
+    "ending-rollcall.wav", "ending-voices.wav", "ending-knocks.wav", "ending-first-train.wav",
     "pulse.wav", "tracer.wav", "shatter.wav", "near-miss.wav", "overload.wav",
     "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
-    "hold.wav", "resume.wav"
+    "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav",
+    "armor-rivet.wav", "armor-seam.wav", "curtain-coils.wav", "slipstream-2.wav",
+    "slipstream-3.wav", "slipstream-4.wav", "canopy-strike.wav",
+    "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
+    "fan-discharge.wav", "seeker-carrier.wav"
 };
+
+Clip composerTrack(const Game& game) {
+    if (!game.practice && game.sector == FinalSector &&
+        (game.screen == Screen::Victory || game.finale > 0.f || game.epilogue)) {
+        switch (game.story.ending()) {
+        case Ending::RollCall: return RollCallMusic;
+        case Ending::Voices: return VoicesMusic;
+        case Ending::Knocks: return KnocksMusic;
+        case Ending::FirstTrain: return FirstTrainMusic;
+        }
+    }
+    if (game.screen == Screen::Dialogue || game.screen == Screen::Playing ||
+        game.screen == Screen::Paused || game.screen == Screen::PracticeClear) {
+        constexpr std::array<Clip, FinalSector> stages{OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral};
+        return stages.at(game.sector - 1);
+    }
+    return ClipCount;
+}
 
 Clip soundtrack(const Game& game) {
     switch (game.screen) {
-    case Screen::Title: return Skyline;
+    case Screen::Title:
+    case Screen::PracticeSelect: return Skyline;
     case Screen::Victory: return Sunrise;
     case Screen::GameOver: return Aftermath;
     case Screen::Dialogue:
     case Screen::Playing:
     case Screen::Paused:
-        // The dawn theme rises as the Sentinel breaks apart and carries the closing conversation.
-        if (game.finale > 0.0f || game.epilogue) return Sunrise;
+    case Screen::PracticeClear:
+        if (!game.practice && game.sector == FinalSector && (game.finale > 0.f || game.epilogue)) return Sunrise;
         if (game.sector == FinalSector && game.bossPhase > 0)
             return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
         return CelticDanmaku;
@@ -49,25 +80,47 @@ Clip soundtrack(const Game& game) {
     return Skyline;
 }
 
-struct Effect { Clip clip; float cooldown; };
-Effect cue(EventKind event) {
-    switch (event) {
+enum class Priority { None, Weapon, Contact, Graze, Destroy, Notice, Warning, Radio, Critical, Result };
+
+struct Effect {
+    Clip clip{ClipCount};
+    Priority priority{Priority::None};
+    float volume{}, cooldown{}, quietTime{};
+};
+
+Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi) {
+    using enum Priority;
+    switch (event.kind) {
     case EventKind::Start:
-    case EventKind::SectorChange: return {Signal, .15f};
-    case EventKind::PlayerShot: return {Pulse, .052f};
-    case EventKind::EnemyShot: return {Tracer, .16f};
-    case EventKind::Destroy: return {Shatter, .070f};
-    case EventKind::Graze: return {NearMiss, .080f};
-    case EventKind::Bomb: return {Overload, .28f};
-    case EventKind::PlayerHit: return {Breach, .19f};
-    case EventKind::BossPhase: return {Redline, .22f};
-    case EventKind::Pause: return {Hold, .12f};
-    case EventKind::Resume: return {Resume, .12f};
-    case EventKind::Victory: return {Transmission, .5f};
-    case EventKind::GameOver: return {Blackout, .5f};
-    case EventKind::BossDown: return {Overload, .28f};
+    case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
+    case EventKind::SignalAcquired:
+        return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, Radio, .94f, .15f, .38f};
+    case EventKind::PlayerShot:
+        if (pilot == Pilot::Kohaku) return {FanDischarge, Weapon, .60f, .11f};
+        if (pilot == Pilot::Shion) return {SeekerCarrier, Weapon, .58f, .095f};
+        return {Pulse, Weapon, .62f, .095f};
+    case EventKind::EnemyShot: return {Tracer, Weapon, .75f, .22f};
+    case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
+    case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
+    case EventKind::ShotImpact: return {ArmorRivet, Contact, .76f, .125f};
+    case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
+    case EventKind::Destroy: return {Shatter, Destroy, .86f, .11f};
+    case EventKind::GrazeTier:
+        return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
+    case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
+    case EventKind::Bomb: return {Overload, Critical, .90f, .28f, .28f};
+    case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
+    case EventKind::Deathbomb: return {PressureReversal, Critical, .95f, .28f, .38f};
+    case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
+    case EventKind::BossDown: return {Overload, Critical, .94f, .28f, .34f};
+    case EventKind::BossPhase: return {Redline, Warning, .93f, .22f, .25f};
+    case EventKind::Pause: return {Hold, Radio, .90f, .12f, .12f};
+    case EventKind::Resume: return {Resume, Radio, .90f, .12f, .12f};
+    case EventKind::Victory: return {Transmission, Result, .94f, .5f, .38f};
+    case EventKind::GameOver: return {Blackout, Result, .96f, .5f, .34f};
+    case EventKind::PracticeClear: return {PracticeLock, Result, .95f, .5f, .25f};
     }
-    return {ClipCount, 0};
+    return {};
 }
 
 }  // namespace
@@ -79,15 +132,64 @@ struct Sound::Impl {
     std::array<bool, Pulse> playing{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
+    float quietTime{}, weaponVolume{.78f};
+    int musicLevel{10}, effectsLevel{10};
+    bool secondImpact{};
     bool muted{};
 
     void setBusGains() const {
-        mixer->SetBusVolume(MusicBus, muted ? 0.0f : musicVolume);
-        mixer->SetBusVolume(EffectsBus, muted ? 0.0f : .84f);
+        const float music = muted ? 0.f : musicLevel / 10.f;
+        const float effects = muted ? 0.f : effectsLevel / 10.f;
+        mixer->SetBusVolume(MusicBus, musicVolume * music);
+        mixer->SetBusVolume(EffectsBus, .80f * effects);
+        mixer->SetBusVolume(WeaponBus, weaponVolume * effects);
+    }
+
+    void play(const Effect& effect, float gain = 1.f) {
+        auto clip = effect.clip;
+        if (clip == ArmorRivet && secondImpact && clips[ArmorSeam] && mixer->IsPrepared(*clips[ArmorSeam]))
+            clip = ArmorSeam;
+        if (!clips[clip] || !mixer->IsPrepared(*clips[clip])) return;
+        if (effect.clip == ArmorRivet) secondImpact = !secondImpact;
+        const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
+        mixer->Play(*clips[clip], false, gain * effect.volume, bus);
+        cooldowns[effect.clip] = effect.cooldown;
+    }
+
+    void advanceEffects(const Game& game, float dt) {
+        quietTime = std::max(0.f, quietTime - dt);
+        for (float& cooldown : cooldowns) cooldown = std::max(0.f, cooldown - dt);
+        if (muted || effectsLevel == 0) return;
+
+        // These two voices are chosen from the entire tick, independent of collision iteration order.
+        Effect first, second;
+        for (const auto& event : game.events) {
+            const auto effect = cue(event, game.signal.kind, game.pilot);
+            if (effect.clip == ClipCount || !clips[effect.clip] || cooldowns[effect.clip] > 0.f ||
+                effect.clip == first.clip || effect.clip == second.clip) continue;
+            if (effect.priority > first.priority) {
+                second = first;
+                first = effect;
+            } else if (effect.priority > second.priority) {
+                second = effect;
+            }
+        }
+        quietTime = std::max(quietTime, first.quietTime);
+        for (const auto& effect : {first, second}) {
+            if (effect.clip == ClipCount) continue;
+            const bool detail = effect.priority < Priority::Notice;
+            if (detail && quietTime > 0.f) continue;
+            // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
+            const bool finalImpact = first.priority == Priority::Result && effect.priority == Priority::Critical;
+            if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact) continue;
+            play(effect, finalImpact ? .72f : 1.f);
+        }
     }
 
     void advanceMusic(const Game& game, float dt) {
-        const Clip next = soundtrack(game);
+        const Clip custom = composerTrack(game);
+        const Clip next = custom != ClipCount && clips[custom] && mixer->IsPrepared(*clips[custom]) ?
+            custom : soundtrack(game);
         // Prepare streams ahead of a sector change. Until its first frames are
         // ready, let the existing track finish the phrase it is playing.
         if (!clips[next] || !mixer->IsPrepared(*clips[next])) return;
@@ -95,7 +197,7 @@ struct Sound::Impl {
             mixer->Play(*clips[next], true, 0.0f, MusicBus);
             playing[next] = mixer->IsPlaying(*clips[next]);
             if (!playing[next]) return;
-            Tsukino::Core::Log::Info(std::string("Music: ") + Files[next]);
+            Tsukino::Core::Log::Info("Music: " + Tsukino::Core::Path(clips[next]->filePath).filename());
         }
         for (std::size_t i = 0; i < levels.size(); ++i) {
             if (!playing[i]) continue;
@@ -122,7 +224,12 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
     const auto directory = Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Audio";
 #endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
-        const auto handle = context.assetManager->Load(directory / Files[i]);
+        auto path = directory / Files[i];
+        if (i >= OldQuarter && i <= FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) {
+            path.replace_extension(".flac");
+            if (!Tsukino::IO::FileSystem::Exists(path)) continue;
+        }
+        const auto handle = context.assetManager->Load(path);
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
         if (impl_->clips[i]) impl_->mixer->Prepare(*impl_->clips[i]);
     }
@@ -139,21 +246,32 @@ Sound::~Sound() {
 void Sound::update(const Game& game, float deltaTime) {
     if (!impl_->mixer) return;
     const float dt = std::clamp(deltaTime, 0.0f, .25f);
-    const float target = game.screen == Screen::Paused ? .24f : game.screen == Screen::Dialogue ? .42f : .86f;
-    const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -2.5f * dt, 2.5f * dt);
-    if (gain != impl_->musicVolume) {
+    impl_->advanceEffects(game, dt);
+    float target = .86f;
+    if (game.screen == Screen::Paused) target = .24f;
+    else if (game.screen == Screen::Dialogue) target = .42f;
+    else if (game.screen == Screen::PracticeClear) target = .68f;
+    else if (game.screen == Screen::Playing) target = impl_->quietTime > 0.f ? .54f : .72f;
+    const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -8.f * dt, 1.15f * dt);
+    const float weaponTarget = impl_->quietTime > 0.f ? .26f : .78f;
+    const float weaponGain = impl_->weaponVolume + std::clamp(weaponTarget - impl_->weaponVolume, -18.f * dt, 3.5f * dt);
+    if (gain != impl_->musicVolume || weaponGain != impl_->weaponVolume) {
         impl_->musicVolume = gain;
+        impl_->weaponVolume = weaponGain;
         impl_->setBusGains();
     }
     impl_->advanceMusic(game, dt);
-    for (float& cooldown : impl_->cooldowns) cooldown = std::max(0.0f, cooldown - dt);
-    if (impl_->muted) return;
-    for (const auto& event : game.events) {
-        const auto [clip, cooldown] = cue(event.kind);
-        if (clip == ClipCount || !impl_->clips[clip] || impl_->cooldowns[clip] > 0) continue;
-        impl_->mixer->Play(*impl_->clips[clip], false, 1.0f, EffectsBus);
-        impl_->cooldowns[clip] = cooldown;
-    }
+}
+
+void Sound::setLevels(int music, int effects) {
+    impl_->musicLevel = std::clamp(music, 0, 10);
+    impl_->effectsLevel = std::clamp(effects, 0, 10);
+    if (impl_->mixer) impl_->setBusGains();
+}
+
+void Sound::previewEffects() {
+    if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[ArmorRivet] > 0.f) return;
+    impl_->play(cue({EventKind::ShotImpact}, SignalKind::None));
 }
 
 void Sound::toggleMute() {

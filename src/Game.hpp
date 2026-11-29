@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Pilots.hpp"
+#include "StoryState.hpp"
+
 #include <cstdint>
 #include <vector>
 
@@ -12,14 +15,30 @@ inline constexpr float PlayerGrazeRadius = 18.0f;
 inline constexpr int FinalSector = 5;
 inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
+inline constexpr float SignalOpen = 7.0f;
+inline constexpr float SignalClose = 23.0f;
+inline constexpr float SignalHold = 0.8f;
 inline constexpr float WithdrawalLimit = 9.0f;  // Longest wait for the sky to empty after a district.
 inline constexpr float PlayerCruiseSpeed = 420.0f;
 inline constexpr float PlayerFocusSpeed = 135.0f;
-inline constexpr float BossFinale = 3.0f;      // Seconds the Sentinel takes to break apart.
+inline constexpr float GrazeWindow = 2.0f;
+inline constexpr float DeathbombWindow = 0.11f;
+inline constexpr int MaxPower = 4;
+inline constexpr int MaxPowerBonus = 250;
+inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
 
 struct Vec2 { float x{}, y{}; };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue };
+enum class SignalKind { None, Carriage, Sluice };
+struct SignalObjective {
+    SignalKind kind{SignalKind::None};
+    Vec2 pos{};
+    float radius{48.0f}, progress{}; // progress is the fraction of the required focused contact.
+    bool syncing{};
+    float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
+};
+
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear };
 enum class EnemyKind { Scout, Lancer, Relay, Boss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
@@ -40,7 +59,9 @@ struct AttackTell {
     int curtainRows{1};                  // Each row leaves the advertised gate open.
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
-                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver, BossDown };
+                       SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
+                       GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
+                       PowerCollected, PowerMaxBonus };
 
 // Movement and fire are held. start, pause, bomb and advance are pressed edges.
 // chooseSector is a pressed edge too: -1 or +1 steps the starting district on the title.
@@ -53,8 +74,17 @@ struct Input {
 struct Player {
     Vec2 pos{FieldWidth * 0.5f, 550.0f};
     int lives{3}, bombs{3}, score{}, grazes{};
+    int power{1};
     float invulnerable{};
     bool focused{}, firing{};
+    int grazeChain{}, bestGrazeChain{};
+    float chainTime{}, deathbombTime{}; // Remaining simulation seconds; both freeze while paused.
+    int grazeMultiplier() const {
+        if (grazeChain >= 10) return 4;
+        if (grazeChain >= 6) return 3;
+        return grazeChain >= 3 ? 2 : 1;
+    }
+    void resetGrazeChain() { grazeChain = 0; chainTime = 0.0f; }
 };
 
 struct Enemy {
@@ -64,6 +94,7 @@ struct Enemy {
     float radius{}, age{}, shotTimer{}, flash{}, leaving{};
     bool retreat{};
     AttackTell tell{};
+    bool impactSent{};
 };
 
 struct EnemyBullet {
@@ -73,54 +104,79 @@ struct EnemyBullet {
     bool grazed{};
 };
 
-struct PlayerShot { Vec2 pos{}, velocity{}; };
-struct Event { EventKind kind{}; Vec2 pos{}; };
+enum class ShotKind { Lance, Fan, Seeker };
+struct PlayerShot {
+    Vec2 pos{}, velocity{};
+    ShotKind kind{ShotKind::Lance};
+    float nextScan{}, aimVelocityX{}; // Only seekers receive course updates.
+};
+struct PowerItem {
+    Vec2 pos{};
+    float age{};
+    bool attracted{};
+};
+struct Event { EventKind kind{}; Vec2 pos{}; int value{}; }; // GrazeTier carries the new multiplier.
 
 class Game {
 public:
     // Call on a fixed timestep (1/60 s recommended). Events describe this call only.
     void update(float dt, const Input& input);
     void setFieldWidth(float width);
-    // District 1 flies the whole campaign. Any later district is a practice flight of
-    // that district alone, which ends on its own result screen and never sets a record.
+    // Start the selected 1-based stage with a fresh ship and local practice score.
+    void startPractice(int number);
     void chooseStartSector(int number);
-    bool practice() const { return startSector > 1; }
-    int recordScore() const { return practice() ? 0 : player.score; }
+    int recordScore() const { return practice ? 0 : player.score; }
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
+    Pilot pilot{Pilot::Nagi};
+    bool practice{};
+    int practiceSector{1};
     Player player{};
-    int sector{1};             // Four districts, then the Sentinel's cathedral.
+    StoryState story{};
+    SignalObjective signal{};
+    int sector{1};
     int startSector{1};        // Chosen on the title and kept across retries.
-    int dialogueLine{};        // Zero-based index into dialogueFor(scene()).
+    int dialogueLine{};        // Zero-based index into dialogueFor(scene(), story).
     float dialogueAge{};       // Seconds the current line has been shown.
-    bool withdrawing{};        // District is over: hostiles hold fire and leave before the next scene.
+    bool withdrawing{};        // Approach complete; hostiles cease fire and leave before the boss conversation.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
-    float finale{};            // Counts down from BossFinale while the Sentinel breaks apart.
-    Vec2 wreck{};              // Where the Sentinel fell.
+    float finale{};            // Counts down after a sector boss is defeated.
+    Vec2 wreck{};
     int scene() const;         // Conversation shown on the dialogue screen.
-    int bossPhase{};           // 0 until boss, then 1..3
+    int bossPhase{};           // 0 during the approach and pre-boss dialogue.
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<Enemy> enemies;
     std::vector<EnemyBullet> bullets;
     std::vector<PlayerShot> shots;
+    std::vector<PowerItem> powerItems;
     std::vector<Event> events;
 
 private:
     std::uint32_t seed_{};
-    bool advanceHeld_{};
+    bool advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
+    int killsUntilPower_{1};
+    int volleysUntilSupport_{};
     float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{}, nextBlast_{};
+    float signalGrace_{};
 
-    void startRun();
+    void startRun(int number, bool isPractice);
     void enterSector(int number);
+    void beginBossDialogue();
+    void launchBoss();
     void finishFinale();
+    void finishPractice();
     void advance(float dt, const Input& input);
     void spawnFormation();
     void moveEnemies(float dt);
     AttackTell planVolley(const Enemy& enemy, float duration);
     void fireVolley(Enemy& enemy);
     void updateShots(float dt);
+    void firePlayerVolley();
+    void dropPower(Vec2 position);
+    void updatePowerItems(float dt);
     void updateThreats(float dt);
+    void updateSignal(float dt);
     void hurtPlayer();
     void useBomb();
     void damageEnemy(Enemy& enemy, int damage);
