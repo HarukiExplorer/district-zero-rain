@@ -27,7 +27,8 @@ enum Clip : std::size_t {
     Pulse, Tracer, Shatter, NearMiss, Overload, Breach, Signal, Redline,
     Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver,
     ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
-    CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow, ClipCount
+    CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
+    FanDischarge, SeekerCarrier, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -39,7 +40,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav",
     "armor-rivet.wav", "armor-seam.wav", "curtain-coils.wav", "slipstream-2.wav",
     "slipstream-3.wav", "slipstream-4.wav", "canopy-strike.wav",
-    "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav"
+    "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
+    "fan-discharge.wav", "seeker-carrier.wav"
 };
 
 Clip composerTrack(const Game& game) {
@@ -85,14 +87,17 @@ struct Effect {
     float volume{}, cooldown{}, quietTime{};
 };
 
-Effect cue(const Event& event, SignalKind signal) {
+Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi) {
     using enum Priority;
     switch (event.kind) {
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
     case EventKind::SignalAcquired:
         return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, Radio, .94f, .15f, .38f};
-    case EventKind::PlayerShot: return {Pulse, Weapon, .62f, .095f};
+    case EventKind::PlayerShot:
+        if (pilot == Pilot::Kohaku) return {FanDischarge, Weapon, .60f, .11f};
+        if (pilot == Pilot::Shion) return {SeekerCarrier, Weapon, .58f, .095f};
+        return {Pulse, Weapon, .62f, .095f};
     case EventKind::EnemyShot: return {Tracer, Weapon, .75f, .22f};
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
@@ -158,7 +163,7 @@ struct Sound::Impl {
         // These two voices are chosen from the entire tick, independent of collision iteration order.
         Effect first, second;
         for (const auto& event : game.events) {
-            const auto effect = cue(event, game.signal.kind);
+            const auto effect = cue(event, game.signal.kind, game.pilot);
             if (effect.clip == ClipCount || !clips[effect.clip] || cooldowns[effect.clip] > 0.f ||
                 effect.clip == first.clip || effect.clip == second.clip) continue;
             if (effect.priority > first.priority) {

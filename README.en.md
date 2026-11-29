@@ -20,6 +20,14 @@ Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only 
 
 ## Flying Through the Rain
 
+Click the pilot strip on the title screen or press Up / Down to choose who flies in the campaign or in practice. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
+
+| Pilot | Shot |
+| --- | --- |
+| Nagi | Twin teal lances fire straight ahead. Focus brings the two streams together for sustained fire on a boss. |
+| Kohaku | A rescue pilot who knows the old delivery routes. Her amber fan sweeps across formations. Hold focus to narrow the spread onto one target. |
+| Shion | A signals pilot who recognizes aircraft by their transmissions. Violet needles bend toward enemies ahead alongside a straight shot. Focus narrows their search toward the nose. |
+
 Read the warning glow that runs along enemy wings, then slip into the gaps of their fanning bullet spreads. Make wide sweeps most of the time, and switch to slow movement only when the bullets close in. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
@@ -42,6 +50,7 @@ Choose 「ステージ練習」 (Stage Practice) to fly any one district with th
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
 | Sortie / Retry | Enter | Start / A |
+| Change pilot | Up / Down or W / S on the title screen, or click the pilot strip | D-pad or left stick up / down on the title screen |
 | Cycle starting district (01 for campaign, 02–05 for practice) | Left / Right or A / D on the title screen | D-pad left / right on the title screen |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
@@ -54,7 +63,7 @@ Choose 「ステージ練習」 (Stage Practice) to fly any one district with th
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
 
-Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your high score and sound settings are saved automatically.
+Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your high score, sound settings and selected pilot are saved automatically.
 
 </details>
 
