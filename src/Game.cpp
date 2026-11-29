@@ -81,6 +81,12 @@ float smoothUnit(float value) {
 }
 
 constexpr float CameraReturnTime = 1.80f;
+constexpr float FlybyDistance = 330.f;
+
+float flybyVelocity(float progress) {
+    const float t=progress*(1.f-progress);
+    return (FlybyDistance/BossIntroDuration)*30.f*t*t;
+}
 
 float smootherUnit(float t) {
     t = std::clamp(t, 0.f, 1.f);
@@ -121,6 +127,7 @@ void BossIntro::begin() {
     age_ = 0.f;
     skipAt_ = -1.f;
     skipDuration_ = 0.f;
+    flightDistance_ = 0.f;
 }
 
 void BossIntro::update(float dt, bool skip) {
@@ -136,6 +143,23 @@ void BossIntro::update(float dt, bool skip) {
     }
     const float speed = skipAt_ < 0.f ? 1.f : (BossIntroDuration - skipAt_) / skipDuration_;
     age_ = std::min(BossIntroDuration, age_ + dt * speed);
+    if (skipAt_ < 0.f) {
+        flightDistance_=FlybyDistance*smootherUnit(progress());
+    } else {
+        const float u=(age_-skipAt_)/(BossIntroDuration-skipAt_);
+        const float start=skipAt_/BossIntroDuration;
+        // Integral of the braking curve. A skip keeps the current position
+        // and speed; combat then continues above the actual stopping point.
+        const float coast=u*(1.f-u*u*(1.f-.5f*u));
+        flightDistance_=FlybyDistance*smootherUnit(start)+flybyVelocity(start)*skipDuration_*coast;
+    }
+}
+
+float BossIntro::flightSpeed() const {
+    if (!active()) return 0.f;
+    if (skipAt_<0.f) return flybyVelocity(progress());
+    const float u=(age_-skipAt_)/(BossIntroDuration-skipAt_);
+    return flybyVelocity(skipAt_/BossIntroDuration)*(1.f-smoothUnit(u));
 }
 
 float BossIntro::cameraBlend() const {

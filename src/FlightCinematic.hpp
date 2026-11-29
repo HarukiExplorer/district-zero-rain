@@ -55,7 +55,8 @@ struct FlightCamera {
         const hlslpp::float3 target(blend * (.60f * (game.player.pos.x - width * .5f) + handedness * 30.f),
                                    blend * 24.f, blend * (std::clamp(playerZ, -235.f, 30.f) + 115.f));
         eye = target - forward * std::lerp(730.f, 465.f, blend);
-        focalPixels = layout.scale() * std::lerp(730.f, 630.f, blend);
+        const float boost = game.bossIntro.flightSpeed()/175.f;
+        focalPixels = layout.scale() * std::lerp(730.f, 630.f, blend) * (1.f-.065f*boost*blend);
         const float fovy = 2.f * std::atan(frame.height / (2.f * focalPixels));
         using Tsukino::Core::Math::matrix;
         viewProjection = hlslpp::mul(matrix::lookAtLH(eye, target, up),

@@ -207,15 +207,42 @@ void checkBossIntroduction() {
                 "Skipping or refitting the window changed the initial boss encounter");
     }
     BossIntro shot;
+    require(shot.flightDistance()==0.f && shot.flightSpeed()==0.f,"A fresh district inherited a previous flight");
     shot.begin();
     float previous = 0.f;
+    float distance = 0.f;
     for (int i=0; i<216; ++i) {
         shot.update(Tick,false);
         const float tilt=shot.cameraBlend();
+        const float travelled=shot.flightDistance()-distance;
+        require(travelled>=0.f && travelled<=175.f*Tick+.0001f,
+                "The interceptor moved backwards or jumped between camera frames");
+        if (i==107) require(shot.flightSpeed()>170.f,"The engine run-up did not reach cruising speed");
+        distance=shot.flightDistance();
         if (i>=108)
             require(tilt<=previous && previous-tilt<.018f,
                     "Natural return exceeded its motion budget or reversed direction");
         previous=tilt;
+    }
+    shot.update(Tick,false);
+    require(shot.flightSpeed()==0.f && std::abs(shot.flightDistance()-330.f)<.001f,
+            "The natural approach did not settle at the combat position");
+    for (float age : {.09f,1.73f,2.88f,3.54f}) {
+        BossIntro braking;
+        braking.begin();
+        braking.update(age,false);
+        const float position=braking.flightDistance(), speed=braking.flightSpeed();
+        braking.update(0.f,true);
+        require(std::abs(position-braking.flightDistance())<.001f && std::abs(speed-braking.flightSpeed())<.001f,
+                "Skipping changed the pilot's position or speed instantaneously");
+        float prior=position;
+        while (braking.active()) {
+            braking.update(Tick,false);
+            require(braking.flightDistance()>=prior-.0001f && braking.flightDistance()-prior <= 175.f*Tick+.001f,
+                    "The city teleported while braking out of a skipped approach");
+            prior=braking.flightDistance();
+        }
+        require(braking.flightSpeed()==0.f,"Combat resumed before the flyby finished braking");
     }
     BossIntro skipped;
     skipped.begin();
