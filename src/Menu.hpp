@@ -7,7 +7,7 @@ namespace neon {
 enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5,
-    MusicDown, MusicUp, EffectsDown, EffectsUp
+    MusicDown, MusicUp, EffectsDown, EffectsUp, PreviousSector, NextSector
 };
 
 struct MenuButton {
@@ -19,6 +19,8 @@ struct MenuButton {
 
 inline constexpr MenuButton LaunchButton{69, 540, 310, 57};
 inline constexpr MenuButton PracticeButton{398, 540, 180, 57};
+inline constexpr MenuButton PreviousSectorButton{69, 475, 38, 40};
+inline constexpr MenuButton NextSectorButton{327, 475, 38, 40};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
@@ -71,6 +73,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::Title:
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
+        if (PreviousSectorButton.contains(x, y)) return MenuCommand::PreviousSector;
+        if (NextSectorButton.contains(x, y)) return MenuCommand::NextSector;
         break;
     case Screen::PracticeSelect:
         for (int sector = 1; sector <= FinalSector; ++sector) {

@@ -43,7 +43,7 @@ constexpr std::array<const char*, ClipCount> Files{
 };
 
 Clip composerTrack(const Game& game) {
-    if (game.screen == Screen::Victory) {
+    if (!game.practice && (game.screen == Screen::Victory || game.finale > 0.f || game.epilogue)) {
         switch (game.story.ending()) {
         case Ending::RollCall: return RollCallMusic;
         case Ending::Voices: return VoicesMusic;
@@ -69,6 +69,7 @@ Clip soundtrack(const Game& game) {
     case Screen::Playing:
     case Screen::Paused:
     case Screen::PracticeClear:
+        if (!game.practice && (game.finale > 0.f || game.epilogue)) return Sunrise;
         if (game.sector == FinalSector && game.bossPhase > 0)
             return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
         return CelticDanmaku;
@@ -103,6 +104,7 @@ Effect cue(const Event& event, SignalKind signal) {
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::Deathbomb: return {PressureReversal, Critical, .95f, .28f, .38f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
+    case EventKind::BossDown: return {Overload, Critical, .94f, .28f, .34f};
     case EventKind::BossPhase: return {Redline, Warning, .93f, .22f, .25f};
     case EventKind::Pause: return {Hold, Radio, .90f, .12f, .12f};
     case EventKind::Resume: return {Resume, Radio, .90f, .12f, .12f};

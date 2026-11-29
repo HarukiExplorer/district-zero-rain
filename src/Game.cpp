@@ -66,6 +66,7 @@ void Game::setFieldWidth(float width) {
     fieldWidth = width;
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
     signal.pos.x *= ratio;
+    wreck.x *= ratio;
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
@@ -101,6 +102,12 @@ float Game::jitter() {
     return static_cast<float>(seed_ >> 8) / 16777216.0f - 0.5f;
 }
 
+void Game::chooseStartSector(int number) {
+    if (screen == Screen::Title) startSector = std::clamp(number, 1, FinalSector);
+}
+
+int Game::scene() const { return epilogue ? EpilogueScene : sector; }
+
 void Game::startPractice(int number) {
     startRun(std::clamp(number, 1, FinalSector), true);
     screen = Screen::Playing;
@@ -109,10 +116,12 @@ void Game::startPractice(int number) {
 
 void Game::startRun(int number, bool isPractice) {
     const float width = fieldWidth;
+    const int first = startSector;
     *this = Game{};
     setFieldWidth(width);
     practice = isPractice;
     practiceSector = number;
+    startSector = first;
     seed_ = 0x7453554bu;
     player.invulnerable = 2.0f;
     enterSector(number);
@@ -123,6 +132,7 @@ void Game::enterSector(int number) {
     sector = number;
     screen = Screen::Dialogue;
     dialogueLine = 0;
+    dialogueAge = 0.0f;
     sectorTime = 0.0f;
     signal = {};
     signalGrace_ = 0.0f;
@@ -150,9 +160,12 @@ void Game::update(float dt, const Input& input) {
     bombHeld_ = input.bomb;
     if (screen == Screen::Title || screen == Screen::PracticeSelect || screen == Screen::GameOver ||
         screen == Screen::Victory || screen == Screen::PracticeClear) {
+        if (input.chooseSector != 0) chooseStartSector(startSector + (input.chooseSector < 0 ? -1 : 1));
         if (input.start) {
             if (screen == Screen::PracticeSelect || (practice && screen != Screen::Title))
                 startPractice(practiceSector);
+            else if (screen == Screen::Title && startSector > 1)
+                startPractice(startSector);
             else
                 startRun(1, false);
             advanceHeld_ = input.advance;
@@ -161,10 +174,21 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::Dialogue) {
+        const auto lines = dialogueFor(scene(), story);
+        const float reveal = dialogueLine < static_cast<int>(lines.size()) ? revealSeconds(lines[dialogueLine].text) : 0.0f;
+        dialogueAge += std::clamp(dt, 0.0f, 0.25f);
         if (advanceLine) {
-            const auto lines = dialogueFor(sector, story);
-            if (dialogueLine + 1 < static_cast<int>(lines.size())) ++dialogueLine;
-            else screen = Screen::Playing;
+            if (dialogueAge < reveal) {
+                dialogueAge = reveal;
+            } else if (dialogueLine + 1 < static_cast<int>(lines.size())) {
+                ++dialogueLine;
+                dialogueAge = 0.0f;
+            } else if (epilogue) {
+                screen = Screen::Victory;
+                events.push_back({EventKind::Victory, player.pos});
+            } else {
+                screen = Screen::Playing;
+            }
         }
         return;
     }
@@ -181,7 +205,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
-    if (bombPressed && player.bombs > 0) useBomb();
+    if (bombPressed && player.bombs > 0 && finale == 0.0f) useBomb();
     for (auto& e : enemies) e.impactSent = false;
     // A slow render frame still runs small collision steps. Ignore time lost to a suspended window.
     float remaining = std::clamp(dt, 0.0f, 0.25f);
@@ -190,6 +214,29 @@ void Game::update(float dt, const Input& input) {
         advance(step, input);
         remaining -= step;
     }
+}
+
+void Game::finishPractice() {
+    enemies.clear();
+    bullets.clear();
+    shots.clear();
+    player.resetGrazeChain();
+    player.firing = player.focused = false;
+    screen = Screen::PracticeClear;
+    events.push_back({EventKind::PracticeClear, player.pos});
+}
+
+void Game::finishFinale() {
+    shots.clear();
+    player.firing = player.focused = false;
+    if (practice) {
+        finishPractice();
+        return;
+    }
+    epilogue = true;
+    screen = Screen::Dialogue;
+    dialogueLine = 0;
+    dialogueAge = 0.0f;
 }
 
 void Game::advance(float dt, const Input& input) {
@@ -201,14 +248,22 @@ void Game::advance(float dt, const Input& input) {
     }
     elapsed += dt;
     sectorTime += dt;
-    if (sector < FinalSector && sectorTime >= SectorDuration) {
-        if (practice) {
-            player.resetGrazeChain();
-            screen = Screen::PracticeClear;
-            events.push_back({EventKind::PracticeClear, player.pos});
-        } else {
-            enterSector(sector + 1);
+    if (finale > 0.0f) {
+        finale = std::max(0.0f, finale - dt);
+        nextBlast_ -= dt;
+        // Explosions travel across the falling hull, then stop before the final flash.
+        if (nextBlast_ <= 0.0f && finale > 0.7f) {
+            nextBlast_ += 0.17f;
+            events.push_back({EventKind::Destroy, {wreck.x + jitter() * 130.0f, wreck.y + jitter() * 70.0f}});
         }
+        if (finale == 0.0f) {
+            finishFinale();
+            return;
+        }
+    }
+    if (sector < FinalSector && sectorTime >= SectorDuration) {
+        if (practice) finishPractice();
+        else enterSector(sector + 1);
         return;
     }
     if (sector < FinalSector && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f)
@@ -543,14 +598,12 @@ void Game::damageEnemy(Enemy& e, int damage) {
     case EnemyKind::Boss:
         bullets.clear();
         player.resetGrazeChain();
-        if (practice) {
-            screen = Screen::PracticeClear;
-            events.push_back({EventKind::PracticeClear, e.pos});
-        } else {
-            player.score += 10000 + 1000 * player.lives;
-            screen = Screen::Victory;
-            events.push_back({EventKind::Victory, e.pos});
-        }
+        if (!practice) player.score += 10000 + 1000 * player.lives;
+        finale = BossFinale;
+        wreck = e.pos;
+        nextBlast_ = 0.2f;
+        player.invulnerable = std::max(player.invulnerable, BossFinale);
+        events.push_back({EventKind::BossDown, e.pos});
         break;
     }
 }

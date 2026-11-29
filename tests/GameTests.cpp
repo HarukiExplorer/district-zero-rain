@@ -29,7 +29,7 @@ int countEvent(const Game& game, EventKind kind) {
 
 void readBriefing(Game& game) {
     require(game.screen == Screen::Dialogue && game.dialogueLine == 0, "A new sector did not open on its first line");
-    const auto lines = dialogueFor(game.sector, game.story);
+    const auto lines = dialogueFor(game.scene(), game.story);
     require(!lines.empty(), "Sector briefing has no lines");
     const Game before = game;
     Input pilotInput{};
@@ -56,6 +56,13 @@ void readBriefing(Game& game) {
                     "A held advance skipped over another line");
         }
     }
+    if (before.epilogue) {
+        bool victoryEvent = false;
+        for (const Event& event : game.events) victoryEvent |= event.kind == EventKind::Victory;
+        require(game.screen == Screen::Victory && victoryEvent && game.elapsed == before.elapsed,
+                "Acknowledging the last closing line did not open the result screen");
+        return;
+    }
     require(game.screen == Screen::Playing && game.sectorTime == 0.0f && game.elapsed == before.elapsed,
             "Acknowledging the last line did not start the sector at time zero");
 }
@@ -77,6 +84,77 @@ void checkStoryBranches() {
             const auto other = endingFor(routes[j]);
             require(ending.title != other.title || ending.first != other.first || ending.second != other.second,
                     "Two distinct signal outcomes produced identical endings");
+        }
+    }
+}
+
+void checkDialogueReveal() {
+    Game game;
+    start(game);
+    const auto lines = dialogueFor(game.scene());
+    require(lines.size() >= 2 && revealSeconds(lines[0].text) > 0.5f, "Opening line is too short to test its reveal");
+    Input next{};
+    next.advance = true;
+    game.update(Tick, {});
+    game.update(Tick, next);
+    require(game.screen == Screen::Dialogue && game.dialogueLine == 0 &&
+            game.dialogueAge >= revealSeconds(lines[0].text), "An early press did not show the whole line first");
+    game.update(Tick, {});
+    game.update(Tick, next);
+    require(game.dialogueLine == 1 && game.dialogueAge == 0.0f, "A press on a fully shown line did not move on");
+    require(characterCount("凪、") == 2 && characterCount("ab") == 2, "Character count did not follow UTF-8 characters");
+}
+
+void checkFinale() {
+    for (bool practice : {false, true}) {
+        Game game;
+        if (practice) game.chooseStartSector(FinalSector);
+        start(game);
+        for (int sector = game.sector; sector < FinalSector; ++sector) {
+            readBriefing(game);
+            while (game.screen == Screen::Playing) {
+                game.player.invulnerable = 1.0f;
+                game.update(Tick, {});
+            }
+        }
+        if (!practice) readBriefing(game);
+        while (game.enemies.empty()) game.update(Tick, {});
+        // Break the Sentinel's three phases directly, waiting out each phase transition.
+        Input fire{};
+        bool bossDown = false;
+        for (int tick = 0; tick < 60 * 60 && !bossDown; ++tick) {
+            for (Enemy& enemy : game.enemies)
+                if (enemy.kind == EnemyKind::Boss && game.phaseBreak == 0.0f && enemy.pos.y > 0.0f) enemy.hp = 1;
+            game.player.invulnerable = 1.0f;
+            game.bullets.clear();
+            game.shots.push_back({game.enemies.empty() ? Vec2{} : game.enemies.front().pos, {}});
+            game.update(Tick, fire);
+            for (const Event& event : game.events) bossDown |= event.kind == EventKind::BossDown;
+        }
+        require(bossDown && game.bossPhase == 3, "The Sentinel could not be brought down");
+        require(game.screen == Screen::Playing && game.finale > BossFinale - 2 * Tick && game.enemies.empty() &&
+                game.bullets.empty(), "The Sentinel did not break apart on the field before the result");
+        const int score = game.player.score;
+        int blasts = 0;
+        Input bomb{};
+        bomb.bomb = true;
+        const int bombs = game.player.bombs;
+        while (game.screen == Screen::Playing) {
+            game.update(Tick, bomb);
+            for (const Event& event : game.events) blasts += event.kind == EventKind::Destroy;
+            require(game.enemies.empty() && game.bullets.empty() && game.player.lives > 0, "Threats returned during the finale");
+        }
+        require(blasts >= 8 && game.player.bombs == bombs && game.player.score == score,
+                "The finale lost its chain of explosions or spent a bomb");
+        if (practice) {
+            require(game.screen == Screen::PracticeClear && !game.epilogue, "A practice flight played the campaign ending");
+        } else {
+            require(game.screen == Screen::Dialogue && game.epilogue && game.scene() == EpilogueScene &&
+                    game.sector == FinalSector, "The campaign did not close with its epilogue");
+            readBriefing(game);
+            require(game.recordScore() == score, "The epilogue changed the recorded score");
+            start(game);
+            require(!game.epilogue && game.finale == 0.0f && game.scene() == 1, "Retrying replayed the ending");
         }
     }
 }
@@ -567,6 +645,7 @@ void checkSignalRoute(float width, StoryState route) {
                     game.story.gateLink == (game.sector > 4 && route.gateLink),
                     "Briefing received an incorrect result from an earlier flight");
             readBriefing(game);
+            if (game.screen == Screen::Victory) break;
         }
         require(game.screen == Screen::Playing, "Signal route ended before victory");
         game.update(Tick, flyStoryRoute(game, route));
@@ -733,7 +812,7 @@ void checkFullClear(float width) {
         if (game.sectorTime < RadioWindow) {
             require(game.enemies.empty() && game.bullets.empty() && game.bossPhase == 0,
                     "Hostiles or a boss phase appeared during a sector's safe radio window");
-        } else if (game.screen == Screen::Playing) {
+        } else if (game.screen == Screen::Playing && game.finale == 0.0f) {
             counts[game.sector - 1].push_back(game.bullets.size());
         }
         if (game.sector < FinalSector) {
@@ -767,8 +846,12 @@ void checkFullClear(float width) {
             }
             if (event.kind == EventKind::Victory) victoryEvent = true;
         }
-        if (game.screen == Screen::Dialogue) readBriefing(game);
+        if (game.screen == Screen::Dialogue) {
+            readBriefing(game);
+            for (const Event& event : game.events) victoryEvent |= event.kind == EventKind::Victory;
+        }
     }
+    require(game.epilogue, "The campaign clear skipped its closing conversation");
     require(game.screen == Screen::Victory && victoryEvent && phases == 3 && sectors == 5,
             "Pilot could not clear all five sectors and three boss phases");
     require(gate && crossingFan, "Fourth stage lost its floodgate relay or flanking fan attack");
@@ -794,6 +877,28 @@ void checkFullClear(float width) {
             game.player.lives == 3 && game.player.bombs == 3 && game.fieldWidth == width,
             "Restarting after victory carried progress into the new campaign");
 }
+
+void checkTitleStageChoice() {
+    Game game;
+    Input step{};
+    step.chooseSector = -1;
+    game.update(Tick, step);
+    require(game.startSector == 1 && !game.practice, "Choosing before the first district left the campaign start");
+    step.chooseSector = 1;
+    for (int n = 0; n < 2; ++n) game.update(Tick, step);
+    require(game.startSector == 3 && !game.practice && game.screen == Screen::Title,
+            "Stepping the starting district did not reach the third district");
+    for (int n = 0; n < 5; ++n) game.update(Tick, step);
+    require(game.startSector == FinalSector, "Starting district left the campaign");
+
+    game.chooseStartSector(3);
+    start(game);
+    require(game.practice && game.screen == Screen::Playing && game.sector == 3 && game.player.score == 0,
+            "Title shortcut did not launch the selected drill with fresh resources");
+    game.chooseStartSector(1);
+    game.player.score = 300;
+    require(game.recordScore() == 0 && game.startSector == 3, "Practice changed the campaign record or starting district");
+}
 }  // namespace
 
 int main() {
@@ -811,6 +916,9 @@ int main() {
         checkSignalRoute(480.0f, {true, false});
         checkSignalRoute(480.0f, {false, true});
         checkSignalRoute(FieldWidth, {true, true});
+        checkDialogueReveal();
+        checkFinale();
+        checkTitleStageChoice();
         checkFullClear(FieldWidth);
         checkFullClear(480.0f);
     } catch (const std::exception& error) {

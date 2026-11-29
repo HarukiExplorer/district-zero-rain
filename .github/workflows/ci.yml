@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  # PR branches are covered by pull_request; running on every branch push
+  # too would build each commit twice.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gameplay-tests:
+    name: Gameplay tests (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      # src/Game.cpp is engine-free, so the gameplay test needs no submodule.
+      - name: Build GameTests
+        run: ${{ matrix.compiler }} -std=c++20 -O2 -Wall -Wextra -Werror -Isrc tests/GameTests.cpp src/Game.cpp -o GameTests
+      - name: Run GameTests
+        run: ./GameTests
+
+  windows:
+    name: Windows MSVC (${{ matrix.config }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # build.cmd configures with the CMake preset, builds the game and
+      # GameTests, runs ctest, and for Release also makes the portable ZIP.
+      - name: Build and test
+        shell: cmd
+        run: build.cmd ${{ matrix.config }}
+      - name: Upload portable ZIP
+        if: matrix.config == 'Release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DistrictZeroRain-Windows-x64
+          path: dist/*.zip
+          if-no-files-found: error

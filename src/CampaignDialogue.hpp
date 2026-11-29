@@ -88,11 +88,53 @@ inline constexpr DialogueLine cathedralBoth[] {
     {Nagi, "律、送電をつなぎ直して。榊さんが手を離すまで、迎撃機は私が引き受ける。"},
     {Sentinel, "訂正を受理。零番街の在留者、一名。"},
 };
+// After the Sentinel falls. The tide gate keeps its power and Sakaki can let go of the lever.
+inline constexpr DialogueLine epilogue[] {
+    {Iori, "聖堂の応答が消えた。潮門の送電、手動側に戻ってる。……榊さん、聞こえますか。"},
+    {Nagi, "もうレバーから手を離していいよ、榊さん。ここを無人だなんて、誰にも言わせない。"},
+    {Ritsu, "検問の記録は私が書き直す。零番街の在留者は零じゃない。全員の名前を書く。"},
+    {Nagi, "七両目の名簿もお願い。甲斐が乗せた人たちの名前、ちゃんと残して。"},
+    {Iori, "雨が上がる。高架の向こうが明るい。凪、帰りの航路は空けておいた。"},
+    {Nagi, "うん。帰りに、あの音を聞くって約束したから。"},
+};
+
+inline constexpr DialogueLine epilogueRollCall[] {
+    {Iori, "聖堂の応答が消えた。潮門の電流計は生きてる。呼びかけてるんだが……。"},
+    {Nagi, "変電所には私が降りる。伊織さん、駅についたら鉛筆を一本、甲斐さんに貸して。"},
+    {Ritsu, "乗車簿も持っていく。今度は窓口で、一人ずつ聞くよ。"},
+};
+inline constexpr DialogueLine epilogueVoices[] {
+    {Iori, "凪、録音の最後、もう一度だけ聞かせてくれないか。"},
+    {Nagi, "帰ったら本人に聞いて。律、変電所への道、一緒に来てくれる？"},
+    {Ritsu, "行く。七両分、名前を書き終えたらね。榊さんの欄は空けておく。"},
+};
+inline constexpr DialogueLine epilogueGate[] {
+    {Iori, "潮門の電流計が戻った。凪、回線はそのままにしてくれ。"},
+    {Nagi, "……二回。大丈夫、聞こえてる。今そっちに降りるよ。"},
+    {Ritsu, "検問を開けた。あの人が息をつけるうちに迎えに行って。"},
+};
+
+// One line per Sentinel phase (entry, second, third), then one as it breaks apart.
+inline constexpr DialogueLine bossLines[] {
+    {Sentinel, "迎撃機を確認。避難完了区域への侵入を排除する。"},
+    {Sentinel, "在留者、零。在留者、零。……送電回線に、未登録の打音を検出。"},
+    {Nagi, "聞こえるでしょう。あれが、ここにいる人の返事だよ。"},
+    {Sentinel, "……在留者、一。潮門への送電を、継続——"},
+};
+
+inline constexpr DialogueLine bossWithoutGate[] {
+    bossLines[0],
+    {Sentinel, "潮門を切り離します。手動回路の応答を待っています。"},
+    {Nagi, "私が降りて、扉を開ける。それまで電気を切らないで。"},
+    {Sentinel, "……照合を中断。潮門への送電を、継続——"},
+};
 } // namespace dialogue
 
-inline constexpr std::span<const DialogueLine> dialogueFor(int sector, StoryState story = {}) {
+inline constexpr int EpilogueScene = 6;
+
+inline constexpr std::span<const DialogueLine> dialogueFor(int scene, StoryState story = {}) {
     using namespace dialogue;
-    switch (sector) {
+    switch (scene) {
     case 1: return oldQuarter;
     case 2: return viaduct;
     case 3: return story.carriageVoice ? std::span{relayVoices} : std::span{relayDistrict};
@@ -102,8 +144,30 @@ inline constexpr std::span<const DialogueLine> dialogueFor(int sector, StoryStat
         if (story.carriageVoice) return cathedralVoices;
         if (story.gateLink) return cathedralGate;
         return cathedral;
+    case EpilogueScene:
+        if (story.carriageVoice && story.gateLink) return epilogue;
+        if (story.carriageVoice) return epilogueVoices;
+        if (story.gateLink) return epilogueGate;
+        return epilogueRollCall;
     default: return {};
     }
+}
+
+// Text appears one character at a time. A press while it is still appearing shows the whole line.
+inline constexpr float DialogueCharacterSeconds = 0.035f;
+
+inline constexpr int characterCount(std::string_view text) {
+    int count = 0;
+    for (const char byte : text) count += (static_cast<unsigned char>(byte) & 0xC0) != 0x80;
+    return count;
+}
+
+inline constexpr float revealSeconds(std::string_view text) {
+    return characterCount(text) * DialogueCharacterSeconds;
+}
+
+inline constexpr const DialogueLine& bossLineFor(int index, StoryState story) {
+    return story.gateLink ? dialogue::bossLines[index] : dialogue::bossWithoutGate[index];
 }
 
 inline constexpr Speaker opponentFor(int sector) {

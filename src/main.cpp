@@ -109,7 +109,7 @@ private:
     int previousMouseX_{}, previousMouseY_{};
 
     void saveRecord() {
-        record_.save(game_.practice ? record_.best : game_.player.score, sound_.muted(),
+        record_.save(game_.recordScore(), sound_.muted(),
                      record_.musicLevel, record_.effectsLevel);
     }
 
@@ -127,7 +127,9 @@ private:
         saveRecord();
         const bool selectPractice = game_.practice && game_.screen != Screen::PracticeSelect;
         const int sector = game_.practiceSector;
+        const int chosen = game_.startSector;
         game_ = {};
+        game_.chooseStartSector(chosen);
         game_.setFieldWidth(fieldWidth);
         if (selectPractice) {
             game_.screen = Screen::PracticeSelect;
@@ -249,6 +251,11 @@ private:
         if (focused && !changedMenu) {
             if (game_.screen == Screen::Title || selector || result)
                 pending_.start |= pressed(Launch) || clicked == neon::MenuCommand::Launch;
+            if (game_.screen == Screen::Title && !pending_.chooseSector) {
+                const bool next = pressed(Right) || clicked == neon::MenuCommand::NextSector;
+                const bool previous = pressed(Left) || clicked == neon::MenuCommand::PreviousSector;
+                pending_.chooseSector = int(next) - int(previous);
+            }
             if (game_.screen == Screen::Dialogue)
                 pending_.advance |= menuArmed_ && actions_.IsPressed(input, AdvanceDialogue);
             if (game_.screen == Screen::Playing || game_.screen == Screen::Paused)
@@ -256,6 +263,7 @@ private:
                                   (game_.screen == Screen::Paused && menuArmed_ && input.IsKeyPressed(Key::Enter));
         } else if (!focused) {
             pending_.advance = pending_.start = pending_.bomb = false;
+            pending_.chooseSector = 0;
             if (game_.screen == Screen::Playing) pending_.pause = true;
         }
 
@@ -263,6 +271,7 @@ private:
         while (accumulated_ >= Tick) {
             game_.update(static_cast<float>(Tick), pending_);
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
+            pending_.chooseSector = 0;
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
                 if (event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
@@ -272,7 +281,7 @@ private:
             accumulated_ -= Tick;
         }
         if (!suspended(*context_.window))
-            presentation_.draw(game_, dt, game_.practice ? record_.best : std::max(game_.player.score, record_.best), sound_.muted());
+            presentation_.draw(game_, dt, std::max(game_.recordScore(), record_.best), sound_.muted());
     }
 
     void OnExit() override {

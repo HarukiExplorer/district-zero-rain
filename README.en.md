@@ -1,0 +1,60 @@
+# District Zero Rain · 零番街の電子雨
+
+[日本語](README.md) | **English**
+
+A vertical-scrolling bullet-hell shooter. Fly a lone interceptor through the skies above District Zero as it sinks beneath the rain.
+
+**Windows x64 · Single player · 5 stages · Keyboard / gamepad**
+
+In-game menus and dialogue are in Japanese.
+
+![A pilot in a red jacket looks out over the city from a rain-soaked cockpit](media/DistrictZeroRain-PV.jpg)
+
+## Story
+
+On the night District Zero's evacuation is declared complete, the pilot Nagi hears a train whistle above the Old Quarter. The last train is still running along the elevated line, pulling a seventh car with fogged-white windows. According to the evacuation roll, that car should be empty.
+
+Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only one power line remains on the elevated track, and at its end lies the Tide Gate, where the water is rising. Nagi flies alongside the train, straining to hear a radio voice that is fading into the rain.
+
+![In the rainy Old Quarter, Nagi lets security captain Ritsu hear the train whistle](media/OldQuarter-Dialogue.png)
+
+## Flying Through the Rain
+
+Read the warning glow that runs along enemy wings, then slip into the gaps of their fanning bullet spreads. Make wide sweeps most of the time, and switch to slow movement only when the bullets close in. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
+
+You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. The voices of the city come through short radio calls between battles.
+
+| The Rainy Old Quarter | Sentinel of the Central Cathedral |
+| --- | --- |
+| [![The player's ship dodges a formation's fan of bullets over a rainy canal](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The player's ship weaves through a gold and crimson double helix toward the boss](media/Sentinel.jpg)](media/Sentinel.jpg) |
+
+## How to Play
+
+Extract the Windows ZIP, run `DistrictZeroRain.exe`, and choose 「出撃する」 (Sortie) on the title screen. Flight pauses during conversations. Click to finish the current line, then click again to advance.
+
+Choose 「ステージ練習」 (Stage Practice) to fly any one district with three lives and three bombs. You can retry the same stage after a clear or a loss. Campaign flights set your high score.
+
+<details>
+<summary>Show controls</summary>
+
+| Action | Keyboard / Mouse | Gamepad |
+| --- | --- | --- |
+| Sortie / Retry | Enter | Start / A |
+| Open Stage Practice | T on the title screen | Y on the title screen |
+| Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
+| Advance dialogue | Left click / Enter / Space | A |
+| Move | Arrow keys / WASD | Left stick / D-pad |
+| Shoot | Hold Z / Space | Hold A |
+| Slow movement and show hitbox | Hold Shift | Hold LB |
+| Bomb | X | B |
+| Pause / Resume | Esc / P | Start |
+| Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
+| Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
+
+Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your high score and sound settings are saved automatically.
+
+</details>
+
+## Credits
+
+District Zero Rain is built on [TsukinoEngine](https://github.com/tsukinokun/TsukinoEngine) by tsukinokun.
