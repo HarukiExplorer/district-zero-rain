@@ -182,7 +182,7 @@ void checkBossIntroduction() {
         cut.update(Tick, pause);
         cut.setFieldWidth(480.f);
         float previous = blend;
-        for (int i = 0; i < 26 && cut.bossIntro.active(); ++i) {
+        for (int i = 0; i < 49 && cut.bossIntro.active(); ++i) {
             cut.update(Tick, {});
             const float current = cut.bossIntro.cameraBlend();
             require(current <= previous && cut.bullets.empty() && cut.events.empty(),
@@ -195,6 +195,27 @@ void checkBossIntroduction() {
                 boss.hp == ready.hp && boss.shotTimer == ready.shotTimer,
                 "Skipping or refitting the window changed the initial boss encounter");
     }
+    BossIntro shot;
+    shot.begin();
+    float previous = 0.f;
+    for (int i=0; i<216; ++i) {
+        shot.update(Tick,false);
+        const float tilt=shot.cameraBlend();
+        if (i>=108)
+            require(tilt<=previous && previous-tilt<.018f,
+                    "Natural return exceeded its motion budget or reversed direction");
+        previous=tilt;
+    }
+    BossIntro skipped;
+    skipped.begin();
+    skipped.update(2.6f,false);
+    const float shotTime=skipped.shotProgress()*BossIntroDuration;
+    const float tiltBefore=skipped.cameraBlend();
+    skipped.update(.001f,true);
+    const float step=tiltBefore-skipped.cameraBlend();
+    require(step>.0008f && step<.0012f &&
+            std::abs(skipped.shotProgress()*BossIntroDuration-shotTime-.001f)<.00001f,
+            "Skipping a moving return stalled the tilt or fast-forwarded the street");
 }
 
 void checkFinale() {

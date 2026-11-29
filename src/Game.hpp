@@ -33,6 +33,7 @@ class BossIntro {
 public:
     bool active() const { return age_ < BossIntroDuration; }
     float progress() const { return age_ / BossIntroDuration; }
+    float shotProgress() const;
     float cameraBlend() const;
     void begin();
     void update(float dt, bool skip);
@@ -40,6 +41,7 @@ public:
 private:
     float age_{BossIntroDuration};
     float skipAt_{-1.f};
+    float skipDuration_{};
 };
 
 struct Vec2 { float x{}, y{}; };

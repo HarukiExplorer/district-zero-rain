@@ -80,8 +80,22 @@ float smoothUnit(float value) {
     return t * t * (3.f - 2.f * t);
 }
 
+constexpr float CameraReturnTime = 1.80f;
+
+float smootherUnit(float t) {
+    t = std::clamp(t, 0.f, 1.f);
+    const float x = std::min(t,1.f-t);
+    const float eased = x*x*x*(10.f+x*(-15.f+6.f*x));
+    return t <= .5f ? eased : 1.f-eased;
+}
+
 float introCameraAt(float age) {
-    return smoothUnit(age / 1.05f) * smoothUnit(BossIntroDuration - age);
+    return smoothUnit(age / 1.05f) * smootherUnit((BossIntroDuration-age) / CameraReturnTime);
+}
+
+float inwardCameraSpeed(float age) {
+    const float t=std::clamp((BossIntroDuration-age)/CameraReturnTime,0.f,1.f);
+    return -30.f*t*t*(1.f-t)*(1.f-t)/CameraReturnTime;
 }
 
 Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
@@ -106,19 +120,37 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
 void BossIntro::begin() {
     age_ = 0.f;
     skipAt_ = -1.f;
+    skipDuration_ = 0.f;
 }
 
 void BossIntro::update(float dt, bool skip) {
-    if (skip && skipAt_ < 0.f && active()) skipAt_ = age_;
-    constexpr float returnTime = .42f;
-    const float speed = skipAt_ < 0.f ? 1.f : std::max(1.f, (BossIntroDuration - skipAt_) / returnTime);
+    if (skip && skipAt_ < 0.f && active()) {
+        const float arriving = 1.f - smoothUnit(progress() / .48f);
+        const float distance = std::max(introCameraAt(age_), arriving * .65f);
+        const float returnTime = std::lerp(.22f,.78f,distance);
+        // Once the natural shot will finish sooner, keep its existing motion.
+        if (BossIntroDuration-age_ > returnTime) {
+            skipAt_ = age_;
+            skipDuration_ = returnTime;
+        }
+    }
+    const float speed = skipAt_ < 0.f ? 1.f : (BossIntroDuration - skipAt_) / skipDuration_;
     age_ = std::min(BossIntroDuration, age_ + dt * speed);
 }
 
 float BossIntro::cameraBlend() const {
     if (skipAt_ < 0.f) return introCameraAt(age_);
-    const float remaining = (BossIntroDuration - age_) / (BossIntroDuration - skipAt_);
-    return introCameraAt(skipAt_) * smoothUnit(remaining);
+    const float u = (age_ - skipAt_) / (BossIntroDuration - skipAt_);
+    const float start = introCameraAt(skipAt_);
+    const float tangent = std::max(-3.f*start, inwardCameraSpeed(skipAt_)*skipDuration_);
+    // Hermite interpolation preserves inward velocity and settles at rest.
+    return start*(1.f-smoothUnit(u)) + tangent*u*(1.f-u)*(1.f-u);
+}
+
+float BossIntro::shotProgress() const {
+    if (skipAt_ < 0.f) return progress();
+    const float u = (age_ - skipAt_) / (BossIntroDuration - skipAt_);
+    return (skipAt_ + u*skipDuration_) / BossIntroDuration;
 }
 
 void Game::setFieldWidth(float width) {
