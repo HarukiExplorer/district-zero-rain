@@ -35,6 +35,8 @@ public:
     float progress() const { return age_ / BossIntroDuration; }
     float shotProgress() const;
     float cameraBlend() const;
+    float flightDistance() const { return flightDistance_; }
+    float flightSpeed() const;
     void begin();
     void update(float dt, bool skip);
 
@@ -42,6 +44,7 @@ private:
     float age_{BossIntroDuration};
     float skipAt_{-1.f};
     float skipDuration_{};
+    float flightDistance_{};
 };
 
 struct Vec2 { float x{}, y{}; };
