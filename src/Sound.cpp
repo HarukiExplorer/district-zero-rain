@@ -263,8 +263,9 @@ struct Sound::Impl {
         // the lens climbs and subsides beneath the first controllable shot.
         followLoop(FlybyDraft, engineLevel, audible ? .82f * depth * (.49f + .51f * depth) : 0.f,
                    .085f, audible ? .14f : .045f, dt);
-        followLoop(CanopyWake, wakeLevel, audible ? .30f * depth + .59f * returnSpeed : 0.f,
-                   .13f, audible ? .28f : .045f, dt);
+        const float wake = .30f * depth + .59f * returnSpeed * (.66f + .34f * depth);
+        followLoop(CanopyWake, wakeLevel, audible ? wake : 0.f,
+                   .13f, audible ? .14f * (1.f + depth) : .045f, dt);
     }
 
     void advanceMusic(const Game& game, float dt) {
