@@ -45,7 +45,8 @@ constexpr std::array<const char*, ClipCount> Files{
 };
 
 Clip composerTrack(const Game& game) {
-    if (!game.practice && (game.screen == Screen::Victory || game.finale > 0.f || game.epilogue)) {
+    if (!game.practice && game.sector == FinalSector &&
+        (game.screen == Screen::Victory || game.finale > 0.f || game.epilogue)) {
         switch (game.story.ending()) {
         case Ending::RollCall: return RollCallMusic;
         case Ending::Voices: return VoicesMusic;
@@ -71,7 +72,7 @@ Clip soundtrack(const Game& game) {
     case Screen::Playing:
     case Screen::Paused:
     case Screen::PracticeClear:
-        if (!game.practice && (game.finale > 0.f || game.epilogue)) return Sunrise;
+        if (!game.practice && game.sector == FinalSector && (game.finale > 0.f || game.epilogue)) return Sunrise;
         if (game.sector == FinalSector && game.bossPhase > 0)
             return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
         return CelticDanmaku;

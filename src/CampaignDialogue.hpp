@@ -2,18 +2,29 @@
 
 #include "StoryState.hpp"
 #include "Pilots.hpp"
+#include "DistrictBosses.hpp"
 
 #include <span>
 #include <string_view>
 
 namespace neon {
 
-enum class Speaker { Nagi, Ritsu, Iori, Sentinel, Kohaku, Shion };
+enum class Speaker { Nagi, Ritsu, Iori, Sentinel, Kohaku, Shion, Hound, Raven, Echo, Undertow };
 
 struct DialogueLine {
     Speaker speaker;
     std::string_view text;
 };
+
+inline constexpr int bossSpeakerSector(Speaker speaker) {
+    switch (speaker) {
+    case Speaker::Hound: return 1;
+    case Speaker::Raven: return 2;
+    case Speaker::Echo: return 3;
+    case Speaker::Undertow: return 4;
+    default: return 0;
+    }
+}
 
 inline constexpr std::string_view speakerName(Speaker speaker) {
     switch (speaker) {
@@ -23,6 +34,10 @@ inline constexpr std::string_view speakerName(Speaker speaker) {
     case Speaker::Sentinel: return "センチネル";
     case Speaker::Kohaku:   return pilotInfo(Pilot::Kohaku).name;
     case Speaker::Shion:    return pilotInfo(Pilot::Shion).name;
+    case Speaker::Hound:
+    case Speaker::Raven:
+    case Speaker::Echo:
+    case Speaker::Undertow: return bossFor(bossSpeakerSector(speaker)).name;
     }
     return {};
 }
@@ -31,40 +46,56 @@ namespace dialogue {
 using enum Speaker;
 
 inline constexpr DialogueLine oldQuarter[] {
-    {Ritsu, "凪、戻れ。避難完了の欄に署名したのは私だ。もう迎えに行く人間はいない。"},
+    {Ritsu, "凪、そこで止まれ。駅前の遮断機が下りた。『番犬』は私の署名がある限り、誰も通さない。"},
     {Nagi, "じゃあ、この音は何？　運転士がさっきから汽笛を鳴らしてる。"},
-    {Ritsu, "……七両目。昨日、私が空欄のまま通した車両だ。検問機はもう止められない。"},
-    {Nagi, "だったら踏切だけ下ろして。あの人たち、まだ帰る途中だよ。"},
+    {Hound, "避難完了。踏切内の車両はすべて無人です。遮断を続行します。"},
+    {Ritsu, "……七両目。昨日、私が空欄のまま通した車両だ。"},
+    {Nagi, "律、列車に青を。こいつはこっちを向いてる。今なら渡せる。"},
 };
 inline constexpr DialogueLine viaduct[] {
-    {Iori, "高架の電気を切る。潮門と列車を、一本の線じゃ支えきれない。"},
-    {Nagi, "甲斐さん、電池で行けるって。待って。誰かが車内放送のマイクを握ってる。"},
-    {Iori, "最後尾の発信灯だ。そばをゆっくり飛べば、声を機体に録れる。"},
-    {Nagi, "どうして知ってるの。……ううん、先に列車を渡そう。"},
+    {Iori, "分岐器の上を見ろ。『渡り鴉』が架線に爪を掛けた。あれが飛び立てば、列車の電気が落ちる。"},
+    {Nagi, "最後尾の灯は消えた。でも、まだ車輪の音がする。甲斐さん、そのまま走って。"},
+    {Raven, "最終便は通過済みです。架線を回収します。"},
+    {Nagi, "あの人たちが渡るまでは最終じゃない。伊織さん、線をもう少しだけ生かして。"},
+};
+inline constexpr DialogueLine viaductVoices[] {
+    viaduct[0],
+    {Nagi, "七両目から『聞こえますか』って。聞こえるよ。切らずに、そのまま話して。"},
+    viaduct[2],
+    {Iori, "……架線をあと一分だけ持たせる。その声、消さないでくれ。"},
 };
 inline constexpr DialogueLine relayDistrict[] {
     {Ritsu, "七両目の録音は空か。聖堂の名簿には、私の署名しか残ってない。"},
     {Nagi, "だったら私が証人になる。すぐ横を飛んだ。窓が人の息で曇ってた。"},
     {Ritsu, "……検問を開ける。空欄にあんたの名前は書かない。訂正するのも私の仕事だ。"},
-    {Nagi, "律、変電所にも人がいる。そこだけは空欄にしないで。"},
+    {Nagi, "塔の『反響』が空の乗車簿を送り続けてる。あの送信を止める。"},
+    {Echo, "最後に受理した名簿を再送します。零名。零名。"},
 };
 inline constexpr DialogueLine relayVoices[] {
     {Ritsu, "録音をもう一度。後ろで小さい声がする。『お母さん、次は私？』って。"},
     {Nagi, "マイクを順番に回してる。一人ずつ、自分の名前を言ってるんだ。"},
     {Ritsu, "私が消した一行に、こんなに……。凪、検問を開ける。録音は私にも預けて。"},
-    {Nagi, "最後の人まで聞いてね。私は変電所に向かう。"},
+    {Nagi, "最後の人まで聞いてね。塔の『反響』に、もう誰の声も上書きさせない。"},
+    relayDistrict[4],
 };
 inline constexpr DialogueLine tideworks[] {
-    {Iori, "榊さんは、手で潮門を閉めてる。列車が抜けたら聖堂は街を無人と見なす。電気が落ちるぞ。"},
-    {Nagi, "あの人を呼んで。自分の声で、まだここにいるって言ってもらう。"},
-    {Iori, "両手が離せない。返事なら、いつもレバーを二度叩く。点検灯に寄れば回線がつながる。"},
-    {Nagi, "そんな小さな音も、知ってる人には言葉なんだね。"},
+    {Iori, "『逆潮』のポンプが回り始めた。榊さんはまだ、その真下でレバーを握ってる。"},
+    {Nagi, "返事が聞こえない。伊織さん、入口の灯だけでも消さないで。"},
+    {Undertow, "点検者の退出を確認。排水を開始します。"},
+    {Nagi, "まだ誰も扉から出てない。ポンプを止める。"},
 };
 inline constexpr DialogueLine tideworksVoices[] {
-    {Iori, "七両目の最後の声、俺の娘だ。朝、仕事へ出るときはまだ寝てた。"},
-    {Nagi, "伊織さん、帰ったら続きを聞いてあげて。今は変電所につないで。"},
-    {Iori, "榊さんが手動で門を閉めてる。両手が離せないときは、レバーを二度叩く人だ。"},
-    {Nagi, "点検灯が生きてるうちに寄ってみる。列車の次は、あの人の番。"},
+    {Iori, "七両目の最後の声、俺の娘だ。……『逆潮』が榊さんの真上で排水を始める。凪、頼む。"},
+    tideworks[1], tideworks[2], tideworks[3],
+};
+inline constexpr DialogueLine tideworksGate[] {
+    tideworks[0],
+    {Nagi, "いま、レバーを二度叩いた。榊さんの手はまだそこにある。"},
+    tideworks[2],
+    {Nagi, "聞こえたよ、榊さん。手すりにつかまって。ポンプを止める。"},
+};
+inline constexpr DialogueLine tideworksBoth[] {
+    tideworksVoices[0], tideworksGate[1], tideworks[2], tideworksGate[3],
 };
 inline constexpr DialogueLine cathedral[] {
     {Sentinel, "最終列車、通過。零番街の在留者、零。潮門への送電を終了する。"},
@@ -139,9 +170,11 @@ inline constexpr std::span<const DialogueLine> dialogueFor(int scene, StoryState
     using namespace dialogue;
     switch (scene) {
     case 1: return oldQuarter;
-    case 2: return viaduct;
+    case 2: return story.carriageVoice ? std::span{viaductVoices} : std::span{viaduct};
     case 3: return story.carriageVoice ? std::span{relayVoices} : std::span{relayDistrict};
-    case 4: return story.carriageVoice ? std::span{tideworksVoices} : std::span{tideworks};
+    case 4:
+        if (story.gateLink) return story.carriageVoice ? std::span{tideworksBoth} : std::span{tideworksGate};
+        return story.carriageVoice ? std::span{tideworksVoices} : std::span{tideworks};
     case 5:
         if (story.carriageVoice && story.gateLink) return cathedralBoth;
         if (story.carriageVoice) return cathedralVoices;
@@ -165,12 +198,16 @@ inline constexpr DialogueLine pilotDialogueLine(int scene, StoryState story, Pil
         return {Speaker::Shion, "凪、後席の受信機をこっちへ。……いまの汽笛、二度目だけ少し長い。録音じゃない。人が鳴らしてる。"};
     }
     if (scene == 2 && index == 1) {
-        if (pilot == Pilot::Kohaku) return {Speaker::Kohaku, "この高架は足で覚えてる。電気が落ちても私が先を照らす。凪、車内放送を拾って。"};
-        return {Speaker::Shion, "車内放送のスイッチが入った。後ろの車両から。凪、この周波数を空けておいて。"};
+        if (pilot == Pilot::Kohaku) return {Speaker::Kohaku, story.carriageVoice ?
+            "七両目、聞こえるよ。昔の配達路を飛ぶから、うちの翼の灯についてきて。" :
+            "最後尾は霧の中か。この高架は足で覚えてる。電気が落ちても私が先を照らす。"};
+        return {Speaker::Shion, story.carriageVoice ?
+            "七両目からの声、記録した。次は架線を守る。凪、その周波数を空けておいて。" :
+            "車内放送は途切れたけど、架線にはまだ電気が来てる。凪、列車を見ていて。"};
     }
     if (scene == 3 && index == 3) {
-        if (pilot == Pilot::Kohaku) return {Speaker::Kohaku, "検問が開いた。律さん、次は変電所よ。私の配達帳には、あそこで荷物を受け取る人の名前がある。"};
-        return {Speaker::Shion, "変電所の回線にも人の息が乗ってる。律さん、そこはまだ名簿を閉じないで。"};
+        if (pilot == Pilot::Kohaku) return {Speaker::Kohaku, "『反響』を黙らせる。律さん、私の配達帳、まだ捨てないで。荷物を受け取った人の署名がある。"};
+        return {Speaker::Shion, "『反響』の送信に、人の息が埋もれてる。律さん、少しだけ塔を黙らせる。耳を澄ませて。"};
     }
     return original;
 }

@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
+#include "DistrictBosses.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -76,7 +77,7 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     case EnemyKind::Scout:  enemy.maxHp = 2 + sector; enemy.radius = 13.0f; break;
     case EnemyKind::Lancer: enemy.maxHp = 5 + sector * 2; enemy.radius = 17.0f; break;
     case EnemyKind::Relay:  enemy.maxHp = 10 + sector * 3; enemy.radius = 21.0f; break;
-    case EnemyKind::Boss:   enemy.maxHp = 450; enemy.radius = 41.0f; break;
+    case EnemyKind::Boss:   enemy.maxHp = bossFor(sector).hp; enemy.radius = 41.0f; break;
     }
     enemy.hp = enemy.maxHp;
     return enemy;
@@ -137,8 +138,6 @@ int Game::scene() const { return epilogue ? EpilogueScene : sector; }
 
 void Game::startPractice(int number) {
     startRun(std::clamp(number, 1, FinalSector), true);
-    screen = Screen::Playing;
-    sectorTime = RadioWindow - 1.0f;
 }
 
 void Game::startRun(int number, bool isPractice) {
@@ -159,16 +158,22 @@ void Game::startRun(int number, bool isPractice) {
 
 void Game::enterSector(int number) {
     sector = number;
-    screen = Screen::Dialogue;
+    screen = Screen::Playing;
     dialogueLine = 0;
     dialogueAge = 0.0f;
     sectorTime = 0.0f;
+    bossPhase = 0;
+    phaseBreak = bossPhaseTime_ = bossDriftPhase_ = 0.0f;
+    finale = nextBlast_ = 0.0f;
+    epilogue = false;
+    wreck = {};
     signal = {};
     signalGrace_ = 0.0f;
     signalReceived_ = false;
     formation_ = 0;
     nextFormation_ = RadioWindow;
     volleysUntilSupport_ = 0;
+    fireTimer_ = 0.0f;
     enemies.clear();
     bullets.clear();
     shots.clear();
@@ -181,6 +186,31 @@ void Game::enterSector(int number) {
         player.bombs = std::min(player.bombs + 1, 3);
         events.push_back({EventKind::SectorChange, player.pos});
     }
+}
+
+void Game::beginBossDialogue() {
+    screen = Screen::Dialogue;
+    dialogueLine = 0;
+    dialogueAge = 0.0f;
+    enemies.clear();
+    bullets.clear();
+    shots.clear();
+    powerItems.clear();
+    signal = {};
+    bombFlash = 0.0f;
+    player.resetGrazeChain();
+    player.firing = player.focused = false;
+}
+
+void Game::launchBoss() {
+    screen = Screen::Playing;
+    bossPhase = 1;
+    phaseBreak = 1.9f;
+    player.invulnerable = std::max(player.invulnerable, phaseBreak);
+    fireTimer_ = 0.0f;
+    const float center = fieldWidth * 0.5f;
+    enemies.push_back(makeEnemy(EnemyKind::Boss, {center, -60.0f}, 0, sector));
+    events.push_back({EventKind::BossPhase, {center, 100.0f}});
 }
 
 void Game::update(float dt, const Input& input) {
@@ -219,7 +249,7 @@ void Game::update(float dt, const Input& input) {
                 screen = Screen::Victory;
                 events.push_back({EventKind::Victory, player.pos});
             } else {
-                screen = Screen::Playing;
+                launchBoss();
             }
         }
         return;
@@ -241,7 +271,8 @@ void Game::update(float dt, const Input& input) {
     for (auto& e : enemies) e.impactSent = false;
     // A slow render frame still runs small collision steps. Ignore time lost to a suspended window.
     float remaining = std::clamp(dt, 0.0f, 0.25f);
-    while (remaining > 0.000001f && screen == Screen::Playing) {
+    const int currentSector = sector;
+    while (remaining > 0.000001f && screen == Screen::Playing && sector == currentSector) {
         const float step = std::min(remaining, 1.0f / 60.0f);
         advance(step, input);
         remaining -= step;
@@ -264,6 +295,10 @@ void Game::finishFinale() {
     player.firing = player.focused = false;
     if (practice) {
         finishPractice();
+        return;
+    }
+    if (sector < FinalSector) {
+        enterSector(sector + 1);
         return;
     }
     epilogue = true;
@@ -294,19 +329,12 @@ void Game::advance(float dt, const Input& input) {
             return;
         }
     }
-    if (sector < FinalSector && sectorTime >= SectorDuration) {
-        if (practice) finishPractice();
-        else enterSector(sector + 1);
-        return;
-    }
-    if (sector < FinalSector && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f)
-        spawnFormation();
-    if (sector == FinalSector && bossPhase == 0 && sectorTime >= RadioWindow) {
-        bossPhase = 1;
-        bossPhaseTime_ = 0.0f;
-        phaseBreak = 1.9f;
-        enemies.push_back(makeEnemy(EnemyKind::Boss, {fieldWidth * 0.5f, -60.0f}, 0, sector));
-        events.push_back({EventKind::BossPhase, {fieldWidth * 0.5f, 100.0f}});
+    if (bossPhase == 0) {
+        if (sectorTime >= SectorDuration) {
+            beginBossDialogue();
+            return;
+        }
+        if (sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f) spawnFormation();
     }
 
     phaseBreak = std::max(0.0f, phaseBreak - dt);
@@ -520,7 +548,7 @@ void Game::spawnFormation() {
             break;
         }
         nextFormation_ += 2.55f;
-    } else {
+    } else if (sector == 4) {
         // A switching relay closes the floodgate. Learn its single clear lane
         // before crossing the flanking guns and the cathedral's double gates.
         switch (wave % 4) {
@@ -542,6 +570,21 @@ void Game::spawnFormation() {
             break;
         }
         nextFormation_ += 3.15f;
+    } else {
+        // Cathedral escorts rotate in shifts: a relay holds one side while
+        // the next formation leaves a lane through the other half of the nave.
+        switch (wave % 3) {
+        case 0:
+            spawn(EnemyKind::Relay, 240.0f + side * 105.0f, -26.0f, 0);
+            wedge(240.0f - side * 105.0f, 3);
+            break;
+        case 1:
+            spawn(EnemyKind::Lancer, 116.0f, -30.0f, 0);
+            spawn(EnemyKind::Lancer, 364.0f, -88.0f, 1);
+            break;
+        case 2: wedge(240.0f, 7); break;
+        }
+        nextFormation_ += 2.9f;
     }
 }
 
@@ -622,8 +665,39 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                       {count / 2, BulletKind::Diamond, -twist, Tau / (count / 2), 93.0f + sector * 5.0f});
     }
     case EnemyKind::Boss:
+        if (sector == 1) {
+            // The checker locks its searchlight on the pilot, then sweeps one lane across.
+            const float sweep = n % 3 == 0 ? 0.0f : (n % 3 == 1 ? 0.20f : -0.20f);
+            return radial(AttackPattern::Fan, BulletKind::Needle, 7, aim + sweep, 0.15f, 158.0f,
+                          n % 3 == 2 ? 1.38f : 0.92f);
+        }
+        if (sector == 2) {
+            // Two wing banks rake opposite sides of the railway at different speeds.
+            const float bank = n % 2 == 0 ? 0.35f : -0.35f;
+            return radial(AttackPattern::Fan, BulletKind::Diamond, 6, aim + bank, 0.14f, 184.0f, 1.02f,
+                          {6, BulletKind::Needle, aim - bank, 0.14f, 138.0f});
+        }
+        if (sector == 3) {
+            // Broadcast a rotating ring. The second phase sends back a slower counter-rotating echo.
+            const float twist = n * 0.21f;
+            const VolleyRays echo = bossPhase == 2 ?
+                VolleyRays{10, BulletKind::Diamond, -twist + 0.18f, Tau / 10, 98.0f} : VolleyRays{};
+            return radial(AttackPattern::Ring, BulletKind::Orb, 18, twist, Tau / 18, 139.0f,
+                          bossPhase == 2 ? 0.80f : 1.02f, echo);
+        }
+        if (sector == 4) {
+            // The sluice alternates marked gates with a pressure burst while the player crosses.
+            if (n % 2 == 1)
+                return radial(AttackPattern::Fan, BulletKind::Orb, bossPhase == 2 ? 11 : 7,
+                              aim, 0.17f, 152.0f, 1.30f);
+            const float halfGap = std::min(bossPhase == 2 ? 69.f : 85.f, fieldWidth * 0.35f);
+            const float offset = n == 0 ? 0.0f : (n % 4 == 0 ? -72.0f : 72.0f);
+            const float gate = std::clamp(player.pos.x + offset, halfGap, fieldWidth - halfGap);
+            return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0, gate, halfGap, 0,
+                    duration, bossPhase == 2 ? 165.f : 145.f, 1.35f, {}, bossPhase};
+        }
         if (bossPhase == 1) {
-            const float interval = n % 4 == 3 ? 1.08f : 0.74f;
+            const float interval = n % 4 == 3 ? 1.08f : 0.68f;
             if (n % 2 == 0)
                 return radial(AttackPattern::Fan, BulletKind::Needle, 9, aim, 0.15f, 183.0f, interval,
                               {6, BulletKind::Orb, aim, 0.23f, 126.0f});
@@ -633,13 +707,13 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         if (bossPhase == 2) {
             // A fast clockwise spiral crosses a slower counter-clockwise spiral.
             const float twist = 0.13f * n;
-            return radial(AttackPattern::Ring, BulletKind::Diamond, 18, twist, Tau / 18.0f, 151.0f,
+            return radial(AttackPattern::Ring, BulletKind::Diamond, 20, twist, Tau / 20.0f, 151.0f,
                           n % 8 == 7 ? 1.0f : 0.46f,
-                          {14, BulletKind::Orb, -twist + 0.19f, Tau / 14.0f, 108.0f});
+                          {16, BulletKind::Orb, -twist + 0.19f, Tau / 16.0f, 108.0f});
         }
         if (n % 2 != 0)
-            return radial(AttackPattern::Fan, BulletKind::Needle, 7, aim, 0.18f, 182.0f, 1.10f,
-                          {11, BulletKind::Orb, Pi * 0.5f, 0.22f, 122.0f});
+            return radial(AttackPattern::Fan, BulletKind::Needle, 9, aim, 0.16f, 182.0f, 1.0f,
+                          {13, BulletKind::Orb, Pi * 0.5f, 0.19f, 122.0f});
         const float gateX = fieldWidth * 0.5f + std::min(190.0f, fieldWidth * 0.18f) * std::sin(bossPhaseTime_ * 0.42f);
         return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gateX, 64.0f, 0.0f,
                 duration, 158.0f, 1.10f, {}, 2};
@@ -680,9 +754,10 @@ void Game::damageEnemy(Enemy& e, int damage) {
     if (e.hp <= 0 || (e.kind == EnemyKind::Boss && phaseBreak > 0.0f)) return;
     e.hp -= damage;
     e.flash = 0.07f;
-    if (e.kind == EnemyKind::Boss && bossPhase < 3) {
-        const int threshold = e.maxHp * (3 - bossPhase) / 3;
-        if (e.hp <= threshold) {
+    if (e.kind == EnemyKind::Boss) {
+        const int phases = bossFor(sector).phases;
+        const int threshold = e.maxHp * (phases - bossPhase) / phases;
+        if (bossPhase < phases && e.hp <= threshold) {
             e.hp = threshold;
             ++bossPhase;
             player.resetGrazeChain();
@@ -714,7 +789,8 @@ void Game::damageEnemy(Enemy& e, int damage) {
         bullets.clear();
         powerItems.clear();
         player.resetGrazeChain();
-        if (!practice) player.score += 10000 + 1000 * player.lives;
+        if (!practice)
+            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : 1200 * sector;
         finale = BossFinale;
         wreck = e.pos;
         nextBlast_ = 0.2f;

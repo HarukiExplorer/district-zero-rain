@@ -24,7 +24,7 @@ inline constexpr float GrazeWindow = 2.0f;
 inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
-inline constexpr float BossFinale = 3.0f;      // Seconds the Sentinel takes to break apart.
+inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
 
 struct Vec2 { float x{}, y{}; };
 
@@ -133,15 +133,15 @@ public:
     Player player{};
     StoryState story{};
     SignalObjective signal{};
-    int sector{1};             // Four districts, then the Sentinel's cathedral.
+    int sector{1};
     int startSector{1};        // Chosen on the title and kept across retries.
     int dialogueLine{};        // Zero-based index into dialogueFor(scene(), story).
     float dialogueAge{};       // Seconds the current line has been shown.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
-    float finale{};            // Counts down from BossFinale while the Sentinel breaks apart.
-    Vec2 wreck{};              // Where the Sentinel fell.
+    float finale{};            // Counts down after a sector boss is defeated.
+    Vec2 wreck{};
     int scene() const;         // Conversation shown on the dialogue screen.
-    int bossPhase{};           // 0 until boss, then 1..3
+    int bossPhase{};           // 0 during the approach and pre-boss dialogue.
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<Enemy> enemies;
     std::vector<EnemyBullet> bullets;
@@ -160,6 +160,8 @@ private:
 
     void startRun(int number, bool isPractice);
     void enterSector(int number);
+    void beginBossDialogue();
+    void launchBoss();
     void finishFinale();
     void finishPractice();
     void advance(float dt, const Input& input);
