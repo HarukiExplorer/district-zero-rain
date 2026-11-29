@@ -19,6 +19,7 @@ public:
     void initialize(Tsukino::ECS::Scene& scene);
     void onEvent(const Event& event);
     void setHover(MenuCommand command);
+    void setLevels(int music, int effects);
     void draw(const Game& game, float realDeltaSeconds, int bestScore, bool muted = false);
 
 private:

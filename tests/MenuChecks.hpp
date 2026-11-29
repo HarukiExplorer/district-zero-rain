@@ -20,8 +20,8 @@ inline void checkMenuGeometry() {
             if (x < 0 || x >= w || y < 0 || y >= h) throw std::runtime_error("Menu button outside the screen");
             return menuAt(screen, x, y, w, h, practice);
         };
-        if (hit(Screen::Title, base, LaunchButton) != Command::Launch ||
-            hit(Screen::Title, base, PracticeButton) != Command::OpenPractice)
+        if (hit(Screen::Title, select, LaunchButton) != Command::Launch ||
+            hit(Screen::Title, select, PracticeButton) != Command::OpenPractice)
             throw std::runtime_error("Title activities share an input target");
         for (int i = 1; i <= FinalSector; ++i) {
             if (practiceStageFor(hit(Screen::PracticeSelect, select, practiceRow(i))) != i)

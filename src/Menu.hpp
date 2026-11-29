@@ -62,7 +62,7 @@ inline MenuViewport pauseViewport(int width, int height) {
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::Title || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
         (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
