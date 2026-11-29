@@ -3,6 +3,7 @@
 #include "DistrictBosses.hpp"
 #include "Game.hpp"
 #include "FlightCinematic.hpp"
+#include "InterceptorFlight.hpp"
 #include "FlightLayout.hpp"
 #include "Menu.hpp"
 #include "PilotPreview.hpp"
@@ -155,6 +156,9 @@ struct Presentation::Impl {
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
     FlightCamera camera;
+    std::shared_ptr<Tsukino::Renderer::PipelineState> airframePipeline;
+    Tsukino::Renderer::BufferHandle airframeConstants;
+    Tsukino::Renderer::MeshBuffer airframeMesh{};
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadeDepthPipeline;
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
     Tsukino::Renderer::BufferHandle facadeConstants;
@@ -196,6 +200,7 @@ struct Presentation::Impl {
         if (resources && atlas.IsValid()) resources->DestroyTexture(atlas);
         if (resources && rainConstants.IsValid()) resources->DestroyBuffer(rainConstants);
         if (resources && facadeConstants.IsValid()) resources->DestroyBuffer(facadeConstants);
+        if (resources && airframeConstants.IsValid()) resources->DestroyBuffer(airframeConstants);
     }
 
     void loadArtwork(Art id,const char* name,const Tsukino::Core::Path& assetRoot) {
@@ -269,6 +274,16 @@ struct Presentation::Impl {
             if (facadeDepthPipeline && facadePipeline) {
                 facadeConstants=resources->CreateUserConstantBuffer(sizeof(float)*36);
                 for (int i=0;i<FinalSector;++i) facades[i]=resources->CreateMesh(districtArchitecture(i+1));
+            }
+        }
+        const auto airVS=shader("InterceptorFlight.vs.sc"),airPS=shader("InterceptorFlight.ps.sc");
+        if(airVS && airPS) {
+            airframePipeline=resources->GetPipelineFactory()->Create(*airVS,*airPS,
+                Tsukino::GraphicsCommon::VertexFormat::PositionNormalUV,Tsukino::Renderer::DepthMode::ReadWrite,
+                Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
+            if(airframePipeline) {
+                airframeConstants=resources->CreateUserConstantBuffer(sizeof(float)*36);
+                airframeMesh=resources->CreateMesh(interceptorAirframe());
             }
         }
         quads.reserve(4000);
@@ -440,7 +455,10 @@ struct Presentation::Impl {
     void warning(const Enemy& enemy,float width);
     void syncLamp(const Game& game);
     void interceptor(const Game& game);
+    void drawAirframe(const Game& game,float alpha,float squeeze,int nozzle);
+    void projectShipEffects(std::size_t first,Vec2 centre,float altitude);
     bool atmosphere(const Game& game, Art background,const FlightRect& bounds);
+    void flightSpray(const Game& game);
     void projectActor(std::size_t first,Vec2 centre,float altitude);
     void modal(const Game& game,int best);
     void districtCard(const Game& game);
@@ -1284,10 +1302,67 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
     shape(art::Needle,x,y,6+14*u,1.7f,pigment,glow);
 }
+void Presentation::Impl::projectShipEffects(std::size_t first,Vec2 centre,float altitude) {
+    for(auto i=first;i<quads.size();++i) {
+        auto& q=quads[i];
+        const Vec2 p{(q.x-originX)/zoom,(q.y-originY)/zoom};
+        const float cs=std::cos(q.rotation),sn=std::sin(q.rotation);
+        // Use the same rolled deck plane as the airframe, including each
+        // nozzle's height. Projecting the long axis keeps a jet attached
+        // through a steep chase angle without tilting the whole sprite batch.
+        const auto project=[&](Vec2 point,Vec2& result) {
+            const float dx=point.x-centre.x,dy=point.y-centre.y;
+            const float localX=dx*std::cos(bank)+dy*std::sin(bank);
+            float scale{};
+            return camera.project(point,altitude+localX*std::sin(bank)*.65f,result,scale);
+        };
+        Vec2 sc,ex,ey;
+        if(!project(p,sc) || !project({p.x+cs,p.y+sn},ex) || !project({p.x-sn,p.y+cs},ey)) {
+            q.color[3]=0; continue;
+        }
+        ex={ex.x-sc.x,ex.y-sc.y}; ey={ey.x-sc.x,ey.y-sc.y};
+        float sx=std::hypot(ex.x,ex.y),sy=std::hypot(ey.x,ey.y);
+        const float area=std::abs(ex.x*ey.y-ex.y*ey.x);
+        if((q.source.right-q.source.left)*q.scaleX >= (q.source.bottom-q.source.top)*q.scaleY) {
+            q.rotation=std::atan2(ex.y,ex.x);
+            sy=area/std::max(.0001f,sx);
+        } else {
+            q.rotation=std::atan2(-ey.x,ey.y);
+            sx=area/std::max(.0001f,sy);
+        }
+        q.x=sc.x; q.y=sc.y; q.scaleX*=sx/zoom; q.scaleY*=sy/zoom;
+    }
+}
+
+void Presentation::Impl::drawAirframe(const Game& game,float alpha,float squeeze,int nozzle) {
+    const auto& frame=camera.frame;
+    const float w=static_cast<float>(context->window->GetWidth()),h=static_cast<float>(context->window->GetHeight());
+    const auto heat=color(nozzle,1);
+    std::array<float,36> values{
+        frame.x*2/w-1,1-frame.y*2/h,frame.width*2/w,-frame.height*2/h,
+        game.player.pos.x-game.fieldWidth*.5f,FieldHeight*.5f-game.player.pos.y,std::cos(bank),std::sin(bank),
+        squeeze,std::clamp(game.bossIntro.flightSpeed()/175.f,0.f,1.f),alpha,40.f,
+        float(heat.x),float(heat.y),float(heat.z),0
+    };
+    camera.pack(values.data()+16);
+    resources->UpdateUserConstantBuffer(airframeConstants,values.data(),sizeof(values));
+    auto& queue=context->renderer->GetDrawQueue();
+    auto& metal=queue.AllocMaterial();
+    metal.SetPipeline(airframePipeline.get()); metal.SetTexture(artImages[Ship].texture);
+    metal.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
+    Tsukino::Renderer::DrawCommand cmd{};
+    cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
+    cmd.sortOrder=layer++; cmd.transform=Tsukino::Core::Math::matrix::identity();
+    cmd.mesh=&airframeMesh; cmd.material=&metal; cmd.userConstantBuffer=airframeConstants;
+    cmd.hasClipRect=true; cmd.clipRect=clipRect(frame); queue.Push(cmd);
+}
+
 void Presentation::Impl::interceptor(const Game& g) {
     const auto& player=g.player;
     if(player.lives<=0) return;
     const auto pos=player.pos;
+    const bool spatial=camera.blend>0 && airframeMesh.gpu && airframeConstants.IsValid() && artImages[Ship].texture.IsValid();
+    auto marks=quads.size();
     const float t=g.elapsed+cinematicRainTime, step=t-lastFlyTime;
     if(lastFlyTime<0 || step<0 || step>.18f || g.fieldWidth!=lastFieldWidth) {
         bank=0;
@@ -1312,11 +1387,12 @@ void Presentation::Impl::interceptor(const Game& g) {
     const float alpha=std::lerp(1.f,.64f+.36f*wave(t*17),shield);
     const float burn=.68f+.19f*wave(t*40.f)+.13f*wave(t*57.f);
     const float power=player.focused?.64f:1.f;
+    const float boost=spatial?std::clamp(g.bossIntro.flightSpeed()/175.f,0.f,1.f):0.f;
     const int nozzle=g.pilot==Pilot::Nagi?ArcBlue:static_cast<int>(pilotInfo(g.pilot).accent);
     const float thrust=std::min(1.f,std::hypot(exhaustDrift.x,exhaustDrift.y));
     for(int side:{-1,1}) {
-        const float spread=6.8f*side;
-        const float plume=(17.f+9.f*burn+11.f*thrust)*power;
+        const float spread=std::lerp(6.8f,5.75f,spatial?camera.blend:0.f)*side;
+        const float plume=(17.f+9.f*burn+11.f*thrust+13.f*boost)*power;
         const auto outlet=port(spread,14);
         const auto bend=port(spread,16+plume*.65f);
         const Vec2 tip{bend.x-24*exhaustDrift.x,bend.y+plume*(.66f-.55f*exhaustDrift.y)};
@@ -1325,13 +1401,20 @@ void Presentation::Impl::interceptor(const Game& g) {
         const auto diffusion=port(spread,14.f+plume*.37f);
         const auto flame=port(spread,13.f+plume*.40f);
         const auto core=port(spread,15.f);
-        shape(art::Halo,diffusion.x,diffusion.y,13.f,plume*1.55f,g.pilot==Pilot::Nagi?0x188db8:nozzle,.43f*alpha,bank);
+        shape(art::Halo,diffusion.x,diffusion.y,13.f+3.f*boost,plume*1.55f,g.pilot==Pilot::Nagi?0x188db8:nozzle,(.43f+.12f*boost)*alpha,bank);
         shape(art::Needle,flame.x,flame.y,5.0f,plume,nozzle,.82f*alpha,bank);
         shape(art::Needle,core.x,core.y,2.6f,10.f,0xedfffb,.98f*alpha,bank);
     }
     const float squeeze=1.f-.40f*std::abs(bank);
-    fitArt(Ship,art::Fighter,pos.x+2,pos.y+4,45,48,.43f*alpha,bank,squeeze,Ink);
-    fitArt(Ship,art::Fighter,pos.x,pos.y,45,48,alpha,bank,squeeze);
+    fitArt(Ship,art::Fighter,pos.x+2,pos.y+4,45,48,.43f*alpha*(spatial?1.f-camera.blend:1.f),bank,squeeze,Ink);
+    if(spatial) {
+        projectShipEffects(marks,pos,40.f);
+        flush(&camera.frame);
+        drawAirframe(g,alpha,squeeze,nozzle);
+        marks=quads.size();
+    } else {
+        fitArt(Ship,art::Fighter,pos.x,pos.y,45,48,alpha,bank,squeeze);
+    }
     if (player.firing && gunFlare>0) {
         const float f=gunFlare/.095f;
         for(int side:{-1,1}) {
@@ -1352,6 +1435,8 @@ void Presentation::Impl::interceptor(const Game& g) {
                  pos.x+23*std::cos(a),pos.y+23*std::sin(a),1.2f,Ice);
         }
     }
+    if(spatial) projectShipEffects(marks,pos,40.f);
+    else projectActor(marks,pos,40.f);
 }
 
 bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRect& bounds) {
@@ -1377,7 +1462,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     if (atYard) {
         camera.pack(values.data()+16);
         values[32]=static_cast<float>(g.sector);
-        values[33]=yardCameraTravel(g.sectorTime);
+        values[33]=yardCameraTravel(g.sectorTime)+g.bossIntro.flightDistance();
         values[18]+=values[33]; // Both mesh projection and ground rays use this absolute camera.
         values[34]=artImages[DistantSkyline].texture.IsValid()?1.f:0.f;
         values[35]=bounds.width/bounds.height;
@@ -1426,6 +1511,28 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         queue.Push(cmd);
     }
     return true;
+}
+
+void Presentation::Impl::flightSpray(const Game& game) {
+    const float boost=game.bossIntro.flightSpeed()/175.f;
+    if (boost<=0.f || camera.blend<=0.f) return;
+    // A short exposure of suspended rain along our direction of travel.
+    // The drops are fixed in the same horizontal coordinate system as the
+    // piers, so their apparent speed naturally depends on their distance.
+    for (int i=0;i<28;++i) {
+        const float x=(i%2==0?-1.f:1.f)*(54.f+(i*47)%174);
+        const float z=-410.f+(i*193)%1073-game.bossIntro.flightDistance();
+        const float fall=std::fmod(cinematicRainTime*.71f+i*.173f,1.f);
+        const float y=12.f+109.f*(1.f-fall);
+        const Vec2 ground{game.fieldWidth*.5f+x,FieldHeight*.5f-z};
+        Vec2 head,tail;
+        float scale;
+        if (!camera.project(ground,y,head,scale) ||
+            !camera.project({ground.x,ground.y+boost*16.f},y+6.f,tail,scale)) continue;
+        const float opacity=boost*camera.blend*std::min(1.f,6.f*std::min(fall,1.f-fall));
+        line((head.x-originX)/zoom,(head.y-originY)/zoom,
+             (tail.x-originX)/zoom,(tail.y-originY)/zoom,.95f,Ice,.35f*opacity);
+    }
 }
 
 void Presentation::Impl::projectActor(std::size_t first,Vec2 centre,float altitude) {
@@ -1519,6 +1626,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     launch(g);
     syncLamp(g);
 
+    if (filming) flightSpray(g);
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
@@ -1547,20 +1655,22 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const auto ground=quads.size();
         shape(art::Halo,p.pos.x,p.pos.y,44.f,15.f,Ink,.52f*camera.blend);
         projectActor(ground,p.pos,0);
-        // Engine wash falls behind the camera-facing sprite in actual depth.
-        // Its two nozzle anchors stay attached even as the lens banks.
-        Vec2 shipScreen;
-        float shipScale;
-        if (camera.project(p.pos,40.f,shipScreen,shipScale)) {
+        // Trace world-space wake from each aft outlet into the slipstream.
+        {
+            const float boost=std::clamp(g.bossIntro.flightSpeed()/175.f,0.f,1.f);
             for (int side:{-1,1}) {
-                Vec2 last{shipScreen.x+side*6.8f*shipScale,shipScreen.y+15.f*shipScale};
+                const float dx=side*5.75f;
+                const Vec2 outlet{p.pos.x+dx*std::cos(bank)-13.35f*std::sin(bank),
+                                  p.pos.y+dx*std::sin(bank)+13.35f*std::cos(bank)};
+                Vec2 last; float scale;
+                if(!camera.project(outlet,40.12f+dx*std::sin(bank)*.65f,last,scale)) continue;
                 for (int i=1;i<=4;++i) {
                     Vec2 next; float nextScale;
                     const float u=i*.25f;
                     const float curl=std::sin(cinematicRainTime*4.8f-u*4.5f+side)*3.7f*u;
-                    if (!camera.project({p.pos.x+side*(7.f+u*8.f)+curl,p.pos.y+16.f+u*100.f},
+                    if (!camera.project({p.pos.x+side*(7.f+u*8.f)+curl,p.pos.y+16.f+u*(76.f+59.f*boost)},
                                         40.f-24.f*u,next,nextScale)) break;
-                    const float a=camera.blend*(1.12f-u);
+                    const float a=camera.blend*(1.12f-u)*(.65f+.45f*boost);
                     const float x=(last.x-originX)/zoom,y=(last.y-originY)/zoom;
                     const float xx=(next.x-originX)/zoom,yy=(next.y-originY)/zoom;
                     line(x,y,xx,yy,5.8f*(1.2f-u),shotInk,.17f*a);
@@ -1570,9 +1680,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
     }
-    const auto aircraft=quads.size();
     interceptor(g);
-    projectActor(aircraft,p.pos,40.f);
     // Keep hostile cores on top of ship art, fire and explosions even in dense patterns.
     for(const auto& e:effects) {
         if (filming && e.type==EventKind::BossPhase) continue;
