@@ -111,8 +111,8 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
         face({l,y+py,z+pz},{l,yy+py,zz+pz},{r,yy+py,zz+pz},{r,y+py,z+pz},{0,ny,nz},length,width);
         face({r,y-py,z-pz},{r,yy-py,zz-pz},{l,yy-py,zz-pz},{l,y-py,z-pz},{0,-ny,-nz},length,width);
     };
-    // Back-to-front rows and rear buildings first: the overlay doesn't share
-    // the main scene's depth buffer. Back-facing facades are culled in shader.
+    // Each row owns a 138-unit lot. Keep the tower and its signs behind the
+    // full footprint of the railway or street frontage, including roof caps.
     for (int row=12; row>=0; --row) {
         for (int side : {-1,1}) {
             const unsigned key=static_cast<unsigned>(row*73+(side+2)*19+sector*37);
@@ -120,11 +120,12 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
             building=static_cast<int>(seed%63);
             const float z=-330.f+row*138.f;
             const float x=side*(148.f+float((seed>>7)%42));
-            const float towerX=side*(216.f+float((seed>>3)%128));
-            const float towerZ=z+float((seed>>6)%69)-20.f;
             const float tall=57.f+float((seed>>5)%155);
             const float towerW=45.f+float((seed>>9)%74);
             const float towerD=52.f+float((seed>>4)%70);
+            const float frontageEdge=sector==2 ? (side<0?153.f:174.f)+23.f : std::abs(x)+33.f;
+            const float towerX=side*std::max(216.f+float((seed>>3)%128),frontageEdge+15.f+towerW*.5f);
+            const float towerZ=z+float((seed>>6)%17)-8.f;
             if (seed%6!=0) {
                 const int finish=seed%3==1?1:0;
                 box(finish,towerX,0,towerZ,towerW,tall*.69f,towerD);
@@ -132,11 +133,11 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                 box(3,towerX+side*6,tall,towerZ+5,towerW*.79f,3,towerD*.81f);
                 box(1,towerX+side*11,tall+3,towerZ+10,towerW*.31f,9,towerD*.29f);
                 if (seed%4==0) box(2,towerX,tall+3,towerZ,2,34,2);
-                if (seed%3==0) box(4,towerX-side*towerW*.51f,tall*.16f,towerZ-17,3,tall*.35f,12);
+                if (seed%3==0) box(4,towerX-side*(towerW*.5f+1.5f),tall*.16f,towerZ-17,3,tall*.35f,12);
             }
             if (sector==2) {
                 const float track=side*(side<0?153.f:174.f), deck=side<0?51.f:67.f;
-                box(1,track,0,z,16,deck-3,16);
+                box(1,track,0,z,16,deck-7,16);
                 box(2,track,deck-7,z,46,7,14);
                 box(3,track,deck,z,38,6,138);
                 box(2,track-side*23,deck-5,z,6,3,138);

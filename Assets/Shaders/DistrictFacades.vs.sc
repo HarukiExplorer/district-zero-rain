@@ -14,7 +14,9 @@ void main()
                           dot(d,u_user0[6].xyz)/u_user0[6].w);
     vec2 extent = vec2(u_user0[0].z, -u_user0[0].w)*0.5;
     vec2 centre = u_user0[0].xy + u_user0[0].zw*0.5;
-    gl_Position = vec4(centre*depth + projected*extent, depth-1.0, depth);
+    // Tsukino clears depth to zero and uses reverse Z. Near surfaces have
+    // the largest value after the perspective divide (near / view depth).
+    gl_Position = vec4(centre*depth + projected*extent, 4.0, depth);
     v_worldPos=world;
     v_normal=a_normal;
     v_texcoord0=a_texcoord0;

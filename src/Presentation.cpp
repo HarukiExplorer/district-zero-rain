@@ -155,6 +155,7 @@ struct Presentation::Impl {
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
     FlightCamera camera;
+    std::shared_ptr<Tsukino::Renderer::PipelineState> facadeDepthPipeline;
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
     Tsukino::Renderer::BufferHandle facadeConstants;
     std::array<Tsukino::Renderer::MeshBuffer,FinalSector> facades{};
@@ -254,11 +255,15 @@ struct Presentation::Impl {
         else
             Tsukino::Core::Log::Warn("RainGlass: city rain pipeline unavailable. Drawing the original district artwork.");
         const auto facadeVS=shader("DistrictFacades.vs.sc"), facadePS=shader("DistrictFacades.ps.sc");
-        if (facadeVS && facadePS) {
+        const auto facadeDepthPS=shader("FacadeDepth.ps.sc");
+        if (facadeVS && facadePS && facadeDepthPS) {
+            facadeDepthPipeline=resources->GetPipelineFactory()->Create(*facadeVS,*facadeDepthPS,
+                Tsukino::GraphicsCommon::VertexFormat::PositionNormalUV,Tsukino::Renderer::DepthMode::ReadWrite,
+                Tsukino::Renderer::BlendMode::DepthOnly,Tsukino::Renderer::CullMode::None);
             facadePipeline=resources->GetPipelineFactory()->Create(*facadeVS,*facadePS,
-                Tsukino::GraphicsCommon::VertexFormat::PositionNormalUV,Tsukino::Renderer::DepthMode::None,
+                Tsukino::GraphicsCommon::VertexFormat::PositionNormalUV,Tsukino::Renderer::DepthMode::EqualReadOnly,
                 Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
-            if (facadePipeline) {
+            if (facadeDepthPipeline && facadePipeline) {
                 facadeConstants=resources->CreateUserConstantBuffer(sizeof(float)*36);
                 for (int i=0;i<FinalSector;++i) facades[i]=resources->CreateMesh(districtArchitecture(i+1));
             }
@@ -1353,13 +1358,19 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         values[34]=painted?1.f:0.f;
         values[35]=painted?static_cast<float>(facadeSheet.area.right)/facadeSheet.area.bottom:1.f;
         resources->UpdateUserConstantBuffer(facadeConstants,values.data(),sizeof(values));
+        // Fade the visible city surface as a whole. Blending every layer lets
+        // the windows behind a nearer facade shine through it during the tilt.
+        auto& silhouette=queue.AllocMaterial();
+        silhouette.SetPipeline(facadeDepthPipeline.get());
+        cmd.sortOrder=layer++; cmd.material=&silhouette; cmd.mesh=&facades[district];
+        cmd.userConstantBuffer=facadeConstants;
+        queue.Push(cmd);
         auto& surfaces=queue.AllocMaterial();
         surfaces.SetPipeline(facadePipeline.get());
         surfaces.SetTexture(painted?facadeSheet.texture:img.texture);
         surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,img.texture);
         surfaces.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
-        cmd.sortOrder=layer++; cmd.material=&surfaces; cmd.mesh=&facades[district];
-        cmd.userConstantBuffer=facadeConstants;
+        cmd.material=&surfaces;
         queue.Push(cmd);
     }
     return true;
