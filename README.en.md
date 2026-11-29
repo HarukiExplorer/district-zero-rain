@@ -10,6 +10,8 @@ In-game menus and dialogue are in Japanese.
 
 ![A pilot in a red jacket looks out over the city from a rain-soaked cockpit](media/DistrictZeroRain-PV.jpg)
 
+[Watch the 30-second gameplay trailer (MP4)](media/DistrictZeroRain-PV.mp4)
+
 ## Story
 
 On the night District Zero's evacuation is declared complete, the pilot Nagi hears a train whistle above the Old Quarter. The last train is still running along the elevated line, pulling a seventh car with fogged-white windows. According to the evacuation roll, that car should be empty.
