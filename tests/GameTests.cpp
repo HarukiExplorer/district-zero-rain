@@ -2,6 +2,7 @@
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
 #include "MenuChecks.hpp"
+#include "PilotPreviewChecks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +21,14 @@ void require(bool condition, const char* message) {
 void start(Game& game) {
     Input input{};
     input.start = true;
+    const bool pickPilot = game.screen == Screen::Title || game.screen == Screen::PracticeSelect;
+    game.update(Tick, {});
     game.update(Tick, input);
+    if (pickPilot) {
+        require(game.screen == Screen::PilotSelect, "A new sortie skipped pilot selection");
+        game.update(Tick, {});
+        game.update(Tick, input);
+    }
 }
 
 int countEvent(const Game& game, EventKind kind) {
@@ -182,6 +190,11 @@ void checkControlsAndDamage() {
     require(game.screen == Screen::Title, "New game did not open on title");
     Input select{};
     select.start = select.advance = true;
+    game.update(Tick, select);
+    require(game.screen == Screen::PilotSelect && game.elapsed == 0.f, "Title did not open the pilot roster");
+    game.update(Tick, select);
+    require(game.screen == Screen::PilotSelect, "Holding confirm skipped the pilot roster");
+    game.update(Tick, {});
     game.update(Tick, select);
     require(game.screen == Screen::Playing && game.player.lives == 3 && game.sectorTime == 0.f,
             "Launch did not enter live flight with a fresh stage clock");
@@ -1166,26 +1179,62 @@ void checkFullClear(float width) {
             "Restarting after victory carried progress into the new campaign");
 }
 
-void checkTitleStageChoice() {
+void checkPilotSelection() {
     Game game;
-    Input step{};
-    step.chooseSector = -1;
-    game.update(Tick, step);
-    require(game.startSector == 1 && !game.practice, "Choosing before the first district left the campaign start");
-    step.chooseSector = 1;
-    for (int n = 0; n < 2; ++n) game.update(Tick, step);
-    require(game.startSector == 3 && !game.practice && game.screen == Screen::Title,
-            "Stepping the starting district did not reach the third district");
-    for (int n = 0; n < 5; ++n) game.update(Tick, step);
-    require(game.startSector == FinalSector, "Starting district left the campaign");
+    game.pilot = Pilot::Kohaku; // Restored from a previous session.
+    Input confirm{}, next{}, back{}, training{}, tab{}, row{};
+    confirm.start = true;
+    next.menu.direction = 1;
+    back.menu.back = true;
+    training.menu.openPractice = true;
+    tab.menu.pilot = pilotForCommand(pilotCommand(Pilot::Nagi));
+    row.menu.practiceStage = practiceStageFor(MenuCommand::Practice3);
 
-    game.chooseStartSector(3);
+    game.update(Tick, next);
+    require(game.screen == Screen::Title && game.pilot == Pilot::Kohaku, "Title navigation changed the saved pilot");
+    game.update(Tick, confirm);
+    require(game.screen == Screen::PilotSelect && !game.practice && game.pilot == Pilot::Kohaku,
+            "Campaign roster did not retain the saved pilot");
+    game.update(Tick, next);
+    require(game.pilot == Pilot::Shion && game.elapsed == 0.f, "Roster direction failed or started the flight clock");
+    game.update(Tick, back);
+    require(game.screen == Screen::Title && game.pilot == Pilot::Shion, "Backing out of campaign roster lost the selection");
+
+    game.update(Tick, training);
+    require(game.screen == Screen::PracticeSelect, "Practice did not open the stage list first");
+    game.update(Tick, row);
+    require(game.screen == Screen::PilotSelect && game.practice && game.practiceSector == 3, "Stage row skipped the roster");
+    game.update(Tick, tab);
+    require(game.pilot == Pilot::Nagi && game.screen == Screen::PilotSelect, "Clicking a pilot tab launched a flight");
+    game.update(Tick, back);
+    require(game.screen == Screen::PracticeSelect && game.practiceSector == 3, "Practice roster lost the selected stage on back");
+    game.update(Tick, next);
+    game.update(Tick, confirm);
+    game.update(Tick, confirm);
+    require(game.screen == Screen::PilotSelect && game.practiceSector == 4, "Held confirm launched a practice flight");
+    game.update(Tick, next);
+    game.update(Tick, confirm);
+    require(game.screen == Screen::Playing && game.practice && game.sector == 4 && game.pilot == Pilot::Kohaku &&
+            countEvent(game, EventKind::SectorChange) == 1, "Confirmed practice used the wrong stage or pilot");
+    game.screen = Screen::GameOver;
     start(game);
-    require(game.practice && game.screen == Screen::Playing && game.sector == 3 && game.player.score == 0,
-            "Title shortcut did not launch the selected drill with fresh resources");
-    game.chooseStartSector(1);
-    game.player.score = 300;
-    require(game.recordScore() == 0 && game.startSector == 3, "Practice changed the campaign record or starting district");
+    require(game.practice && game.sector == 4 && game.pilot == Pilot::Kohaku && game.screen == Screen::Playing,
+            "Practice retry reopened a menu or changed pilot");
+
+    Game campaign;
+    campaign.update(Tick, training);
+    campaign.update(Tick, back);
+    require(campaign.screen == Screen::Title && !campaign.practice, "Leaving the stage list retained practice mode");
+    campaign.update(Tick, confirm);
+    next.menu.direction = -1;
+    campaign.update(Tick, next);
+    campaign.update(Tick, confirm);
+    require(!campaign.practice && campaign.sector == 1 && campaign.pilot == Pilot::Shion &&
+            countEvent(campaign, EventKind::Start) == 1, "Campaign confirm launched the wrong flight");
+    campaign.screen = Screen::Victory;
+    start(campaign);
+    require(!campaign.practice && campaign.pilot == Pilot::Shion && campaign.screen == Screen::Playing,
+            "Campaign retry reopened the roster or lost the selected pilot");
 }
 }  // namespace
 
@@ -1196,6 +1245,7 @@ int main() {
         checkPowerDrops();
         checkPowerWeapons();
         checkPilotWeapons();
+        checkPilotPreview();
         checkSeekerAcquisition();
         checkPilotBossDamage();
         checkGrazeChain();
@@ -1211,7 +1261,7 @@ int main() {
         checkSignalRoute(FieldWidth, {true, true});
         checkDialogueReveal();
         checkFinale();
-        checkTitleStageChoice();
+        checkPilotSelection();
         checkFullClear(FieldWidth);
         checkFullClear(480.0f);
     } catch (const std::exception& error) {

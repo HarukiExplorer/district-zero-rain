@@ -39,10 +39,18 @@ inline void checkMenuGeometry() {
         };
         if (hit(Screen::Title, select, LaunchButton) != Command::Launch ||
             hit(Screen::Title, select, PracticeButton) != Command::OpenPractice ||
-            hit(Screen::Title, select, PilotButton) != Command::NextPilot ||
-            hit(Screen::Title, select, PreviousSectorButton) != Command::PreviousSector ||
-            hit(Screen::Title, select, NextSectorButton) != Command::NextSector)
+            hit(Screen::Title, select, {69, 606, 509, 43}) != Command::None ||
+            hit(Screen::Title, select, {69, 475, 38, 40}) != Command::None)
             throw std::runtime_error("Title activities share an input target");
+        for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
+            const auto tab = pilotCard(pilot, select.compact);
+            if (pilotForCommand(hit(Screen::PilotSelect, select, tab)) != pilot)
+                throw std::runtime_error("Pilot tab selected a different pilot");
+        }
+        if (hit(Screen::PilotSelect, select, pilotLaunchButton(select.compact)) != Command::Launch ||
+            hit(Screen::PilotSelect, select, pilotBackButton(select.compact)) != Command::ReturnToTitle ||
+            hit(Screen::PilotSelect, select, {270, 290, 30, 30}) != Command::None)
+            throw std::runtime_error("Pilot selection controls are misplaced");
         for (int i = 1; i <= FinalSector; ++i) {
             if (practiceStageFor(hit(Screen::PracticeSelect, select, practiceRow(i))) != i)
                 throw std::runtime_error("Practice selection opened a different sector");
