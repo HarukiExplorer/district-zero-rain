@@ -399,6 +399,46 @@ void checkFullClear(float width) {
             game.player.lives == 3 && game.player.bombs == 3 && game.fieldWidth == width,
             "Restarting after victory carried progress into the new campaign");
 }
+
+void checkPractice() {
+    Game game;
+    Input step{};
+    step.chooseSector = -1;
+    game.update(Tick, step);
+    require(game.startSector == 1 && !game.practice(), "Choosing before the first district left the campaign start");
+    step.chooseSector = 1;
+    for (int n = 0; n < 2; ++n) game.update(Tick, step);
+    require(game.startSector == 3 && game.practice() && game.screen == Screen::Title,
+            "Stepping the starting district did not reach the third district");
+    for (int n = 0; n < 5; ++n) game.update(Tick, step);
+    require(game.startSector == FinalSector, "Starting district left the campaign");
+
+    for (int district : {2, 4, FinalSector}) {
+        game = Game{};
+        game.chooseStartSector(district);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            start(game);
+            bool sectorChange = false, victoryEvent = false;
+            for (const Event& event : game.events) sectorChange |= event.kind == EventKind::SectorChange;
+            require(game.sector == district && game.startSector == district && !sectorChange &&
+                    game.player.score == 0 && game.player.lives == 3 && game.player.bombs == 3 &&
+                    game.elapsed == 0.0f, "Practice did not open on a fresh flight of the chosen district");
+            game.chooseStartSector(1);
+            require(game.startSector == district, "Starting district changed during a flight");
+            readBriefing(game);
+            for (int tick = 0; tick < 120 * 60 && game.screen == Screen::Playing; ++tick) {
+                game.update(Tick, pilot(game));
+                require(game.sector == district, "Practice flew on into another district");
+                for (const Event& event : game.events) victoryEvent |= event.kind == EventKind::Victory;
+                if (game.screen == Screen::Dialogue) readBriefing(game);
+            }
+            require(game.screen == Screen::Victory && victoryEvent && game.enemies.empty() && game.bullets.empty(),
+                    "Clearing a practice district did not end on its result screen");
+            require(game.player.score > 0 && game.recordScore() == 0, "Practice score would be recorded as a best");
+            if (district == FinalSector) require(game.bossPhase == 3, "Final practice ended before the Sentinel fell");
+        }
+    }
+}
 }  // namespace
 
 int main() {
@@ -406,6 +446,7 @@ int main() {
         checkControlsAndDamage();
         checkResize();
         checkOpeningPace();
+        checkPractice();
         checkFullClear(FieldWidth);
         checkFullClear(480.0f);
     } catch (const std::exception& error) {

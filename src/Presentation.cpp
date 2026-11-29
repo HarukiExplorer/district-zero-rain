@@ -306,7 +306,7 @@ struct Presentation::Impl {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
-    void title(int best,bool muted);
+    void title(const Game& game,int best,bool muted);
     void dialogue(const Game& game,float dt);
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     void radio(const Game& game);
@@ -323,7 +323,7 @@ struct Presentation::Impl {
     void render(const Game& game,float dt,int best,bool muted);
 };
 
-void Presentation::Impl::title(int best,bool muted) {
+void Presentation::Impl::title(const Game& game,int best,bool muted) {
     rect(0,0,1280,720,Ink);
     cover(Key,0,0,1280,720,.55f,.48f,1.012f+.008f*wave(clock*.13f));
     shape(art::FadeX,345,360,710,720,Ink,.78f);
@@ -347,6 +347,28 @@ void Presentation::Impl::title(int best,bool muted) {
     line(350,560,358,568,2,Red,pulse);
     line(358,568,350,576,2,Red,pulse);
     code("PAD  /  A  OR  START",70,626,13,Muted);
+    // Starting district: 01 flies the campaign, later districts are single-district practice.
+    const int start=std::clamp(game.startSector,1,FinalSector);
+    const auto& chosen=districts[start-1];
+    const bool practice=game.practice();
+    auto arrow=[&](const MenuButton& button,MenuCommand command,bool enabled,float direction) {
+        const bool lit=enabled && hover==command;
+        rect(button.x,button.y,button.width,button.height,lit?0x273d43:Ink,.90f);
+        stroke(button.x,button.y,button.width,button.height,Ice,enabled?(lit?.9f:.45f):.15f);
+        const float cx=button.x+button.width*.5f,cy=button.y+button.height*.5f,d=direction;
+        const int ink=enabled?Paper:Muted;
+        const float alpha=enabled?1.f:.35f;
+        line(cx-4*d,cy-8,cx+4*d,cy,2,ink,alpha);
+        line(cx+4*d,cy,cx-4*d,cy+8,2,ink,alpha);
+    };
+    arrow(PreviousSectorButton,MenuCommand::PreviousSector,start>1,-1.f);
+    arrow(NextSectorButton,MenuCommand::NextSector,start<FinalSector,1.f);
+    rect(450,540,220,57,Ink,.90f);
+    stroke(450,540,220,57,chosen.accent,.55f);
+    code((practice?"PRACTICE  ":"CAMPAIGN  ")+digits(start,2)+" / "+digits(FinalSector,2),462,560,12,chosen.accent);
+    text(chosen.name,462,587,19,Paper);
+    text(practice?"練習":"通し",658,587,14,practice?chosen.accent:Muted,Type::Japanese,1);
+    text("←→  開始する地区を選ぶ",398,626,13,Muted);
     rect(68,662,1144,1,Ice,.27f);
     code("BEST  "+digits(best,8),69,693,14,Ice);
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",1210,693,14,Paper,Type::Japanese,1);
@@ -879,21 +901,30 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const int accent=victory?Teal:Red;
     insignia(69,44,31,accent);
     code(victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",109,66,15,Ice);
-    code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",73,176,16,accent);
-    text(victory?"夜明けの帰還":"通信途絶",68,267,victory?69.f:78.f,Paper,Type::Display);
-    if (victory) {
+    const bool practice=g.practice();
+    const auto& district=districts[std::clamp(g.sector,1,FinalSector)-1];
+    if (practice) {
+        code(victory?"P R A C T I C E   C L E A R":"P R A C T I C E   R E P O R T",73,176,16,accent);
+        text(victory?"練習完了":"通信途絶",68,267,victory?69.f:78.f,Paper,Type::Display);
+        text(digits(g.sector,2)+"  "+std::string(district.name)+"  の練習飛行",74,307,19,Paper);
+        text("練習の得点は記録に残りません。",74,337,18,Ice);
+    } else {
+        code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",73,176,16,accent);
+        text(victory?"夜明けの帰還":"通信途絶",68,267,victory?69.f:78.f,Paper,Type::Display);
+    }
+    if (victory && !practice) {
         text("甲斐「七両とも堤防を越えた。全員いる」",74,307,19,Paper);
         text("受話器の奥で、金属が二度鳴った。",74,337,18,Ice);
     }
     rect(74,353,491,1,Ice,.37f);
     code("FINAL SCORE",74,388,14,accent);
     code(digits(g.player.score,8),70,450,61,Paper);
-    code("BEST       "+digits(std::max(g.player.score,best),8),75,492,17,Ice);
+    code("BEST       "+digits(std::max(g.recordScore(),best),8),75,492,17,Ice);
     code("GRAZE      "+digits(g.player.grazes,4),75,520,16,Ice);
     code("TIME       "+clockText(g.elapsed),75,547,16,Ice);
     rect(RetryButton.x,RetryButton.y,RetryButton.width,RetryButton.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
     stroke(RetryButton.x,RetryButton.y,RetryButton.width,RetryButton.height,accent,.67f); rect(74,587,3,51,accent);
-    key(91,602,61,"ENTER"); text("再出撃",172,621,21,Paper);
+    key(91,602,61,"ENTER"); text(practice?"もう一度練習":"再出撃",172,621,21,Paper);
     text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
 }
 
@@ -913,7 +944,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     originX=(w-1280*zoom)*.5f; originY=(h-720*zoom)*.5f;
     quads.clear(); layer=0;
     if(game.screen==Screen::Title) {
-        title(best,muted);
+        title(game,best,muted);
     } else if(game.screen==Screen::Dialogue) {
         dialogue(game,dt);
     } else if(game.screen==Screen::Victory || game.screen==Screen::GameOver) {

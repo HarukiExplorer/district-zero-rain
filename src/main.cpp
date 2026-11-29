@@ -73,7 +73,8 @@ public:
         : context_(context), running_(running), sound_(context) {}
 
 private:
-    enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue };
+    enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
+                                  PreviousSector, NextSector };
     static constexpr double Tick = 1.0 / 60.0;
     const Tsukino::Input::InputAxisBinding movement_{
         {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
@@ -102,6 +103,8 @@ private:
         actions_.SetBinding(Mute, {{Key::M}, {}});
         actions_.SetBinding(Fullscreen, {{Key::F11}, {}});
         actions_.SetBinding(AdvanceDialogue, {{Key::LButton, Key::Enter, Key::Space}, {Pad::A}});
+        actions_.SetBinding(PreviousSector, {{Key::Left, Key::A}, {Pad::DPadLeft}});
+        actions_.SetBinding(NextSector, {{Key::Right, Key::D}, {Pad::DPadRight}});
         presentation_.initialize(m_scene);
         auto& bus = m_scene.GetEventBus();
         visuals_ = bus.Subscribe<neon::Event>([this](const auto& event) { presentation_.onEvent(event); });
@@ -148,8 +151,10 @@ private:
                                (result || game_.screen == Screen::Paused);
         if ((result && escape) || (game_.screen == Screen::Paused && input.IsKeyPressed(Key::Q)) ||
             backOnPad || clicked == neon::MenuCommand::ReturnToTitle) {
-            record_.save(game_.player.score, sound_.muted());
+            record_.save(game_.recordScore(), sound_.muted());
+            const int startSector = game_.startSector;
             game_ = {};
+            game_.chooseStartSector(startSector);
             game_.setFieldWidth(fieldWidth);
             pending_ = {};
             returnedToTitle = true;
@@ -172,6 +177,12 @@ private:
         if (focused && !returnedToTitle) {
             if (game_.screen == Screen::Title || result)
                 pending_.start |= (menuArmed_ && actions_.IsPressed(input, Launch)) || clicked == neon::MenuCommand::Launch;
+            if (game_.screen == Screen::Title && pending_.chooseSector == 0) {
+                if (actions_.IsPressed(input, PreviousSector) || clicked == neon::MenuCommand::PreviousSector)
+                    pending_.chooseSector = -1;
+                else if (actions_.IsPressed(input, NextSector) || clicked == neon::MenuCommand::NextSector)
+                    pending_.chooseSector = 1;
+            }
             if (game_.screen == Screen::Dialogue)
                 pending_.advance |= menuArmed_ && actions_.IsPressed(input, AdvanceDialogue);
             if (game_.screen == Screen::Playing || game_.screen == Screen::Paused)
@@ -179,6 +190,7 @@ private:
                                   (game_.screen == Screen::Paused && menuArmed_ && input.IsKeyPressed(Key::Enter));
         } else if (!focused) {
             pending_.advance = pending_.start = false;
+            pending_.chooseSector = 0;
             if (game_.screen == Screen::Playing) pending_.pause = true;
         }
 
@@ -186,20 +198,21 @@ private:
         while (accumulated_ >= Tick) {
             game_.update(static_cast<float>(Tick), pending_);
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
+            pending_.chooseSector = 0;
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
                 if (event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
-                    record_.save(game_.player.score, sound_.muted());
+                    record_.save(game_.recordScore(), sound_.muted());
             }
             sound_.update(game_, static_cast<float>(Tick));
             accumulated_ -= Tick;
         }
         if (!suspended(*context_.window))
-            presentation_.draw(game_, dt, std::max(game_.player.score, record_.best), sound_.muted());
+            presentation_.draw(game_, dt, std::max(game_.recordScore(), record_.best), sound_.muted());
     }
 
     void OnExit() override {
-        record_.save(game_.player.score, sound_.muted());
+        record_.save(game_.recordScore(), sound_.muted());
         context_.inputSystem->StopGamepadVibration();
     }
 };
