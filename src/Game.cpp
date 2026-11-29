@@ -88,13 +88,19 @@ float Game::jitter() {
     return static_cast<float>(seed_ >> 8) / 16777216.0f - 0.5f;
 }
 
+void Game::chooseStartSector(int number) {
+    if (screen == Screen::Title) startSector = std::clamp(number, 1, FinalSector);
+}
+
 void Game::startRun() {
     const float width = fieldWidth;
+    const int first = startSector;
     *this = Game{};
     setFieldWidth(width);
+    startSector = first;
     seed_ = 0x7453554bu;
     player.invulnerable = 2.0f;
-    enterSector(1);
+    enterSector(startSector);
     events.push_back({EventKind::Start, player.pos});
 }
 
@@ -110,7 +116,7 @@ void Game::enterSector(int number) {
     shots.clear();
     bombFlash = 0.0f;
     player.firing = player.focused = false;
-    if (sector > 1) {
+    if (sector > startSector) {
         player.score += 1000;
         player.bombs = std::min(player.bombs + 1, 3);
         events.push_back({EventKind::SectorChange, player.pos});
@@ -122,6 +128,7 @@ void Game::update(float dt, const Input& input) {
     const bool advanceLine = input.advance && !advanceHeld_;
     advanceHeld_ = input.advance;
     if (screen == Screen::Title || screen == Screen::GameOver || screen == Screen::Victory) {
+        if (input.chooseSector != 0) chooseStartSector(startSector + (input.chooseSector < 0 ? -1 : 1));
         if (input.start) {
             startRun();
             advanceHeld_ = input.advance;
@@ -163,7 +170,16 @@ void Game::advance(float dt, const Input& input) {
     elapsed += dt;
     sectorTime += dt;
     if (sector < FinalSector && sectorTime >= SectorDuration) {
-        enterSector(sector + 1);
+        if (practice()) {
+            enemies.clear();
+            bullets.clear();
+            shots.clear();
+            player.firing = player.focused = false;
+            screen = Screen::Victory;
+            events.push_back({EventKind::Victory, player.pos});
+        } else {
+            enterSector(sector + 1);
+        }
         return;
     }
     if (sector < FinalSector && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f)

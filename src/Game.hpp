@@ -41,9 +41,11 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver };
 
 // Movement and fire are held. start, pause, bomb and advance are pressed edges.
+// chooseSector is a pressed edge too: -1 or +1 steps the starting district on the title.
 struct Input {
     float moveX{}, moveY{};
     bool fire{}, focus{}, bomb{}, start{}, pause{}, advance{};
+    int chooseSector{};
 };
 
 struct Player {
@@ -77,10 +79,16 @@ public:
     // Call on a fixed timestep (1/60 s recommended). Events describe this call only.
     void update(float dt, const Input& input);
     void setFieldWidth(float width);
+    // District 1 flies the whole campaign. Any later district is a practice flight of
+    // that district alone, which ends on its own result screen and never sets a record.
+    void chooseStartSector(int number);
+    bool practice() const { return startSector > 1; }
+    int recordScore() const { return practice() ? 0 : player.score; }
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Player player{};
     int sector{1};             // Four districts, then the Sentinel's cathedral.
+    int startSector{1};        // Chosen on the title and kept across retries.
     int dialogueLine{};        // Zero-based index into dialogueFor(sector).
     int bossPhase{};           // 0 until boss, then 1..3
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
