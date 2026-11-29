@@ -1,7 +1,10 @@
 name: CI
 
 on:
+  # PR branches are covered by pull_request; running on every branch push
+  # too would build each commit twice.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
