@@ -100,9 +100,20 @@ void checkStoryBranches() {
         require(!ending.title.empty() && !ending.first.empty() && !ending.second.empty(), "A route lost part of its ending");
         for (int sector = 1; sector <= FinalSector; ++sector) {
             const auto lines = dialogueFor(sector, routes[i]);
-            require(std::any_of(lines.begin(), lines.end(), [sector](const DialogueLine& line) {
-                return sector == FinalSector ? line.speaker == Speaker::Sentinel : bossSpeakerSector(line.speaker) == sector;
-            }), "The district boss did not speak before its encounter");
+            const auto& boss=bossFor(sector);
+            require(!boss.pilotName.empty() && boss.pilotName!=boss.name,
+                    "An enemy transmission still identifies the airframe as its speaker");
+            for (const auto pilot : {Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
+                bool heardPilot=false;
+                for (int n=0; n<static_cast<int>(lines.size()); ++n) {
+                    const auto actual=pilotDialogueLine(sector,routes[i],pilot,n);
+                    if (bossSpeakerSector(actual.speaker)==0) continue;
+                    require(bossSpeakerSector(actual.speaker)==sector && speakerName(actual.speaker)==boss.pilotName,
+                            "Radio connected the wrong enemy pilot to the district's craft");
+                    heardPilot=true;
+                }
+                require(heardPilot, "The district pilot did not speak before its encounter");
+            }
         }
         for (std::size_t j = 0; j < i; ++j) {
             for (int sector = 1; sector <= FinalSector; ++sector) {
