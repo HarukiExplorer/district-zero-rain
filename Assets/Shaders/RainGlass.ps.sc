@@ -2,6 +2,7 @@ $input v_texcoord0
 #include <bgfx_shader.sh>
 
 SAMPLER2D(s_albedo, 0);
+SAMPLER2D(s_metallicRoughness, 2);
 SAMPLER2D(s_emissiveMap, 3);
 uniform vec4 u_user0[9];
 
@@ -30,21 +31,59 @@ vec2 cityUv(vec2 p)
     return vec2(mix(clamp(p.x, 0.001, 0.999),wrappedX,u_user0[4].w), 1.0 - abs(fract(p.y*0.5)*2.0-1.0));
 }
 
+float pavementStripe(float distance, float halfWidth)
+{
+    return 1.0-smoothstep(halfWidth,halfWidth+max(fwidth(distance),0.35),abs(distance));
+}
+
+vec3 yardSurface(vec2 ground,float sector,float t)
+{
+    // The material, paint, drainage and pools of light share the buildings'
+    // XZ coordinates. Rain changes reflected light, never the position of
+    // a hatch, painted edge or concrete seam.
+    vec2 tile=ground/vec2(156.0,156.0)+vec2(sector*.37,.19);
+    vec2 mirrored=1.0-abs(fract(tile*.5)*2.0-1.0);
+    vec3 asphalt=texture2D(s_metallicRoughness,mirrored).rgb;
+    vec3 amber=vec3(.58,.19,.058);
+    vec3 lamp=sector<1.5 ? vec3(.09,.50,.47) : sector<2.5 ? amber :
+              sector<3.5 ? vec3(.34,.19,.55) : sector<4.5 ? vec3(.08,.43,.42) : vec3(.55,.10,.22);
+    float axis=abs(ground.x);
+    float curb=sector<1.5?103.0:sector<2.5?117.0:sector<3.5?92.0:sector<4.5?110.0:85.0;
+    float bay=fract((ground.y+330.0)/138.0+.5)-.5;
+    float wash=exp(-abs(axis-curb)*.034 - abs(bay)*3.8);
+    float wear=smoothstep(.005,.085,asphalt.b);
+    float dashes=1.0-smoothstep(.22,.27,abs(fract(ground.y/47.0)-.5));
+    float lane=pavementStripe(axis-curb,1.2);
+    float service=pavementStripe(axis-(curb-10.0),.8)*dashes;
+    float grate=pavementStripe(axis-(curb+7.0),1.8);
+    float slots=.55+.45*cos(ground.y*1.12)/(1.0+fwidth(ground.y));
+    float hatch=pavementStripe(abs(bay)*138.0-47.0,.9)*smoothstep(curb-33.0,curb-30.0,axis)
+               *(1.0-smoothstep(curb-12.0,curb-10.0,axis));
+    float reflection=0.82+.18*sin(ground.y*.23+ground.x*.09+t*2.1);
+    vec3 surface=asphalt*(.93+.18*wear)+vec3(.004,.008,.014);
+    surface+=lamp*wash*(.055+.155*wear)*reflection;
+    surface=mix(surface,vec3(.16,.17,.15)+lamp*.12,(lane*.54+service*.48+hatch*.45)*(.48+.42*wear));
+    return surface*(1.0-grate*slots*.58);
+}
+
 void main()
 {
     vec2 uv = v_texcoord0;
     vec2 screenUv = uv;
     float cameraMix = u_user0[4].w;
+    bool atYard=u_user0[8].x>0.0;
+    vec2 groundXZ=vec2(0.0,0.0);
     float distanceFog = 0.0;
     vec2 skylineUv = vec2(0.5, 0.5);
-    if (cameraMix > 0.0)
+    if (atYard)
     {
         vec3 eye = u_user0[4].xyz;
         vec3 ray = u_user0[7].xyz + (2.0*uv.x-1.0)*u_user0[5].xyz*u_user0[5].w
                                   + (1.0-2.0*uv.y)*u_user0[6].xyz*u_user0[6].w;
         float travel = min(3500.0, eye.y / max(-ray.y,0.0001));
         vec3 ground = eye + travel*ray;
-        uv = vec2(0.5+ground.x/u_user0[7].w,0.5-ground.z/640.0);
+        groundXZ=ground.xz;
+        uv = vec2(0.5+ground.x/u_user0[7].w,0.5-(ground.z-u_user0[8].y)/640.0);
         distanceFog = smoothstep(645.0,1310.0,travel)*cameraMix;
         vec3 direction=normalize(ray);
         // The city silhouettes sit below the mathematical horizon; looking
@@ -96,6 +135,12 @@ void main()
     float outer = smoothstep(0.16,0.49,abs(uv.x-0.5));
     float redSky = 0.5+0.5*sin(world.y*8.0+world.x*4.0);
     wet += outer*lamps*(vec3(0.13,0.013,0.007)*redSky + vec3(0.002,0.031,0.041)*(1.0-redSky));
+    if (atYard) {
+        // This strip enters through the far edge of the overhead playfield
+        // before the first foundation. The yard stays in view after combat resumes.
+        float yard=max(smoothstep(-580.0,-442.0,groundXZ.y),smoothstep(-140.0,-40.0,u_user0[8].y));
+        wet=mix(wet,yardSurface(groundXZ,u_user0[8].x,t),yard);
+    }
     // Keep rain in lens space. The flight field and the full-width cinematic
     // share their optical centre even while instruments develop at the edges.
     float frameAspect=cameraMix>0.0?u_user0[8].w:aspect;

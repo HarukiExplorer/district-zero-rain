@@ -163,7 +163,7 @@ struct Presentation::Impl {
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
-        UndertowPilot, SentinelPilot, DistrictWardens, ArtCount };
+        UndertowPilot, SentinelPilot, DistrictWardens, YardPavement, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     static constexpr std::array<Art,FinalSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot};
     std::array<Image, ArtCount> artImages{};
@@ -241,6 +241,7 @@ struct Presentation::Impl {
         static_assert(paths.size()==KohakuPortrait);
         const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
         for(std::size_t i=0;i<paths.size();++i) loadArtwork(static_cast<Art>(i),paths[i],assetRoot);
+        loadArtwork(YardPavement,"yard-pavement",assetRoot);
         const auto shader = [&](const char* name) {
             const auto handle = context->assetManager->Load(Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Shaders" / name);
             return std::static_pointer_cast<Tsukino::Asset::ShaderAsset>(context->assetManager->Get(handle));
@@ -1372,9 +1373,12 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         transit,
         cropX,cropY,target,std::clamp(g.player.pos.x/g.fieldWidth-.5f,-.5f,.5f)
     };
-    if (camera.blend>0) {
+    const bool atYard = g.sectorTime >= SectorDuration-YardApproachSeconds;
+    if (atYard) {
         camera.pack(values.data()+16);
-        values[32]=static_cast<float>(g.sector); values[33]=camera.progress;
+        values[32]=static_cast<float>(g.sector);
+        values[33]=yardCameraTravel(g.sectorTime);
+        values[18]+=values[33]; // Both mesh projection and ground rays use this absolute camera.
         values[34]=artImages[DistantSkyline].texture.IsValid()?1.f:0.f;
         values[35]=bounds.width/bounds.height;
     }
@@ -1383,6 +1387,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     auto& material=queue.AllocMaterial();
     material.SetPipeline(rainPipeline.get());
     material.SetTexture(img.texture);
+    if (artImages[YardPavement].texture.IsValid())
+        material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::MetallicRoughness,artImages[YardPavement].texture);
     material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
                         artImages[DistantSkyline].texture.IsValid()?artImages[DistantSkyline].texture:img.texture);
     material.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
@@ -1395,7 +1401,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     cmd.clipRect=clipRect(bounds);
     cmd.userConstantBuffer=rainConstants;
     queue.Push(cmd);
-    if (camera.blend>.08f && facadePipeline && facadeConstants.IsValid() && facades[district].gpu) {
+    if (atYard && facadePipeline && facadeConstants.IsValid() && facades[district].gpu) {
         const auto accent=color(districts[district].accent,1.f);
         values[12]=float(accent.x); values[13]=float(accent.y); values[14]=float(accent.z);
         const auto& facadeSheet=artImages[FacadeSheet];
@@ -1413,7 +1419,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         auto& surfaces=queue.AllocMaterial();
         surfaces.SetPipeline(facadePipeline.get());
         surfaces.SetTexture(painted?facadeSheet.texture:img.texture);
-        surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,img.texture);
+        surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
+                            artImages[YardPavement].texture.IsValid()?artImages[YardPavement].texture:img.texture);
         surfaces.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
         cmd.material=&surfaces;
         queue.Push(cmd);
@@ -1461,7 +1468,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
     const bool filming=g.bossIntro.active();
     camera.blend=0;
-    if (filming) camera.frameShot(g,view,windowWidth,windowHeight);
+    if (filming || g.sectorTime>=SectorDuration-YardApproachSeconds)
+        camera.frameShot(g,view,windowWidth,windowHeight);
     const auto& frame=filming?camera.frame:view.field;
     const float glass=ease((.96f-camera.blend)/.96f);
     const float visibility=filming ? ease((g.bossIntro.progress()-.42f)/.25f)*ease((glass-.16f)/.83f) : 1.f;
