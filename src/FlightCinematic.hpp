@@ -18,6 +18,12 @@ namespace neon {
 // threshold before the radio conversation. The same ground stays beneath the
 // craft while the camera circles and after the player regains control.
 inline constexpr float YardApproachSeconds = 7.f;
+inline constexpr int YardRows = 24;
+inline constexpr float YardRowSpacing = 138.f;
+inline constexpr float YardPeriod = YardRows * YardRowSpacing;
+inline float yardTravelPhase(double totalDistance) {
+    return static_cast<float>(std::fmod(totalDistance, static_cast<double>(YardPeriod)));
+}
 inline float yardCameraTravel(float sectorTime) {
     const float t=std::clamp((sectorTime-SectorDuration+YardApproachSeconds)/YardApproachSeconds,0.f,1.f);
     return -940.f*(1.f-t)*(1.f-t)*(1.f+2.f*t);
@@ -45,7 +51,7 @@ struct FlightCamera {
                          screenWidth, std::lerp(normal.height, screenHeight - 2.f * matte, blend)} : normal;
         const float handedness = game.sector % 2 ? 1.f : -1.f;
         const float yaw = handedness * blend * (.18f - .26f * progress);
-        const float pitch = blend * 1.16f;
+        const float pitch = blend * 1.21f;
         const hlslpp::float3 heading(std::sin(yaw), 0.f, std::cos(yaw));
         const hlslpp::float3 vertical(0.f, 1.f, 0.f);
         right = hlslpp::float3(std::cos(yaw), 0.f, -std::sin(yaw));
@@ -55,7 +61,7 @@ struct FlightCamera {
         const hlslpp::float3 target(blend * (.60f * (game.player.pos.x - width * .5f) + handedness * 30.f),
                                    blend * 24.f, blend * (std::clamp(playerZ, -235.f, 30.f) + 115.f));
         eye = target - forward * std::lerp(730.f, 465.f, blend);
-        const float boost = game.bossIntro.flightSpeed()/175.f;
+        const float boost = game.bossIntro.thrust();
         focalPixels = layout.scale() * std::lerp(730.f, 630.f, blend) * (1.f-.065f*boost*blend);
         const float fovy = 2.f * std::atan(frame.height / (2.f * focalPixels));
         using Tsukino::Core::Math::matrix;
@@ -95,12 +101,12 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
     mesh.format = VertexFormat::PositionNormalUV;
     mesh.vertexStride = sizeof(VertexPNUV);
     std::vector<VertexPNUV> vertices;
-    int material=0, building=0;
+    int material=0, building=0, lotRow=0;
     const auto face = [&](Float3 a, Float3 b, Float3 c, Float3 d, Float3 n, float span, float height) {
         const auto first = static_cast<Tsukino::u32>(vertices.size());
         // Unused UV tile coordinates select the facade finish and stable
         // building seed. The fractional tile contains real face dimensions.
-        const float u=material*512.f,v=building*512.f;
+        const float u=material*512.f,v=(64*lotRow+building)*512.f;
         vertices.insert(vertices.end(), {{a,n,{u,v}}, {b,n,{u+span,v}}, {c,n,{u+span,v+height}}, {d,n,{u,v+height}}});
         mesh.indices.insert(mesh.indices.end(), {first,first+1,first+2, first,first+2,first+3});
     };
@@ -113,15 +119,15 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
         face({l,y,b},{l,y,f},{l,t,f},{l,t,b},{-1,0,0},d,h);
         face({l,t,f},{r,t,f},{r,t,b},{l,t,b},{0,1,0},w,d);
     };
-    constexpr float curbHeight=3.f;
+    constexpr float curbHeight=2.2f;
     const auto foundation = [&](float x,float z,float width,float depth) {
         // An apron at pavement level and a narrow raised curb give the eye
         // a fixed ground contact on all four sides as the camera climbs.
-        const float w=width*.5f+10.f,d=depth*.5f+10.f;
+        const float w=width*.5f+15.f,d=depth*.5f+15.f;
         material=6;
         face({x-w,.10f,z-d},{x+w,.10f,z-d},{x+w,.10f,z+d},{x-w,.10f,z+d},
              {0,1,0},100.f,100.f);
-        box(5,x,0,z,width+5.f,curbHeight,depth+5.f);
+        box(5,x,0,z,width+9.f,curbHeight,depth+9.f);
     };
     const auto girder = [&](float x,float y,float z,float yy,float zz,float width) {
         material=2;
@@ -135,12 +141,13 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
     };
     // Each row owns a 138-unit lot. Keep the tower and its signs behind the
     // full footprint of the railway or street frontage, including roof caps.
-    for (int row=12; row>=0; --row) {
+    for (int row=YardRows-1; row>=0; --row) {
+        lotRow=row;
         for (int side : {-1,1}) {
             const unsigned key=static_cast<unsigned>(row*73+(side+2)*19+sector*37);
             const unsigned seed=(key*key*731u+key*9863u+743u)^((key*23059u)>>5);
             building=static_cast<int>(seed%63);
-            const float z=-330.f+row*138.f;
+            const float z=-330.f+row*YardRowSpacing;
             const float x=side*(148.f+float((seed>>7)%57));
             // Alternate service yards and setbacks instead of putting a
             // block directly in front of a tower on both sides of every row.

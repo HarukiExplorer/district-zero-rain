@@ -1,5 +1,6 @@
 $input v_texcoord0
 #include <bgfx_shader.sh>
+#include "YardAtmosphere.sh"
 
 SAMPLER2D(s_albedo, 0);
 SAMPLER2D(s_metallicRoughness, 2);
@@ -41,7 +42,8 @@ vec3 yardSurface(vec2 ground,float sector,float t)
     // The material, paint, drainage and pools of light share the buildings'
     // XZ coordinates. Rain changes reflected light, never the position of
     // a hatch, painted edge or concrete seam.
-    vec2 tile=ground/vec2(156.0,156.0)+vec2(sector*.37,.19);
+    float rowPhase=fract(ground.y/138.0);
+    vec2 tile=ground/vec2(156.0,138.0)+vec2(sector*.37,.19);
     vec2 mirrored=1.0-abs(fract(tile*.5)*2.0-1.0);
     vec3 asphalt=texture2D(s_metallicRoughness,mirrored).rgb;
     vec3 amber=vec3(.58,.19,.058);
@@ -52,18 +54,27 @@ vec3 yardSurface(vec2 ground,float sector,float t)
     float bay=fract((ground.y+330.0)/138.0+.5)-.5;
     float wash=exp(-abs(axis-curb)*.034 - abs(bay)*3.8);
     float wear=smoothstep(.005,.085,asphalt.b);
-    float dashes=1.0-smoothstep(.22,.27,abs(fract(ground.y/47.0)-.5));
+    float dashes=1.0-smoothstep(.22,.27,abs(fract(ground.y/46.0)-.5));
     float lane=pavementStripe(axis-curb,1.2);
     float service=pavementStripe(axis-(curb-10.0),.8)*dashes;
     float grate=pavementStripe(axis-(curb+7.0),1.8);
-    float slots=.55+.45*cos(ground.y*1.12)/(1.0+fwidth(ground.y));
+    float slots=.55+.45*cos(rowPhase*(25.0*6.2831853))/(1.0+fwidth(ground.y));
     float hatch=pavementStripe(abs(bay)*138.0-47.0,.9)*smoothstep(curb-33.0,curb-30.0,axis)
                *(1.0-smoothstep(curb-12.0,curb-10.0,axis));
-    float reflection=0.82+.18*sin(ground.y*.23+ground.x*.09+t*2.1);
+    float reflection=0.82+.18*sin(rowPhase*(5.0*6.2831853)+ground.x*.09+t*2.1);
     vec3 surface=asphalt*(.93+.18*wear)+vec3(.004,.008,.014);
     surface+=lamp*wash*(.055+.155*wear)*reflection;
     surface=mix(surface,vec3(.16,.17,.15)+lamp*.12,(lane*.54+service*.48+hatch*.45)*(.48+.42*wear));
-    return surface*(1.0-grate*slots*.58);
+    surface*=1.0-grate*slots*.58;
+    // A continuous service walk runs beneath the footings on each side.
+    // Expansion joints cross the pedestrian strip and end at its raised lip.
+    float walkEdge=curb+15.0;
+    float walk=smoothstep(walkEdge-.7,walkEdge+.7,axis);
+    float joint=pavementStripe((fract(ground.y/23.0+.5)-.5)*23.0,.36);
+    float slab=pavementStripe((fract((axis-walkEdge)/31.0+.5)-.5)*31.0,.44);
+    vec3 concrete=(asphalt*.81+vec3(.018,.024,.026))*(1.0-.42*max(joint,slab));
+    concrete+=lamp*wash*.08*reflection;
+    return mix(surface,concrete,walk)+vec3(.033,.041,.043)*pavementStripe(axis-walkEdge,1.15);
 }
 
 void main()
@@ -74,6 +85,7 @@ void main()
     bool atYard=u_user0[8].x>0.0;
     vec2 groundXZ=vec2(0.0,0.0);
     float distanceFog = 0.0;
+    float skyCoverage = 0.0;
     vec2 skylineUv = vec2(0.5, 0.5);
     if (atYard)
     {
@@ -84,12 +96,13 @@ void main()
         vec3 ground = eye + travel*ray;
         groundXZ=ground.xz;
         uv = vec2(0.5+ground.x/u_user0[7].w,0.5-(ground.z-u_user0[8].y)/640.0);
-        distanceFog = smoothstep(645.0,1310.0,travel)*cameraMix;
+        distanceFog = yardMist(travel,cameraMix);
         vec3 direction=normalize(ray);
-        // The city silhouettes sit below the mathematical horizon; looking
-        // slightly downward should still expose the illuminated cloud ceiling.
+        // Sky is behind the horizon, never a replacement for the street at
+        // the feet of a visible tower. The lowest skyline meets distant haze.
+        skyCoverage=cameraMix*(1.0-smoothstep(-.008,.045,-direction.y));
         skylineUv=clamp(vec2(0.5+atan2(direction.x,direction.z)*0.43,
-                             0.40-direction.y*1.12),vec2(0.004,0.004),vec2(0.996,0.996));
+                             0.76-direction.y*3.4),vec2(0.004,0.004),vec2(0.996,0.996));
     }
     float t = u_user0[1].x;
     float zone = u_user0[1].y;
@@ -149,12 +162,12 @@ void main()
                + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
     wet += (vec3(0.12,0.72,0.63)*ring*0.28 + vec3(0.30,0.035,0.12)*boss*sweep*0.09);
-    if (distanceFog>0.0)
+    wet=mix(wet,yardMistColor(),distanceFog);
+    if (skyCoverage>0.0)
     {
         vec3 sky = texture2D(s_emissiveMap,skylineUv).rgb;
-        // Keep the distant ink and selected window lights visible through rain.
-        vec3 haze = sky*mix(0.44,0.79,u_user0[8].z) + vec3(0.018,0.022,0.032) + neon*0.012;
-        wet = mix(wet,haze,distanceFog);
+        vec3 skyline = sky*mix(0.44,0.79,u_user0[8].z) + vec3(0.018,0.022,0.032) + neon*0.012;
+        wet = mix(wet,skyline,skyCoverage);
     }
     float aperture=frameAspect/mix(aspect,frameAspect,cameraMix);
     float vignette = 1.0-0.32*smoothstep(0.25,0.77,length((screenUv-0.5)*vec2(aperture,0.76)));

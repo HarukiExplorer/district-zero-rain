@@ -1,5 +1,6 @@
 $input v_worldPos, v_normal, v_texcoord0
 #include <bgfx_shader.sh>
+#include "YardAtmosphere.sh"
 SAMPLER2D(s_albedo, 0);
 SAMPLER2D(s_emissiveMap, 3);
 uniform vec4 u_user0[9];
@@ -20,14 +21,15 @@ void main()
     float finish=tile.x, id=tile.y;
     vec3 world=v_worldPos;
     float depth=dot(world-u_user0[4].xyz,u_user0[7].xyz);
-    float fog=smoothstep(625.0,1660.0,depth);
-    // Only the furthest rail spans meet the skyline. At all other distances
-    // solid walls and roof decks occlude the pavement even at full overhead.
-    float reach=1.0-smoothstep(1360.0,1680.0,depth);
+    float fog=yardMist(depth,u_user0[4].w);
+    float reach=1.0-smoothstep(1580.0,1920.0,depth);
+    // Keep murals fixed to their lot when the circular street crosses zero.
+    // The material seam lies at the boundary between two plots of land.
+    world.z=mod(world.z+399.0,u_user0[2].y)-399.0;
     if (finish>5.5) {
         vec2 border=min(p,vec2(100.0,100.0)-p);
-        float contact=smoothstep(0.0,12.0,min(border.x,border.y));
-        gl_FragColor=vec4(0.004,0.007,0.012,0.54*contact*(1.0-0.7*fog)*reach);
+        float contact=smoothstep(0.0,20.0,min(border.x,border.y));
+        gl_FragColor=vec4(0.004,0.007,0.012,0.72*contact*(1.0-fog)*reach);
         return;
     }
     bool roof=v_normal.y>0.5;
@@ -91,6 +93,6 @@ void main()
         base=mix(base,wetPaint,.95);
     }
     if (!roof) base*=mix(0.62,1.0,smoothstep(0.0,22.0,world.y));
-    base=mix(base,vec3(0.037,0.045,0.068)+palette*0.014,fog*0.88);
+    base=mix(base,yardMistColor(),fog);
     gl_FragColor=vec4(base,reach);
 }

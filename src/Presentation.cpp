@@ -1464,8 +1464,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     if (atYard) {
         camera.pack(values.data()+16);
         values[32]=static_cast<float>(g.sector);
-        values[33]=yardCameraTravel(g.sectorTime)+g.bossIntro.flightDistance();
-        values[18]+=values[33]; // Both mesh projection and ground rays use this absolute camera.
+        values[33]=yardTravelPhase(yardCameraTravel(g.sectorTime)+g.bossIntro.flightDistance());
+        values[18]+=values[33]; // Mesh and pavement share the camera's position within the repeating street.
         values[34]=artImages[DistantSkyline].texture.IsValid()?1.f:0.f;
         values[35]=bounds.width/bounds.height;
     }
@@ -1490,6 +1490,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     queue.Push(cmd);
     if (atYard && facadePipeline && facadeConstants.IsValid() && facades[district].gpu) {
         const auto accent=color(districts[district].accent,1.f);
+        values[9]=YardPeriod;
         values[12]=float(accent.x); values[13]=float(accent.y); values[14]=float(accent.z);
         const auto& facadeSheet=artImages[FacadeSheet];
         const bool painted=facadeSheet.texture.IsValid() && facadeSheet.area.bottom>0;
