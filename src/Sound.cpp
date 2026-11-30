@@ -32,7 +32,8 @@ enum EffectClip : Clip {
     FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
     EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
     RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
-    RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage, ClipCount
+    RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
+    ArmorPlate, ArmorBoss, ShieldDeflect, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -52,7 +53,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "bomb-rail.wav", "bomb-fan-rack.wav", "bomb-fan-center.wav", "bomb-fan-wings.wav",
     "bomb-echo-query.wav", "bomb-echo-link-1.wav", "bomb-echo-link-2.wav", "bomb-echo-link-3.wav",
     "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav",
-    "reactor-trip.wav", "hull-rupture.wav", "disengage.wav"
+    "reactor-trip.wav", "hull-rupture.wav", "disengage.wav",
+    "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -67,16 +69,30 @@ music::Track legacyTrack(music::Track track, const Game& game) {
     return track;
 }
 
-enum class Priority { None, Weapon, EnemyVolley, Contact, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Finale, Result };
+enum class Priority { None, Weapon, Contact, EnemyVolley, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Finale, Result };
 
 struct Effect {
     Clip clip{ClipCount};
     Priority priority{Priority::None};
     float volume{}, cooldown{}, quietTime{};
 
-    // Both focus modes share the weapon's firing cadence.
-    Clip cooldownKey() const { return priority == Priority::Weapon ? Pulse : clip; }
+    Clip cooldownKey() const {
+        if (priority == Priority::Weapon) return Pulse;
+        if (priority == Priority::Contact) return ArmorRivet;
+        return clip;
+    }
 };
+
+Effect armorContact(EnemyKind target) {
+    switch (target) {
+    case EnemyKind::Scout:
+    case EnemyKind::Lancer:  return {ArmorRivet, Priority::Contact, .66f, .115f};
+    case EnemyKind::Relay:   return {ArmorPlate, Priority::Contact, .71f, .15f};
+    case EnemyKind::Midboss: return {ArmorBoss, Priority::Contact, .74f, .165f};
+    case EnemyKind::Boss:    return {ArmorBoss, Priority::Contact, .82f, .215f};
+    }
+    return {};
+}
 
 Effect enemyVolley(EnemyAttack attack, int bossSector) {
     using enum Priority;
@@ -119,7 +135,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::EnemyShot: return enemyVolley(event.enemyAttack, event.value);
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
-    case EventKind::ShotImpact: return {ArmorRivet, Contact, .76f, .125f};
+    case EventKind::ShotImpact: return armorContact(event.impactTarget);
+    case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
     case EventKind::Destroy: return {Shatter, Destroy, .86f, .11f};
     case EventKind::GrazeTier:
@@ -201,7 +218,7 @@ struct Sound::Impl {
                 second = effect;
             }
         };
-        Effect volley;
+        Effect volley, contact;
         EnemyAttack strongest = EnemyAttack::Needle;
         for (const auto& event : game.events) {
             // The first sight of the boss is underscored by the passing ship.
@@ -216,6 +233,9 @@ struct Sound::Impl {
                     volley = effect;
                     strongest = event.enemyAttack;
                 }
+            } else if (effect.priority == Priority::Contact) {
+                // A fan can hit several hulls at once. Keep only the loudest material.
+                if (effect.volume > contact.volume) contact = effect;
             } else {
                 consider(effect);
                 if (event.kind == EventKind::Deathbomb && clips[PressureReversal] && cooldowns[PressureReversal] == 0.f) {
@@ -225,6 +245,7 @@ struct Sound::Impl {
             }
         }
         consider(volley);
+        consider(contact);
         quietTime = std::max(quietTime, first.quietTime);
         for (const auto& effect : {first, second}) {
             if (effect.clip == ClipCount) continue;
@@ -234,7 +255,8 @@ struct Sound::Impl {
             const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
             const bool rescueLayer = effect.clip == PressureReversal && first.clip == bombLaunch(game.pilot);
             if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer) continue;
-            play(effect, finalImpact ? .72f : 1.f);
+            const bool backgroundHit = effect.priority == Priority::Contact && first.priority >= Priority::EnemyVolley;
+            play(effect, finalImpact ? .72f : backgroundHit ? .62f : 1.f);
         }
     }
 

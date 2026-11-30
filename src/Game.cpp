@@ -1074,8 +1074,12 @@ void Game::fireVolley(Enemy& e) {
     }
 }
 
+bool Game::hasPhaseShield(const Enemy& e) const {
+    return phaseBreak > 0.f && (e.kind == EnemyKind::Boss || e.kind == EnemyKind::Midboss);
+}
+
 void Game::damageEnemy(Enemy& e, int damage) {
-    if (e.hp <= 0 || ((e.kind == EnemyKind::Boss || e.kind == EnemyKind::Midboss) && phaseBreak > 0.f)) return;
+    if (e.hp <= 0 || hasPhaseShield(e)) return;
     e.hp -= damage;
     e.flash = 0.07f;
     if (e.kind == EnemyKind::Boss) {
@@ -1145,12 +1149,14 @@ void Game::updateShots(float dt) {
         if (outside(shot.pos, 16.0f, fieldWidth)) return true;
         for (Enemy& e : enemies) {
             if (e.hp > 0 && e.pos.y >= 0.0f && overlaps(shot.pos, e.pos, e.radius + 3.0f)) {
-                const int oldHp = e.hp;
+                const bool shielded = hasPhaseShield(e);
                 damageEnemy(e, 1);
-                if (e.hp > 0 && e.hp < oldHp && phaseBreak == 0.0f && !e.impactSent) {
-                    e.impactSent = true;
-                    events.push_back({EventKind::ShotImpact, impactPosition(start, shot.pos, e.pos, e.radius + 3.0f)});
+                if (!e.impactSent && (shielded || (e.hp > 0 && !hasPhaseShield(e)))) {
+                    const auto contact = impactPosition(start, shot.pos, e.pos, e.radius + 3.0f);
+                    events.push_back({.kind = shielded ? EventKind::ShieldDeflect : EventKind::ShotImpact,
+                                      .pos = contact, .impactTarget = e.kind});
                 }
+                e.impactSent = true;
                 return true;
             }
         }
