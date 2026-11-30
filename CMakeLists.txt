@@ -30,7 +30,7 @@ include(cmake/tsukino-font-cache/Backport.cmake)
 include(cmake/OverlayDepth.cmake)
 set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets")
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
-    set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio" "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
+    set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio")
 endif()
 tsukino_add_app(DistrictZeroRain
     SOURCES src/main.cpp src/Game.cpp src/Presentation.cpp src/Sound.cpp
