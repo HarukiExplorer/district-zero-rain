@@ -1,6 +1,7 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
+#include "Music.hpp"
 #include "MenuChecks.hpp"
 #include "PilotPreviewChecks.hpp"
 
@@ -13,6 +14,12 @@
 namespace {
 using namespace neon;
 constexpr float Tick = 1.0f / 60.0f;
+constexpr std::array<music::Track, FinalSector> RoadThemes{
+    music::OldQuarter, music::Viaduct, music::RelayDistrict, music::Tideworks, music::Cathedral
+};
+constexpr std::array<music::Track, FinalSector> BossThemes{
+    music::BossOldQuarter, music::BossViaduct, music::BossRelay, music::BossTideworks, music::BossCathedral
+};
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -55,6 +62,9 @@ void readBriefing(Game& game) {
     const auto lines = dialogueFor(game.scene(), game.story);
     require(!lines.empty(), "Sector briefing has no lines");
     const Game before = game;
+    const auto radioTheme = music::selectedTrack(game);
+    if (!game.epilogue)
+        require(radioTheme == RoadThemes.at(game.sector - 1), "The approaching boss interrupted the radio's road theme");
     Input pilotInput{};
     pilotInput.moveX = 1.0f;
     pilotInput.fire = pilotInput.focus = pilotInput.bomb = true;
@@ -65,6 +75,7 @@ void readBriefing(Game& game) {
         require(!lines[line].text.empty() && !speakerName(lines[line].speaker).empty(), "Briefing has a blank line or speaker");
         // Wait a different amount on each line, including longer than the entire radio window.
         for (std::size_t n = 0; n < 20 + line; ++n) game.update(0.25f, pilotInput);
+        require(music::selectedTrack(game) == radioTheme, "The score changed while the pilot was reading");
         require(game.screen == Screen::Dialogue && game.dialogueLine == static_cast<int>(line),
                 "Waiting or using a combat control dismissed a line");
         require(!game.bossIntro.active() && game.bossIntro.cameraBlend() == (before.epilogue ? 0.f : 1.f) &&
@@ -95,6 +106,7 @@ void readBriefing(Game& game) {
         for (const Event& event : game.events) victoryEvent |= event.kind == EventKind::Victory;
         require(game.screen == Screen::Victory && !game.bossIntro.active() && victoryEvent && game.elapsed == before.elapsed,
                 "Acknowledging the last closing line did not open the result screen");
+        require(music::selectedTrack(game) == radioTheme, "Victory interrupted the epilogue music");
         return;
     }
     require(game.screen == Screen::Playing && game.sector == before.sector && game.elapsed == before.elapsed &&
@@ -104,6 +116,8 @@ void readBriefing(Game& game) {
             game.enemies.front().hp == bossFor(game.sector).hp,
             "Closing the pre-boss conversation did not start this district's boss at full health");
     requireSameFlightPose(game.bossIntro, expected, "The final line cut to a different view before the return");
+    require(music::selectedTrack(game) == BossThemes.at(game.sector - 1),
+            "The dedicated boss theme did not start on the last radio acknowledgement");
 }
 
 bool atEndOfApproach(const Game& game) {
@@ -261,6 +275,7 @@ void checkEarlyRadioReturn() {
                     run->bossIntro.flightSpeed() > reading.flightSpeed() && run->player.invulnerable >= run->phaseBreak,
                     "The return failed to carry the boost through the first overhead frame");
             const double handoff = run->bossIntro.flightDistance();
+            require(music::selectedTrack(*run) == music::BossViaduct, "A skipped return dropped the Viaduct boss theme");
             const float speed = run->bossIntro.flightSpeed();
             run->update(Tick, {});
             const float nextSpeed = run->bossIntro.flightSpeed();
@@ -329,6 +344,7 @@ void checkBossIntroduction() {
         cut.update(Tick, pause);
         cut.update(.25f, {});
         require(cut.screen == Screen::Paused, "Pausing the return did not enter the pause screen");
+        require(music::selectedTrack(cut) == music::BossRelay, "Pausing the camera return switched away from the boss theme");
         requireSameFlightPose(cut.bossIntro, before, "The camera moved while the return was paused");
         cut.update(Tick, pause);
         cut.setFieldWidth(480.f);
@@ -349,11 +365,17 @@ void checkBossIntroduction() {
 }
 
 void checkFinale() {
-    for (bool practice : {false, true}) {
+    struct Run { bool practice; StoryState story; music::Track finaleTheme; };
+    for (const Run run : {Run{false, {}, music::RollCallMusic},
+                          Run{false, {true, false}, music::VoicesMusic},
+                          Run{false, {false, true}, music::KnocksMusic},
+                          Run{false, {true, true}, music::FirstTrainMusic},
+                          Run{true, {}, music::BossCathedral}}) {
         Game game;
         // Isolate the final explosion. checkFullClear reaches the same state by playing all five stages.
         game.startPractice(FinalSector);
-        game.practice = practice;
+        game.practice = run.practice;
+        game.story = run.story;
         approachBoss(game);
         readBriefing(game);
         // Break the Sentinel's three phases directly, waiting out each phase transition.
@@ -369,6 +391,7 @@ void checkFinale() {
             for (const Event& event : game.events) bossDown |= event.kind == EventKind::BossDown;
         }
         require(bossDown && game.bossPhase == 3, "The Sentinel could not be brought down");
+        require(music::selectedTrack(game) == run.finaleTheme, "Final defeat selected the wrong campaign or practice music");
         require(game.screen == Screen::Playing && game.finale > BossFinale - 2 * Tick && game.enemies.empty() &&
                 game.bullets.empty(), "The Sentinel did not break apart on the field before the result");
         const int score = game.player.score;
@@ -383,11 +406,12 @@ void checkFinale() {
         }
         require(blasts >= 8 && game.player.bombs == bombs && game.player.score == score,
                 "The finale lost its chain of explosions or spent a bomb");
-        if (practice) {
+        if (run.practice) {
             require(game.screen == Screen::PracticeClear && !game.epilogue, "A practice flight played the campaign ending");
         } else {
             require(game.screen == Screen::Dialogue && game.epilogue && game.scene() == EpilogueScene &&
                     game.sector == FinalSector, "The campaign did not close with its epilogue");
+            require(music::selectedTrack(game) == run.finaleTheme, "The last explosion interrupted the ending theme");
             readBriefing(game);
             require(game.recordScore() == score, "The epilogue changed the recorded score");
             start(game);
@@ -1264,6 +1288,7 @@ void checkPractice() {
         require(game.screen == Screen::PracticeClear && countEvent(game, EventKind::PracticeClear) == 1 &&
                 game.player.lives > 0 && briefings == 1 && defeats == 1 && phases == bossFor(number).phases,
                 "Practice did not finish after defeating the selected boss");
+        require(music::selectedTrack(game) == RoadThemes.at(number - 1), "Practice results kept the battle or campaign ending music");
         require(std::abs(firstArrival - RadioWindow) < Tick * 2.0f, "Practice road opened at a different time from the campaign");
         require(signalAcquired == (number == 2 || number == 4), "Practice omitted its optional flight mechanic");
         const float completeTime = game.elapsed;
@@ -1283,10 +1308,12 @@ void checkPractice() {
         game.update(Tick, {});
         require(game.screen == Screen::GameOver && countEvent(game, EventKind::BossDown) == 0,
                 "Losing the last ship during a boss fight incorrectly cleared the stage");
+        require(music::selectedTrack(game) == music::Aftermath, "Game over kept playing the boss theme");
         start(game);
         require(game.practice && game.sector == number && game.screen == Screen::Playing && game.player.lives == 3 &&
                 game.sectorTime == 0.f,
                 "After losing, practice restarted in the campaign or kept spent stock");
+        require(music::selectedTrack(game) == RoadThemes.at(number - 1), "Practice retry did not restore its district theme");
     }
     game.startPractice(0);
     require(game.practiceSector == 1, "Practice accepted a stage before the campaign");
@@ -1380,6 +1407,7 @@ void checkFullClear(float width) {
         for (const Event& event : game.events) {
             if (event.kind == EventKind::SectorChange) {
                 require(game.sector == ++sectors && defeats[stage-1] == 1, "Sector advanced without defeating the preceding boss");
+                require(music::selectedTrack(game) == RoadThemes.at(stage), "The next district inherited the previous boss theme");
                 require(game.screen == Screen::Playing && game.sectorTime == 0.f && game.bossPhase == 0 &&
                         !game.bossIntro.active() && game.bossIntro.flightDistance() == 0.f &&
                         game.bossIntro.cameraBlend() == 0.f && game.bossIntro.flightSpeed() == 0.f &&
@@ -1393,6 +1421,7 @@ void checkFullClear(float width) {
                         "Next stage ignored controls during its opening title");
             }
             if (event.kind == EventKind::BossPhase) {
+                require(music::selectedTrack(game) == BossThemes.at(stage), "A new attack phase switched out the boss theme");
                 require(conversations[stage] == 1 && game.bossPhase == ++phases[stage],
                         "Boss phase order skipped or repeated a phase");
                 require(game.phaseBreak > 1.0f && game.bullets.empty(), "Boss phase transition did not clear the field");
@@ -1404,6 +1433,8 @@ void checkFullClear(float width) {
                 require(phases[stage] == bossFor(game.sector).phases && defeats[stage] == 1 &&
                         game.screen == Screen::Playing && game.finale > 0.f && game.enemies.empty(),
                         "A boss survived its defeat event or the battle skipped a phase");
+                if (game.sector < FinalSector)
+                    require(music::selectedTrack(game) == BossThemes.at(stage), "A district's victory explosions cut off its boss theme");
             }
             if (event.kind == EventKind::Victory) victoryEvent = true;
         }

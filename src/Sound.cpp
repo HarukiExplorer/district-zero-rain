@@ -1,5 +1,5 @@
 #include "Sound.hpp"
-#include "Game.hpp"
+#include "Music.hpp"
 
 #include <Tsukino/Audio/AudioManager.hpp>
 #include <Tsukino/Core/IO/FileSystem.hpp>
@@ -21,11 +21,9 @@ constexpr AudioBus MusicBus = 1;
 constexpr AudioBus EffectsBus = 2;
 constexpr AudioBus WeaponBus = 3;
 
-enum Clip : std::size_t {
-    Skyline, CelticDanmaku, Core1, Core2, Core3, Sunrise, Aftermath,
-    OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral,
-    RollCallMusic, VoicesMusic, KnocksMusic, FirstTrainMusic,
-    Pulse, Shatter, NearMiss, Overload, Breach, Signal, Redline,
+using Clip = std::size_t;
+enum EffectClip : Clip {
+    Pulse = music::TrackCount, Shatter, NearMiss, Overload, Breach, Signal, Redline,
     Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver,
     ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
     CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
@@ -36,6 +34,7 @@ constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
     "core-1.flac", "core-2.flac", "core-3.flac", "sunrise.flac", "aftermath.flac",
     "stage-01.wav", "stage-02.wav", "stage-03.wav", "stage-04.wav", "stage-05.wav",
+    "boss-01.flac", "boss-02.flac", "boss-03.flac", "boss-04.flac", "boss-05.flac",
     "ending-rollcall.wav", "ending-voices.wav", "ending-knocks.wav", "ending-first-train.wav",
     "pulse.wav", "shatter.wav", "near-miss.wav", "overload.wav",
     "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
@@ -48,41 +47,16 @@ constexpr std::array<const char*, ClipCount> Files{
     "flyby-draft.wav", "canopy-wake.wav"
 };
 
-Clip composerTrack(const Game& game) {
-    if (!game.practice && game.sector == FinalSector &&
-        (game.screen == Screen::Victory || game.finale > 0.f || game.epilogue)) {
-        switch (game.story.ending()) {
-        case Ending::RollCall: return RollCallMusic;
-        case Ending::Voices: return VoicesMusic;
-        case Ending::Knocks: return KnocksMusic;
-        case Ending::FirstTrain: return FirstTrainMusic;
-        }
-    }
-    if (game.screen == Screen::Dialogue || game.screen == Screen::Playing ||
-        game.screen == Screen::Paused || game.screen == Screen::PracticeClear) {
-        constexpr std::array<Clip, FinalSector> stages{OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral};
-        return stages.at(game.sector - 1);
-    }
-    return ClipCount;
+bool isBossMusic(Clip clip) {
+    return clip >= music::BossOldQuarter && clip <= music::BossCathedral;
 }
 
-Clip soundtrack(const Game& game) {
-    switch (game.screen) {
-    case Screen::Title:
-    case Screen::PilotSelect:
-    case Screen::PracticeSelect: return Skyline;
-    case Screen::Victory: return Sunrise;
-    case Screen::GameOver: return Aftermath;
-    case Screen::Dialogue:
-    case Screen::Playing:
-    case Screen::Paused:
-    case Screen::PracticeClear:
-        if (!game.practice && game.sector == FinalSector && (game.finale > 0.f || game.epilogue)) return Sunrise;
-        if (game.sector == FinalSector && game.bossPhase > 0)
-            return Clip(Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
-        return CelticDanmaku;
-    }
-    return Skyline;
+Clip legacyTrack(music::Track track, const Game& game) {
+    if (track >= music::RollCallMusic && track <= music::FirstTrainMusic) return music::Sunrise;
+    if (isBossMusic(track) && game.sector == FinalSector)
+        return music::Core1 + std::clamp(game.bossPhase, 1, 3) - 1;
+    if (track >= music::OldQuarter && track <= music::BossCathedral) return music::CelticDanmaku;
+    return track;
 }
 
 enum class Priority { None, Weapon, EnemyVolley, Contact, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Result };
@@ -151,6 +125,7 @@ struct Sound::Impl {
     std::array<std::shared_ptr<AudioAsset>, ClipCount> clips{};
     std::array<float, Pulse> levels{};
     std::array<bool, Pulse> playing{};
+    std::array<bool, FinalSector> bossQueued{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
     float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
@@ -273,12 +248,26 @@ struct Sound::Impl {
     }
 
     void advanceMusic(const Game& game, float dt) {
-        const Clip custom = composerTrack(game);
-        const Clip next = custom != ClipCount && clips[custom] && mixer->IsPrepared(*clips[custom]) ?
-            custom : soundtrack(game);
-        // Prepare streams ahead of a sector change. Until its first frames are
-        // ready, let the existing track finish the phrase it is playing.
-        if (!clips[next] || !mixer->IsPrepared(*clips[next])) return;
+        const auto desired = music::selectedTrack(game);
+        if (desired >= music::OldQuarter && desired <= music::BossCathedral) {
+            const auto sector = game.sector - 1;
+            const auto boss = music::BossTracks.at(sector);
+            if (!bossQueued[sector] && clips[boss]) {
+                // Warm this district's score during its approach, before the final click.
+                bossQueued[sector] = true;
+                mixer->Prepare(*clips[boss]);
+            }
+        }
+        const auto ready = [&](Clip clip) { return clips[clip] && mixer->IsPrepared(*clips[clip]); };
+        Clip next = desired;
+        if (!ready(desired)) {
+            if (isBossMusic(desired) && ready(music::StageTracks.at(game.sector - 1))) {
+                next = music::StageTracks.at(game.sector - 1);
+            } else {
+                next = legacyTrack(desired, game);
+                if (next == desired || !ready(next)) return;
+            }
+        }
         if (!playing[next]) {
             mixer->Play(*clips[next], true, 0.0f, MusicBus);
             playing[next] = mixer->IsPlaying(*clips[next]);
@@ -311,13 +300,14 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
 #endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
         auto path = directory / Files[i];
-        if (i >= OldQuarter && i <= FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) {
+        if (i >= music::OldQuarter && i <= music::FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) {
+            if (isBossMusic(i)) continue;
             path.replace_extension(".flac");
             if (!Tsukino::IO::FileSystem::Exists(path)) continue;
         }
         const auto handle = context.assetManager->Load(path);
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
-        if (impl_->clips[i]) impl_->mixer->Prepare(*impl_->clips[i]);
+        if (impl_->clips[i] && !isBossMusic(i)) impl_->mixer->Prepare(*impl_->clips[i]);
     }
     impl_->setBusGains();
 }
