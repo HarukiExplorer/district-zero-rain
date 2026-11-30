@@ -251,7 +251,7 @@ struct Sound::Impl {
     void advanceFlyby(const Game& game, float dt) {
         const auto& flight=game.bossIntro;
         const float depth=flight.cameraBlend();
-        const float airspeed=std::clamp(flight.flightSpeed()/172.f,0.f,1.f);
+        const float airspeed=flight.thrust();
         const bool inFlight=game.screen==Screen::Playing || (game.screen==Screen::Dialogue && !game.epilogue);
         const bool audible = inFlight && !muted && effectsLevel > 0;
         if (airspeed==0.f && depth==0.f && previousDepth==0.f && engineLevel==0.f && wakeLevel==0.f) {
@@ -264,10 +264,10 @@ struct Sound::Impl {
         else returnSpeed = 0.f;
         // Motor load follows the ship's real travel, including a skipped
         // approach. Only its proximity and the departing wake follow the lens.
-        const float turbine=.82f*airspeed*(.38f+.62f*depth);
+        const float turbine=airspeed*std::lerp(.25f,.76f,airspeed)*std::lerp(.75f,1.f,depth);
         followLoop(FlybyDraft, engineLevel, audible ? turbine : 0.f,
                    .085f, audible ? .14f : .045f, dt);
-        const float wake=airspeed*airspeed*(.30f+.52f*returnSpeed*(.66f+.34f*depth));
+        const float wake=airspeed*airspeed*(.30f+.22f*returnSpeed*(.66f+.34f*depth));
         followLoop(CanopyWake, wakeLevel, audible ? wake : 0.f,
                    .13f, audible ? .14f * (1.f + depth) : .045f, dt);
     }

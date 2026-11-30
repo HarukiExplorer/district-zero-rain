@@ -47,7 +47,7 @@ using Tsukino::Renderer::SpriteQuad;
 using Tsukino::Renderer::TexelRect;
 using Tsukino::Renderer::TextureHandle;
 constexpr float Pi = 3.14159265f;
-constexpr float RadioFadeEnd = .20f;  // Fraction of the camera return before the enemy craft appears.
+constexpr float RadioFadeEnd = .20f;  // Fraction of the camera return used to clear the portraits.
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
@@ -1343,7 +1343,7 @@ void Presentation::Impl::drawAirframe(const Game& game,float alpha,float squeeze
     std::array<float,36> values{
         frame.x*2/w-1,1-frame.y*2/h,frame.width*2/w,-frame.height*2/h,
         game.player.pos.x-game.fieldWidth*.5f,FieldHeight*.5f-game.player.pos.y,std::cos(bank),std::sin(bank),
-        squeeze,std::clamp(game.bossIntro.flightSpeed()/175.f,0.f,1.f),alpha,40.f,
+        squeeze,game.bossIntro.thrust(),alpha,40.f,
         float(heat.x),float(heat.y),float(heat.z),0
     };
     camera.pack(values.data()+16);
@@ -1389,7 +1389,7 @@ void Presentation::Impl::interceptor(const Game& g) {
     const float alpha=std::lerp(1.f,.64f+.36f*wave(t*17),shield);
     const float burn=.68f+.19f*wave(t*40.f)+.13f*wave(t*57.f);
     const float power=player.focused?.64f:1.f;
-    const float boost=spatial?std::clamp(g.bossIntro.flightSpeed()/175.f,0.f,1.f):0.f;
+    const float boost=g.bossIntro.thrust();
     const int nozzle=g.pilot==Pilot::Nagi?ArcBlue:static_cast<int>(pilotInfo(g.pilot).accent);
     const float thrust=std::min(1.f,std::hypot(exhaustDrift.x,exhaustDrift.y));
     for(int side:{-1,1}) {
@@ -1517,22 +1517,27 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
 }
 
 void Presentation::Impl::flightSpray(const Game& game) {
-    const float boost=game.bossIntro.flightSpeed()/175.f;
-    if (boost<=0.f || camera.blend<=0.f) return;
+    const float boost=game.bossIntro.thrust();
+    const float wake=boost*std::lerp(.30f*ease((boost-.48f)/.45f),1.f,camera.blend);
+    if (wake<=0.f) return;
+    constexpr float span=1073.f;
+    const float travel=static_cast<float>(std::fmod(game.bossIntro.flightDistance(),double(span)));
+    const float rainTime=game.elapsed+cinematicRainTime;
     // A short exposure of suspended rain along our direction of travel.
     // The drops are fixed in the same horizontal coordinate system as the
     // piers, so their apparent speed naturally depends on their distance.
     for (int i=0;i<28;++i) {
         const float x=(i%2==0?-1.f:1.f)*(54.f+(i*47)%174);
-        const float z=-410.f+(i*193)%1073-game.bossIntro.flightDistance();
-        const float fall=std::fmod(cinematicRainTime*.71f+i*.173f,1.f);
+        const float along=std::fmod(span+float((i*193)%1073)-travel,span);
+        const float z=along-410.f;
+        const float fall=std::fmod(rainTime*.71f+i*.173f,1.f);
         const float y=12.f+109.f*(1.f-fall);
         const Vec2 ground{game.fieldWidth*.5f+x,FieldHeight*.5f-z};
         Vec2 head,tail;
         float scale;
         if (!camera.project(ground,y,head,scale) ||
             !camera.project({ground.x,ground.y+boost*16.f},y+6.f,tail,scale)) continue;
-        const float opacity=boost*camera.blend*std::min(1.f,6.f*std::min(fall,1.f-fall));
+        const float opacity=wake*ease(std::min(along,span-along)/82.f)*std::min(1.f,6.f*std::min(fall,1.f-fall));
         line((head.x-originX)/zoom,(head.y-originY)/zoom,
              (tail.x-originX)/zoom,(tail.y-originY)/zoom,.95f,Ice,.35f*opacity);
     }
@@ -1630,12 +1635,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     launch(g);
     syncLamp(g);
 
-    if (filming) flightSpray(g);
+    flightSpray(g);
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
-        // The caller closes her channel before her aircraft enters our view.
-        const float arrival=returning && e.kind==EnemyKind::Boss ? ease((g.bossIntro.progress()-RadioFadeEnd)/.16f) : 1.f;
+        const float arrival=filming && e.kind==EnemyKind::Boss ? g.bossIntro.bossVisibility() : 1.f;
         if (arrival<=0.f) continue;
         const auto entranceStart=quads.size();
         if (camera.blend>0 && e.kind==EnemyKind::Boss) {
@@ -1661,7 +1665,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         projectActor(ground,p.pos,0);
         // Trace world-space wake from each aft outlet into the slipstream.
         {
-            const float boost=std::clamp(g.bossIntro.flightSpeed()/175.f,0.f,1.f);
+            const float boost=g.bossIntro.thrust();
             for (int side:{-1,1}) {
                 const float dx=side*5.75f;
                 const Vec2 outlet{p.pos.x+dx*std::cos(bank)-13.35f*std::sin(bank),
@@ -1810,7 +1814,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         }
     }
     const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){return e.kind==EnemyKind::Boss;});
-    if(boss!=g.enemies.end()) {
+    if(g.bossPhase>0 && boss!=g.enemies.end()) {
         const float bar=std::min(410.f,width-32.f), left=middle-bar*.5f;
         rect(left,9,bar,27,Ink,.75f);
         text(guardian.name,left+7,24,14,Paper);
