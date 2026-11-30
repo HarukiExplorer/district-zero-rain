@@ -10,7 +10,7 @@ In-game menus and dialogue are in Japanese.
 
 ![A pilot in a red jacket looks out over the city from a rain-soaked cockpit](media/DistrictZeroRain-PV.jpg)
 
-[Watch the 30-second Central Cathedral trailer “The Last Signature” (1440p, 60 fps, MP4)](media/DistrictZeroRain-PV.mp4)
+[Watch the Ultimate gameplay trailer (60 seconds, 1080p, 60 fps, MP4)](media/DistrictZeroRain-Ultimate-60s.mp4) · [The Last Signature in the Central Cathedral (30 seconds, 1440p, 60 fps, MP4)](media/DistrictZeroRain-PV.mp4)
 
 ## Story
 
