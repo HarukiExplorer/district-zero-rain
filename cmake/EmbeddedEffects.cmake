@@ -14,7 +14,10 @@ set(optional_cues
     reactor-trip hull-rupture disengage
     armor-rivet armor-seam armor-plate armor-boss shield-deflect
     pulse pulse-focused fan-discharge fan-focused
-    bomb-fan-wings bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3)
+    bomb-fan-wings bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3
+    signal redline transmission blackout hold resume carriage-receiver practice-lock
+    power-overflow near-miss slipstream-2 slipstream-3 slipstream-4
+    canopy-strike pressure-reversal breach)
 set(optional_paths)
 foreach(cue IN LISTS optional_cues)
     list(APPEND optional_paths "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
