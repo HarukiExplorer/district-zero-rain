@@ -2086,8 +2086,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
             dialogueEnteredAt=clock;
             lastDialogueLine=-1;
         }
-        dialogueOpacity=ease((clock-dialogueEnteredAt)/(game.epilogue?1.1f:.55f));
-        if(!game.epilogue) field(game,best,1.f-dialogueOpacity);
+        const float age=clock-dialogueEnteredAt;
+        dialogueOpacity=game.epilogue ? ease(age/1.1f) : ease((age-.16f)/.46f);
+        if(!game.epilogue) field(game,best,1.f-ease(age/.22f));
         dialogue(game,dt,dialogueOpacity);
     } else if(game.screen==Screen::Victory || game.screen==Screen::GameOver) {
         modal(game,best);
