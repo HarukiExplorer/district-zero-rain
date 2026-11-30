@@ -16,7 +16,7 @@ In-game menus and dialogue are in Japanese.
 
 On the night District Zero's evacuation is declared complete, the pilot Nagi hears a train whistle above the Old Quarter. The last train is still running along the elevated line, pulling a seventh car with fogged-white windows. According to the evacuation roll, that car should be empty.
 
-Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only one power line remains on the elevated track, and at its end lies the Tide Gate, where the water is rising. Nagi flies alongside the train, straining to hear a radio voice that is fading into the rain.
+“Can you see the window of the seventh car?” Anzu, the ticket collector, calls over the radio. A child is pressing a return ticket against the glass. The crossing signal is red. Ritsu, the security captain who signed the roll, orders Nagi to turn back. Nagi banks alongside the train for another look at that ticket.
 
 ![Kohaku answers Hasegawa, the pilot of Hound, above a railway crossing in the rainy Old Quarter.](media/OldQuarter-Dialogue.png)
 
@@ -46,7 +46,11 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, then pick a pilot and confirm to take off. You can steer and fire as the first district's name appears.
 
-When the last enemies leave, the district’s guardian calls you over the radio. The camera drops behind your interceptor and you can make out the caller’s craft through the rain up ahead. The street keeps slipping beneath both ships as the pilots talk. Click to advance the dialogue. Clicking while a line is appearing reveals the rest of it.
+You meet two pilots in each district. In the Old Quarter, Anzu calls first from her inspection craft, Clipper. Slip between its closing fans of bullets and force her to withdraw. You can then catch up with the train before facing Hasegawa, who guards the crossing at the edge of the district.
+
+![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)
+
+When a pilot calls, the camera drops behind your interceptor and you can make out their craft through the rain up ahead. The street keeps slipping beneath both ships as the pilots talk. Click to advance the dialogue. Clicking while a line is appearing reveals the rest of it.
 
 Advance the last line and your interceptor accelerates to close the gap. The street races beneath your wings as the camera rises. You can open fire as soon as the overhead view returns. To shorten the return, click again, press Enter, or press A on a gamepad after the channel closes.
 
