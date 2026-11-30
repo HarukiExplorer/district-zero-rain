@@ -250,9 +250,10 @@ struct Sound::Impl {
 
     void advanceFlyby(const Game& game, float dt) {
         const auto& flight=game.bossIntro;
-        const float depth=flight.active()?flight.cameraBlend():0.f;
-        const float airspeed=flight.active()?std::clamp(flight.flightSpeed()/172.f,0.f,1.f):0.f;
-        const bool audible = game.screen == Screen::Playing && !muted && effectsLevel > 0;
+        const float depth=flight.cameraBlend();
+        const float airspeed=std::clamp(flight.flightSpeed()/172.f,0.f,1.f);
+        const bool inFlight=game.screen==Screen::Playing || (game.screen==Screen::Dialogue && !game.epilogue);
+        const bool audible = inFlight && !muted && effectsLevel > 0;
         if (airspeed==0.f && depth==0.f && previousDepth==0.f && engineLevel==0.f && wakeLevel==0.f) {
             returnSpeed = 0.f;
             return;
