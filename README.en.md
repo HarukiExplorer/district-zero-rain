@@ -18,7 +18,7 @@ On the night District Zero's evacuation is declared complete, the pilot Nagi hea
 
 Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only one power line remains on the elevated track, and at its end lies the Tide Gate, where the water is rising. Nagi flies alongside the train, straining to hear a radio voice that is fading into the rain.
 
-![Kohaku and Ritsu discuss the train whistle over the rainy Old Quarter](media/OldQuarter-Dialogue.png)
+![Kohaku tells Ritsu about the train whistle. Behind them, a rain-soaked street stretches into the distance ahead of the interceptor.](media/OldQuarter-Dialogue.png)
 
 ## Flying Through the Rain
 
@@ -46,11 +46,11 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, then pick a pilot and confirm to take off. You can steer and fire as the first district's name appears.
 
-When the enemy formation clears the sky, the pilot defending the district calls you over the radio. Flight pauses as the speakers and their words fade in over the stretch of city you just crossed. Click to advance one line at a time. Clicking while a line is appearing reveals the rest of it.
+When the last enemies leave, the pilot defending the district calls you over the radio. The view settles behind your interceptor, looking down the rain-soaked street. It stays there as the pilots trade lines. Click to advance the dialogue. Clicking while a line is appearing reveals the rest of it.
 
-When the channel closes, your interceptor banks and accelerates. From just behind its wings, you can see the enemy craft at the far end of the rainlit street. Combat begins when the overhead view returns. Left-click, press Enter, or press A on a gamepad to skip the flyby.
+Advance the last line to close the channel. The camera rises as the enemy craft approaches, and you regain control once you’re looking straight down on your interceptor. To shorten the return, click again, press Enter, or press A on a gamepad after the channel closes.
 
-![Looking past the interceptor’s twin blue exhaust trails toward the enemy craft above the Old Quarter](media/OldQuarter-Flyby.jpg)
+![The radio call has ended. The craft guarding the Old Quarter comes into view ahead of Kohaku’s interceptor.](media/OldQuarter-Flyby.jpg)
 
 Watch the boss's weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
 
