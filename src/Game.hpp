@@ -17,6 +17,7 @@ inline constexpr float PlayerGrazeRadius = 18.0f;
 inline constexpr int FinalSector = 5;
 inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
+inline constexpr float MidbossTime = SectorDuration * .5f;
 inline constexpr float SignalOpen = 7.0f;
 inline constexpr float SignalClose = 23.0f;
 inline constexpr float SignalHold = 0.8f;
@@ -28,6 +29,8 @@ inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
+inline constexpr float BossRuptureTime = .64f;   // Elapsed time from the fatal hit.
+inline constexpr float BossCoreBurstTime = 2.16f;
 inline constexpr float BossIntroDuration = 1.30f; // From closing the radio to restoring control.
 
 class BossIntro {
@@ -52,6 +55,8 @@ private:
     Phase phase_{Phase::Idle};
     double radioAge_{}; // An open radio can be left on the same line indefinitely.
     double combatAge_{};
+    double entryDistance_{};
+    float entrySpeed_{};
     float returnAge_{};
     float returnProgress_{};
     float skipAt_{-1.f};
@@ -85,7 +90,7 @@ struct SignalObjective {
 };
 
 enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect };
-enum class EnemyKind { Scout, Lancer, Relay, Boss };
+enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
 // Ordered by salience when different volleys launch on the same tick.
@@ -135,7 +140,7 @@ struct BossDischarge {
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
-                       PowerCollected, PowerMaxBonus, BombStrike };
+                       PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -227,6 +232,10 @@ public:
     float finale{};            // Counts down after a sector boss is defeated.
     Vec2 wreck{};
     int scene() const;         // Conversation shown on the dialogue screen.
+    bool midbossActive() const { return midbossState_ == MidbossState::Engaged; }
+    bool midbossCleared() const { return midbossState_ == MidbossState::Cleared; }
+    // Scenery keeps moving while the mid-stage interception suspends the formation clock.
+    float sceneryTime() const { return sectorTime + midbossFlightTime_; }
     int bossPhase{};           // 0 during the approach and pre-boss dialogue.
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<BombAttack> bombsInFlight;
@@ -237,12 +246,15 @@ public:
     std::vector<Event> events;
 
 private:
+    enum class MidbossState { Ahead, Clearing, Engaged, Cleared };
+    MidbossState midbossState_{MidbossState::Ahead};
+    float midbossFlightTime_{};
     std::uint32_t seed_{};
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     int killsUntilPower_{1};
     int volleysUntilSupport_{};
-    float nextFormation_{}, fireTimer_{}, bossDriftPhase_{}, nextBlast_{};
+    float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
 
     void startRun(int number, bool isPractice);
