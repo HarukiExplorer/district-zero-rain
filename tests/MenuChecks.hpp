@@ -68,6 +68,43 @@ inline void checkMenuFeedback() {
     pause.pause = true;
     action(pause, EventKind::Pause);
     action(confirm, EventKind::Resume);
+
+    MenuHoverSound hover;
+    using Command = MenuCommand;
+    const auto expect = [&](bool expected, Screen screen, Command target, bool moved = false,
+                            bool activating = false, bool focused = true) {
+        if (hover.update(screen, target, focused, moved, activating, .04f) != expected)
+            throw std::runtime_error("Pointer hover tick did not match a deliberate menu entry");
+    };
+    const auto hold = [&](Screen screen, Command target, int ticks) {
+        for (int i = 0; i < ticks; ++i) expect(false, screen, target);
+    };
+    expect(false, Screen::Title, Command::Launch, true);
+    hold(Screen::Title, Command::Launch, 5); // Initial stationary cursor.
+    expect(false, Screen::Title, Command::OpenPractice, true);
+    hold(Screen::Title, Command::OpenPractice, 2); // Pass over it on the way to Launch.
+    expect(false, Screen::Title, Command::Launch, true);
+    hold(Screen::Title, Command::Launch, 3);
+    expect(true, Screen::Title, Command::Launch);
+    hold(Screen::Title, Command::Launch, 8);
+    expect(false, Screen::Paused, Command::Resume);
+    hold(Screen::Paused, Command::Resume, 6);
+    expect(false, Screen::Paused, Command::ReturnToTitle, true);
+    hold(Screen::Paused, Command::ReturnToTitle, 3);
+    expect(false, Screen::Paused, Command::ReturnToTitle, false, true); // Click wins at dwell expiry.
+    hold(Screen::Paused, Command::ReturnToTitle, 5);
+    expect(false, Screen::Paused, Command::Resume, true);
+    expect(false, Screen::Paused, Command::Resume, false, false, false);
+    expect(false, Screen::Paused, Command::Resume, true); // Regaining focus over the button.
+    hold(Screen::Paused, Command::Resume, 6);
+    expect(false, Screen::Paused, Command::MusicDown); // Layout moved without a mouse gesture.
+    hold(Screen::Paused, Command::MusicDown, 5);
+    expect(false, Screen::Paused, Command::Resume, true);
+    hold(Screen::Paused, Command::Resume, 3);
+    expect(true, Screen::Paused, Command::Resume);
+    if (canAdjust(Command::MusicUp, 10, 3) || canAdjust(Command::EffectsDown, 1, 0) ||
+        !canAdjust(Command::OpenPractice, 0, 0))
+        throw std::runtime_error("Disabled audio settings can still trigger the pointer tick");
 }
 
 inline void checkMenuGeometry() {

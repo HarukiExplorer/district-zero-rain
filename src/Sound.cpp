@@ -201,6 +201,9 @@ struct Sound::Impl {
             clip = ArmorSeam;
         if (!clips[clip] || !mixer->IsPrepared(*clips[clip])) return;
         if (effect.clip == ArmorRivet) secondImpact = !secondImpact;
+        if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[MenuStep] &&
+            mixer->IsPlaying(*clips[MenuStep]))
+            mixer->Stop(*clips[MenuStep]);
         const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
         mixer->Play(*clips[clip], false, gain * effect.volume, bus);
         cooldowns[effect.cooldownKey()] = effect.cooldown;
@@ -420,9 +423,9 @@ void Sound::setLevels(int music, int effects) {
     if (impl_->mixer) impl_->setBusGains();
 }
 
-void Sound::previewEffects() {
+void Sound::previewEffects(float gain) {
     if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[MenuStep] > 0.f) return;
-    impl_->play(cue({EventKind::MenuMove}, SignalKind::None));
+    impl_->play(cue({EventKind::MenuMove}, SignalKind::None), std::clamp(gain, 0.f, 1.f));
 }
 
 void Sound::toggleMute() {

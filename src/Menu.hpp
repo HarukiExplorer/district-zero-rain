@@ -11,6 +11,45 @@ enum class MenuCommand {
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate
 };
 
+inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
+    switch (command) {
+    case MenuCommand::MusicDown: return music > 0;
+    case MenuCommand::MusicUp: return music < 10;
+    case MenuCommand::EffectsDown: return effects > 0;
+    case MenuCommand::EffectsUp: return effects < 10;
+    default: return true;
+    }
+}
+
+class MenuHoverSound {
+public:
+    bool update(Screen screen, MenuCommand target, bool focused, bool moved, bool activating, float dt) {
+        if (!focused || screen_ != screen) {
+            // A new screen or a regained focus can move a button under a stationary pointer.
+            screen_ = focused ? std::optional{screen} : std::nullopt;
+            target_ = target;
+            remaining_ = 0.f;
+            return false;
+        }
+        const bool entered = target != target_;
+        target_ = target;
+        if (activating || target == MenuCommand::None) {
+            remaining_ = 0.f;
+        } else if (entered) {
+            remaining_ = moved ? .125f : 0.f;
+        } else if (remaining_ > 0.f) {
+            remaining_ -= std::clamp(dt, 0.f, .05f);
+            return remaining_ <= 0.f;
+        }
+        return false;
+    }
+
+private:
+    std::optional<Screen> screen_;
+    MenuCommand target_{MenuCommand::None};
+    float remaining_{};
+};
+
 struct MenuButton {
     float x, y, width, height;
     constexpr bool contains(float px, float py) const {
