@@ -27,24 +27,28 @@ inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
-inline constexpr float BossIntroDuration = 3.6f;
+inline constexpr float BossIntroDuration = 1.30f; // From closing the radio to restoring control.
 
 class BossIntro {
 public:
-    bool active() const { return age_ < BossIntroDuration; }
-    float progress() const { return age_ / BossIntroDuration; }
+    bool active() const { return phase_ == Phase::Returning; }
+    float progress() const { return active() ? returnProgress_ : 1.f; }
     float shotProgress() const;
     float cameraBlend() const;
-    float flightDistance() const { return flightDistance_; }
+    float flightDistance() const;
     float flightSpeed() const;
     void begin();
+    void updateDialogue(float dt);
+    void beginReturn();
     void update(float dt, bool skip);
 
 private:
-    float age_{BossIntroDuration};
+    enum class Phase { Idle, Radio, Returning };
+    Phase phase_{Phase::Idle};
+    float radioAge_{}; // Frozen at the last line so the return starts from the exact radio pose.
+    float returnAge_{};
+    float returnProgress_{};
     float skipAt_{-1.f};
-    float skipDuration_{};
-    float flightDistance_{};
 };
 
 struct Vec2 { float x{}, y{}; };

@@ -80,13 +80,11 @@ float smoothUnit(float value) {
     return t * t * (3.f - 2.f * t);
 }
 
-constexpr float CameraReturnTime = 1.80f;
-constexpr float FlybyDistance = 330.f;
-
-float flybyVelocity(float progress) {
-    const float t=progress*(1.f-progress);
-    return (FlybyDistance/BossIntroDuration)*30.f*t*t;
-}
+constexpr float RadioTiltTime = 1.15f;
+constexpr float RadioFlightTime = 2.20f;
+constexpr float RadioFlightDistance = 200.f;
+constexpr float EarlyCloseBrakeTime = .35f;
+constexpr float SkippedReturnTime = .52f;
 
 float smootherUnit(float t) {
     t = std::clamp(t, 0.f, 1.f);
@@ -95,13 +93,10 @@ float smootherUnit(float t) {
     return t <= .5f ? eased : 1.f-eased;
 }
 
-float introCameraAt(float age) {
-    return smoothUnit(age / 1.05f) * smootherUnit((BossIntroDuration-age) / CameraReturnTime);
-}
-
-float inwardCameraSpeed(float age) {
-    const float t=std::clamp((BossIntroDuration-age)/CameraReturnTime,0.f,1.f);
-    return -30.f*t*t*(1.f-t)*(1.f-t)/CameraReturnTime;
+float radioFlightSpeed(float age) {
+    const float t = age / RadioFlightTime;
+    const float ramp = t * (1.f - t);
+    return (RadioFlightDistance / RadioFlightTime) * 30.f * ramp * ramp;
 }
 
 Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
@@ -124,57 +119,55 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
 }  // namespace
 
 void BossIntro::begin() {
-    age_ = 0.f;
-    skipAt_ = -1.f;
-    skipDuration_ = 0.f;
-    flightDistance_ = 0.f;
+    *this = BossIntro{};
+    phase_ = Phase::Radio;
+}
+
+void BossIntro::updateDialogue(float dt) {
+    if (phase_ == Phase::Radio) radioAge_ = std::min(RadioFlightTime, radioAge_ + dt);
+}
+
+void BossIntro::beginReturn() {
+    phase_ = Phase::Returning;
 }
 
 void BossIntro::update(float dt, bool skip) {
-    if (skip && skipAt_ < 0.f && active()) {
-        const float arriving = 1.f - smoothUnit(progress() / .48f);
-        const float distance = std::max(introCameraAt(age_), arriving * .65f);
-        const float returnTime = std::lerp(.22f,.78f,distance);
-        // Once the natural shot will finish sooner, keep its existing motion.
-        if (BossIntroDuration-age_ > returnTime) {
-            skipAt_ = age_;
-            skipDuration_ = returnTime;
-        }
+    if (!active()) return;
+    if (skip && skipAt_ < 0.f && BossIntroDuration - returnAge_ > SkippedReturnTime)
+        skipAt_ = returnAge_;
+    returnAge_ += dt;
+    returnProgress_ = std::min(returnAge_ / BossIntroDuration, 1.f);
+    if (skipAt_ >= 0.f) {
+        // Accelerate the remaining clock from its current rate, preserving the
+        // lens velocity on the input frame. A second press cannot restart it.
+        const float u = std::clamp((returnAge_ - skipAt_) / SkippedReturnTime, 0.f, 1.f);
+        const float start = skipAt_ / BossIntroDuration;
+        const float extra = 1.f - start - SkippedReturnTime / BossIntroDuration;
+        returnProgress_ = u >= 1.f ? 1.f : returnProgress_ + extra * u * u;
     }
-    const float speed = skipAt_ < 0.f ? 1.f : (BossIntroDuration - skipAt_) / skipDuration_;
-    age_ = std::min(BossIntroDuration, age_ + dt * speed);
-    if (skipAt_ < 0.f) {
-        flightDistance_=FlybyDistance*smootherUnit(progress());
-    } else {
-        const float u=(age_-skipAt_)/(BossIntroDuration-skipAt_);
-        const float start=skipAt_/BossIntroDuration;
-        // Integral of the braking curve. A skip keeps the current position
-        // and speed; combat then continues above the actual stopping point.
-        const float coast=u*(1.f-u*u*(1.f-.5f*u));
-        flightDistance_=FlybyDistance*smootherUnit(start)+flybyVelocity(start)*skipDuration_*coast;
-    }
+    if (returnProgress_ >= 1.f) phase_ = Phase::Idle;
+}
+
+float BossIntro::flightDistance() const {
+    const float entry = RadioFlightDistance * smootherUnit(radioAge_ / RadioFlightTime);
+    // Integrating the coast over real seconds keeps the same ground under the
+    // craft even when the last line is closed mid-boost or the return is skipped.
+    const float u = std::min(returnAge_ / EarlyCloseBrakeTime, 1.f);
+    const float coast = u * (1.f - u*u*(1.f - .5f*u));
+    return entry + radioFlightSpeed(radioAge_) * EarlyCloseBrakeTime * coast;
 }
 
 float BossIntro::flightSpeed() const {
-    if (!active()) return 0.f;
-    if (skipAt_<0.f) return flybyVelocity(progress());
-    const float u=(age_-skipAt_)/(BossIntroDuration-skipAt_);
-    return flybyVelocity(skipAt_/BossIntroDuration)*(1.f-smoothUnit(u));
+    return radioFlightSpeed(radioAge_) * (1.f - smoothUnit(returnAge_ / EarlyCloseBrakeTime));
 }
 
 float BossIntro::cameraBlend() const {
-    if (skipAt_ < 0.f) return introCameraAt(age_);
-    const float u = (age_ - skipAt_) / (BossIntroDuration - skipAt_);
-    const float start = introCameraAt(skipAt_);
-    const float tangent = std::max(-3.f*start, inwardCameraSpeed(skipAt_)*skipDuration_);
-    // Hermite interpolation preserves inward velocity and settles at rest.
-    return start*(1.f-smoothUnit(u)) + tangent*u*(1.f-u)*(1.f-u);
+    return smootherUnit(radioAge_ / RadioTiltTime) * (1.f - smootherUnit(returnProgress_));
 }
 
 float BossIntro::shotProgress() const {
-    if (skipAt_ < 0.f) return progress();
-    const float u = (age_ - skipAt_) / (BossIntroDuration - skipAt_);
-    return (skipAt_ + u*skipDuration_) / BossIntroDuration;
+    const float entry = .5f * smootherUnit(radioAge_ / RadioFlightTime);
+    return std::lerp(entry, 1.f, smootherUnit(returnProgress_));
 }
 
 void Game::setFieldWidth(float width) {
@@ -279,6 +272,7 @@ void Game::enterSector(int number) {
 
 void Game::beginBossDialogue() {
     screen = Screen::Dialogue;
+    bossIntro.begin();
     dialogueLine = 0;
     dialogueAge = 0.0f;
     enemies.clear();
@@ -294,7 +288,7 @@ void Game::beginBossDialogue() {
 void Game::launchBoss() {
     screen = Screen::Playing;
     bossPhase = 1;
-    bossIntro.begin();
+    bossIntro.beginReturn();
     phaseBreak = 1.9f;
     fireTimer_ = 0.0f;
     const float center = fieldWidth * 0.5f;
@@ -350,10 +344,12 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::Dialogue) {
+        const float readingTime = std::clamp(dt, 0.f, .25f);
+        if (!epilogue) bossIntro.updateDialogue(readingTime);
         const auto lines = dialogueFor(scene(), story);
         const float reveal = dialogueLine < static_cast<int>(lines.size()) ?
             revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine).text) : 0.0f;
-        dialogueAge += std::clamp(dt, 0.0f, 0.25f);
+        dialogueAge += readingTime;
         if (advanceLine) {
             if (dialogueAge < reveal) {
                 dialogueAge = reveal;

@@ -47,6 +47,7 @@ using Tsukino::Renderer::SpriteQuad;
 using Tsukino::Renderer::TexelRect;
 using Tsukino::Renderer::TextureHandle;
 constexpr float Pi = 3.14159265f;
+constexpr float RadioFadeEnd = .20f;  // Fraction of the camera return before the enemy craft appears.
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
@@ -185,6 +186,7 @@ struct Presentation::Impl {
     int musicLevel{10}, effectsLevel{10};
     MenuCommand hover{MenuCommand::None};
     int dialogueScene{}, lastDialogueLine{-1};
+    float dialogueOpacity{};
     float lineAge{}, dialogueEnteredAt{};
     float shake{}, shakePower{};     // Remaining seconds and peak offset of the field camera shake.
     int seenBossPhase{};
@@ -754,7 +756,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         rect(x,y,w,h,Ink,.30f);
         rain(0,0,stageWidth,720,35,clock,.12f);
     } else {
-        rect(x,y,w,h,Ink,.42f);
+        rect(x,y,w,h,Ink,.28f);
     }
     shape(art::FadeY,stageWidth*.5f,72,stageWidth,144,Ink,.67f);
     const auto standing=[&](Art id,float cx,bool speaking,float opacity) {
@@ -1573,19 +1575,20 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
     const auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
-    const bool filming=g.bossIntro.active();
+    const bool returning=g.bossIntro.active();
+    const bool filming=returning || (g.screen==Screen::Dialogue && !g.epilogue);
     camera.blend=0;
     if (filming || g.sectorTime>=SectorDuration-YardApproachSeconds)
         camera.frameShot(g,view,windowWidth,windowHeight);
     const auto& frame=filming?camera.frame:view.field;
     const float glass=ease((.96f-camera.blend)/.96f);
-    const float visibility=filming ? ease((g.bossIntro.progress()-.42f)/.25f)*ease((glass-.16f)/.83f) : 1.f;
+    const float visibility=instruments*(returning ? ease((g.bossIntro.progress()-.42f)/.25f)*ease((glass-.16f)/.83f) : 1.f);
     if (camera.blend>0) {
         originX=originY=0; zoom=1;
         rect(0,0,windowWidth,windowHeight,Ink);
     } else {
         cockpitSurround(view,windowWidth,windowHeight,1.f,false);
-        flightHud(g,view,best,instruments*visibility);
+        flightHud(g,view,best,visibility);
     }
     flush();
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
@@ -1631,7 +1634,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
         // The caller closes her channel before her aircraft enters our view.
-        const float arrival=filming && e.kind==EnemyKind::Boss ? ease((g.bossIntro.progress()-.075f)/.055f) : 1.f;
+        const float arrival=returning && e.kind==EnemyKind::Boss ? ease((g.bossIntro.progress()-RadioFadeEnd)/.16f) : 1.f;
         if (arrival<=0.f) continue;
         const auto entranceStart=quads.size();
         if (camera.blend>0 && e.kind==EnemyKind::Boss) {
@@ -1829,7 +1832,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     flush(&frame);
     if(camera.blend>0.f) {
         cockpitSurround(view,windowWidth,windowHeight,glass,true);
-        flightHud(g,view,best,instruments*visibility);
+        flightHud(g,view,best,visibility);
         flush();
     }
     originX=originalX; originY=originalY; zoom=originalZoom;
@@ -2054,7 +2057,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
     if(game.screen!=Screen::Paused) {
-        if(game.bossIntro.active()) cinematicRainTime+=dt;
+        if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
         for(auto& e:effects) e.age+=dt;
         std::erase_if(effects,[&](const auto& e){
             return e.age>=e.duration || (game.bossIntro.active() && e.type==EventKind::BossPhase);
@@ -2083,15 +2086,16 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
             dialogueEnteredAt=clock;
             lastDialogueLine=-1;
         }
-        const float entrance=ease((clock-dialogueEnteredAt)/(game.epilogue?1.1f:.55f));
-        if(!game.epilogue) field(game,best,1.f-entrance);
-        dialogue(game,dt,entrance);
+        const float age=clock-dialogueEnteredAt;
+        dialogueOpacity=game.epilogue ? ease(age/1.1f) : ease((age-.16f)/.46f);
+        if(!game.epilogue) field(game,best,1.f-ease(age/.22f));
+        dialogue(game,dt,dialogueOpacity);
     } else if(game.screen==Screen::Victory || game.screen==Screen::GameOver) {
         modal(game,best);
     } else {
         field(game,best);
         if(game.bossIntro.active() && dialogueScene==game.scene()) {
-            const float outgoing=1.f-ease(game.bossIntro.progress()/.075f);
+            const float outgoing=dialogueOpacity*(1.f-ease(game.bossIntro.progress()/RadioFadeEnd));
             if(outgoing>0.f) dialogue(game,0.f,outgoing);
         }
         if(game.screen==Screen::Paused) pause(game,muted);
