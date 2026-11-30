@@ -54,6 +54,17 @@ inline void checkMenuGeometry() {
             titleAtX(practiceRight - 2) != Command::OpenPractice ||
             titleAtX(practiceRight + 2) != Command::None)
             throw std::runtime_error("Title button padding and the gap do not match the click targets");
+        for (Difficulty level : allDifficulties) {
+            const auto row = difficultyRow(level, select.compact);
+            const auto outside = MenuButton{row.x + 8, row.y + row.height + 2, row.width - 16, 6};
+            if (difficultyForCommand(hit(Screen::DifficultySelect, select, row)) != level ||
+                hit(Screen::DifficultySelect, select, outside) != Command::None)
+                throw std::runtime_error("Difficulty rows do not match their click targets and gaps");
+        }
+        if (hit(Screen::DifficultySelect, select, difficultyNextButton(select.compact)) != Command::Launch ||
+            hit(Screen::DifficultySelect, select, difficultyBackButton(select.compact)) != Command::ReturnToTitle ||
+            difficultyForCommand(Command::Launch) || difficultyForCommand(Command::ReturnToTitle))
+            throw std::runtime_error("Changing difficulty and confirming it share an input target");
         for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
             const auto tab = pilotCard(pilot, select.compact);
             if (pilotForCommand(hit(Screen::PilotSelect, select, tab)) != pilot)

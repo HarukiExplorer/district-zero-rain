@@ -7,7 +7,8 @@ namespace neon {
 enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5,
-    MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion
+    MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
+    DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate
 };
 
 struct MenuButton {
@@ -31,6 +32,27 @@ inline constexpr MenuButton EffectsUpButton{731, 511, 45, 32};
 
 inline constexpr MenuButton practiceRow(int sector) {
     return {74, 190.f + 68.f * (sector - 1), 455, 52};
+}
+
+inline constexpr MenuButton difficultyRow(Difficulty level, bool compact) {
+    return {compact ? 27.f : 70.f, 167.f + 78.f * float(difficultyIndex(level)), compact ? 586.f : 623.f, 66.f};
+}
+
+inline constexpr MenuButton difficultyBackButton(bool compact) {
+    return {compact ? 27.f : 70.f, 604.f, 161.f, 55.f};
+}
+
+inline constexpr MenuButton difficultyNextButton(bool compact) {
+    return {compact ? 326.f : 407.f, 604.f, 287.f, 55.f};
+}
+
+inline constexpr MenuCommand difficultyCommand(Difficulty level) {
+    return static_cast<MenuCommand>(static_cast<int>(MenuCommand::DifficultyEasy) + difficultyIndex(level));
+}
+
+inline constexpr std::optional<Difficulty> difficultyForCommand(MenuCommand command) {
+    if (command < MenuCommand::DifficultyEasy || command > MenuCommand::DifficultyUltimate) return {};
+    return allDifficulties[static_cast<int>(command) - static_cast<int>(MenuCommand::DifficultyEasy)];
 }
 
 inline constexpr MenuButton pilotCard(Pilot pilot, bool compact) {
@@ -84,7 +106,7 @@ inline MenuViewport pauseViewport(int width, int height) {
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
         (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
@@ -93,6 +115,12 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::Title:
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
+        break;
+    case Screen::DifficultySelect:
+        for (Difficulty level : allDifficulties)
+            if (difficultyRow(level, view.compact).contains(x, y)) return difficultyCommand(level);
+        if (difficultyNextButton(view.compact).contains(x, y)) return MenuCommand::Launch;
+        if (difficultyBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PilotSelect:
         for (std::size_t i = 0; i < pilots.size(); ++i) {

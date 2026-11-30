@@ -29,6 +29,7 @@ inline Track selectedTrack(const Game& game) {
     }
     switch (game.screen) {
     case Screen::Title:
+    case Screen::DifficultySelect:
     case Screen::PilotSelect:
     case Screen::PracticeSelect: return Skyline;
     case Screen::Victory: return Sunrise;
