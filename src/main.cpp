@@ -63,6 +63,7 @@ private:
     bool fullscreen_{};
     bool menuArmed_{true};
     bool pointerActive_{true};
+    neon::MenuHoverSound menuHoverSound_;
     int previousMouseX_{}, previousMouseY_{};
 
     void loadRecord() {
@@ -100,21 +101,6 @@ private:
         if (preview) sound_.previewEffects();
         presentation_.setLevels(music, effects);
         saveRecord(music, effects);
-    }
-
-    void leaveFlight(float fieldWidth) {
-        saveRecord();
-        const bool selectPractice = game_.practice && game_.screen != Screen::PracticeSelect;
-        const int sector = game_.practiceSector;
-        game_ = {};
-        record_.restoreSelections(game_);
-        game_.setFieldWidth(fieldWidth);
-        if (selectPractice) {
-            game_.screen = Screen::PracticeSelect;
-            game_.practice = true;
-            game_.practiceSector = sector;
-        }
-        pending_ = {};
     }
 
     void OnInitialize(EngineAPI&) override {
@@ -178,9 +164,12 @@ private:
         game_.setFieldWidth(fieldWidth);
         Tsukino::i32 mouseX{}, mouseY{};
         input.GetMousePosition(&mouseX, &mouseY);
-        const auto hover = neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
-                                        context_.window->GetHeight(), game_.practice);
-        if (mouseX != previousMouseX_ || mouseY != previousMouseY_ || input.IsKeyPressed(Key::LButton))
+        const auto target = neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
+                                         context_.window->GetHeight(), game_.practice);
+        const auto hover = neon::canAdjust(target, record_.musicLevel, record_.effectsLevel) ? target : neon::MenuCommand::None;
+        const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
+        const bool mousePressed = input.IsKeyPressed(Key::LButton);
+        if (mouseMoved || mousePressed)
             pointerActive_ = true;
         previousMouseX_ = mouseX;
         previousMouseY_ = mouseY;
@@ -190,7 +179,7 @@ private:
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) &&
                  !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
-        const auto clicked = focused && menuArmed_ && input.IsKeyPressed(Key::LButton) ? hover : neon::MenuCommand::None;
+        const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto screenAtInput = game_.screen;
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver ||
                             game_.screen == Screen::PracticeClear;
@@ -211,7 +200,9 @@ private:
             pending_.menu.back = true;
         } else if ((result && back) || (game_.screen == Screen::Paused && (backOnPad ||
                    clicked == neon::MenuCommand::ReturnToTitle || (focused && input.IsKeyPressed(Key::Q))))) {
-            leaveFlight(fieldWidth);
+            saveRecord();
+            pending_ = {};
+            pending_.menu.back = true;
             changedMenu = true;
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
             pending_.menu.openPractice = true;
@@ -231,7 +222,10 @@ private:
                                    int(pressed(Left) || clicked == Command::MusicDown);
             const int effectsDelta = int(pressed(Up) || clicked == Command::EffectsUp) -
                                      int(pressed(Down) || clicked == Command::EffectsDown);
-            if (musicDelta || effectsDelta) setLevels(record_.musicLevel + musicDelta, record_.effectsLevel + effectsDelta);
+            if (musicDelta || effectsDelta) {
+                if (clicked == Command::None) pointerActive_ = false;
+                setLevels(record_.musicLevel + musicDelta, record_.effectsLevel + effectsDelta);
+            }
         }
         if (focused && actions_.IsPressed(input, Mute)) {
             sound_.toggleMute();
@@ -262,6 +256,8 @@ private:
             if (game_.screen == Screen::Playing) pending_.pause = true;
         }
 
+        const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
+                                pending_.menu.openPractice || pending_.menu.back || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             const auto previousPilot = game_.pilot;
@@ -281,6 +277,9 @@ private:
             accumulated_ -= Tick;
         }
         presentation_.setHover(pointerActive_ && screenAtInput == game_.screen ? hover : neon::MenuCommand::None);
+        if (menuHoverSound_.update(game_.screen, hover, focused && menuArmed_ && screenAtInput == game_.screen,
+                                   mouseMoved, menuAction, dt))
+            sound_.previewEffects(.55f);
         if (!suspended(*context_.window))
             presentation_.draw(game_, dt, record_.displayedBest(game_), sound_.muted());
     }

@@ -7,6 +7,69 @@
 #include <stdexcept>
 #include <utility>
 
+inline void checkMenuFeedback() {
+    using namespace neon;
+    Game game;
+    const auto action = [&](Input input, std::optional<EventKind> expected) {
+        game.update(1.f/60.f, input);
+        if ((expected && (game.events.size() != 1 || game.events.front().kind != *expected)) ||
+            (!expected && !game.events.empty()))
+            throw std::runtime_error("Menu input produced a missing, duplicate or unsolicited sound cue");
+    };
+    Input confirm, previous, next, practice, back, row, level, card;
+    confirm.start = true;
+    previous.menu.direction = -1;
+    next.menu.direction = 1;
+    practice.menu.openPractice = true;
+    back.menu.back = true;
+    row.menu.practiceStage = 4;
+    level.menu.difficulty = Difficulty::Hard;
+    card.menu.pilot = Pilot::Shion;
+
+    action(practice, EventKind::MenuConfirm);
+    action(previous, {}); // Stage 1 is already at the top.
+    action(next, EventKind::MenuMove);
+    action(row, EventKind::MenuConfirm); // A direct stage click selects and opens it in one action.
+    action(level, EventKind::MenuMove);
+    action(level, {});
+    action(confirm, EventKind::MenuConfirm);
+    action(confirm, {}); // Held confirm cannot skip the new screen.
+    action(card, EventKind::MenuMove);
+    action(card, {});
+    action(back, EventKind::MenuBack);
+    action(back, EventKind::MenuBack);
+    action(back, EventKind::MenuBack);
+    action({}, {});
+    action(confirm, EventKind::MenuConfirm);
+    action(previous, EventKind::MenuMove);
+    action(previous, EventKind::MenuMove);
+    action(previous, {}); // At Easy.
+    action(confirm, EventKind::MenuConfirm);
+    Input chooseAndFly = card;
+    chooseAndFly.menu.pilot = Pilot::Kohaku;
+    chooseAndFly.start = true;
+    action({}, {});
+    action(chooseAndFly, EventKind::Start);
+    for (Screen screen : {Screen::Paused, Screen::Victory, Screen::GameOver, Screen::PracticeClear}) {
+        for (bool training : {false, true}) {
+            game.screen = screen;
+            game.practice = training;
+            game.practiceSector = 4;
+            action(back, EventKind::MenuBack);
+            if (game.screen != (training ? Screen::PracticeSelect : Screen::Title) || game.practice != training ||
+                (training && game.practiceSector != 4) || game.difficulty != Difficulty::Easy || game.pilot != Pilot::Kohaku)
+                throw std::runtime_error("Leaving a flight lost the selected menu, difficulty or pilot");
+        }
+    }
+    game.screen = Screen::PracticeClear;
+    game.practice = true;
+    action(confirm, EventKind::SectorChange);
+    Input pause;
+    pause.pause = true;
+    action(pause, EventKind::Pause);
+    action(confirm, EventKind::Resume);
+}
+
 inline void checkMenuGeometry() {
     using namespace neon;
     using Command = MenuCommand;

@@ -141,7 +141,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
-                       ShieldDeflect };
+                       ShieldDeflect, MenuMove, MenuConfirm, MenuBack };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -261,6 +261,7 @@ private:
     float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
 
+    void resetFlight();
     void startRun(int number, bool isPractice);
     void enterSector(int number);
     void beginBossDialogue();

@@ -355,7 +355,7 @@ void Game::startPractice(int number) {
     startRun(std::clamp(number, 1, FinalSector), true);
 }
 
-void Game::startRun(int number, bool isPractice) {
+void Game::resetFlight() {
     const float width = fieldWidth;
     const Pilot selected = pilot;
     const Difficulty selectedDifficulty = difficulty;
@@ -363,6 +363,10 @@ void Game::startRun(int number, bool isPractice) {
     pilot = selected;
     difficulty = selectedDifficulty;
     setFieldWidth(width);
+}
+
+void Game::startRun(int number, bool isPractice) {
+    resetFlight();
     practice = isPractice;
     practiceSector = number;
     seed_ = 0x7453554bu;
@@ -450,10 +454,25 @@ void Game::update(float dt, const Input& input) {
     startHeld_ = input.start;
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
+    const bool result = screen == Screen::GameOver || screen == Screen::Victory || screen == Screen::PracticeClear;
+    if (input.menu.back && (screen == Screen::Paused || result)) {
+        const bool selectStage = practice;
+        const int stage = practiceSector;
+        resetFlight();
+        if (selectStage) {
+            screen = Screen::PracticeSelect;
+            practice = true;
+            practiceSector = stage;
+        }
+        startHeld_ = input.start;
+        events.push_back({EventKind::MenuBack});
+        return;
+    }
     if (screen == Screen::Title) {
         if (input.menu.openPractice || launchPressed) {
             practice = input.menu.openPractice;
             screen = practice ? Screen::PracticeSelect : Screen::DifficultySelect;
+            events.push_back({EventKind::MenuConfirm});
         }
         return;
     }
@@ -461,39 +480,49 @@ void Game::update(float dt, const Input& input) {
         if (input.menu.back) {
             screen = Screen::Title;
             practice = false;
+            events.push_back({EventKind::MenuBack});
             return;
         }
+        const int previous = practiceSector;
         const int choice = input.menu.practiceStage ? input.menu.practiceStage : practiceSector + input.menu.direction;
         practiceSector = std::clamp(choice, 1, FinalSector);
         if (input.menu.practiceStage || launchPressed) {
             practice = true;
             screen = Screen::DifficultySelect;
-        }
+            events.push_back({EventKind::MenuConfirm});
+        } else if (practiceSector != previous) events.push_back({EventKind::MenuMove});
         return;
     }
     if (screen == Screen::DifficultySelect) {
         if (input.menu.back) {
             screen = practice ? Screen::PracticeSelect : Screen::Title;
+            events.push_back({EventKind::MenuBack});
             return;
         }
+        const Difficulty previous = difficulty;
         if (input.menu.difficulty) difficulty = *input.menu.difficulty;
         else if (input.menu.direction) {
             const int index = static_cast<int>(difficultyIndex(difficulty)) + std::clamp(input.menu.direction, -1, 1);
             difficulty = allDifficulties[std::clamp(index, 0, static_cast<int>(allDifficulties.size()) - 1)];
         }
-        if (launchPressed) screen = Screen::PilotSelect;
+        if (launchPressed) {
+            screen = Screen::PilotSelect;
+            events.push_back({EventKind::MenuConfirm});
+        } else if (difficulty != previous) events.push_back({EventKind::MenuMove});
         return;
     }
     if (screen == Screen::PilotSelect) {
         if (input.menu.back) {
             screen = Screen::DifficultySelect;
+            events.push_back({EventKind::MenuBack});
             return;
         }
+        const Pilot previous = pilot;
         if (input.menu.pilot) pilot = *input.menu.pilot;
         else if (input.menu.direction) pilot = cyclePilot(pilot, input.menu.direction);
+        if (pilot != previous && !launchPressed) events.push_back({EventKind::MenuMove});
     }
-    if (screen == Screen::PilotSelect || screen == Screen::GameOver ||
-        screen == Screen::Victory || screen == Screen::PracticeClear) {
+    if (screen == Screen::PilotSelect || result) {
         if (launchPressed) {
             startRun(practice ? practiceSector : 1, practice);
             startHeld_ = input.start;

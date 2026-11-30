@@ -33,7 +33,7 @@ enum EffectClip : Clip {
     EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
     RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
     RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
-    ArmorPlate, ArmorBoss, ShieldDeflect, ClipCount
+    ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -54,7 +54,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "bomb-echo-query.wav", "bomb-echo-link-1.wav", "bomb-echo-link-2.wav", "bomb-echo-link-3.wav",
     "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav",
     "reactor-trip.wav", "hull-rupture.wav", "disengage.wav",
-    "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav"
+    "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav",
+    "menu-step.wav", "menu-confirm.wav", "menu-back.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -70,7 +71,7 @@ music::Track legacyTrack(music::Track track, const Game& game) {
 }
 
 enum class Priority { None, Weapon, Contact, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
-                      Warning, Radio, Critical, Finale, Result };
+                      MenuMove, MenuAction, Warning, Radio, Critical, Finale, Result };
 
 struct Effect {
     Clip clip{ClipCount};
@@ -127,6 +128,9 @@ Clip bombLaunch(Pilot pilot) {
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
     using enum Priority;
     switch (event.kind) {
+    case EventKind::MenuMove: return {MenuStep, MenuMove, .70f, .075f};
+    case EventKind::MenuConfirm: return {MenuConfirm, MenuAction, .82f, .095f};
+    case EventKind::MenuBack: return {MenuBack, MenuAction, .76f, .095f};
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
     case EventKind::SignalAcquired:
@@ -200,6 +204,8 @@ struct Sound::Impl {
         const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
         mixer->Play(*clips[clip], false, gain * effect.volume, bus);
         cooldowns[effect.cooldownKey()] = effect.cooldown;
+        if (effect.priority == Priority::MenuAction)
+            cooldowns[MenuStep] = std::max(cooldowns[MenuStep], .075f);
         if (effect.priority >= Priority::EnemyVolley && effect.priority <= Priority::HeavyVolley)
             enemyVolleyCooldown = .12f;
     }
@@ -415,8 +421,8 @@ void Sound::setLevels(int music, int effects) {
 }
 
 void Sound::previewEffects() {
-    if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[ArmorRivet] > 0.f) return;
-    impl_->play(cue({EventKind::ShotImpact}, SignalKind::None));
+    if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[MenuStep] > 0.f) return;
+    impl_->play(cue({EventKind::MenuMove}, SignalKind::None));
 }
 
 void Sound::toggleMute() {

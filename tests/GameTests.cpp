@@ -1876,6 +1876,7 @@ int main() {
         checkMusicLoopMetadata();
         checkMusicTransitions();
         checkMenuGeometry();
+        checkMenuFeedback();
         checkControlsAndDamage();
         checkPowerDrops();
         checkPowerWeapons();
