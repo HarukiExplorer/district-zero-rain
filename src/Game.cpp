@@ -75,6 +75,48 @@ float clampPlayerX(float x, float width) {
     return std::clamp(x, margin, width - margin);
 }
 
+BombAttack armBomb(Pilot pilot, Vec2 origin, float fieldWidth, const std::vector<Enemy>& enemies) {
+    BombAttack bomb{};
+    bomb.origin = origin;
+    bomb.pilot = pilot;
+    if (pilot == Pilot::Nagi) {
+        bomb.bossDamageLeft = 34;
+        bomb.strikes[bomb.count++] = {origin, {origin.x, -8.f}, 0.f, 32.f, 0.f};
+    } else if (pilot == Pilot::Kohaku) {
+        bomb.bossDamageLeft = 26;
+        const float spread = std::min(248.f, fieldWidth * .43f);
+        const float aim = std::clamp(origin.x, spread, fieldWidth - spread);
+        const float reach = std::min(460.f, origin.y);
+        for (int spoke : {0, -1, 1, -2, 2}) {
+            const int pair = std::abs(spoke);
+            const Vec2 target{aim + .5f * spoke * spread, origin.y - reach * (1.f - .14f * pair)};
+            constexpr std::array<float, 3> delay{.12f, .26f, .42f};
+            bomb.strikes[bomb.count++] = {origin, target, delay[pair], 13.f, 92.f};
+        }
+    } else {
+        bomb.bossDamageLeft = 24;
+        Vec2 previous = origin;
+        std::array<const Enemy*, 3> locked{};
+        for (int link = 0; link < static_cast<int>(locked.size()); ++link) {
+            const Enemy* nearest = nullptr;
+            float best = std::numeric_limits<float>::max();
+            for (const Enemy& enemy : enemies) {
+                if (enemy.hp <= 0 || outside(enemy.pos, 0.f, fieldWidth) ||
+                    std::find(locked.begin(), locked.begin() + link, &enemy) != locked.begin() + link) continue;
+                const float distance = distanceSquared(previous, enemy.pos);
+                if (distance < best) { nearest = &enemy; best = distance; }
+            }
+            if (!nearest) break;
+            locked[link] = nearest;
+            bomb.strikes[bomb.count++] = {previous, nearest->pos, .06f + .17f * link, 24.f, 68.f};
+            previous = nearest->pos;
+        }
+        if (bomb.count == 0)
+            bomb.strikes[bomb.count++] = {origin, origin, .06f, 0.f, 145.f};
+    }
+    return bomb;
+}
+
 float smoothUnit(float value) {
     const float t = std::clamp(value, 0.f, 1.f);
     return t * t * (3.f - 2.f * t);
@@ -123,6 +165,16 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     return enemy;
 }
 }  // namespace
+
+bool BombStrike::contains(Vec2 position, float hitRadius) const {
+    if (radius > 0.f && overlaps(to, position, radius + hitRadius)) return true;
+    if (trailRadius <= 0.f) return false;
+    const Vec2 d{to.x - from.x, to.y - from.y};
+    const float lengthSquared = d.x * d.x + d.y * d.y;
+    const float dot = (position.x - from.x) * d.x + (position.y - from.y) * d.y;
+    const float t = lengthSquared > 0.f ? std::clamp(dot / lengthSquared, 0.f, 1.f) : 0.f;
+    return overlaps({from.x + t * d.x, from.y + t * d.y}, position, trailRadius + hitRadius);
+}
 
 void BossIntro::begin() {
     *this = BossIntro{};
@@ -197,26 +249,35 @@ float BossIntro::shotProgress() const {
     return std::lerp(entry, 1.f, smootherUnit(returnProgress_));
 }
 
+void AttackTell::refitWidth(float ratio) {
+    if (pattern == AttackPattern::Curtain) {
+        gateX *= ratio;
+    } else if (pattern == AttackPattern::Fan) {
+        angle = std::atan2(std::sin(angle), std::cos(angle) * ratio);
+        if (echo.count > 0) echo.angle = std::atan2(std::sin(echo.angle), std::cos(echo.angle) * ratio);
+    }
+}
+
 void Game::setFieldWidth(float width) {
     if (!std::isfinite(width) || width < 1.0f || width == fieldWidth) return;
     const float ratio = width / fieldWidth;
     fieldWidth = width;
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
     signal.pos.x *= ratio;
+    bossDischarge.attack.refitWidth(ratio);
     wreck.x *= ratio;
+    for (auto& bomb : bombsInFlight) {
+        bomb.origin.x *= ratio;
+        for (int i = 0; i < bomb.count; ++i) {
+            bomb.strikes[i].from.x *= ratio;
+            bomb.strikes[i].to.x *= ratio;
+        }
+    }
     for (auto& item : powerItems) item.pos.x = clampPlayerX(item.pos.x * ratio, width);
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
-        if (enemy.tell.pattern == AttackPattern::Curtain) {
-            enemy.tell.gateX *= ratio;
-        } else if (enemy.tell.pattern == AttackPattern::Fan) {
-            enemy.tell.angle = std::atan2(std::sin(enemy.tell.angle), std::cos(enemy.tell.angle) * ratio);
-            if (enemy.tell.echo.count > 0) {
-                auto& angle = enemy.tell.echo.angle;
-                angle = std::atan2(std::sin(angle), std::cos(angle) * ratio);
-            }
-        }
+        enemy.tell.refitWidth(ratio);
     }
     // A shot aimed at the player should still point at the refitted target, at the
     // same speed in world units. Hit radii and the vertical coordinate are unchanged.
@@ -275,6 +336,7 @@ void Game::enterSector(int number) {
     finale = nextBlast_ = 0.0f;
     bossIntro = {};
     epilogue = false;
+    bossDischarge = {};
     wreck = {};
     signal = {};
     signalGrace_ = 0.0f;
@@ -288,6 +350,7 @@ void Game::enterSector(int number) {
     shots.clear();
     powerItems.clear();
     bombFlash = 0.0f;
+    bombsInFlight.clear();
     player.resetGrazeChain();
     player.firing = player.focused = false;
     if (sector > 1 && !practice) {
@@ -309,6 +372,7 @@ void Game::beginBossDialogue() {
     powerItems.clear();
     signal = {};
     bombFlash = 0.0f;
+    bombsInFlight.clear();
     player.resetGrazeChain();
     player.firing = player.focused = false;
 }
@@ -508,6 +572,10 @@ void Game::advance(float dt, const Input& input) {
     }
     if (bossPhase > 0 && phaseBreak == 0.0f) bossPhaseTime_ += dt;
     moveEnemies(dt);
+    for (auto& bomb : bombsInFlight) advanceBomb(bomb, dt);
+    std::erase_if(bombsInFlight, [](const BombAttack& b) {
+        return b.age >= b.strikes[b.count - 1].delay + BombAfterglow;
+    });
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt);
     if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
@@ -894,15 +962,18 @@ void Game::fireVolley(Enemy& e) {
         auto emitRays = [&](const VolleyRays& rays) {
             const float radius = rays.kind == BulletKind::Orb ? 4.2f : 3.5f;
             for (int i = 0; i < rays.count; ++i) {
-                const float angle = rays.angle + (static_cast<float>(i) - (rays.count - 1) * 0.5f) * rays.spacing;
+                const float angle = rays.angleAt(i);
                 bullets.push_back({e.pos, {std::cos(angle) * rays.speed, std::sin(angle) * rays.speed}, rays.kind, radius});
             }
         };
-        emitRays({attack.count, attack.kind, attack.angle, attack.spacing, attack.speed});
+        emitRays(attack.primary());
         emitRays(attack.echo);
     }
-    if (bullets.size() != before)
-        events.push_back({EventKind::EnemyShot, e.pos, 0, volleyKind(e.kind, attack.pattern)});
+    if (bullets.size() != before) {
+        const bool boss = e.kind == EnemyKind::Boss;
+        if (boss) bossDischarge = {attack, elapsed};
+        events.push_back({EventKind::EnemyShot, e.pos, boss ? sector : 0, volleyKind(e.kind, attack.pattern)});
+    }
 }
 
 void Game::damageEnemy(Enemy& e, int damage) {
@@ -920,6 +991,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
             bossPhaseTime_ = 0.0f;
             e.volley = 0;
             e.tell = {};
+            bossDischarge = {};
             e.shotTimer = 0.7f;
             bullets.clear();
             player.score += 1500;
@@ -942,6 +1014,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
     case EnemyKind::Relay: player.score += 420; break;
     case EnemyKind::Boss:
         bullets.clear();
+        bossDischarge = {};
         powerItems.clear();
         player.resetGrazeChain();
         if (!practice)
@@ -1038,11 +1111,39 @@ void Game::useBomb() {
     player.resetGrazeChain();
     bombFlash = 0.65f;
     player.invulnerable = std::max(player.invulnerable, 1.5f);
-    bullets.clear();
-    for (Enemy& enemy : enemies) {
-        if (enemy.pos.y >= 0.0f) damageEnemy(enemy, enemy.kind == EnemyKind::Boss ? 22 : enemy.maxHp);
+    std::erase_if(bullets, [&](const EnemyBullet& b) {
+        return overlaps(b.pos, player.pos, BombGuardRadius + b.radius);
+    });
+    auto& bomb = bombsInFlight.emplace_back(armBomb(pilot, player.pos, fieldWidth, enemies));
+    advanceBomb(bomb, 0.f);
+}
+
+void Game::advanceBomb(BombAttack& bomb, float dt) {
+    bomb.age += dt;
+    for (int i = 0; i < bomb.count; ++i) {
+        const auto& strike = bomb.strikes[i];
+        if (bomb.age < strike.delay) break;
+        if (bomb.age > strike.delay + bomb.clearDuration()) continue;
+        std::erase_if(bullets, [&](const EnemyBullet& b) { return strike.contains(b.pos, b.radius); });
+        if (i < bomb.fired) continue;
+        ++bomb.fired;
+        // Both charges in a pair fire together and share a single cue.
+        if (i == 0 || bomb.strikes[i - 1].delay != strike.delay) {
+            const int wave = bomb.pilot == Pilot::Kohaku ? (i + 1) / 2 : i;
+            events.push_back({EventKind::BombStrike, strike.to, wave});
+        }
+        for (Enemy& enemy : enemies) {
+            if (enemy.hp <= 0 || enemy.pos.y < 0.f || !strike.contains(enemy.pos, enemy.radius)) continue;
+            if (enemy.kind != EnemyKind::Boss) {
+                damageEnemy(enemy, enemy.maxHp);
+            } else if (bomb.bossDamageLeft > 0 && phaseBreak == 0.f) {
+                const int damage = bomb.pilot == Pilot::Kohaku ? std::min(13, bomb.bossDamageLeft) : bomb.bossDamageLeft;
+                damageEnemy(enemy, damage);
+                bomb.bossDamageLeft -= damage;
+            }
+        }
+        std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0; });
     }
-    std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0; });
 }
 
 }  // namespace neon

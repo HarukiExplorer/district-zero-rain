@@ -28,7 +28,9 @@ enum EffectClip : Clip {
     ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
     CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
     FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
-    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake, ClipCount
+    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
+    RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
+    RavenWingbanks, RelayTransmit, TidePressure, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -44,7 +46,10 @@ constexpr std::array<const char*, ClipCount> Files{
     "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
     "fan-discharge.wav", "seeker-carrier.wav", "pulse-focused.wav", "fan-focused.wav", "seeker-focused.wav",
     "enemy-needle.wav", "enemy-fan.wav", "enemy-ring.wav", "boss-salvo.wav", "boss-spiral.wav", "curtain-release.wav",
-    "flyby-draft.wav", "canopy-wake.wav"
+    "flyby-draft.wav", "canopy-wake.wav",
+    "bomb-rail.wav", "bomb-fan-rack.wav", "bomb-fan-center.wav", "bomb-fan-wings.wav",
+    "bomb-echo-query.wav", "bomb-echo-link-1.wav", "bomb-echo-link-2.wav", "bomb-echo-link-3.wav",
+    "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -70,17 +75,31 @@ struct Effect {
     Clip cooldownKey() const { return priority == Priority::Weapon ? Pulse : clip; }
 };
 
-Effect enemyVolley(EnemyAttack attack) {
+Effect enemyVolley(EnemyAttack attack, int bossSector) {
     using enum Priority;
     switch (attack) {
     case EnemyAttack::Needle:     return {EnemyNeedle, EnemyVolley, .54f, .18f};
     case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
-    case EnemyAttack::BossSalvo:  return {BossSalvo, HeavyVolley, .71f, .25f};
-    case EnemyAttack::BossSpiral: return {BossSpiral, HeavyVolley, .73f, .29f};
+    case EnemyAttack::BossSalvo:
+        if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
+        if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
+        return {BossSalvo, HeavyVolley, .71f, .25f};
+    case EnemyAttack::BossSpiral:
+        if (bossSector == 3) return {RelayTransmit, HeavyVolley, .69f, .29f};
+        return {BossSpiral, HeavyVolley, .73f, .29f};
     case EnemyAttack::Curtain:    return {CurtainRelease, HeavyVolley, .76f, .33f};
     }
     return {};
+}
+
+Clip bombLaunch(Pilot pilot) {
+    switch (pilot) {
+    case Pilot::Nagi:   return RailDischarge;
+    case Pilot::Kohaku: return FanRack;
+    case Pilot::Shion:  return EchoQuery;
+    }
+    return RailDischarge;
 }
 
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
@@ -94,7 +113,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         if (pilot == Pilot::Kohaku) return {focused ? FanFocused : FanDischarge, Weapon, .60f, .11f};
         if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
         return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
-    case EventKind::EnemyShot: return enemyVolley(event.enemyAttack);
+    case EventKind::EnemyShot: return enemyVolley(event.enemyAttack, event.value);
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
     case EventKind::ShotImpact: return {ArmorRivet, Contact, .76f, .125f};
@@ -103,9 +122,13 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
-    case EventKind::Bomb: return {Overload, Critical, .90f, .28f, .28f};
+    case EventKind::Bomb:
+    case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
+    case EventKind::BombStrike:
+        if (pilot == Pilot::Kohaku) return {event.value == 0 ? FanCenter : FanWings, Notice, .79f, .05f, .055f};
+        if (pilot == Pilot::Shion) return {EchoLink1 + Clip(std::clamp(event.value, 0, 2)), Notice, .82f, .05f, .035f};
+        return {}; // The rail discharges and hits on the same tick.
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
-    case EventKind::Deathbomb: return {PressureReversal, Critical, .95f, .28f, .38f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
     case EventKind::BossDown: return {Overload, Critical, .94f, .28f, .34f};
     case EventKind::BossPhase: return {Redline, Warning, .93f, .22f, .25f};
@@ -189,6 +212,10 @@ struct Sound::Impl {
                 }
             } else {
                 consider(effect);
+                if (event.kind == EventKind::Deathbomb && clips[PressureReversal] && cooldowns[PressureReversal] == 0.f) {
+                    // Retain the emergency pressure release beneath the pilot's launch.
+                    consider({PressureReversal, Priority::Critical, .48f, .16f, .36f});
+                }
             }
         }
         consider(volley);
@@ -199,7 +226,8 @@ struct Sound::Impl {
             if (detail && quietTime > 0.f) continue;
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
             const bool finalImpact = first.priority == Priority::Result && effect.priority == Priority::Critical;
-            if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact) continue;
+            const bool rescueLayer = effect.clip == PressureReversal && first.clip == bombLaunch(game.pilot);
+            if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer) continue;
             play(effect, finalImpact ? .72f : 1.f);
         }
     }

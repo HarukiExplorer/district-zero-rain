@@ -11,10 +11,12 @@ namespace neon::art {
 
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
-            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Count };
+            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Count };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
 constexpr int Rows = 2;
+constexpr float RimRadius = .94f;
+static_assert(Count <= Rows * Columns);
 struct Point { float x, y; };
 
 inline bool inside(float x, float y, std::initializer_list<Point> vertices) {
@@ -82,6 +84,7 @@ inline std::vector<std::uint8_t> pixels() {
             switch (tile) {
             case Disc: alpha = edge(.94f - r); break;
             case Ring: alpha = edge(.94f - r) * edge(r - .80f); break;
+            case Rim: alpha = edge(.013f - std::abs(r-RimRadius)); break;
             case Halo: alpha = std::pow(std::max(0.f, 1.f - r*r), 3.4f); break;
             case FadeX: alpha = (1.f - x)*.5f; break;
             case FadeY: alpha = (1.f - y)*.5f; break;

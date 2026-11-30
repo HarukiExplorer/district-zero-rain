@@ -5,7 +5,7 @@ $input v_texcoord0
 SAMPLER2D(s_albedo, 0);
 SAMPLER2D(s_metallicRoughness, 2);
 SAMPLER2D(s_emissiveMap, 3);
-uniform vec4 u_user0[9];
+uniform vec4 u_user0[20];
 
 float randomCell(vec2 cell)
 {
@@ -115,11 +115,33 @@ void main()
     float steering = u_user0[3].w;
 
     float aspect = u_user0[3].z;
-    vec2 delta = (uv - pulseCenter) * vec2(aspect,1.0);
-    float distanceToPulse = length(delta);
-    float radius = (1.0-bomb)*1.20;
-    float ring = exp(-abs(distanceToPulse-radius)*31.0) * sqrt(bomb);
-    vec2 warp = delta / max(distanceToPulse, 0.02) * ring * 0.020 / vec2(aspect,1.0);
+    float discharge = 0.0;
+    vec2 warp = vec2(0.0,0.0);
+    if (bomb>0.0) {
+        vec2 scale = vec2(aspect,1.0);
+        vec2 surfacePos = uv*scale;
+        vec2 delta = (uv-pulseCenter)*scale;
+        float guard = u_user0[9].w;
+        float guardRadius = smoothstep(0.0,1.0,1.0-guard)*u_user0[11].w;
+        float ignition = (1.0-smoothstep(0.0,0.022,abs(length(delta)-guardRadius)))*guard;
+        warp = delta/max(length(delta),0.01)*ignition*0.004;
+        discharge = ignition;
+        for (int i=0;i<5;++i) {
+            vec4 lineEnds = u_user0[10+i*2];
+            vec4 mark = u_user0[11+i*2];
+            if (mark.z>0.0) {
+                vec2 along = lineEnds.zw-lineEnds.xy;
+                float nearest = clamp(dot(surfacePos-lineEnds.xy,along)/max(dot(along,along),0.000001),0.0,1.0);
+                vec2 across = surfacePos-(lineEnds.xy+nearest*along);
+                float path = 1.0-smoothstep(0.0,max(mark.x,0.003),length(across));
+                float pool = 1.0-smoothstep(0.0,max(mark.y,0.003),length(surfacePos-lineEnds.zw));
+                float light = max(path*0.76,pool)*mark.z*mark.z;
+                discharge = max(discharge,light);
+                warp += across/max(length(across),0.006)*light*0.003;
+            }
+        }
+        warp /= scale;
+    }
 
     vec2 world = (uv - 0.5) * u_user0[3].xy + 0.5;
     world.y -= transit;
@@ -162,7 +184,7 @@ void main()
     float rain = rainfall(rainUv,t,vec2(70.0,16.0),4.8)
                + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
-    wet += (vec3(0.12,0.72,0.63)*ring*0.28 + vec3(0.30,0.035,0.12)*boss*sweep*0.09);
+    wet += u_user0[9].rgb*discharge*(0.13+0.13*shimmer) + vec3(0.30,0.035,0.12)*boss*sweep*0.09;
     wet=mix(wet,yardMistColor(),distanceFog);
     if (skyCoverage>0.0)
     {

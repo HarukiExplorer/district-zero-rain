@@ -24,15 +24,15 @@ Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only 
 
 Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. Watch how the spread and targeting change. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
 
-![Shion on the pilot selection screen, with normal and focused seeker fire shown side by side](media/PilotSelect.png)
+![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Echo Chain bomb](media/PilotSelect.png)
 
-| Pilot | Shot |
-| --- | --- |
-| Nagi | Twin teal lances fire straight ahead. Focus brings the two streams together for sustained fire on a boss. |
-| Kohaku | A rescue pilot who knows the old delivery routes. Her amber fan sweeps across formations. Hold focus to narrow the spread onto one target. |
-| Shion | A signals pilot who recognizes aircraft by their transmissions. Violet needles bend toward enemies ahead alongside a straight shot. Focus narrows their search toward the nose. |
+| Pilot | Shot | Bomb |
+| --- | --- | --- |
+| Nagi | Twin teal lances fire straight ahead. Focus brings the two streams together for sustained fire on a boss. | **Twin Rail.** Line up beneath the boss to land a direct hit. The rails briefly keep a lane clear straight ahead. |
+| Kohaku | A rescue pilot who knows the old delivery routes. Her amber fan sweeps across formations. Hold focus to narrow the spread onto one target. | **Amber Bloom.** Five charges burst across a formation in three beats. The centre goes first, then the inner pair, then the outer pair. |
+| Shion | A signals pilot who recognizes aircraft by their transmissions. Violet needles bend toward enemies ahead alongside a straight shot. Focus narrows their search toward the nose. | **Echo Chain.** A discharge arcs between up to three nearby enemy positions, clearing bullets along the links. With no aircraft in range, the pulse expands around Shion. |
 
-Read the warning glow that runs along enemy wings, then slip into the gaps of their fanning bullet spreads. Make wide sweeps most of the time, and switch to slow movement only when the bullets close in. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
+When the wings light up, watch the short streaks around the muzzle. Each points along a coming shot. When the Tide Gate coils sound, fly between the two teal marks to pass through the opening in the curtain. Make wide sweeps most of the time, and switch to slow movement when the bullets close in. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
 
