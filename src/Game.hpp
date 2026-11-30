@@ -3,6 +3,7 @@
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -58,6 +59,22 @@ private:
 
 struct Vec2 { float x{}, y{}; };
 
+inline constexpr float BombGuardRadius = 72.f;
+inline constexpr float BombAfterglow = .36f;
+struct BombStrike {
+    Vec2 from{}, to{};
+    float delay{}, trailRadius{}, radius{}; // Firing time, corridor half-width, and impact radius.
+    bool contains(Vec2 position, float hitRadius) const;
+};
+struct BombAttack {
+    Pilot pilot{};
+    Vec2 origin{};
+    float age{};
+    int count{}, fired{}, bossDamageLeft{};
+    std::array<BombStrike, 5> strikes{};
+    float clearDuration() const { return pilot == Pilot::Nagi ? .30f : .085f; }
+};
+
 enum class SignalKind { None, Carriage, Sluice };
 struct SignalObjective {
     SignalKind kind{SignalKind::None};
@@ -77,6 +94,7 @@ struct VolleyRays {
     int count{};
     BulletKind kind{};
     float angle{}, spacing{}, speed{};
+    float angleAt(int ray) const { return angle + (ray - (count - 1) * .5f) * spacing; }
 };
 struct AttackTell {
     AttackPattern pattern{AttackPattern::None};
@@ -88,11 +106,17 @@ struct AttackTell {
     float speed{}, interval{};           // Projectile speed and time to the next volley.
     VolleyRays echo{};                   // Second set of rays, locked at the same time.
     int curtainRows{1};                  // Each row leaves the advertised gate open.
+    VolleyRays primary() const { return {count, kind, angle, spacing, speed}; }
+    void refitWidth(float ratio);
+};
+struct BossDischarge {
+    AttackTell attack{};
+    float firedAt{};
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
-                       PowerCollected, PowerMaxBonus };
+                       PowerCollected, PowerMaxBonus, BombStrike };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -155,7 +179,7 @@ struct Event {
     EventKind kind{};
     Vec2 pos{};
     int value{};               // GrazeTier carries the new multiplier.
-    EnemyAttack enemyAttack{}; // For EnemyShot, describes the whole volley, including its echo.
+    EnemyAttack enemyAttack{}; // EnemyShot value is the firing boss's sector, or zero for regular enemies.
 };
 
 class Game {
@@ -180,11 +204,13 @@ public:
     bool withdrawing{};        // Approach complete; hostiles cease fire and leave before the boss conversation.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
     BossIntro bossIntro{};
+    BossDischarge bossDischarge{}; // Last volley that actually produced hostile bullets.
     float finale{};            // Counts down after a sector boss is defeated.
     Vec2 wreck{};
     int scene() const;         // Conversation shown on the dialogue screen.
     int bossPhase{};           // 0 during the approach and pre-boss dialogue.
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
+    std::vector<BombAttack> bombsInFlight;
     std::vector<Enemy> enemies;
     std::vector<EnemyBullet> bullets;
     std::vector<PlayerShot> shots;
@@ -219,6 +245,7 @@ private:
     void updateSignal(float dt);
     void hurtPlayer();
     void useBomb();
+    void advanceBomb(BombAttack& bomb, float dt);
     void damageEnemy(Enemy& enemy, int damage);
     float jitter();
 };

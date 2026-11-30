@@ -460,6 +460,7 @@ void checkControlsAndDamage() {
     bomb.bomb = true;
     game.update(Tick, bomb);
     require(game.player.bombs == 2 && game.bullets.empty(), "Bomb did not consume stock and clear bullets");
+    while (!game.bombsInFlight.empty()) game.update(Tick, {});
     for (int lives = 2; lives >= 0; --lives) {
         game.player.invulnerable = 0;
         game.player.bombs = 0;
@@ -537,6 +538,7 @@ void checkPowerDrops() {
                 "Scout drop cadence changed or a kill produced duplicate cores");
     }
     target(EnemyKind::Relay);
+    game.player.pos.x = origin.x;
     Input bomb{};
     bomb.bomb = true;
     game.update(Tick, bomb);
@@ -765,6 +767,127 @@ void checkGrazeChain() {
             "Boss conversation did not reset the chain and retain its run record");
 }
 
+void checkPilotBombs() {
+    auto arena = [](Pilot pilot) {
+        Game g;
+        g.setFieldWidth(480.f);
+        g.pilot = pilot;
+        g.startPractice(1);
+        g.player.invulnerable = 0.f;
+        return g;
+    };
+    auto bullet = [](Game& g, Vec2 p) {
+        g.bullets.push_back({p, {}, BulletKind::Orb, 3.f});
+    };
+    auto target = [](Game& g, EnemyKind kind, Vec2 p, int hp) {
+        Enemy e{};
+        e.kind = kind;
+        e.pos = e.origin = p;
+        e.maxHp = e.hp = hp;
+        e.radius = kind == EnemyKind::Boss ? 41.f : 13.f;
+        e.shotTimer = 9.f;
+        g.enemies.push_back(e);
+    };
+    Input trigger{};
+    trigger.bomb = true;
+    for (Pilot pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
+        auto g = arena(pilot);
+        bullet(g, g.player.pos);
+        g.update(Tick, {});
+        require(g.player.deathbombTime > 0.f, "Pilot fixture missed its critical contact");
+        g.update(0.f, trigger);
+        require(g.bullets.empty() && g.player.lives == 3 && g.player.bombs == 2 &&
+                g.player.deathbombTime == 0 && g.player.invulnerable >= 1.5f &&
+                countEvent(g, EventKind::Deathbomb) == 1 && g.bombsInFlight.size() == 1,
+                "A pilot bomb failed its point-blank, immediate last-chance rescue");
+        g.update(Tick, trigger);
+        require(g.player.bombs == 2, "A held bomb button spent consecutive charges");
+        g.startPractice(2);
+        require(g.bombsInFlight.empty() && g.bombFlash == 0.f, "Practice carried a bomb from the last district");
+    }
+
+    auto rail = arena(Pilot::Nagi);
+    rail.bossPhase = 1;
+    target(rail, EnemyKind::Boss, {240,98}, 145);
+    bullet(rail, {274, 180}); // The bullet's own radius touches the edge of the rail.
+    bullet(rail, {278, 180});
+    bullet(rail, {240, 630});
+    rail.update(0.f, trigger);
+    require(rail.bullets.size() == 2 && rail.enemies.front().hp == 111 &&
+            countEvent(rail, EventKind::BombStrike) == 1, "The rail did not cut its forward lane immediately");
+    bullet(rail, {230, 300});
+    rail.update(.25f, {});
+    require(rail.bullets.size() == 2 && rail.enemies.front().hp == 111 &&
+            countEvent(rail, EventKind::BombStrike) == 0, "Lingering rail erased off-axis threats or damaged the boss twice");
+
+    auto fan = arena(Pilot::Kohaku);
+    for (Vec2 p : {Vec2{240,90}, Vec2{53,218}, Vec2{472,430}}) bullet(fan, p);
+    fan.update(.09f, trigger);
+    require(fan.bullets.size() == 3 && countEvent(fan, EventKind::BombStrike) == 0,
+            "A traveling charge exploded before reaching the marked area");
+    fan.update(.05f, {});
+    require(fan.bullets.size() == 2 && countEvent(fan, EventKind::BombStrike) == 1,
+            "The center charge missed its first target or detonated the wings early");
+    auto resized = fan;
+    resized.setFieldWidth(720.f);
+    const auto& left = fan.bombsInFlight.front().strikes[3];
+    const auto& refit = resized.bombsInFlight.front().strikes[3];
+    require(std::abs(refit.to.x - left.to.x * 1.5f) < .001f && refit.to.y == left.to.y &&
+            refit.trailRadius == left.trailRadius && refit.radius == left.radius,
+            "Changing the field width moved the fan out of its advertised lanes");
+    Input pause{}; pause.pause = true;
+    fan.update(Tick, pause);
+    const float held = fan.bombsInFlight.front().age;
+    fan.update(.25f, {});
+    require(fan.bombsInFlight.front().age == held && fan.bullets.size() == 2,
+            "A delayed bomb advanced while paused");
+    fan.update(Tick, pause);
+    fan.update(.25f, {});
+    require(fan.bullets.size() == 2 && countEvent(fan, EventKind::BombStrike) == 1,
+            "The inner wing charges sounded twice or reached the outer wing early");
+    fan.update(.08f, {});
+    require(fan.bullets.size() == 1 && fan.bullets.front().pos.x == 472 &&
+            countEvent(fan, EventKind::BombStrike) == 1, "The last pair did not open both outer lanes");
+
+    auto chain = arena(Pilot::Shion);
+    for (Vec2 p : {Vec2{90,170}, Vec2{295,325}, Vec2{215,235}})
+        target(chain, EnemyKind::Scout, p, 5);
+    chain.update(0.f, trigger);
+    const auto& lock = chain.bombsInFlight.front();
+    require(lock.count == 3 && lock.strikes[0].to.x == 295 && lock.strikes[1].to.x == 215 &&
+            lock.strikes[2].from.x == 215 && lock.strikes[2].to.x == 90,
+            "Chain bomb did not link distinct targets from the last contact");
+    chain.update(.10f, {});
+    require(chain.enemies.size() == 2 && countEvent(chain, EventKind::BombStrike) == 1,
+            "Chain bomb did not reach its first contact independently");
+    chain.update(.25f, {});
+    require(chain.enemies.size() == 1 && countEvent(chain, EventKind::BombStrike) == 1,
+            "Chain bomb did not hop to its next locked contact");
+    chain.update(.10f, {});
+    require(chain.enemies.empty() && countEvent(chain, EventKind::BombStrike) == 1,
+            "Chain bomb failed to complete its third link");
+
+    auto empty = arena(Pilot::Shion);
+    bullet(empty, {365,550});
+    bullet(empty, {410,550});
+    empty.update(.1f, trigger);
+    require(empty.bullets.size() == 1 && empty.bullets.front().pos.x == 410 &&
+            empty.bombsInFlight.front().count == 1, "A targetless chain failed to pulse around the ship");
+
+    for (Pilot pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
+        auto gated = arena(pilot);
+        gated.sector = FinalSector;
+        gated.bossPhase = 1;
+        target(gated, EnemyKind::Boss, {240,98}, 450);
+        gated.enemies.front().hp = 301;
+        gated.update(.25f, trigger);
+        require(gated.bossPhase == 2 && gated.enemies.front().hp == 300 &&
+                countEvent(gated, EventKind::BossPhase) == 1, "Bomb skipped a boss health gate");
+        gated.update(.25f, {});
+        require(gated.enemies.front().hp == 300, "A delayed blast pierced the next phase's shield");
+    }
+}
+
 void checkDeathbomb() {
     Input bomb{}, pause{};
     bomb.bomb = true;
@@ -941,14 +1064,16 @@ void checkEnemyAttackCues() {
         {EnemyKind::Relay, 3, 0, EnemyAttack::Ring},
         {EnemyKind::Relay, 4, 0, EnemyAttack::Curtain},
         {EnemyKind::Relay, 4, 1, EnemyAttack::Fan},
+        {EnemyKind::Boss, 1, 0, EnemyAttack::BossSalvo},
         {EnemyKind::Boss, 2, 0, EnemyAttack::BossSalvo},
         {EnemyKind::Boss, 3, 0, EnemyAttack::BossSpiral},
         {EnemyKind::Boss, 4, 0, EnemyAttack::Curtain},
+        {EnemyKind::Boss, 5, 0, EnemyAttack::BossSpiral},
     };
     for (const auto& [source, sector, volley, cue] : cases) {
         Game game = collisionFixture();
         game.sector = sector;
-        game.bossPhase = source == EnemyKind::Boss ? 2 : 0;
+        game.bossPhase = source == EnemyKind::Boss ? std::min(2,bossFor(sector).phases) : 0;
         auto& enemy = game.enemies.emplace_back();
         enemy.kind = source;
         enemy.pos = enemy.origin = {game.fieldWidth * .5f, 98.f};
@@ -959,20 +1084,31 @@ void checkEnemyAttackCues() {
         game.update(Tick, {});
         require(game.enemies.front().tell.pattern != AttackPattern::None && game.bullets.empty() &&
                 countEvent(game, EventKind::EnemyShot) == 0, "Enemy weapon sounded during its windup");
-        if (source == EnemyKind::Scout) {
+        const auto warning = game.enemies.front().tell;
+        require(game.bossDischarge.attack.pattern == AttackPattern::None, "Windup recoiled before the shot");
+        if (source == EnemyKind::Scout || (source == EnemyKind::Boss && warning.pattern != AttackPattern::Curtain)) {
             Game close = game;
             const auto position = close.enemies.front().pos;
             close.player.pos = {position.x + 45.f, position.y};
             close.update(Tick, {});
             require(close.enemies.front().volley == volley + 1 && close.bullets.empty() &&
-                    countEvent(close, EventKind::EnemyShot) == 0, "Cancelled close-range volley still sounded");
+                    countEvent(close, EventKind::EnemyShot) == 0 && close.bossDischarge.attack.pattern == AttackPattern::None,
+                    "Cancelled close-range volley produced a discharge");
         }
         game.update(Tick, {});
         const auto fired = std::find_if(game.events.begin(), game.events.end(), [](const Event& event) {
             return event.kind == EventKind::EnemyShot;
         });
         require(game.bullets.size() > 1 && countEvent(game, EventKind::EnemyShot) == 1 &&
-                fired->enemyAttack == cue, "Enemy volley must sound exactly once with its own attack cue");
+                fired->enemyAttack == cue && fired->value == (source == EnemyKind::Boss ? sector : 0),
+                "Enemy volley must sound exactly once with its own attack cue and source");
+        if (source == EnemyKind::Boss) {
+            const auto& release = game.bossDischarge;
+            require(release.firedAt == game.elapsed && release.attack.pattern == warning.pattern &&
+                    release.attack.angle == warning.angle && release.attack.echo.angle == warning.echo.angle &&
+                    release.attack.gateX == warning.gateX && release.attack.curtainRows == warning.curtainRows,
+                    "Recoil did not carry the two firing banks or curtain that actually launched");
+        }
         game.update(Tick, {});
         require(countEvent(game, EventKind::EnemyShot) == 0, "Volley sounded again while its bullets were in flight");
     }
@@ -1046,7 +1182,7 @@ void checkBossTell(Game game) {
 }
 
 // A player that reads the same ships and projectiles the renderer sees. It selects among
-// nine keyboard directions, checking short look-ahead positions at ordinary focus speed.
+// nine keyboard directions, checking short look-ahead positions at the selected speed.
 Input pilot(const Game& game) {
     Input input{};
     input.fire = input.focus = true;
@@ -1063,14 +1199,22 @@ Input pilot(const Game& game) {
     }
 
     const Vec2 player = game.player.pos;
+    // Cross the street at cruise speed to intercept a distant formation. Engage
+    // focus when bullets approach, so the pilot can steer between them.
+    const auto nearby = [&](const EnemyBullet& b) {
+        return std::hypot(b.pos.x - player.x, b.pos.y - player.y) < 100.f;
+    };
+    if (game.bossPhase == 0 && std::abs(targetX - player.x) > 100.f)
+        input.focus = std::any_of(game.bullets.begin(), game.bullets.end(), nearby);
+    const float steerSpeed = input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed;
     float bestCost = 1.0e9f;
     for (int dx = -1; dx <= 1; ++dx) {
         for (int dy = -1; dy <= 1; ++dy) {
             const float magnitude = std::max(1.0f, std::hypot(float(dx), float(dy)));
             float cost = 0.0f;
             for (float t : {0.04f, 0.12f, 0.25f, 0.4f}) {
-                const float x = std::clamp(player.x + dx / magnitude * 135.0f * t, 11.0f, game.fieldWidth - 11.0f);
-                const float y = std::clamp(player.y + dy / magnitude * 135.0f * t, 14.0f, FieldHeight - 15.0f);
+                const float x = std::clamp(player.x + dx / magnitude * steerSpeed * t, 11.0f, game.fieldWidth - 11.0f);
+                const float y = std::clamp(player.y + dy / magnitude * steerSpeed * t, 14.0f, FieldHeight - 15.0f);
                 cost += std::abs(x - targetX) * 0.012f + std::abs(y - 540.0f) * 0.008f;
                 for (const auto& b : game.bullets) {
                     const float gap = std::hypot(x - b.pos.x - b.velocity.x * t, y - b.pos.y - b.velocity.y * t) - b.radius;
@@ -1090,10 +1234,10 @@ Input pilot(const Game& game) {
         }
     }
     auto close = [&](const auto& object) {
-        return std::hypot(object.pos.x - player.x, object.pos.y - player.y) < object.radius + 13.0f;
+        return std::hypot(object.pos.x - player.x, object.pos.y - player.y) < object.radius + 8.0f;
     };
     input.bomb = game.player.invulnerable <= 0.0f && game.player.bombs > 0 &&
-                 (std::any_of(game.bullets.begin(), game.bullets.end(), close) ||
+                 (game.player.deathbombTime > 0.f || std::any_of(game.bullets.begin(), game.bullets.end(), close) ||
                   std::any_of(game.enemies.begin(), game.enemies.end(), close));
     return input;
 }
@@ -1541,6 +1685,7 @@ int main() {
         checkPilotBossDamage();
         checkGrazeChain();
         checkDeathbomb();
+        checkPilotBombs();
         checkShotImpact();
         checkPractice();
         checkResize();
