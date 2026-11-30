@@ -1,6 +1,7 @@
 #include "Sound.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
+#include "MusicTransition.hpp"
 
 #include <Tsukino/Audio/AudioManager.hpp>
 #include <Tsukino/Core/IO/FileSystem.hpp>
@@ -57,10 +58,10 @@ bool isBossMusic(Clip clip) {
     return clip >= music::BossOldQuarter && clip <= music::BossCathedral;
 }
 
-Clip legacyTrack(music::Track track, const Game& game) {
+music::Track legacyTrack(music::Track track, const Game& game) {
     if (track >= music::RollCallMusic && track <= music::FirstTrainMusic) return music::Sunrise;
     if (isBossMusic(track) && game.sector == FinalSector)
-        return music::Core1 + std::clamp(game.bossPhase, 1, 3) - 1;
+        return static_cast<music::Track>(music::Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
     if (track >= music::OldQuarter && track <= music::BossCathedral) return music::CelticDanmaku;
     return track;
 }
@@ -148,8 +149,7 @@ struct Sound::Impl {
     Tsukino::Audio::AudioManager* mixer{};
     std::array<std::shared_ptr<AudioAsset>, ClipCount> clips{};
     std::array<std::optional<music::LoopPoints>, Pulse> musicLoops{};
-    std::array<float, Pulse> levels{};
-    std::array<bool, Pulse> playing{};
+    music::Transition score;
     std::array<bool, FinalSector> bossQueued{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
@@ -289,34 +289,36 @@ struct Sound::Impl {
             }
         }
         const auto ready = [&](Clip clip) { return clips[clip] && mixer->IsPrepared(*clips[clip]); };
-        Clip next = desired;
+        auto next = desired;
         if (!ready(desired)) {
-            if (isBossMusic(desired) && ready(music::StageTracks.at(game.sector - 1))) {
+            const auto existing = score.strongest();
+            if (clips[desired] && existing != music::TrackCount) {
+                // A real destination is still preparing. Keep the audible
+                // score until it can start, without introducing a fallback.
+                next = existing;
+            } else if (isBossMusic(desired) && ready(music::StageTracks.at(game.sector - 1))) {
                 next = music::StageTracks.at(game.sector - 1);
             } else {
                 next = legacyTrack(desired, game);
                 if (next == desired || !ready(next)) return;
             }
         }
-        if (!playing[next]) {
+        if (score.needsStart(next)) {
             if (const auto& loop = musicLoops[next])
                 mixer->Play(*clips[next], true, 0.0f, MusicBus, {loop->begin, loop->end, loop->sampleRate});
             else
                 mixer->Play(*clips[next], true, 0.0f, MusicBus);
-            playing[next] = mixer->IsPlaying(*clips[next]);
-            if (!playing[next]) return;
+            if (!mixer->IsPlaying(*clips[next])) return;
             Tsukino::Core::Log::Info("Music: " + Tsukino::Core::Path(clips[next]->filePath).filename());
         }
-        for (std::size_t i = 0; i < levels.size(); ++i) {
-            if (!playing[i]) continue;
-            const float level = std::clamp(levels[i] + (i == next ? 1.75f : -1.75f) * dt, 0.0f, 1.0f);
-            if (level == levels[i] && i == next) continue;
-            levels[i] = level;
-            if (level == 0 && i != next) {
-                mixer->Stop(*clips[i]);
-                playing[i] = false;
-            } else {
-                mixer->SetVolume(*clips[i], level);
+        const auto before = score.voices;
+        score.advance(next, dt);
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            const auto& voice = score.voices[i];
+            if (voice.track == music::TrackCount) {
+                if (before[i].track != music::TrackCount) mixer->Stop(*clips[before[i].track]);
+            } else if (voice.position != before[i].position) {
+                mixer->SetVolume(*clips[voice.track], voice.gain());
             }
         }
     }

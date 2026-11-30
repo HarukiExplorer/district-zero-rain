@@ -12,6 +12,9 @@ inline ma_result OpenMusicVoice(ma_engine* engine, const char* path, ma_uint32 f
     config.pFilePath = path;
     config.flags = flags;
     config.pInitialAttachment = group;
+    // Interpolate score gain between game ticks on the audio device.
+    if (isLoop && (flags & MA_SOUND_FLAG_STREAM))
+        config.volumeSmoothTimeInPCMFrames = ma_engine_get_sample_rate(engine) / 125; // 8 ms
     if (!isLoop || loop.sampleRate == 0 || loop.beginFrame >= loop.endFrame)
         return ma_sound_init_ex(engine, &config, sound);
 
