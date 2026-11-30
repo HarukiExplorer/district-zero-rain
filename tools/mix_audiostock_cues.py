@@ -1,6 +1,7 @@
 """Add locally licensed accents to the game's publicly shipped combat cues."""
 
 import argparse
+from array import array
 from dataclasses import dataclass
 from pathlib import Path
 import subprocess
@@ -39,6 +40,43 @@ class Cue:
 # optional stereo accents come from locally licensed masters. For the pickup,
 # leave some room beneath the bright accent by turning down the original chime.
 CUES = (
+    # Rapid hits end before the next impact cooldown. The lower resonances grow
+    # with hull mass; the compact upper-band shield tick stays distinct from damage.
+    Cue("armor-rivet", .085, -2.6,
+        (StockLayer(740593, -6.8, .146, .031, .082, (700, 5400)),
+         StockLayer(543198, -12.5, .066, .022, .056, (210, 2250)))),
+    Cue("armor-seam", .096, -2.6,
+        (StockLayer(740593, -7.4, .604, .033, .088, (550, 5100)),
+         StockLayer(543198, -12.0, .055, .024, .065, (240, 2800)))),
+    Cue("armor-plate", .142, -2.0,
+        (StockLayer(1235973, -8.3, .027, .047, .139, (170, 3800)),
+         StockLayer(543198, -8.0, .063, .031, .084, (570, 4300)))),
+    Cue("armor-boss", .183, -2.8,
+        (StockLayer(1091526, -9.8, .050, .072, .181, (65, 510)),
+         StockLayer(1235973, -7.2, .032, .056, .139, (430, 3800)))),
+    Cue("shield-deflect", .117, -3.0,
+        (StockLayer(68471, -10.5, .096, .045, .116, (1150, 4900)),)),
+    # Nagi's paired guns retain a short electric snap. Kohaku's wider spread
+    # has a roomier mechanical report; both focused shots end earlier.
+    Cue("pulse", .092, -2.5,
+        (StockLayer(326830, -10.0, .101, .034, .089, (700, 4600)),)),
+    Cue("pulse-focused", .072, -2.6,
+        (StockLayer(326830, -11.2, .139, .021, .069, (950, 4100)),)),
+    Cue("fan-discharge", .104, -1.9,
+        (StockLayer(1296247, -8.0, .120, .041, .103, (350, 4900)),
+         StockLayer(372202, -12.0, .055, .026, .082, (150, 1000)))),
+    Cue("fan-focused", .087, -2.0,
+        (StockLayer(1296247, -9.0, .157, .025, .086, (590, 4200)),)),
+    Cue("bomb-fan-wings", .360, -1.4,
+        (StockLayer(1496937, -11.6, .005, .087, .297, (80, 2600)),)),
+    # Each relay answers the previous one at a different pitch in the original.
+    # Use progressively later slices of a single pulse beneath those three notes.
+    Cue("bomb-echo-link-1", .240, -1.8,
+        (StockLayer(1703610, -7.3, .110, .053, .163, (900, 5500)),)),
+    Cue("bomb-echo-link-2", .240, -1.8,
+        (StockLayer(1703610, -7.2, .145, .064, .179, (1120, 5900)),)),
+    Cue("bomb-echo-link-3", .240, -1.8,
+        (StockLayer(1703610, -6.2, .180, .078, .205, (1350, 6300)),)),
     Cue("shatter", .270, 0,
         (StockLayer(1157322, -16.8, .024, .140, .255, (650, 7200)),)),
     Cue("overload", 1.18, -2.5,
@@ -122,6 +160,10 @@ def render(ffmpeg: str, cue: Cue, original_dir: Path, stock_dir: Path, target: P
     ])
     if len(pcm) != frames * CHANNELS * SAMPLE_BYTES:
         raise RuntimeError(f"Unexpected decoded length for {cue.name}")
+    samples = array("h")
+    samples.frombytes(pcm)
+    if not any(samples) or min(samples) == -32768 or max(samples) == 32767:
+        raise RuntimeError(f"Silent or clipped mix for {cue.name}")
     with wave.open(str(target), "wb") as wav:
         wav.setparams((CHANNELS, SAMPLE_BYTES, RATE, frames, "NONE", ""))
         wav.writeframes(pcm)
