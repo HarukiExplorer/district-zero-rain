@@ -1009,6 +1009,24 @@ void checkDeathbomb() {
 }
 
 void checkShotImpact() {
+    for (const auto kind : {EnemyKind::Scout, EnemyKind::Lancer, EnemyKind::Relay, EnemyKind::Midboss, EnemyKind::Boss}) {
+        Game contact = collisionFixture();
+        if (kind == EnemyKind::Boss) contact.bossPhase = 1;
+        Enemy target{};
+        target.kind = kind;
+        target.pos = target.origin = {contact.fieldWidth * .5f, 98.f};
+        target.hp = target.maxHp = 32;
+        target.radius = 20.f;
+        target.shotTimer = 3.f;
+        contact.enemies.push_back(target);
+        contact.shots.push_back({target.pos, {}});
+        contact.update(Tick, {});
+        const auto impact = std::find_if(contact.events.begin(), contact.events.end(),
+            [](const Event& e) { return e.kind == EventKind::ShotImpact; });
+        require(impact != contact.events.end() && impact->impactTarget == kind && contact.enemies.front().hp == 31,
+                "Hit feedback lost the struck hull or its damage");
+    }
+
     Game game = collisionFixture();
     for (float x : {180.f, 280.f}) {
         Enemy target{};
@@ -1051,17 +1069,25 @@ void checkShotImpact() {
     boss.hp = 301;
     boss.radius = 41.f;
     shielded.enemies.push_back(boss);
+    shielded.update(Tick, {});
+    require(countEvent(shielded, EventKind::ShieldDeflect) == 0, "The shield sounded without an incoming shot");
+    shielded.shots.push_back({boss.pos, {}});
     shielded.shots.push_back({boss.pos, {}});
     shielded.update(Tick, {});
-    require(shielded.enemies.front().hp == 301 && countEvent(shielded, EventKind::ShotImpact) == 0,
-            "A shielded boss reported damage that it did not receive");
+    const auto deflect = std::find_if(shielded.events.begin(), shielded.events.end(),
+        [](const Event& e) { return e.kind == EventKind::ShieldDeflect; });
+    require(shielded.enemies.front().hp == 301 && shielded.shots.empty() &&
+            countEvent(shielded, EventKind::ShotImpact) == 0 && countEvent(shielded, EventKind::ShieldDeflect) == 1 &&
+            deflect->impactTarget == EnemyKind::Boss, "Shield contacts damaged the boss or duplicated feedback");
     shielded.phaseBreak = 0.0f;
     placeNearMiss(shielded);
     shielded.update(Tick, {});
     shielded.shots.push_back({boss.pos, {}});
+    shielded.shots.push_back({boss.pos, {}});
     shielded.update(Tick, {});
     require(shielded.bossPhase == 2 && countEvent(shielded, EventKind::BossPhase) == 1 &&
-            countEvent(shielded, EventKind::ShotImpact) == 0 && shielded.player.grazeChain == 0 &&
+            countEvent(shielded, EventKind::ShotImpact) == 0 && countEvent(shielded, EventKind::ShieldDeflect) == 0 &&
+            shielded.player.grazeChain == 0 &&
             shielded.player.bestGrazeChain == 1, "Phase break duplicated impact feedback or carried an active chain");
 }
 

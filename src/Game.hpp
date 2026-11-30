@@ -140,7 +140,8 @@ struct BossDischarge {
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
-                       PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst };
+                       PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
+                       ShieldDeflect };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -204,6 +205,7 @@ struct Event {
     Vec2 pos{};
     int value{};               // GrazeTier carries the new multiplier.
     EnemyAttack enemyAttack{}; // EnemyShot value is the firing boss's sector, or zero for regular enemies.
+    EnemyKind impactTarget{};  // Hull struck by ShotImpact or ShieldDeflect.
 };
 
 class Game {
@@ -278,6 +280,7 @@ private:
     void useBomb();
     void advanceBomb(BombAttack& bomb, float dt);
     void damageEnemy(Enemy& enemy, int damage);
+    bool hasPhaseShield(const Enemy& enemy) const;
     float jitter();
 };
 
