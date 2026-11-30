@@ -53,7 +53,8 @@ CUES = (
     Cue("seeker-focused", .079, -1.0,
         (StockLayer(1154351, -24.0, .075, .019, .052, (680, 3150)),)),
     Cue("boss-salvo", .191, -.6,
-        (StockLayer(41969, -13.0, .104, .083, .172, (225, 3700), "mp3"),)),
+        (StockLayer(41969, -13.0, .104, .083, .172, (225, 3700), "mp3"),
+         StockLayer(1123626, -12.5, .015, .064, .141, (75, 900)))),
     # Keep the original attack envelopes. Kohaku's next fan strike arrives
     # eight frames after the centre hit, and Shion's first link after three.
     Cue("bomb-rail", .680, -.8,
@@ -68,6 +69,20 @@ CUES = (
         (StockLayer(752901, -2.5, .135, .080, .174, (1700, 7200)),)),
     Cue("tide-pressure", .230, -.5,
         (StockLayer(1531650, -13.2, .375, .084, .188, (65, 1120), "mp3"),)),
+    Cue("enemy-needle", .109, -.4,
+        (StockLayer(13285, -10.8, .015, .028, .068, (1750, 6900)),)),
+    Cue("enemy-fan", .152, -.6,
+        (StockLayer(1296247, -9.6, .104, .064, .120, (400, 3600)),)),
+    Cue("enemy-ring", .197, -.5,
+        (StockLayer(457926, -15.4, .128, .075, .150, (1150, 4400)),)),
+    Cue("raven-wingbanks", .205, -.4,
+        (StockLayer(326831, -7.4, .030, .082, .166, (720, 6250)),)),
+    # A low resonant layer and a brighter return mark the two opposing spirals.
+    Cue("boss-spiral", .217, -.5,
+        (StockLayer(458033, -11.8, .140, .102, .195, (75, 2100)),
+         StockLayer(457926, -13.2, .145, .112, .195, (1000, 5200)))),
+    Cue("curtain-release", .233, -.5,
+        (StockLayer(1049758, -12.1, .026, .091, .196, (95, 1350)),)),
 )
 
 
