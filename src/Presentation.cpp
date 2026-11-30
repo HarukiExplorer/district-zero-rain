@@ -37,6 +37,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace neon {
@@ -48,6 +49,10 @@ using Tsukino::Renderer::TexelRect;
 using Tsukino::Renderer::TextureHandle;
 constexpr float Pi = 3.14159265f;
 constexpr float RadioFadeEnd = .20f;  // Fraction of the camera return used to clear the portraits.
+// Nine vec4s for the street, one for the ignition colour, and two per strike.
+constexpr std::size_t StreetConstants = 9 * 4;
+constexpr std::size_t RainConstants = StreetConstants + 4 + 8 * std::tuple_size_v<decltype(BombAttack::strikes)>;
+static_assert(RainConstants==80); // RainGlass.vs.sc and RainGlass.ps.sc
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
@@ -72,6 +77,9 @@ float wave(float t) { return .5f + .5f*std::sin(t); }
 float ease(float t) {
     t = std::clamp(t, 0.f, 1.f);
     return t*t*(3.f-2.f*t);
+}
+int bulletInk(BulletKind kind) {
+    return kind==BulletKind::Orb ? Pink : kind==BulletKind::Diamond ? Gold : 0xeaa3ff;
 }
 std::string digits(int value, int width = 0) {
     std::string text = std::to_string(std::max(0,value));
@@ -164,7 +172,6 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
     Tsukino::Renderer::BufferHandle facadeConstants;
     std::array<Tsukino::Renderer::MeshBuffer,FinalSector> facades{};
-    Vec2 pulseCenter{FieldWidth * .5f,550};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
@@ -257,7 +264,7 @@ struct Presentation::Impl {
         if(vs && ps) {
             rainPipeline = resources->GetPipelineFactory()->Create(*vs,*ps,Tsukino::GraphicsCommon::VertexFormat::Sprite,
                     Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Opaque,Tsukino::Renderer::CullMode::None);
-            rainConstants = resources->CreateUserConstantBuffer(sizeof(float)*36);
+            rainConstants = resources->CreateUserConstantBuffer(sizeof(float)*RainConstants);
             rainQuad = resources->GetPrimitiveMesh(Tsukino::GraphicsCommon::PrimitiveType::Quad);
         }
         if(rainPipeline && rainQuad && rainConstants.IsValid())
@@ -274,7 +281,7 @@ struct Presentation::Impl {
                 Tsukino::GraphicsCommon::VertexFormat::PositionNormalUV,Tsukino::Renderer::DepthMode::EqualReadOnly,
                 Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
             if (facadeDepthPipeline && facadePipeline) {
-                facadeConstants=resources->CreateUserConstantBuffer(sizeof(float)*36);
+                facadeConstants=resources->CreateUserConstantBuffer(sizeof(float)*StreetConstants);
                 for (int i=0;i<FinalSector;++i) facades[i]=resources->CreateMesh(districtArchitecture(i+1));
             }
         }
@@ -439,6 +446,7 @@ struct Presentation::Impl {
     void pilotSelect(const Game& game,float dt);
     void firingLane(bool focused,const MenuButton& bounds);
     void playerShot(const PlayerShot& shot,int accent);
+    void pilotBomb(const BombAttack& attack);
     void practiceSelect(const Game& game);
     void practiceResult(const Game& game);
     void pause(const Game& game,bool muted);
@@ -453,7 +461,8 @@ struct Presentation::Impl {
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
     void launch(const Game& game);
     void bossHull(int sector,float x,float y,float w,float h,float alpha=1,float angle=0,int tint=0xffffff);
-    void enemyCraft(const Enemy& enemy,int sector,int phase);
+    void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
+    void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge);
     void warning(const Enemy& enemy,float width);
     void syncLamp(const Game& game);
     void interceptor(const Game& game);
@@ -590,8 +599,14 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
 
     pilotPreview.update(g.pilot,dt);
     const float gap=compact?8.f:14.f, laneW=(width-margin-detailX-gap)*.5f;
-    firingLane(false,{detailX,200,laneW,319});
-    firingLane(true,{detailX+laneW+gap,200,laneW,319});
+    firingLane(false,{detailX,200,laneW,268});
+    firingLane(true,{detailX+laneW+gap,200,laneW,268});
+    const float bombWidth=width-margin-detailX;
+    rect(detailX,477,bombWidth,56,Ink,.93f);
+    rect(detailX,477,3,56,pilot.accent,.92f);
+    code("BOMB",detailX+16,compact?499.f:510.f,compact?12.f:15.f,pilot.accent);
+    text(pilot.bombName,detailX+(compact?62.f:82.f),compact?500.f:512.f,compact?18.f:22.f,Paper);
+    text(pilot.bombAction,detailX+(compact?16.f:218.f),compact?523.f:511.f,compact?15.f:18.f,Ice);
 
     for (std::size_t i=0;i<pilots.size();++i) {
         const auto choice=static_cast<Pilot>(i);
@@ -959,7 +974,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code(digits(p.score,8),54,43,22,Paper);
         shape(art::Fighter,193,16,16,20,Ice);
         code(digits(p.lives),211,22,17,Paper);
-        shape(art::Gem,193,37,12,15,Gold);
+        shape(art::Gem,193,37,12,15,pilot.accent);
         code(digits(p.bombs),211,44,17,p.deathbombTime>0?Gold:Paper);
         code("POWER",246,19,13,PowerGreen);
         code(digits(p.power)+"/"+digits(MaxPower),332,19,14,Paper,1);
@@ -1031,12 +1046,12 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     text("ボム",right,267,20,Paper);
     if(w>=236.f) {
         code("HULL",right+50,215,11,Muted);
-        code("PULSE",right+50,266,11,Muted);
+        code("BOMB",right+50,266,11,Muted);
     }
     for(int i=0;i<3;++i) {
         const float at=end-size*.5f-(2-i)*stockStep;
         shape(art::Fighter,at,208,size,size*1.22f,i<p.lives?Ice:Muted,i<p.lives?1.f:.26f);
-        shape(art::Gem,at,259,size*.76f,size*.99f,i<p.bombs?Gold:Muted,i<p.bombs?1.f:.26f);
+        shape(art::Gem,at,259,size*.76f,size*.99f,i<p.bombs?pilot.accent:Muted,i<p.bombs?1.f:.26f);
         if(i<p.bombs) shape(art::Gem,at,259,size*.32f,size*.48f,Paper);
     }
     if(p.deathbombTime>0)
@@ -1064,7 +1079,9 @@ void Presentation::Impl::event(const Event& e) {
         effects.clear(); powerFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
-    case EventKind::EnemyShot: duration=.13f; break;
+    case EventKind::EnemyShot:
+        if (e.value>0) return; // The boss hull itself carries the flash of the volley it fired.
+        duration=.13f; break;
     case EventKind::ShotImpact: duration=.15f; break;
     case EventKind::PlayerHit: duration=.82f; alarm=.42f; bank=0; lastFlyTime=-1; kick(.38f,7.f); break;
     case EventKind::Destroy: duration=.41f; break;
@@ -1072,8 +1089,8 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::GrazeTier: duration=.32f; break;
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
     case EventKind::PowerMaxBonus: duration=.22f; break;
-    case EventKind::Bomb:
-    case EventKind::Deathbomb: duration=.75f; pulseCenter=e.pos; kick(.24f,3.5f); break;
+    case EventKind::Bomb: kick(.20f,2.8f); return;
+    case EventKind::Deathbomb: duration=.28f; kick(.24f,3.5f); break;
     case EventKind::BossPhase: duration=.95f; kick(.55f,7.f); break;
     case EventKind::BossDown: duration=1.4f; kick(BossFinale*.85f,11.f); break;
     default: return;
@@ -1202,7 +1219,7 @@ void Presentation::Impl::bossHull(int sector,float x,float y,float w,float h,flo
     image(hull,x,y,sw*scale,sh*scale,tint,alpha,angle);
 }
 
-void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase) {
+void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float recoil) {
     const float x=e.pos.x,y=e.pos.y;
     if(e.kind==EnemyKind::Boss) {
         const bool sentinel=sector==FinalSector;
@@ -1222,7 +1239,7 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase) {
         }
         const float hullW=sentinel?163.f:143.f+sector*5.f,hullH=sentinel?115.f:hullW;
         bossHull(sector,x+2,y+6,hullW,hullH,.43f,bank,Ink);
-        bossHull(sector,x,y,hullW,hullH,1,bank);
+        bossHull(sector,x,y-3.8f*recoil,hullW,hullH*(1.f-.026f*recoil),1,bank);
         shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(engineTime*6));
         if(e.flash>0) {
             const float f=std::min(1.f,e.flash/.075f);
@@ -1253,6 +1270,76 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase) {
     }
 }
 
+void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& attack,float charge,float discharge) {
+    const float light=std::max(charge,discharge);
+    if (light<=0.f || attack.pattern==AttackPattern::None) return;
+    const float x=e.pos.x,y=e.pos.y;
+    const int ink=bulletInk(attack.kind);
+    const int echoInk=bulletInk(attack.echo.kind);
+    const auto feed=[&](float px,float py,int tint,float phase) {
+        // A moving contact on the hull connects each capacitor to the central firing core.
+        const float travel=discharge>0.f ? discharge : phase;
+        line(x+px,y+py,x+px*.23f,y+py*.23f,1.25f,tint,.59f*light);
+        const float at=std::lerp(1.f,.23f,travel);
+        shape(art::Halo,x+px*at,y+py*at,14,12,tint,.84f*light);
+        line(x+px*at-2,y+py*at,x+px*at+2,y+py*at,1.6f,Paper,.94f*light);
+    };
+    const auto rotor=[&](float radius,float angle,int color,int vanes) {
+        for(int i=0;i<vanes;++i)
+            arc(x,y,radius,radius,angle+i*(2.f*Pi/vanes),.55f,2.1f,color,.86f*light);
+    };
+    switch(sector) {
+    case 1: {
+        // The Hound's two shutter blades close on the actual middle needle.
+        const float dx=std::cos(attack.angle),dy=std::sin(attack.angle);
+        const float jaw=3.f+7.f*(1.f-light)+4.f*discharge;
+        for(int side:{-1,1}) {
+            const float px=x-dy*side*jaw,py=y+dx*side*jaw;
+            line(px+dx*9,py+dy*9,px+dx*24,py+dy*24,2.4f,Gold,.92f*light);
+        }
+        const float far=37.f+22.f*light;
+        line(x+dx*25,y+dy*25,x+dx*far,y+dy*far,1.6f,ink,.78f*light);
+        break;
+    }
+    case 2: {
+        // The bright wing charges the faster bank. Roles swap on the next pass.
+        const int hand=std::cos(attack.angle)>std::cos(attack.echo.angle)?1:-1;
+        feed(39.f*hand,22.f,ink,ease(charge*1.40f));
+        feed(-39.f*hand,22.f,echoInk,ease((charge-.17f)/.83f));
+        break;
+    }
+    case 3:
+        rotor(23.f,attack.primary().angleAt(0)-.55f*(1.f-light),ink,3);
+        if(attack.echo.count) rotor(15.f,attack.echo.angleAt(0)+.55f*(1.f-light),echoInk,3);
+        break;
+    case 4:
+        for (int side:{-1,1}) {
+            const float valveX=x+side*38.f,valveY=y+12.f;
+            const float turn=(light+.25f*discharge)*1.35f*side;
+            for(int blade=0;blade<3;++blade)
+                arc(valveX,valveY,8.5f,8.5f,turn+blade*(2.f*Pi/3.f),.82f,1.8f,Teal,.94f*light);
+            feed(side*27.f,7.f,ink,charge);
+        }
+        break;
+    case FinalSector:
+        if(attack.pattern==AttackPattern::Ring) {
+            // Two independently indexed lobes follow the two outgoing helices.
+            rotor(28.f,attack.primary().angleAt(0)-.80f*(1.f-light),ink,4);
+            rotor(18.f,attack.echo.angleAt(0)+.80f*(1.f-light),echoInk,4);
+        } else {
+            for(int side:{-1,1}) {
+                feed(50.f*side,-12.f,ink,charge);
+                const int innerInk=attack.echo.count ? echoInk : bossFor(sector).accent;
+                feed(28.f*side,9.f,innerInk,ease((charge-.18f)/.82f));
+            }
+        }
+        break;
+    }
+    const float aperture=8.f+11.f*charge+17.f*discharge;
+    shape(art::Halo,x,y,aperture*2.2f,aperture*1.55f,ink,.74f*light);
+    shape(art::Needle,x,y,aperture,2.f+2.f*discharge,Paper,.94f*light);
+}
+
 void Presentation::Impl::warning(const Enemy& e,float width) {
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
@@ -1260,13 +1347,13 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     const float glow=ease(u)*.90f;
     const float x=e.pos.x,y=e.pos.y;
     const bool boss=e.kind==EnemyKind::Boss;
-    const auto tint=[](BulletKind kind) { return kind==BulletKind::Orb?Pink:kind==BulletKind::Diamond?Gold:0xeaa3ff; };
-    const int pigment=tint(tell.kind);
+    const int pigment=bulletInk(tell.kind);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
         const float strength=.46f+.51f*ease(u);
         for (int side:{-1,1}) {
-            const float mark=std::clamp(tell.gateX+side*gap,5.f,width-5.f);
+            const float mark=tell.gateX+side*gap;
+            if (mark<=0.f || mark>=width) continue;
             // The two illuminated rails mark the exact opening for every curtain row.
             rect(mark-1,5,2,28,Teal,strength);
             for(int i=0;i<4;++i) {
@@ -1284,25 +1371,22 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
             }
         }
     } else {
-        const auto rays=[&](int count,float angle,float spacing,int ink,float inner) {
-            const float near=inner+3*(1-u), far=inner+5+(boss?14:9)*u;
-            for(int ray=0;ray<count;++ray) {
-                const float a=angle+(ray-(count-1)*.5f)*spacing;
+        const auto rays=[&](const VolleyRays& bank,float inner) {
+            const float near=inner+3*(1-u);
+            const float far=inner+5+(boss?.12f*bank.speed:9.f)*u;
+            for(int ray=0;ray<bank.count;++ray) {
+                const float a=bank.angleAt(ray);
                 const float dx=std::cos(a),dy=std::sin(a);
-                line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,ink,glow);
+                line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,bulletInk(bank.kind),glow);
             }
         };
-        rays(tell.count,tell.angle,tell.spacing,pigment,boss?24.f:13.f);
-        rays(tell.echo.count,tell.echo.angle,tell.echo.spacing,tint(tell.echo.kind),boss?37.f:20.f);
+        rays(tell.primary(),boss?43.f:13.f);
+        rays(tell.echo,boss?28.f:20.f);
     }
-    if(boss) {
-        const float radius=35.f-8.f*u;
-        const float start=-Pi*.5f+u*.85f;
-        for(int i=0;i<3;++i)
-            arc(x,y,radius,radius,start+i*(2*Pi/3),.23f+u*.72f,1.35f,pigment,glow);
+    if(!boss) {
+        shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
+        shape(art::Needle,x,y,6+14*u,1.7f,pigment,glow);
     }
-    shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
-    shape(art::Needle,x,y,6+14*u,1.7f,pigment,glow);
 }
 void Presentation::Impl::projectShipEffects(std::size_t first,Vec2 centre,float altitude) {
     for(auto i=first;i<quads.size();++i) {
@@ -1447,19 +1531,35 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     const float sw=static_cast<float>(context->window->GetWidth()),sh=static_cast<float>(context->window->GetHeight());
     const float aspect=static_cast<float>(img.area.right)/img.area.bottom, target=g.fieldWidth/FieldHeight;
     const float cropX=std::min(1.f,target/aspect)*.94f,cropY=std::min(1.f,aspect/target)*.94f;
-    const float bomb=std::clamp(g.bombFlash/.65f,0.f,1.f);
+    const auto* bomb=g.bombsInFlight.empty()?nullptr:&g.bombsInFlight.back();
     constexpr std::array<float,FinalSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f};
     constexpr std::array<float,FinalSector> lightPalette{1,2,3,2,4};
     const int district=std::clamp(g.sector,1,FinalSector)-1;
     const float transit=(g.sectorTime+cinematicRainTime)*scrollSpeed[district]
         +.10f*(1.f-std::exp(-2.f*g.sectorTime));
-    std::array<float,36> values{
+    std::array<float,RainConstants> values{
         bounds.x*2/sw-1,1-bounds.y*2/sh,bounds.width*2/sw,-bounds.height*2/sh,
-        g.elapsed+cinematicRainTime,lightPalette[district],std::clamp(alarm/.42f,0.f,1.f),bomb,
-        pulseCenter.x/g.fieldWidth,pulseCenter.y/FieldHeight,g.sector==FinalSector?1.f:0.f,
+        g.elapsed+cinematicRainTime,lightPalette[district],std::clamp(alarm/.42f,0.f,1.f),bomb?1.f:0.f,
+        bomb?bomb->origin.x/g.fieldWidth:0.f,bomb?bomb->origin.y/FieldHeight:0.f,g.sector==FinalSector?1.f:0.f,
         transit,
         cropX,cropY,target,std::clamp(g.player.pos.x/g.fieldWidth-.5f,-.5f,.5f)
     };
+    if (bomb) {
+        const auto ink=color(pilotInfo(bomb->pilot).accent,1);
+        values[36]=ink.x; values[37]=ink.y; values[38]=ink.z;
+        values[39]=std::max(0.f,1.f-bomb->age/.20f);
+        values[47]=BombGuardRadius/FieldHeight; // w of the first strike's width/radius/intensity vector
+        for(int i=0;i<bomb->count;++i) {
+            const auto& strike=bomb->strikes[i];
+            const float age=bomb->age-strike.delay;
+            if(age<0.f || age>=BombAfterglow) continue;
+            float* mark=&values[40+i*8];
+            mark[0]=strike.from.x/FieldHeight; mark[1]=strike.from.y/FieldHeight;
+            mark[2]=strike.to.x/FieldHeight; mark[3]=strike.to.y/FieldHeight;
+            mark[4]=strike.trailRadius/FieldHeight; mark[5]=strike.radius/FieldHeight;
+            mark[6]=1.f-age/BombAfterglow;
+        }
+    }
     const bool atYard = g.sectorTime >= SectorDuration-YardApproachSeconds;
     if (atYard) {
         camera.pack(values.data()+16);
@@ -1496,7 +1596,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         const bool painted=facadeSheet.texture.IsValid() && facadeSheet.area.bottom>0;
         values[34]=painted?1.f:0.f;
         values[35]=painted?static_cast<float>(facadeSheet.area.right)/facadeSheet.area.bottom:1.f;
-        resources->UpdateUserConstantBuffer(facadeConstants,values.data(),sizeof(values));
+        resources->UpdateUserConstantBuffer(facadeConstants,values.data(),sizeof(float)*StreetConstants);
         // Fade the visible city surface as a whole. Blending every layer lets
         // the windows behind a nearer facade shine through it during the tilt.
         auto& silhouette=queue.AllocMaterial();
@@ -1558,6 +1658,99 @@ void Presentation::Impl::projectActor(std::size_t first,Vec2 centre,float altitu
         q.x=screen.x+(q.x-cx)*ratio;
         q.y=screen.y+(q.y-cy)*ratio;
         q.scaleX*=ratio; q.scaleY*=ratio;
+    }
+}
+
+void Presentation::Impl::pilotBomb(const BombAttack& attack) {
+    const int ink=pilotInfo(attack.pilot).accent;
+    const auto origin=attack.origin;
+    const auto boundary=[&](Vec2 centre,float radius,float opacity) {
+        // Account for the atlas tile's inset and transparent margin.
+        const float d=2.f*radius*(art::Cell-2)/(art::Cell*art::RimRadius);
+        shape(art::Rim,centre.x,centre.y,d,d,ink,opacity);
+    };
+    if (attack.age<.20f) {
+        const float u=attack.age/.20f, diameter=2.f*BombGuardRadius*ease(u);
+        boundary(origin,BombGuardRadius,.52f*(1-u)*(1-u));
+        shape(art::Ring,origin.x,origin.y,diameter,diameter,ink,.60f*(1-u));
+        shape(art::Halo,origin.x,origin.y,45,45,Paper,.75f*(1-u)*(1-u));
+    }
+    for (int i=0;i<attack.count;++i) {
+        const auto& strike=attack.strikes[i];
+        const auto a=strike.from, b=strike.to;
+        const float age=attack.age-strike.delay;
+        if (age>=BombAfterglow) continue;
+        const float dx=b.x-a.x, dy=b.y-a.y;
+        const float length=std::max(1.f,std::hypot(dx,dy));
+        const Vec2 normal{-dy/length,dx/length};
+        const float u=std::clamp(age/BombAfterglow,0.f,1.f), fade=1.f-u;
+        if (age>=0.f && age<attack.clearDuration() && strike.radius>0.f) {
+            const float active=1.f-age/attack.clearDuration();
+            boundary(b,strike.radius,.40f+.38f*active);
+            if (length>1.f) line(a.x,a.y,b.x,b.y,2*strike.trailRadius,ink,.08f+.05f*active);
+        }
+        if (attack.pilot==Pilot::Nagi) {
+            // The two hot cores share one bore. Its faint outer wall marks the cleared lane.
+            const float bore=2.f*strike.trailRadius;
+            line(a.x,a.y,b.x,b.y,bore,ink,.15f*fade);
+            for (float side:{-1.f,1.f}) {
+                const float sideX=normal.x*side,sideY=normal.y*side;
+                const float offset=strike.trailRadius*(.49f+.14f*u);
+                const Vec2 start{a.x+offset*sideX,a.y+offset*sideY};
+                const Vec2 end{b.x+offset*sideX,b.y+offset*sideY};
+                line(start.x,start.y,end.x,end.y,10.f*fade+1.f,ink,.88f*fade);
+                line(start.x,start.y,end.x,end.y,3.5f*fade+.6f,Paper,fade);
+                for (int rib=1;rib<=6;++rib) {
+                    const float t=(rib-.4f+.35f*u)/6.f;
+                    const Vec2 base{a.x+dx*t+offset*sideX,a.y+dy*t+offset*sideY};
+                    line(base.x,base.y,base.x+sideX*(5+12*u),base.y+sideY*(5+12*u)+5,1.5f,ink,fade*.76f);
+                }
+            }
+        } else if (attack.pilot==Pilot::Kohaku) {
+            const float heading=std::atan2(dy,dx);
+            if (age<0.f) {
+                const float travel=ease(attack.age/strike.delay);
+                const Vec2 p{a.x+travel*dx,a.y+travel*dy};
+                const float tail=std::max(0.f,travel-.18f);
+                line(a.x+dx*tail,a.y+dy*tail,p.x,p.y,3,ink,.73f);
+                shape(art::Needle,p.x,p.y,7,13,Paper,.95f,heading-Pi*.5f);
+                continue;
+            }
+            const float r=strike.radius*(.12f+.88f*ease(std::min(1.f,u*2.5f)));
+            shape(art::Halo,b.x,b.y,r*2.15f,r*2.15f,ink,.46f*fade);
+            shape(art::Ring,b.x,b.y,2*r,2*r,ink,.85f*fade*fade);
+            shape(art::Halo,b.x,b.y,40*fade+7,40*fade+7,Paper,.82f*fade*fade);
+            for (int petal=0;petal<6;++petal) {
+                const float angle=heading+petal*Pi/3.f;
+                const float x=std::cos(angle)*r,y=std::sin(angle)*r;
+                line(b.x+x*.64f,b.y+y*.64f,b.x+x,b.y+y,3.f*fade+1.f,ink,.9f*fade);
+            }
+        } else {
+            if (age<0.f) {
+                // Show only the next receiver, so later locks do not cover hostile fire.
+                if (i>0 && attack.age<attack.strikes[i-1].delay) continue;
+                const float lock=1.f-std::clamp(-age/.18f,0.f,1.f);
+                const float r=14.f+(1.f-lock)*13.f;
+                for (int j=0;j<3;++j)
+                    arc(b.x,b.y,r,r,j*2.f*Pi/3.f-lock*.45f,1.12f,1.6f,ink,.65f);
+                continue;
+            }
+            if (length>1.f) {
+                Vec2 last=a;
+                for (int knot=1;knot<=8;++knot) {
+                    const float t=knot/8.f;
+                    const float offset=knot==8?0.f:std::sin(knot*4.2f+i)*std::min(9.f,length*.09f)*fade;
+                    const Vec2 p{a.x+dx*t+normal.x*offset,a.y+dy*t+normal.y*offset};
+                    line(last.x,last.y,p.x,p.y,7.f*fade+1.f,ink,.72f*fade);
+                    line(last.x,last.y,p.x,p.y,2.f*fade+.5f,Paper,fade);
+                    last=p;
+                }
+            }
+            const float d=strike.radius*2.f*(.20f+.80f*ease(std::min(u*2.f,1.f)));
+            shape(art::Ring,b.x,b.y,d,d,ink,.74f*fade);
+            shape(art::Ring,b.x,b.y,d*.66f,d*.66f,Paper,.42f*fade*fade);
+            shape(art::Halo,b.x,b.y,30,30,ink,.80f*fade);
+        }
     }
 }
 
@@ -1636,6 +1829,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     syncLamp(g);
 
     flightSpray(g);
+    for(const auto& bomb:g.bombsInFlight) pilotBomb(bomb);
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
@@ -1648,7 +1842,15 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             projectActor(ground,e.pos,0);
         }
         const auto aircraft=quads.size();
-        enemyCraft(e,sector,phase);
+        const auto& fired=g.bossDischarge;
+        const bool armed=e.kind==EnemyKind::Boss && !filming && g.phaseBreak==0.f;
+        const float discharge=armed && fired.attack.pattern!=AttackPattern::None
+            ? ease(1.f-(g.elapsed-fired.firedAt)/.23f) : 0.f;
+        enemyCraft(e,sector,phase,discharge);
+        if(armed) {
+            if(discharge>0.f) bossWeapon(e,sector,fired.attack,0.f,discharge);
+            if(e.tell.pattern!=AttackPattern::None) bossWeapon(e,sector,e.tell,ease(e.tell.progress),0.f);
+        }
         projectActor(aircraft,e.pos,77.f);
         warning(e,width);
         fadeSpritesFrom(entranceStart,arrival);
@@ -1694,16 +1896,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if (filming && e.type==EventKind::BossPhase) continue;
         const float u=std::clamp(e.age/e.duration,0.f,1.f), fade=1-u;
         const float x=e.position.x,y=e.position.y;
-        if(e.type==EventKind::Bomb || e.type==EventKind::Deathbomb) {
-            const bool rescued=e.type==EventKind::Deathbomb;
-            const float d=30+u*1550;
-            shape(art::Ring,x,y,d,d,rescued?Gold:Teal,.52f*fade);
-            shape(art::Ring,x,y,d*.88f,d*.88f,Paper,.22f*fade);
-            if(rescued) {
-                const float radius=18+58*ease(u);
-                for(int i=0;i<4;++i)
-                    arc(x,y,radius,radius,Pi*(.08f+i*.5f)+u*.35f,.72f,2.5f,Gold,fade*fade);
-            }
+        if(e.type==EventKind::Deathbomb) {
+            const float radius=18+(BombGuardRadius-18)*ease(u);
+            for(int i=0;i<4;++i)
+                arc(x,y,radius,radius,Pi*(.08f+i*.5f)+u*.35f,.72f,2.5f,Gold,fade*fade);
         } else if(e.type==EventKind::ShotImpact) {
             shape(art::Halo,x,y,22*fade+7,17*fade+7,shotInk,.61f*fade);
             shape(art::Needle,x,y,12*fade+3,2.6f,Paper,fade);
@@ -1772,9 +1968,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const float w=r*(orb?2.95f:2.6f),h=r*(orb?2.95f:gem?3.48f:3.9f);
         shape(form,x,y,w,h,pigment,.99f,a);
         shape(form,x,y,w*.52f,h*.57f,orb?0xffecf6:0xffefd1,1,a);
-    }
-    if(g.bombFlash>0) {
-        rect(0,0,width,FieldHeight,Teal,.085f*g.bombFlash/.65f);
     }
     if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
