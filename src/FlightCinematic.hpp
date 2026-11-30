@@ -14,9 +14,8 @@
 
 namespace neon {
 
-// World-space approach to the boss yard. The nose crosses the district
-// threshold before the radio conversation. The same ground stays beneath the
-// craft while the camera circles and after the player regains control.
+// The road reaches the district's three-dimensional street before its first
+// interception. Both radio calls and the flight between them share this ground.
 inline constexpr float YardApproachSeconds = 7.f;
 inline constexpr int YardRows = 24;
 inline constexpr float YardRowSpacing = 138.f;
@@ -25,7 +24,7 @@ inline float yardTravelPhase(double totalDistance) {
     return static_cast<float>(std::fmod(totalDistance, static_cast<double>(YardPeriod)));
 }
 inline float yardCameraTravel(float sectorTime) {
-    const float t=std::clamp((sectorTime-SectorDuration+YardApproachSeconds)/YardApproachSeconds,0.f,1.f);
+    const float t=std::clamp((sectorTime-MidbossTime+YardApproachSeconds)/YardApproachSeconds,0.f,1.f);
     return -940.f*(1.f-t)*(1.f-t)*(1.f+2.f*t);
 }
 
