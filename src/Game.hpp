@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Difficulty.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 
@@ -89,7 +90,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect };
 enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
@@ -147,6 +148,7 @@ struct MenuInput {
     bool openPractice{}, back{};
     int direction{}, practiceStage{};
     std::optional<Pilot> pilot{};
+    std::optional<Difficulty> difficulty{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -219,6 +221,7 @@ public:
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Pilot pilot{Pilot::Nagi};
+    Difficulty difficulty{Difficulty::Normal};
     bool practice{};
     int practiceSector{1};
     Player player{};

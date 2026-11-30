@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
+#include "Difficulty.hpp"
 #include "DistrictBosses.hpp"
 #include "DistrictMidbosses.hpp"
 
@@ -30,6 +31,21 @@ EnemyAttack volleyKind(EnemyKind enemy, AttackPattern pattern) {
         return pattern == AttackPattern::Ring ? EnemyAttack::BossSpiral : EnemyAttack::BossSalvo;
     if (pattern == AttackPattern::Ring) return EnemyAttack::Ring;
     return enemy == EnemyKind::Scout ? EnemyAttack::Needle : EnemyAttack::Fan;
+}
+
+void tuneRayBank(int& count, float& spacing, float& speed, RayGrouping& group,
+                 AttackPattern pattern, DifficultyTuning tuning) {
+    if (count == 0) return;
+    // Add complete groups. Banks split around a safe aisle must have two equal halves.
+    const int unit = group.size * (group.centreGap > 0.f ? 2 : 1);
+    const int newCount = unit * std::max(1, static_cast<int>(std::lround(count * tuning.rayCount / unit)));
+    // Rings still wrap exactly once and fans still cover their authored arc.
+    const float scale = pattern == AttackPattern::Ring ? static_cast<float>(count) / newCount :
+                        static_cast<float>(count - 1) / std::max(1, newCount - 1);
+    count = newCount;
+    spacing *= scale;
+    group.spacing *= scale;
+    speed *= tuning.bulletSpeed;
 }
 
 void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focused, float dt) {
@@ -323,8 +339,10 @@ void Game::startPractice(int number) {
 void Game::startRun(int number, bool isPractice) {
     const float width = fieldWidth;
     const Pilot selected = pilot;
+    const Difficulty selectedDifficulty = difficulty;
     *this = Game{};
     pilot = selected;
+    difficulty = selectedDifficulty;
     setFieldWidth(width);
     practice = isPractice;
     practiceSector = number;
@@ -416,7 +434,7 @@ void Game::update(float dt, const Input& input) {
     if (screen == Screen::Title) {
         if (input.menu.openPractice || launchPressed) {
             practice = input.menu.openPractice;
-            screen = practice ? Screen::PracticeSelect : Screen::PilotSelect;
+            screen = practice ? Screen::PracticeSelect : Screen::DifficultySelect;
         }
         return;
     }
@@ -430,13 +448,26 @@ void Game::update(float dt, const Input& input) {
         practiceSector = std::clamp(choice, 1, FinalSector);
         if (input.menu.practiceStage || launchPressed) {
             practice = true;
-            screen = Screen::PilotSelect;
+            screen = Screen::DifficultySelect;
         }
+        return;
+    }
+    if (screen == Screen::DifficultySelect) {
+        if (input.menu.back) {
+            screen = practice ? Screen::PracticeSelect : Screen::Title;
+            return;
+        }
+        if (input.menu.difficulty) difficulty = *input.menu.difficulty;
+        else if (input.menu.direction) {
+            const int index = static_cast<int>(difficultyIndex(difficulty)) + std::clamp(input.menu.direction, -1, 1);
+            difficulty = allDifficulties[std::clamp(index, 0, static_cast<int>(allDifficulties.size()) - 1)];
+        }
+        if (launchPressed) screen = Screen::PilotSelect;
         return;
     }
     if (screen == Screen::PilotSelect) {
         if (input.menu.back) {
-            screen = practice ? Screen::PracticeSelect : Screen::Title;
+            screen = Screen::DifficultySelect;
             return;
         }
         if (input.menu.pilot) pilot = *input.menu.pilot;
@@ -742,6 +773,7 @@ void Game::updateSignal(float dt) {
 
 void Game::spawnFormation() {
     const int wave = formation_++;
+    const auto waveStart = enemies.size();
     const int side = wave % 2 == 0 ? 1 : -1;
     // Formation slots are authored on a 480-unit grid and distributed across the arena.
     auto spawn = [&](EnemyKind kind, float slotX, float y, int index) {
@@ -838,6 +870,19 @@ void Game::spawnFormation() {
         }
         nextFormation_ += 2.9f;
     }
+
+    const int reinforcementRank = static_cast<int>(difficulty) - static_cast<int>(Difficulty::Normal);
+    if (reinforcementRank < 0) {
+        // Keep the leader and the district's switching relays. An unescorted wave still flies.
+        if (enemies.size() > waveStart + 1) enemies.pop_back();
+    } else {
+        const int escorts = (reinforcementRank + wave % 2) / 2;
+        for (int i = 0; i < escorts; ++i) {
+            // A delayed pair enters from opposing flanks, behind the original formation.
+            const float flank = i == 0 ? static_cast<float>(side) : static_cast<float>(-side);
+            spawn(EnemyKind::Scout, 240.f + flank * 164.f, -164.f - 64.f * i, 8 + i);
+        }
+    }
 }
 
 void Game::moveEnemies(float dt) {
@@ -906,9 +951,15 @@ void Game::moveEnemies(float dt) {
 AttackTell Game::planVolley(const Enemy& e, float duration) {
     const int n = e.volley;
     const float aim = std::atan2(player.pos.y - e.pos.y, player.pos.x - e.pos.x);
+    const auto tuning = difficultyTuning(difficulty);
     auto radial = [&](AttackPattern pattern, BulletKind kind, int count, float angle, float spacing, float speed, float interval,
                       VolleyRays echo = {}, RayGrouping group = {}) {
-        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed, interval, echo, 1, group};
+        if (difficulty != Difficulty::Normal) {
+            tuneRayBank(count, spacing, speed, group, pattern, tuning);
+            tuneRayBank(echo.count, echo.spacing, echo.speed, echo.group, pattern, tuning);
+        }
+        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed,
+                          interval * tuning.volleyInterval, echo, 1, group};
     };
     switch (e.kind) {
     case EnemyKind::Midboss: {
@@ -953,14 +1004,15 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             if (n % 2 != 0)
                 return radial(AttackPattern::Fan, BulletKind::Orb, 7, aim, 0.21f, 135.0f, 1.75f);
             const bool openingGate = e.variant == 0 && n == 0;
-            const float halfGap = std::min(openingGate ? 88.0f : 72.0f, fieldWidth * 0.35f);
+            const float halfGap = std::min((openingGate ? 88.0f : 72.0f) * tuning.gateWidth, fieldWidth * 0.35f);
             // The first opening meets the pilot. Later gates alternate a short
             // sidestep from their locked position, even on ultrawide windows.
             const float sideStep = (e.variant + n) % 4 == 0 ? -94.0f : 94.0f;
             const float target = openingGate ? player.pos.x : player.pos.x + sideStep;
             const float gate = std::clamp(target, halfGap, fieldWidth - halfGap);
             return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gate,
-                    halfGap, 0.0f, duration, openingGate ? 300.f : 565.f, 1.85f, {}, 1};
+                    halfGap, 0.0f, duration, (openingGate ? 300.f : 565.f) * tuning.bulletSpeed,
+                    1.85f * tuning.volleyInterval, {}, 1};
         }
         const int count = 10 + sector * 4;
         const float twist = n * 0.24f;
@@ -998,11 +1050,12 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             if (n % 2 == 1)
                 return radial(AttackPattern::Fan, BulletKind::Orb, bossPhase == 2 ? 15 : 9,
                               aim, .14f, bossPhase == 2 ? 236.f : 199.f, 1.42f, {}, {3, .055f});
-            const float halfGap = std::min(bossPhase == 2 ? 69.f : 85.f, fieldWidth * 0.35f);
+            const float halfGap = std::min((bossPhase == 2 ? 69.f : 85.f) * tuning.gateWidth, fieldWidth * 0.35f);
             const float offset = n == 0 ? 0.f : (n % 4 == 0 ? -112.f : 112.f);
             const float gate = std::clamp(player.pos.x + offset, halfGap, fieldWidth - halfGap);
             return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0, gate, halfGap, 0,
-                    duration, bossPhase == 2 ? 1370.f : 810.f, 1.55f, {}, bossPhase};
+                    duration, (bossPhase == 2 ? 1370.f : 810.f) * tuning.bulletSpeed,
+                    1.55f * tuning.volleyInterval, {}, bossPhase};
         }
         if (bossPhase == 1) {
             const float interval = n % 4 == 3 ? 1.08f : 0.68f;
@@ -1028,7 +1081,7 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             return radial(AttackPattern::Fan, BulletKind::Needle, 32, aim + lean, .068f, 229.f, 1.20f,
                           {40, BulletKind::Orb, aim - lean, .065f, 103.f, {4, .019f, .42f}}, {4, .021f, .42f});
         }
-        const float halfGap = std::min(64.f, fieldWidth * .35f);
+        const float halfGap = std::min(64.f * tuning.gateWidth, fieldWidth * .35f);
         // Alternate the dodge across the pilot's course. At the rim the open side always wins.
         float shift = n % 4 == 0 ? 124.f : -124.f;
         const float aimX = player.pos.x + shift;
@@ -1036,7 +1089,7 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             std::abs(player.pos.x - shift - fieldWidth * .5f) < std::abs(aimX - fieldWidth * .5f)) shift = -shift;
         const float gateX = std::clamp(player.pos.x + shift, halfGap, fieldWidth - halfGap);
         return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * .5f, 0.f, gateX, halfGap, 0.f,
-                duration, 2280.f, 1.23f, {}, 2};
+                duration, 2280.f * tuning.bulletSpeed, 1.23f * tuning.volleyInterval, {}, 2};
     }
     return {};
 }
