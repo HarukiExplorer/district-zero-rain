@@ -1,6 +1,8 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
+#include "BossHealthChecks.hpp"
+#include "BossSignatureChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
 #include "DistrictBosses.hpp"
@@ -90,7 +92,7 @@ bool hasRadioBoss(const Game& game) {
     const bool mid = game.midbossActive();
     const auto& craft = mid ? midbossFor(game.sector) : bossFor(game.sector);
     return game.enemies.size() == 1 && game.enemies.front().kind == (mid ? EnemyKind::Midboss : EnemyKind::Boss) &&
-           game.enemies.front().hp == craft.hp && game.enemies.front().tell.pattern == AttackPattern::None;
+           game.enemies.front().hp == craft.phaseHp(1) && game.enemies.front().tell.pattern == AttackPattern::None;
 }
 
 void readBriefing(Game& game) {
@@ -942,13 +944,14 @@ void checkPilotBombs() {
         auto gated = arena(pilot);
         gated.sector = FinalSector;
         gated.bossPhase = 1;
-        target(gated, EnemyKind::Boss, {240,98}, 450);
-        gated.enemies.front().hp = 301;
+        const auto& guardian = bossFor(FinalSector);
+        target(gated, EnemyKind::Boss, {240,98}, guardian.phaseHp(1));
+        gated.enemies.front().hp = 1;
         gated.update(.25f, trigger);
-        require(gated.bossPhase == 2 && gated.enemies.front().hp == 300 &&
+        require(gated.bossPhase == 2 && gated.enemies.front().hp == guardian.phaseHp(2) &&
                 countEvent(gated, EventKind::BossPhase) == 1, "Bomb skipped a boss health gate");
         gated.update(.25f, {});
-        require(gated.enemies.front().hp == 300, "A delayed blast pierced the next phase's shield");
+        require(gated.enemies.front().hp == guardian.phaseHp(2), "A delayed blast pierced the next phase's shield");
     }
 }
 
@@ -1077,8 +1080,8 @@ void checkShotImpact() {
     Enemy boss{};
     boss.kind = EnemyKind::Boss;
     boss.origin = boss.pos = {shielded.fieldWidth * .5f, 98.f};
-    boss.maxHp = 450;
-    boss.hp = 301;
+    boss.maxHp = bossFor(FinalSector).phaseHp(1);
+    boss.hp = 1;
     boss.radius = 41.f;
     shielded.enemies.push_back(boss);
     shielded.update(Tick, {});
@@ -1088,7 +1091,7 @@ void checkShotImpact() {
     shielded.update(Tick, {});
     const auto deflect = std::find_if(shielded.events.begin(), shielded.events.end(),
         [](const Event& e) { return e.kind == EventKind::ShieldDeflect; });
-    require(shielded.enemies.front().hp == 301 && shielded.shots.empty() &&
+    require(shielded.enemies.front().hp == 1 && shielded.shots.empty() &&
             countEvent(shielded, EventKind::ShotImpact) == 0 && countEvent(shielded, EventKind::ShieldDeflect) == 1 &&
             deflect->impactTarget == EnemyKind::Boss, "Shield contacts damaged the boss or duplicated feedback");
     shielded.phaseBreak = 0.0f;
@@ -1893,6 +1896,8 @@ int main() {
         checkOpeningPace();
         checkEnemyAttackCues();
         neon::boss_pattern_tests::check();
+        neon::boss_health_tests::check();
+        neon::boss_signature_tests::check();
         neon::midboss_tests::check();
         checkStoryBranches();
         checkSignalRoute(FieldWidth, {});

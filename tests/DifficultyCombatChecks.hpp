@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "DistrictBosses.hpp"
 
 #include <algorithm>
 #include <array>
@@ -26,7 +27,7 @@ inline Game encounter(Difficulty difficulty, EnemyKind kind, int sector, int pha
     auto& enemy = game.enemies.emplace_back();
     enemy.kind = kind;
     enemy.pos = enemy.origin = {width * .5f, 98.f};
-    enemy.hp = enemy.maxHp = 500;
+    enemy.hp = enemy.maxHp = kind == EnemyKind::Boss ? bossFor(sector).phaseHp(phase) : 500;
     enemy.radius = 30.f;
     enemy.volley = volley;
     enemy.shotTimer = 1.5f;
@@ -163,7 +164,7 @@ inline void check() {
     }
 
     for (Difficulty difficulty : allDifficulties) {
-        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 3, 1, 480.f);
+        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 3, 3, 480.f);
         for (int frame = 0; frame < 100 && grouped.enemies.front().tell.pattern == AttackPattern::None; ++frame)
             grouped.update(tick, {});
         const auto& fan = grouped.enemies.front().tell;

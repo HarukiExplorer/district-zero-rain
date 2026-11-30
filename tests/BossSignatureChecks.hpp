@@ -1,0 +1,206 @@
+#pragma once
+
+#include "Game.hpp"
+#include "DistrictBosses.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace neon::boss_signature_tests {
+
+inline constexpr float tick = 1.f/60.f;
+inline void require(bool ok, const char* message) {
+    if (!ok) throw std::runtime_error(message);
+}
+inline bool near(Vec2 a, Vec2 b, float tolerance=.012f) {
+    return std::hypot(a.x-b.x,a.y-b.y) < tolerance;
+}
+inline Game encounter(int sector, int phase, Difficulty difficulty, float width, Vec2 player) {
+    Game g;
+    g.setFieldWidth(width);
+    g.difficulty=difficulty; g.sector=sector; g.bossPhase=phase; g.screen=Screen::Playing;
+    g.player.pos=player;
+    auto& boss=g.enemies.emplace_back();
+    boss.kind=EnemyKind::Boss; boss.pos=boss.origin={width*.5f,98.f};
+    boss.hp=boss.maxHp=bossFor(sector).phaseHp(phase); boss.radius=41.f;
+    boss.volley=1; boss.shotTimer=1.65f;
+    return g;
+}
+inline SignaturePlan lock(Game& g) {
+    for (int i=0; i<110; ++i) {
+        g.update(tick,{});
+        const auto& tell=g.enemies.front().tell;
+        if (tell.pattern!=AttackPattern::Signature) continue;
+        require(tell.progress < .025f && g.events.size()==1 && g.events.front().kind==EventKind::SignatureWarning &&
+                g.events.front().value==g.sector, "Signature did not announce the first frame of its full lock");
+        return tell.signature;
+    }
+    throw std::runtime_error("District signature was not the second volley");
+}
+
+inline void reachFirstBeat(Game& g) {
+    for(int i=0;i<110;++i) {
+        g.update(tick,{});
+        if (g.enemies.front().sequence.kind!=BossSignature::None) return;
+    }
+    throw std::runtime_error("Opening signature note never fired");
+}
+
+inline void verifyScore(int sector, int phase, Difficulty difficulty, float width) {
+    auto g=encounter(sector,phase,difficulty,width,{width*.48f,530.f});
+    g.player.invulnerable=30.f;
+    const auto plan=lock(g);
+    require(plan.phase==phase && plan.kind==static_cast<BossSignature>(sector) &&
+            plan.beats==(sector==5 ? phase+1 : sector==3 ? 3 : 2), "Wrong district or phase score");
+    int beat=0, started=-1, nextWarning=0;
+    const float duration=g.enemies.front().tell.duration;
+    for (int frame=1; frame<=300; ++frame) {
+        Input move;
+        move.moveX=frame<70 ? 1.f : -.25f;
+        g.bullets.clear();  // Compare only the newly emitted beat with its original, frozen score.
+        g.update(tick,move);
+        for (const auto& event:g.events) {
+            require(event.kind!=EventKind::SignatureWarning,"A repeating note announced a second wind-up");
+            if (event.kind!=EventKind::EnemyShot || event.enemyAttack!=EnemyAttack::Signature) continue;
+            if (!beat) {
+                started=frame;
+                require(std::abs(frame*tick-duration)<2*tick,"Opening lock was truncated");
+            }
+            require(event.value==sector && g.bossDischarge.beat==beat && near(event.pos,plan.anchor(beat)) &&
+                    std::abs((frame-started)*tick-plan.delay(beat)) < 1.1f*tick, "Signature fired off its announced beat");
+            require(int(g.bullets.size())==plan.count(beat), "Unannounced projectile or missing barrel");
+            for (int i=0; i<plan.count(beat); ++i) {
+                const auto path=plan.path(beat,i); const auto& shot=g.bullets[i];
+                require(shot.signature==plan.kind && shot.kind==path.kind && near(shot.pos,path.pointAt(tick)),
+                        "Emitter or heading disagrees with the original warning");
+            }
+            if (!beat) {
+                Input pause; pause.pause=true;
+                g.update(tick,pause);
+                const auto age=g.enemies.front().sequenceAge;
+                g.update(.25f,{});
+                require(g.screen==Screen::Paused && g.enemies.front().sequenceAge==age && g.events.empty(),
+                        "A paused score advanced its echo timer");
+                g.update(tick,pause);
+            }
+            ++beat;
+            break;
+        }
+        if (beat==plan.beats) {
+            require(g.enemies.front().sequence.kind==BossSignature::None,"Finished signature still active");
+            const auto& tell=g.enemies.front().tell;
+            if (tell.pattern!=AttackPattern::None) {
+                if (!nextWarning) {
+                    require(tell.progress<.05f,"Following volley entered with a truncated warning");
+                    require((frame-started)*tick-plan.delay(plan.beats-1)>=.14f,
+                            "Last signature accent collided with the following warning");
+                    nextWarning=frame;
+                }
+            } else if (nextWarning && g.enemies.front().volley==3) {
+                if (sector==5 && phase==3)
+                    require((frame-nextWarning)*tick>.77f,"Final upper gate lost reaction time after the double seal");
+                return;
+            }
+        }
+    }
+    throw std::runtime_error("Signature did not complete or did not return to ordinary fire");
+}
+
+inline void check() {
+    for (int sector=1;sector<=FinalSector;++sector)
+        for (int phase=1;phase<=bossFor(sector).phases;++phase)
+            for (auto rank:allDifficulties)
+                for (float width:{360.f,795.f}) verifyScore(sector,phase,rank,width);
+
+    auto flight=encounter(2,1,Difficulty::Ultimate,480.f,{240.f,590.f});
+    flight.player.invulnerable=30.f;
+    const auto wings=lock(flight);
+    reachFirstBeat(flight);
+    const int ray=wings.count(0)/2;
+    const auto path=wings.path(0,ray);
+    require(path.velocity.x*(path.velocity.x+path.acceleration.x*path.curveTime)<0.f,
+            "The curved Raven dive lost its hook");
+    const auto feather=flight.bullets.at(ray);
+    flight.enemies.clear(); flight.bullets.assign(1,feather);
+    for(int frame=2;frame<=55;++frame) {
+        flight.update(tick,{});
+        require(flight.bullets.size()==1 && near(flight.bullets.front().pos,path.pointAt(frame*tick),.04f),
+                "Feather diverged from the warned curve after turning");
+    }
+
+    auto interrupted=encounter(5,2,Difficulty::Hard,480.f,{240.f,540.f});
+    lock(interrupted);
+    reachFirstBeat(interrupted);
+    auto& boss=interrupted.enemies.front();
+    boss.hp=1;
+    interrupted.shots.push_back({boss.pos,{}});
+    interrupted.update(tick,{});
+    require(interrupted.bossPhase==3 && boss.sequence.kind==BossSignature::None && interrupted.bullets.empty() &&
+            interrupted.bossDischarge.attack.pattern==AttackPattern::None,"Broken gauge left a pending stamp");
+    for(int frame=0;frame<85;++frame) {
+        interrupted.update(tick,{});
+        require(interrupted.bullets.empty() && interrupted.enemies.front().tell.pattern==AttackPattern::None,
+                "An interrupted beat continued behind the next phase's shield");
+    }
+
+    // A resize during the first crossing keeps the follow-up on its new mark.
+    auto resized=encounter(1,1,Difficulty::Normal,480.f,{218.f,570.f});
+    lock(resized);
+    reachFirstBeat(resized);
+    const Vec2 frozen=resized.enemies.front().sequence.focus;
+    resized.setFieldWidth(795.f);
+    const auto adapted=resized.enemies.front().sequence;
+    require(near(adapted.focus,{frozen.x*795.f/480.f,frozen.y}),"Queued crossing kept the old viewport lock");
+    for(int frame=0;frame<40 && resized.enemies.front().nextBeat==1;++frame) resized.update(tick,{});
+    require(resized.bossDischarge.beat==1 && near(resized.bullets.back().pos,
+            adapted.path(1,adapted.count(1)-1).pointAt(tick)), "Refitted second crossing diverged from its track");
+
+    // At the firing bank a fast side-wall arrives within one tick. Wait a
+    // quarter-second after the warning, then reach both channels in focus.
+    for(float width:{360.f,795.f,1680.f}) for(auto rank:allDifficulties) for(float y:{29.f,325.f,618.f}) {
+        auto g=encounter(4,2,rank,width,{width-12.f,y});
+        const auto plan=lock(g);
+        require(plan.anchor(0).x!=plan.anchor(1).x && std::abs(plan.gateY(0)-plan.gateY(1))>=45.f,
+                "The return tide omitted its second, displaced relief channel");
+        for(int n=0;n<185;++n) {
+            // From the far bank the return may arrive before the outbound wave.
+            // Both marks are visible: choose the shared part of the two openings.
+            const float to=(plan.gateY(0)+plan.gateY(1))*.5f;
+            Input move;
+            move.focus=true;
+            if(n>=15) move.moveY=std::clamp((to-g.player.pos.y)/(tick*PlayerFocusSpeed),-1.f,1.f);
+            g.update(tick,move);
+            require(g.player.lives==3 && g.player.deathbombTime==0.f,"Warned horizontal relief channel was unreachable");
+            if (g.enemies.front().nextBeat==2) g.enemies.front().shotTimer=100.f;
+        }
+    }
+
+    for(float width:{360.f,795.f,1680.f}) for(auto rank:allDifficulties) for(float x:{11.f,width*.5f,width-11.f}) {
+        auto g=encounter(3,2,rank,width,{x,545.f});
+        const auto plan=lock(g);
+        require(plan.echoTarget(2).x>=11.f && plan.echoTarget(2).x<=width-11.f &&
+                std::abs(plan.echoTarget(2).x-x)>75.f, "Returning echoes lost their reachable moving receiver");
+        float arrival[3]{};
+        for(int beat=0;beat<3;++beat) {
+            const auto mark=plan.echoTarget(beat), source=plan.anchor(beat);
+            const auto path=plan.path(beat,0);
+            arrival[beat]=plan.delay(beat)+(std::hypot(mark.x-source.x,mark.y-source.y)-17.f)/
+                                           std::hypot(path.velocity.x,path.velocity.y);
+        }
+        require(arrival[0]<arrival[1] && arrival[1]<arrival[2],"Answering pulses overtook their announced call");
+        const float warning=g.enemies.front().tell.duration;
+        for(int n=0;n<300;++n) {
+            const float t=n*tick-warning;
+            const int beat=t>arrival[1] ? 2 : t>arrival[0]-.12f ? 1 : 0;
+            Input move;
+            move.focus=true;
+            if(n>=15) move.moveX=std::clamp((plan.echoTarget(beat).x-g.player.pos.x)/(tick*PlayerFocusSpeed),-1.f,1.f);
+            g.update(tick,move);
+            if(g.enemies.front().nextBeat==3) g.enemies.front().shotTimer=100.f;
+            require(g.player.lives==3 && g.player.deathbombTime==0.f,"The pilot could not walk the returning echo gaps");
+        }
+    }
+}
+
+} // namespace neon::boss_signature_tests

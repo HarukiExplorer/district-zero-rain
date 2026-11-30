@@ -9,6 +9,11 @@ namespace neon {
 struct DistrictBoss {
     std::string_view name, callsign, pilotName;
     int hp, phases, accent;
+
+    // Distribute odd points to the opening bars, preserving the encounter's full durability.
+    constexpr int phaseHp(int phase) const {
+        return hp / phases + (phase <= hp % phases ? 1 : 0);
+    }
 };
 
 inline constexpr std::array<DistrictBoss, 5> districtBosses{{

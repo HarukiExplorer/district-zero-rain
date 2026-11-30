@@ -77,7 +77,7 @@ inline void check() {
         game.sectorTime = SectorDuration;
         game.update(tick, {});
         require(game.screen == Screen::Dialogue && game.scene() == sector &&
-                game.enemies.front().kind == EnemyKind::Boss && game.enemies.front().hp == bossFor(sector).hp &&
+                game.enemies.front().kind == EnemyKind::Boss && game.enemies.front().hp == bossFor(sector).phaseHp(1) &&
                 game.bossIntro.flightDistance() >= before && std::abs(game.bossIntro.flightSpeed() - speed) < .5f,
                 "The second radio encounter rewound flight distance or skipped the stage guardian");
     }
