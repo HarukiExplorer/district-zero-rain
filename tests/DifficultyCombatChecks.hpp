@@ -1,0 +1,148 @@
+#pragma once
+
+#include "Game.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <stdexcept>
+
+namespace neon::difficulty_combat_tests {
+
+inline constexpr float tick = 1.f / 60.f;
+
+inline void require(bool ok, const char* message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+inline Game encounter(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley, float width) {
+    Game game;
+    game.setFieldWidth(width);
+    game.difficulty = difficulty;
+    game.screen = Screen::Playing;
+    game.sector = sector;
+    game.bossPhase = phase;
+    game.player.pos = {width * .5f, 550.f};
+    auto& enemy = game.enemies.emplace_back();
+    enemy.kind = kind;
+    enemy.pos = enemy.origin = {width * .5f, 98.f};
+    enemy.hp = enemy.maxHp = 500;
+    enemy.radius = 30.f;
+    enemy.volley = volley;
+    enemy.shotTimer = 1.5f;
+    return game;
+}
+
+inline int roadEnemyCount(int sector, Difficulty difficulty) {
+    Game game;
+    game.difficulty = difficulty;
+    game.startPractice(sector);
+    game.player.invulnerable = 3600.f;
+    int total = 0;
+    for (int frame = 0; frame < 8000; ++frame) {
+        Input input;
+        input.advance = game.screen == Screen::Dialogue && frame % 2 == 0;
+        if (game.midbossActive() && game.screen == Screen::Playing && game.phaseBreak == 0.f &&
+            !game.bossIntro.active() && game.enemies.front().hp > 0) {
+            game.enemies.front().hp = 1;
+            game.shots.push_back({game.enemies.front().pos, {}});
+        }
+        game.update(tick, input);
+        if (game.screen == Screen::Dialogue && !game.midbossActive()) return total;
+        total += static_cast<int>(std::count_if(game.enemies.begin(), game.enemies.end(), [](const Enemy& enemy) {
+            return enemy.age == tick && enemy.kind != EnemyKind::Midboss && enemy.kind != EnemyKind::Boss;
+        }));
+    }
+    throw std::runtime_error("Road formations did not lead to the district guardian");
+}
+
+inline void check() {
+    constexpr std::array normalRoadCounts{22, 33, 38, 17, 32};
+    for (int sector = 1; sector <= FinalSector; ++sector) {
+        int previous = 0;
+        for (Difficulty difficulty : allDifficulties) {
+            const int current = roadEnemyCount(sector, difficulty);
+            require(current > previous && current <= 76, "District enemy population did not follow the five ranks");
+            if (difficulty == Difficulty::Normal)
+                require(current == normalRoadCounts[sector - 1], "Authored Normal road population changed");
+            previous = current;
+        }
+    }
+
+    for (EnemyKind kind : {EnemyKind::Relay, EnemyKind::Midboss, EnemyKind::Boss}) {
+        int previousCount = 0;
+        float previousSpeed = 0.f, previousInterval = 100.f, previousWarning = 100.f;
+        for (Difficulty difficulty : allDifficulties) {
+            Game game = encounter(difficulty, kind, kind == EnemyKind::Boss ? 5 : 3, 2, 0, 480.f);
+            AttackTell tell;
+            for (int frame = 0; frame < 110 && game.bullets.empty(); ++frame) {
+                game.update(tick, {});
+                if (game.enemies.front().tell.pattern != AttackPattern::None) tell = game.enemies.front().tell;
+            }
+            const int count = tell.count + tell.echo.count;
+            require(tell.pattern == AttackPattern::Ring && count > previousCount &&
+                    tell.speed > previousSpeed && tell.interval < previousInterval && tell.duration < previousWarning,
+                    "Road, midboss or guardian barrage lost its density, speed, cadence or warning progression");
+            require(game.bullets.size() == static_cast<std::size_t>(count), "Displayed density differs from live fire");
+            int index = 0;
+            for (const auto bank : {tell.primary(), tell.echo}) {
+                for (int i = 0; i < bank.count; ++i) {
+                    const Vec2 v = game.bullets[index++].velocity;
+                    require(std::abs(v.x - std::cos(bank.angleAt(i))*bank.speed) < .01f &&
+                            std::abs(v.y - std::sin(bank.angleAt(i))*bank.speed) < .01f,
+                            "A difficulty-adjusted spoke diverged from its warning");
+                }
+            }
+            if (kind == EnemyKind::Boss && difficulty == Difficulty::Normal)
+                require(count == 53 && tell.speed == 199.f && tell.interval == .46f && tell.duration == .40f,
+                        "Authored Normal spiral changed");
+            previousCount = count;
+            previousSpeed = tell.speed;
+            previousInterval = tell.interval;
+            previousWarning = tell.duration;
+        }
+    }
+
+    for (Difficulty difficulty : allDifficulties) {
+        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 3, 1, 480.f);
+        for (int frame = 0; frame < 100 && grouped.enemies.front().tell.pattern == AttackPattern::None; ++frame)
+            grouped.update(tick, {});
+        const auto& fan = grouped.enemies.front().tell;
+        require(fan.pattern == AttackPattern::Fan && fan.echo.count > 0, "Final guardian lost its interlocking fans");
+        for (const auto bank : {fan.primary(), fan.echo}) {
+            require(bank.count % (2 * bank.group.size) == 0 &&
+                    bank.angleAt(bank.count/2) - bank.angleAt(bank.count/2 - 1) > bank.group.centreGap,
+                    "Graduated fan lost complete groups or sealed its central aisle");
+        }
+        for (float width : {360.f, 795.f, 1680.f}) {
+            for (int sector : {4, 5}) {
+                for (float x : {11.f, width * .5f, width - 11.f}) {
+                    Game game = encounter(difficulty, EnemyKind::Boss, sector, sector == 5 ? 3 : 2, 2, width);
+                    game.player.pos = {x, 20.f};
+                    int warningFrames = 0;
+                    float gate = 0.f;
+                    bool fired = false;
+                    for (int frame = 0; frame < 110; ++frame) {
+                        Input move;
+                        move.focus = true;
+                        if (warningFrames >= 15)
+                            move.moveX = std::clamp((gate-game.player.pos.x)/(tick*PlayerFocusSpeed), -1.f, 1.f);
+                        game.update(tick, move);
+                        fired |= !game.bullets.empty();
+                        const auto& tell = game.enemies.front().tell;
+                        if (tell.pattern == AttackPattern::Curtain) {
+                            require(warningFrames == 0 || tell.gateX == gate, "Marked lane followed the pilot");
+                            ++warningFrames;
+                            gate = tell.gateX;
+                        }
+                        require(game.player.lives == 3 && game.player.deathbombTime == 0.f,
+                                "Focused pilot could not dodge a gate after a quarter-second reaction");
+                    }
+                    require(warningFrames >= 40 && fired, "Gate omitted its warning or live rows");
+                }
+            }
+        }
+    }
+}
+
+} // namespace neon::difficulty_combat_tests

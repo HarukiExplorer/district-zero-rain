@@ -22,16 +22,16 @@ inline constexpr std::string_view difficultyName(Difficulty difficulty) {
 }
 
 struct DifficultyTuning {
-    float rayCount, bulletSpeed, volleyInterval, gateWidth;
+    float rayCount, bulletSpeed, volleyInterval, gateWidth, warningTime, gateWarningTime;
 };
 
 inline constexpr DifficultyTuning difficultyTuning(Difficulty difficulty) {
     constexpr std::array<DifficultyTuning, 5> settings{{
-        { .74f, .80f, 1.22f, 1.24f},
-        {1.00f, 1.0f, 1.00f, 1.00f},
-        {1.10f,1.08f,  .94f,  .97f},
-        {1.20f,1.16f,  .88f,  .94f},
-        {1.31f,1.25f,  .82f,  .91f}
+        {0.74f, 0.80f, 1.22f, 1.24f, 1.15f, 1.15f},
+        {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+        {1.10f, 1.08f, 0.94f, 0.97f, 0.96f, 0.99f},
+        {1.20f, 1.16f, 0.88f, 0.94f, 0.92f, 0.98f},
+        {1.31f, 1.25f, 0.82f, 0.91f, 0.88f, 0.97f}
     }};
     return settings[difficultyIndex(difficulty)];
 }

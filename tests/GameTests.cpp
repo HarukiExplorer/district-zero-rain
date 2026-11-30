@@ -1,6 +1,8 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
+#include "DifficultyCombatChecks.hpp"
+#include "FlightRecordChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -57,10 +59,13 @@ void checkMusicLoopMetadata() {
 void start(Game& game) {
     Input input{};
     input.start = true;
-    const bool pickPilot = game.screen == Screen::Title || game.screen == Screen::PracticeSelect;
+    const bool newFlight = game.screen == Screen::Title || game.screen == Screen::PracticeSelect;
     game.update(Tick, {});
     game.update(Tick, input);
-    if (pickPilot) {
+    if (newFlight) {
+        require(game.screen == Screen::DifficultySelect, "A new sortie skipped difficulty selection");
+        game.update(Tick, {});
+        game.update(Tick, input);
         require(game.screen == Screen::PilotSelect, "A new sortie skipped pilot selection");
         game.update(Tick, {});
         game.update(Tick, input);
@@ -479,7 +484,13 @@ void checkControlsAndDamage() {
     Input select{};
     select.start = select.advance = true;
     game.update(Tick, select);
-    require(game.screen == Screen::PilotSelect && game.elapsed == 0.f, "Title did not open the pilot roster");
+    require(game.screen == Screen::DifficultySelect && game.difficulty == Difficulty::Normal && game.elapsed == 0.f,
+            "First sortie did not offer Normal on the difficulty screen");
+    game.update(Tick, select);
+    require(game.screen == Screen::DifficultySelect, "Holding confirm skipped difficulty selection");
+    game.update(Tick, {});
+    game.update(Tick, select);
+    require(game.screen == Screen::PilotSelect, "Difficulty confirmation did not open the pilot roster");
     game.update(Tick, select);
     require(game.screen == Screen::PilotSelect, "Holding confirm skipped the pilot roster");
     game.update(Tick, {});
@@ -1744,6 +1755,48 @@ void checkFullClear(float width) {
             "Restarting after victory carried progress into the new campaign");
 }
 
+void checkDifficultySelection() {
+    Input confirm{}, right{}, left{};
+    confirm.start = true;
+    right.menu.direction = 1;
+    left.menu.direction = -1;
+    for (Difficulty level : allDifficulties) {
+        for (bool practice : {false, true}) {
+            Game game;
+            if (practice) {
+                Input training{}, stage{};
+                training.menu.openPractice = true;
+                stage.menu.practiceStage = 3;
+                game.update(Tick, training);
+                game.update(Tick, stage);
+            } else game.update(Tick, confirm);
+            Input row{};
+            row.menu.difficulty = level;
+            game.update(Tick, row);
+            require(game.screen == Screen::DifficultySelect && game.difficulty == level && game.elapsed == 0.f,
+                    "Clicking a difficulty did not select it in place");
+            game.update(Tick, confirm);
+            require(game.screen == Screen::PilotSelect, "Difficulty confirmation skipped the pilot");
+            start(game);
+            require(game.screen == Screen::Playing && game.practice == practice && game.difficulty == level &&
+                    game.sector == (practice ? 3 : 1), "Launch lost the selected difficulty, mode or district");
+            row.menu.difficulty = Difficulty::Normal;
+            game.update(Tick, row);
+            game.screen = practice ? Screen::PracticeClear : Screen::GameOver;
+            start(game);
+            require(game.screen == Screen::Playing && game.difficulty == level && game.sector == (practice ? 3 : 1),
+                    "Retry changed the difficulty or district");
+        }
+    }
+    Game list;
+    list.update(Tick, confirm);
+    list.update(Tick, left);
+    list.update(Tick, left);
+    require(list.difficulty == Difficulty::Easy, "Moving above Easy wrapped the difficulty list");
+    for (int i = 0; i < 6; ++i) list.update(Tick, right);
+    require(list.difficulty == Difficulty::Ultimate, "Moving below Ultimate wrapped the difficulty list");
+}
+
 void checkPilotSelection() {
     Game game;
     game.pilot = Pilot::Kohaku; // Restored from a previous session.
@@ -1758,25 +1811,37 @@ void checkPilotSelection() {
     game.update(Tick, next);
     require(game.screen == Screen::Title && game.pilot == Pilot::Kohaku, "Title navigation changed the saved pilot");
     game.update(Tick, confirm);
+    require(game.screen == Screen::DifficultySelect && music::selectedTrack(game) == music::Skyline,
+            "Campaign skipped difficulty selection or dropped the menu music");
+    game.update(Tick, {});
+    game.update(Tick, confirm);
     require(game.screen == Screen::PilotSelect && !game.practice && game.pilot == Pilot::Kohaku,
             "Campaign roster did not retain the saved pilot");
     game.update(Tick, next);
     require(game.pilot == Pilot::Shion && game.elapsed == 0.f, "Roster direction failed or started the flight clock");
+    game.update(Tick, back);
+    require(game.screen == Screen::DifficultySelect, "Roster back skipped difficulty");
     game.update(Tick, back);
     require(game.screen == Screen::Title && game.pilot == Pilot::Shion, "Backing out of campaign roster lost the selection");
 
     game.update(Tick, training);
     require(game.screen == Screen::PracticeSelect, "Practice did not open the stage list first");
     game.update(Tick, row);
-    require(game.screen == Screen::PilotSelect && game.practice && game.practiceSector == 3, "Stage row skipped the roster");
+    require(game.screen == Screen::DifficultySelect && game.practice && game.practiceSector == 3,
+            "Stage row skipped difficulty or lost the requested stage");
+    game.update(Tick, confirm);
     game.update(Tick, tab);
     require(game.pilot == Pilot::Nagi && game.screen == Screen::PilotSelect, "Clicking a pilot tab launched a flight");
+    game.update(Tick, back);
+    require(game.screen == Screen::DifficultySelect, "Practice roster lost its return to difficulty");
     game.update(Tick, back);
     require(game.screen == Screen::PracticeSelect && game.practiceSector == 3, "Practice roster lost the selected stage on back");
     game.update(Tick, next);
     game.update(Tick, confirm);
     game.update(Tick, confirm);
-    require(game.screen == Screen::PilotSelect && game.practiceSector == 4, "Held confirm launched a practice flight");
+    require(game.screen == Screen::DifficultySelect && game.practiceSector == 4, "Held confirm launched a practice flight");
+    game.update(Tick, {});
+    game.update(Tick, confirm);
     game.update(Tick, next);
     game.update(Tick, confirm);
     require(game.screen == Screen::Playing && game.practice && game.sector == 4 && game.pilot == Pilot::Kohaku &&
@@ -1790,6 +1855,8 @@ void checkPilotSelection() {
     campaign.update(Tick, training);
     campaign.update(Tick, back);
     require(campaign.screen == Screen::Title && !campaign.practice, "Leaving the stage list retained practice mode");
+    campaign.update(Tick, confirm);
+    campaign.update(Tick, {});
     campaign.update(Tick, confirm);
     next.menu.direction = -1;
     campaign.update(Tick, next);
@@ -1835,6 +1902,9 @@ int main() {
         checkEarlyRadioReturn();
         checkBossIntroduction();
         checkFinale();
+        checkDifficultySelection();
+        neon::difficulty_combat_tests::check();
+        neon::flight_record_tests::check();
         checkPilotSelection();
         checkFullClear(FieldWidth);
         checkFullClear(480.0f);

@@ -48,6 +48,21 @@ void tuneRayBank(int& count, float& spacing, float& speed, RayGrouping& group,
     speed *= tuning.bulletSpeed;
 }
 
+float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley) {
+    const auto tuning = difficultyTuning(difficulty);
+    const bool relayGate = kind == EnemyKind::Relay && sector == 4;
+    const bool bossGate = kind == EnemyKind::Boss && (sector == 4 || (sector == FinalSector && phase == 3));
+    if (volley % 2 == 0 && (relayGate || bossGate)) {
+        // The fastest walls reach the top edge on their launch tick. Keep the
+        // full focused sidestep reachable even after a quarter-second reaction.
+        const float base = relayGate ? .80f : sector == FinalSector ? .84f : .70f;
+        return base * tuning.gateWarningTime;
+    }
+    const float base = relayGate ? .80f : kind == EnemyKind::Boss ? (phase == 2 ? .40f : .65f) :
+                       kind == EnemyKind::Scout ? .40f : .55f;
+    return base * tuning.warningTime;
+}
+
 void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focused, float dt) {
     shot.nextScan -= dt;
     if (shot.nextScan <= 0.f) {
@@ -164,7 +179,7 @@ double rampTravel(double seconds, double duration) {
     return duration * t*t*t * (1.0 - .5*t) + std::max(0.0, seconds - duration);
 }
 
-Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
+Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector, Difficulty difficulty) {
     Enemy enemy;
     enemy.kind = kind;
     enemy.pos = enemy.origin = origin;
@@ -172,6 +187,7 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     enemy.shotTimer = 0.76f + 0.16f * static_cast<float>(variant % 4);
     if (sector == 4 && kind == EnemyKind::Relay)
         enemy.shotTimer = 0.95f;
+    enemy.shotTimer = std::max(enemy.shotTimer, warningTime(difficulty, kind, sector, 1, 0));
     switch (kind) {
     case EnemyKind::Scout:  enemy.maxHp = 2 + sector; enemy.radius = 13.0f; break;
     case EnemyKind::Lancer: enemy.maxHp = 5 + sector * 2; enemy.radius = 17.0f; break;
@@ -397,7 +413,7 @@ void Game::beginBossDialogue() {
     dialogueAge = 0.0f;
     enemies.clear();
     const auto kind = midbossActive() ? EnemyKind::Midboss : EnemyKind::Boss;
-    enemies.push_back(makeEnemy(kind, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector));
+    enemies.push_back(makeEnemy(kind, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector, difficulty));
     bullets.clear();
     shots.clear();
     if (!midbossActive()) {
@@ -777,7 +793,7 @@ void Game::spawnFormation() {
     const int side = wave % 2 == 0 ? 1 : -1;
     // Formation slots are authored on a 480-unit grid and distributed across the arena.
     auto spawn = [&](EnemyKind kind, float slotX, float y, int index) {
-        enemies.push_back(makeEnemy(kind, {fieldWidth * (slotX / 480.0f), y}, wave + index, sector));
+        enemies.push_back(makeEnemy(kind, {fieldWidth * (slotX / 480.0f), y}, wave + index, sector, difficulty));
     };
     auto wedge = [&](float center, int count) {
         for (int i = 0; i < count; ++i) {
@@ -928,11 +944,7 @@ void Game::moveEnemies(float dt) {
             continue;
         }
         e.shotTimer -= dt;
-        const bool bossGate = e.kind == EnemyKind::Boss && e.volley % 2 == 0 &&
-                              (sector == 4 || (sector == FinalSector && bossPhase == 3));
-        const float duration = bossGate ? (sector == FinalSector ? .84f : .7f) : sector == 4 && e.kind == EnemyKind::Relay ? 0.8f :
-                               e.kind == EnemyKind::Boss ? (bossPhase == 2 ? 0.4f : 0.65f) :
-                               (e.kind == EnemyKind::Scout ? 0.4f : 0.55f);
+        const float duration = warningTime(difficulty, e.kind, sector, bossPhase, e.volley);
         if (e.shotTimer <= duration) {
             if (e.tell.pattern == AttackPattern::None) {
                 e.tell = planVolley(e, duration);
@@ -1098,7 +1110,7 @@ void Game::fireVolley(Enemy& e) {
     const AttackTell attack = e.tell;
     e.tell = {};
     ++e.volley;
-    e.shotTimer = attack.interval;
+    e.shotTimer = std::max(attack.interval, warningTime(difficulty, e.kind, sector, bossPhase, e.volley));
     const auto before = bullets.size();
     if (attack.pattern == AttackPattern::Curtain) {
         for (int row = 0; row < attack.curtainRows; ++row) {
@@ -1147,6 +1159,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
             e.tell = {};
             bossDischarge = {};
             e.shotTimer = sector == FinalSector && bossPhase == 3 ? .84f : .7f;
+            e.shotTimer = std::max(e.shotTimer, warningTime(difficulty, e.kind, sector, bossPhase, 0));
             bullets.clear();
             player.score += 1500;
             dropPower(e.pos);
