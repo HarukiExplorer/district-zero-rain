@@ -54,6 +54,20 @@ CUES = (
         (StockLayer(1154351, -24.0, .075, .019, .052, (680, 3150)),)),
     Cue("boss-salvo", .191, -.6,
         (StockLayer(41969, -13.0, .104, .083, .172, (225, 3700), "mp3"),)),
+    # Keep the original attack envelopes. Kohaku's next fan strike arrives
+    # eight frames after the centre hit, and Shion's first link after three.
+    Cue("bomb-rail", .680, -.8,
+        (StockLayer(1619555, -8.4, .012, .220, .535, (40, 3200)),)),
+    Cue("bomb-fan-rack", .190, -.5,
+        (StockLayer(740593, -4.8, .126, .052, .101, (650, 5500)),)),
+    Cue("bomb-fan-center", .360, -.7,
+        (StockLayer(1272981, -9.0, .002, .085, .218, (50, 1150), "mp3"),)),
+    Cue("bomb-echo-query", .170, -.4,
+        (StockLayer(1703610, -3.6, .113, .035, .082, (1600, 7200)),)),
+    Cue("reverb-transmit", .238, -.4,
+        (StockLayer(752901, -2.5, .135, .080, .174, (1700, 7200)),)),
+    Cue("tide-pressure", .230, -.5,
+        (StockLayer(1531650, -13.2, .375, .084, .188, (65, 1120), "mp3"),)),
 )
 
 
