@@ -3,13 +3,15 @@
 #include "StoryState.hpp"
 #include "Pilots.hpp"
 #include "DistrictBosses.hpp"
+#include "DistrictMidbosses.hpp"
 
 #include <span>
 #include <string_view>
 
 namespace neon {
 
-enum class Speaker { Nagi, Ritsu, Iori, Kohaku, Shion, Hasegawa, Tsubame, Saku, Tomoe, Haruna };
+enum class Speaker { Nagi, Ritsu, Iori, Kohaku, Shion, Hasegawa, Tsubame, Saku, Tomoe, Haruna,
+                     Anzu, Gen, Toko, Migiwa, Suzuri };
 
 struct DialogueLine {
     Speaker speaker;
@@ -29,6 +31,17 @@ inline constexpr int bossSpeakerSector(Speaker speaker) {
     }
 }
 
+inline constexpr int midbossSpeakerSector(Speaker speaker) {
+    switch (speaker) {
+    case Speaker::Anzu:   return 1;
+    case Speaker::Gen:    return 2;
+    case Speaker::Toko:   return 3;
+    case Speaker::Migiwa: return 4;
+    case Speaker::Suzuri: return 5;
+    default: return 0;
+    }
+}
+
 inline constexpr std::string_view speakerName(Speaker speaker) {
     switch (speaker) {
     case Speaker::Nagi:     return "凪";
@@ -41,6 +54,11 @@ inline constexpr std::string_view speakerName(Speaker speaker) {
     case Speaker::Saku:
     case Speaker::Tomoe:
     case Speaker::Haruna:   return bossFor(bossSpeakerSector(speaker)).pilotName;
+    case Speaker::Anzu:
+    case Speaker::Gen:
+    case Speaker::Toko:
+    case Speaker::Migiwa:
+    case Speaker::Suzuri:   return midbossFor(midbossSpeakerSector(speaker)).pilotName;
     }
     return {};
 }
@@ -48,18 +66,92 @@ inline constexpr std::string_view speakerName(Speaker speaker) {
 namespace dialogue {
 using enum Speaker;
 
+inline constexpr DialogueLine ticketBarrier[] {
+    {Anzu, "『切符鋏』の杏、旧市街の集札係です。七両目の窓、見える？　子どもが切符を硝子に押しつけてる。"},
+    {Nagi, "見えた。丸い穴が二つ。杏さんが切ったの？",
+        "杏さん、その丸い穴、昔ここで配達員用の切符に開けてくれたね。二つなら帰りの分もある。",
+        "杏さん、映像を止めて。穴が二つある。あの子、裏の行き先まで見せようとしてる。"},
+    {Anzu, "朝、私が切った往復券だよ。なのに放送は避難完了。あの子はどこへ帰ればいいの。"},
+    {Nagi, "踏切の長谷川さんに聞こう。切符が見えるところまで行きたい。"},
+    {Anzu, "長谷川には私が知らせる。でも信号が赤いうちは、集札係はここを開けられない。私の鋏、抜けられる？"},
+};
+inline constexpr DialogueLine wireSurvey[] {
+    {Gen, "架線検測機『綱渡り』の弦だ。そこで止まれ。吊り線が一本、後ろの車両の屋根に乗った。"},
+    {Nagi, "弦さん、先頭の甲斐さんには見えない。こっちから尾灯まで見に行く。",
+        "弦さん、その継ぎ目は知ってる。橋桁の外を回れば最後尾をのぞける。先に行かせて。",
+        "弦さん、尾灯の回線を拾える距離に寄りたい。最後尾が渡り切ったら、私が知らせる。"},
+    {Gen, "燕が橋の向こうで電気を落とす。俺が吊り線を引いてるうちに、屋根から離してくれ。"},
+    {Nagi, "線の先は見えた。そっちの巻き取り腕を外すよ。"},
+    {Gen, "やってくれ。巻き取り腕を守る放電が両翼から飛ぶ。俺は橋脚に降りて燕を呼ぶ。"},
+};
+inline constexpr DialogueLine tuningRoom[] {
+    {Toko, "『音叉』の透子です。聞いて、これが塔から戻った音。七両目のところだけ、綺麗に一秒抜けてる。"},
+    {Nagi, "透子さん、窓の中に人を見た。その一秒に何が書かれるの？",
+        "透子さん、そこに零って書かれたら、私が届けた荷物も受け取った人も消えちゃうよ。",
+        "透子さん、雨音まで同時に消えた。車内の無音じゃない。塔のどこで切れたの？"},
+    {Toko, "受信できないと、塔は乗客ゼロと打つの。昔その設定を書いたのは私。朔はまだ、それを読み上げてる。"},
+    {Nagi, "朔に会う。何も届かなかったって、そのまま書いてもらおう。"},
+    {Toko, "翼の間が記録筒よ。そこは残して。両側の送信器を落とせば、あの一秒は上書きされずに済む。"},
+};
+inline constexpr DialogueLine tuningVoices[] {
+    tuningRoom[0],
+    {Nagi, "透子さん、私の受信機には声が残ってる。いま送る。同じ一秒に重ねてみて。",
+        "透子さん、私の知ってる人の声だよ。荷物を渡す時の、あの『どうも』が入ってる。",
+        "透子さん、片耳に塔、もう片方に私の録音を。その一秒、こっちには人の息が入ってる。"},
+    tuningRoom[2], tuningRoom[3], tuningRoom[4],
+};
+inline constexpr DialogueLine buoyWatch[] {
+    {Migiwa, "救助機『浮標』の汀。水面の黄色い灯、踏まないで。あの下に病棟の酸素管が通ってる。"},
+    {Nagi, "汀さん、変電所の扉まで行ける？　榊さんを呼びに来た。",
+        "汀さん、榊さんに配達したときは西の階段を使った。あそこは、まだ水から出てる？",
+        "汀さん、変電所の呼出音がポンプに埋もれる。水の上に顔を出せる場所を教えて。"},
+    {Migiwa, "西の階段は水の下。病棟の弁を閉めたまま、変電所だけを抜ける古い水路が一本ある。"},
+    {Nagi, "取水口にいる巴に伝える。その水路を手動で開けば、両方残せるね。"},
+    {Migiwa, "水路の図は送った。酸素管を巻いた網は機体ごと持ち上げる。私が引いた瞬間、留め金を撃って。"},
+};
+inline constexpr DialogueLine waxArchive[] {
+    {Suzuri, "原簿の番をしている硯だ。私の機が『封蝋』。その先へ運ぶものを、一つだけ言ってくれ。"},
+    {Nagi, "七両目の子の往復券。丸い穴が二つあった。帰ってくる分を消させたくない。",
+        "七両目の子の往復券。杏さんの鋏の跡を見た。今度は帰る方の切符を使わせてあげたい。",
+        "七両目を空欄にした記録。受信できなかった一秒に、塔が勝手に零と打った。その訂正を。"},
+    {Suzuri, "昔ここで息子に帰りの切符を買った。行き先だけが原簿に残った。帰りの欄は、今も開けてある。"},
+    {Nagi, "今夜の欄も開けておいて。変電所には榊さんがいる。自分の名前は自分で書ける。"},
+    {Suzuri, "原簿の下に白紙を一枚挟んだ。封を切れば護衛砲が撃つ。私が機首を外に振る間に、榛名のところへ。"},
+};
+inline constexpr DialogueLine waxVoices[] {
+    waxArchive[0],
+    {Nagi, "七両目の録音。あの子が大きく息を吸って、自分の名前を言うところまで。",
+        "七両目の録音。荷物を届けた家の人が何人もいるよ。この声を聖堂まで配達したい。",
+        "七両目の録音。原音は私が持つ。写しを預かって。もし回線が切れたら、続きはあなたが聞かせて。"},
+    waxArchive[2], waxArchive[3], waxArchive[4],
+};
+inline constexpr DialogueLine waxGate[] {
+    waxArchive[0],
+    {Nagi, "扉を叩く音。榊さんを呼ぶと、必ず二度返ってくる。そっちでも聞いて。",
+        "扉を二度叩く音。私が配達に行くと、榊さんは伝票に判を押す前に、いつもそうした。",
+        "潮門の呼びかけと返事を一組。私の声、その後ろに二回。切れ目を詰めず、そのまま聞いて。"},
+    waxArchive[2], waxArchive[3], waxArchive[4],
+};
+inline constexpr DialogueLine waxBoth[] {
+    waxArchive[0],
+    {Nagi, "七両目から変電所に呼びかけた記録を作りたい。人が人を呼ぶところを、一枚の紙に残したい。",
+        "今夜の帰りの切符。七両目の人たちが榊さんを呼べば、あの人の分も帰りの席が要るよ。",
+        "二本の回線を一本に。七両目の声で榊さんを呼んで、あの二度の返事まで一緒に残したい。"},
+    waxArchive[2], waxArchive[3], waxArchive[4],
+};
+
 inline constexpr DialogueLine oldQuarter[] {
-    {Hasegawa, "正面の機へ。踏切の上にいる『番犬』の長谷川だ。小さい靴が片方落ちてる。そっちから人影は見えるか。"},
+    {Hasegawa, "『番犬』の長谷川だ。杏から往復券のことは聞いた。踏切に小さい靴が片方ある。人影は見えるか。"},
     {Nagi, "長谷川さん、踏切は空いたよ。あとは遮断機だけ。ほら、運転士が汽笛を鳴らしてる。",
          "長谷川さん、その踏切、配達のたびに渡ったよ。人はみんな駅側にいる。ほら、出発の汽笛だ。",
          "長谷川さん、人影は駅側。踏切にはいない。今の汽笛、聞こえた？　二度目だけ長い。人が鳴らしてる。"},
-    {Ritsu, "七両目だ。昨日、私が乗車簿を空欄のまま通した。長谷川、その車両にも人がいる。"},
+    {Ritsu, "雨で名簿が読めなかった。空欄でも列車だけは出したくて、昨日、私が署名した。あの七両目に。"},
     {Hasegawa, "隊長、俺に見える信号はまだ赤だ。あの子が靴を拾いに戻ってきたら、どうする。"},
     {Nagi, "靴は帰りに私が拾う。律、列車に青を。長谷川さん、線路から離れよう。"},
     {Hasegawa, "……いいだろう。番犬を線路の外に出す。そこから先は俺が相手だ。踏切には一発も落とすなよ。"},
 };
 inline constexpr DialogueLine viaduct[] {
-    {Tsubame, "『渡り鴉』の燕。あんたから見て左、架線に爪を掛けたのが私。橋の下にうちの班が三人いる。列車を止めて。"},
+    {Tsubame, "『渡り鴉』の燕。弦は橋脚に降りた。下には班員があと三人。次に架線が焼ければ、その上に落ちる。"},
     {Nagi, "燕、爪を引かないで。最後尾の灯は消えたけど、まだ車輪の音がする。",
          "燕、昔の配達路を覚えてる。先頭を橋の外まで誘導するから、それまで架線を持たせて。",
          "燕、車内放送は切れたけど架線には電気が来てる。最後尾が通るまで爪をそのままにして。"},
@@ -77,7 +169,7 @@ inline constexpr DialogueLine viaductVoices[] {
     viaduct[4],
 };
 inline constexpr DialogueLine relayDistrict[] {
-    {Saku, "中継機『反響』の朔です。左翼の下に列車が見えます。乗客はゼロ。僕は何を塔に送ればいいんですか。"},
+    {Saku, "中継機『反響』の朔です。透子さんが残した一秒、聞きました。僕の送信欄にはもう『零』が入ってる。"},
     {Nagi, "朔、七両目の窓を見て。曇ってる。さっき私が横を飛んだとき、人が息を吹きかけてた。",
          "朔、配達帳なら私の膝にある。あの列車で荷物を受け取った人の署名、日付もちゃんと残ってる。",
          "朔、七両目の窓は内側から曇ってる。録音が取れなかっただけ。ゼロって送らないで。"},
@@ -97,7 +189,7 @@ inline constexpr DialogueLine relayVoices[] {
     relayDistrict[5],
 };
 inline constexpr DialogueLine tideworks[] {
-    {Tomoe, "排水口の上だ。『逆潮』の巴、そっちの機影を確認した。私の下へは入るな。もうポンプが回ってる。"},
+    {Tomoe, "排水口の上だ。『逆潮』の巴。汀の網は上がった。だが、古い水路を開けられるのは聖堂の手動盤だけだ。"},
     {Nagi, "巴、変電所はまだ空じゃない。レバーを握ってる榊さんが、あの扉から出てきてない。",
          "巴、あの扉は内側に開くんだ。配達で知ってる。今そこへ水を落としたら、榊さんに開けられない。",
          "巴、水音しか拾えない。榊さんが出てきたところを、操縦席から見た？　見てないなら待って。"},
@@ -124,7 +216,7 @@ inline constexpr DialogueLine tideworksBoth[] {
     tideworks[0], tideworksGate[1], tideworksVoices[2], tideworks[3], tideworksGate[4], tideworks[5],
 };
 inline constexpr DialogueLine cathedral[] {
-    {Haruna, "正面の機へ。『センチネル』の榛名です。私の操縦席に、潮門への送電を終える署名欄が出ています。"},
+    {Haruna, "『センチネル』の榛名です。硯の白紙が届いた。ここに誰の名も書けなければ、夜明けに潮門の電気は落ちます。"},
     {Nagi, "榛名さん、待って。運転席に甲斐さんがいた。変電所には榊さんがいる。",
          "榛名さん、私の配達帳には甲斐さんと榊さんの署名がある。あなたの名簿に二人はいる？",
          "榛名さん、応答なしと在留者ゼロは別の記録よ。署名前に、もう一度あの二人を呼ばせて。"},
@@ -163,7 +255,7 @@ inline constexpr DialogueLine cathedralBoth[] {
 inline constexpr DialogueLine epilogue[] {
     {Iori, "聖堂の応答が消えた。潮門の送電、手動側に戻ってる。……榊さん、聞こえますか。"},
     {Nagi, "もうレバーから手を離していいよ、榊さん。ここを無人だなんて、誰にも言わせない。"},
-    {Ritsu, "検問の記録は私が書き直す。零番街の在留者は零じゃない。全員の名前を書く。"},
+    {Ritsu, "硯さんの白紙を広げた。今度は乗った人が自分で名前を書く。私の署名は、その下に置くよ。"},
     {Nagi, "七両目の名簿もお願い。甲斐が乗せた人たちの名前、ちゃんと残して。"},
     {Iori, "雨が上がる。高架の向こうが明るい。凪、帰りの航路は空けておいた。"},
     {Nagi, "うん。帰りに、あの音を聞くって約束したから。"},
@@ -172,7 +264,7 @@ inline constexpr DialogueLine epilogue[] {
 inline constexpr DialogueLine epilogueRollCall[] {
     {Iori, "聖堂の応答が消えた。潮門の電流計は生きてる。呼びかけてるんだが……。"},
     {Nagi, "変電所には私が降りる。伊織さん、駅についたら鉛筆を一本、甲斐さんに貸して。"},
-    {Ritsu, "乗車簿も持っていく。今度は窓口で、一人ずつ聞くよ。"},
+    {Ritsu, "杏も窓口に来てる。硯さんの白紙を渡してくる。今度は一人ずつ、自分の手で書けるように。"},
 };
 inline constexpr DialogueLine epilogueVoices[] {
     {Iori, "凪、録音の最後、もう一度だけ聞かせてくれないか。"},
@@ -202,6 +294,7 @@ inline constexpr DialogueLine bossWithoutGate[] {
 } // namespace dialogue
 
 inline constexpr int EpilogueScene = 6;
+inline constexpr int midbossScene(int sector) { return EpilogueScene + sector; }
 
 inline constexpr std::span<const DialogueLine> dialogueFor(int scene, StoryState story = {}) {
     using namespace dialogue;
@@ -222,6 +315,13 @@ inline constexpr std::span<const DialogueLine> dialogueFor(int scene, StoryState
         if (story.carriageVoice) return epilogueVoices;
         if (story.gateLink) return epilogueGate;
         return epilogueRollCall;
+    case midbossScene(1): return ticketBarrier;
+    case midbossScene(2): return wireSurvey;
+    case midbossScene(3): return story.carriageVoice ? std::span{tuningVoices} : std::span{tuningRoom};
+    case midbossScene(4): return buoyWatch;
+    case midbossScene(5):
+        if (story.gateLink) return story.carriageVoice ? std::span{waxBoth} : std::span{waxGate};
+        return story.carriageVoice ? std::span{waxVoices} : std::span{waxArchive};
     default: return {};
     }
 }

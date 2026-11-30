@@ -1,6 +1,7 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
+#include "DistrictMidbosses.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -160,6 +161,7 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
     case EnemyKind::Lancer: enemy.maxHp = 5 + sector * 2; enemy.radius = 17.0f; break;
     case EnemyKind::Relay:  enemy.maxHp = 10 + sector * 3; enemy.radius = 21.0f; break;
     case EnemyKind::Boss:   enemy.maxHp = bossFor(sector).hp; enemy.radius = 41.0f; break;
+    case EnemyKind::Midboss: enemy.maxHp = midbossFor(sector).hp; enemy.radius = 28.f; break;
     }
     enemy.hp = enemy.maxHp;
     return enemy;
@@ -177,7 +179,11 @@ bool BombStrike::contains(Vec2 position, float hitRadius) const {
 }
 
 void BossIntro::begin() {
+    const double distance = flightDistance();
+    const float speed = flightSpeed();
     *this = BossIntro{};
+    entryDistance_ = distance;
+    entrySpeed_ = speed;
     phase_ = Phase::Radio;
 }
 
@@ -211,15 +217,16 @@ void BossIntro::updateCombat(float dt) {
 }
 
 double BossIntro::flightDistance() const {
-    const double entry = RadioCruiseSpeed * rampTravel(radioAge_, RadioFlightTime);
-    const float radioSpeed = RadioCruiseSpeed * smoothUnit(static_cast<float>(radioAge_ / RadioFlightTime));
+    const double entry = entryDistance_ + entrySpeed_ * radioAge_
+                       + (RadioCruiseSpeed - entrySpeed_) * rampTravel(radioAge_, RadioFlightTime);
+    const float radioSpeed = std::lerp(entrySpeed_, RadioCruiseSpeed, smoothUnit(static_cast<float>(radioAge_ / RadioFlightTime)));
     const double chase = returnAge_ + combatAge_;
     return entry + radioSpeed * chase + (PursuitSpeed - radioSpeed) * rampTravel(chase, BoostRiseTime)
            - (PursuitSpeed - CombatCruiseSpeed) * rampTravel(combatAge_ - BoostHoldTime, BoostSettleTime);
 }
 
 float BossIntro::flightSpeed() const {
-    const float radioSpeed = RadioCruiseSpeed * smoothUnit(static_cast<float>(radioAge_ / RadioFlightTime));
+    const float radioSpeed = std::lerp(entrySpeed_, RadioCruiseSpeed, smoothUnit(static_cast<float>(radioAge_ / RadioFlightTime)));
     const float boost = smoothUnit(static_cast<float>((returnAge_ + combatAge_) / BoostRiseTime));
     const float settle = smoothUnit(static_cast<float>((combatAge_ - BoostHoldTime) / BoostSettleTime));
     return std::lerp(radioSpeed, PursuitSpeed, boost) - (PursuitSpeed - CombatCruiseSpeed) * settle;
@@ -304,7 +311,10 @@ float Game::jitter() {
     return static_cast<float>(seed_ >> 8) / 16777216.0f - 0.5f;
 }
 
-int Game::scene() const { return epilogue ? EpilogueScene : sector; }
+int Game::scene() const {
+    if (epilogue) return EpilogueScene;
+    return midbossActive() ? midbossScene(sector) : sector;
+}
 
 void Game::startPractice(int number) {
     startRun(std::clamp(number, 1, FinalSector), true);
@@ -331,9 +341,11 @@ void Game::enterSector(int number) {
     dialogueAge = 0.0f;
     withdrawing = false;
     sectorTime = 0.0f;
+    midbossState_ = MidbossState::Ahead;
+    midbossFlightTime_ = 0.f;
     bossPhase = 0;
     phaseBreak = bossDriftPhase_ = 0.0f;
-    finale = nextBlast_ = 0.0f;
+    finale = 0.0f;
     bossIntro = {};
     epilogue = false;
     bossDischarge = {};
@@ -366,11 +378,14 @@ void Game::beginBossDialogue() {
     dialogueLine = 0;
     dialogueAge = 0.0f;
     enemies.clear();
-    enemies.push_back(makeEnemy(EnemyKind::Boss, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector));
+    const auto kind = midbossActive() ? EnemyKind::Midboss : EnemyKind::Boss;
+    enemies.push_back(makeEnemy(kind, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector));
     bullets.clear();
     shots.clear();
-    powerItems.clear();
-    signal = {};
+    if (!midbossActive()) {
+        powerItems.clear();
+        signal = {};
+    }
     bombFlash = 0.0f;
     bombsInFlight.clear();
     player.resetGrazeChain();
@@ -379,12 +394,15 @@ void Game::beginBossDialogue() {
 
 void Game::launchBoss() {
     screen = Screen::Playing;
-    bossPhase = 1;
     bossIntro.beginReturn();
-    phaseBreak = 1.9f;
     fireTimer_ = 0.0f;
-    const float center = fieldWidth * 0.5f;
-    events.push_back({EventKind::BossPhase, {center, 100.0f}});
+    if (midbossActive()) {
+        phaseBreak = .72f;
+    } else {
+        bossPhase = 1;
+        phaseBreak = 1.9f;
+        events.push_back({EventKind::BossPhase, {fieldWidth * .5f, 100.0f}});
+    }
 }
 
 void Game::update(float dt, const Input& input) {
@@ -529,21 +547,35 @@ void Game::advance(float dt, const Input& input) {
         return;
     }
     elapsed += dt;
-    sectorTime += dt;
-    if (finale > 0.0f) {
-        finale = std::max(0.0f, finale - dt);
-        nextBlast_ -= dt;
-        // Explosions travel across the falling hull, then stop before the final flash.
-        if (nextBlast_ <= 0.0f && finale > 0.7f) {
-            nextBlast_ += 0.17f;
-            events.push_back({EventKind::Destroy, {wreck.x + jitter() * 130.0f, wreck.y + jitter() * 70.0f}});
+    if (midbossState_ == MidbossState::Clearing || midbossActive()) {
+        midbossFlightTime_ += dt;
+    } else {
+        const float previous = sectorTime;
+        sectorTime += dt;
+        if (bossPhase == 0 && midbossState_ == MidbossState::Ahead && previous <= MidbossTime && sectorTime >= MidbossTime) {
+            midbossState_ = MidbossState::Clearing;
+            sectorTime = MidbossTime;
+            signal.syncing = false;
         }
+    }
+    if (finale > 0.0f) {
+        const float previous = finale;
+        finale = std::max(0.0f, finale - dt);
+        const auto crossed = [&](float beat) { return previous > BossFinale - beat && finale <= BossFinale - beat; };
+        if (crossed(BossRuptureTime)) events.push_back({EventKind::BossRupture, wreck, sector});
+        if (crossed(BossCoreBurstTime)) events.push_back({EventKind::BossCoreBurst, wreck, sector});
         if (finale == 0.0f) {
             finishFinale();
             return;
         }
     }
-    if (bossPhase == 0) {
+    if (midbossState_ == MidbossState::Clearing) {
+        if ((enemies.empty() && bullets.empty()) || midbossFlightTime_ >= WithdrawalLimit) {
+            midbossState_ = MidbossState::Engaged;
+            beginBossDialogue();
+            return;
+        }
+    } else if (bossPhase == 0 && !midbossActive()) {
         if (sectorTime >= SectorDuration) withdrawing = true;
         if (withdrawing && ((enemies.empty() && bullets.empty()) || sectorTime >= SectorDuration + WithdrawalLimit)) {
             withdrawing = false;
@@ -579,7 +611,7 @@ void Game::advance(float dt, const Input& input) {
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt, playerStart);
     if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
-        updateSignal(dt);
+        if (!midbossActive() && midbossState_ != MidbossState::Clearing) updateSignal(dt);
         updatePowerItems(dt);
     }
 }
@@ -812,7 +844,24 @@ void Game::moveEnemies(float dt) {
     for (Enemy& e : enemies) {
         e.age += dt;
         e.flash = std::max(0.0f, e.flash - dt);
-        if (e.kind == EnemyKind::Boss) {
+        if (midbossState_ == MidbossState::Clearing) {
+            // Escorts peel out of the centre before the pilot opens a channel.
+            e.retreat = true;
+            e.leaving += dt;
+            const float side = e.pos.x < fieldWidth * .5f ? -1.f : 1.f;
+            e.pos.x += side * (130.f + 180.f * e.leaving) * dt;
+            e.pos.y -= 100.f * dt;
+        } else if (e.kind == EnemyKind::Midboss) {
+            if (e.retreat) {
+                e.leaving += dt;
+                e.pos.y -= (185.f + 440.f * e.leaving) * dt;
+                e.pos.x += (sector % 2 == 0 ? -1.f : 1.f) * 108.f * dt;
+            } else {
+                const float phase = e.age * (.54f + .046f * sector);
+                e.pos.x = fieldWidth * .5f + std::min(76.f, fieldWidth * .17f) * std::sin(phase);
+                e.pos.y = BossHoverY + 13.f * std::sin(phase * 1.5f);
+            }
+        } else if (e.kind == EnemyKind::Boss) {
             e.pos.y = std::min(BossHoverY, e.pos.y + dt * BossEntrySpeed);
             const float amplitude = fieldWidth * 0.12f;
             bossDriftPhase_ += std::min(0.48f, 72.0f / amplitude) * dt;
@@ -849,7 +898,9 @@ void Game::moveEnemies(float dt) {
         }
         if (e.shotTimer <= 0.0f) fireVolley(e);
     }
-    std::erase_if(enemies, [](const Enemy& e) { return e.pos.y > FieldHeight + 40.0f; });
+    std::erase_if(enemies, [&](const Enemy& e) {
+        return e.pos.y > FieldHeight + 40.f || (e.retreat && outside(e.pos, 64.f, fieldWidth));
+    });
 }
 
 AttackTell Game::planVolley(const Enemy& e, float duration) {
@@ -860,6 +911,35 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed, interval, echo, 1, group};
     };
     switch (e.kind) {
+    case EnemyKind::Midboss: {
+        const float side = n % 2 == 0 ? 1.f : -1.f;
+        switch (sector) {
+        case 1: {
+            // Clipper opens and closes its two jaws around the position it locks.
+            const float jaw = n % 2 == 0 ? .48f : .26f;
+            return radial(AttackPattern::Fan, BulletKind::Diamond, 3, aim - jaw, .105f, 165.f, 1.24f,
+                          {3, BulletKind::Diamond, aim + jaw, .105f, 165.f});
+        }
+        case 2:
+            // Highwire lays angled strands in two weights across the railway.
+            return radial(AttackPattern::Fan, BulletKind::Needle, 6, Pi * .5f + side * .34f, .125f, 212.f, 1.12f,
+                          {5, BulletKind::Orb, Pi * .5f - side * .34f, .16f, 134.f});
+        case 3:
+            // One tuning pulse overtakes the slower response from the previous beat.
+            return radial(AttackPattern::Ring, BulletKind::Orb, 16, n * .18f, Tau / 16.f, 182.f, 1.32f,
+                          {12, BulletKind::Diamond, -n * .14f + .2f, Tau / 12.f, 114.f});
+        case 4:
+            // Buoy's staggered wave leaves an aisle on alternating sides of its target.
+            return radial(AttackPattern::Fan, BulletKind::Orb, 12, aim + side * .18f, .15f, 165.f, 1.12f,
+                          {8, BulletKind::Needle, aim + side * .18f, .20f, 202.f, {2, .08f, .32f}}, {3, .066f, .32f});
+        default:
+            // Wax Seal stamps broken circular arcs; every third impression leaves the centre line open.
+            if (n % 3 == 2)
+                return radial(AttackPattern::Fan, BulletKind::Needle, 12, aim, .13f, 220.f, 1.25f, {}, {2, .052f, .32f});
+            return radial(AttackPattern::Ring, BulletKind::Diamond, 24, n * .17f, Tau / 24.f, 166.f, .88f,
+                          {}, {3, .080f});
+        }
+    }
     case EnemyKind::Scout:
         return radial(AttackPattern::Fan, BulletKind::Needle, sector == 1 ? 3 : 5, aim, 0.15f,
                       158.0f + 10.0f * sector, 2.4f + jitter() * 0.35f);
@@ -995,7 +1075,7 @@ void Game::fireVolley(Enemy& e) {
 }
 
 void Game::damageEnemy(Enemy& e, int damage) {
-    if (e.hp <= 0 || (e.kind == EnemyKind::Boss && phaseBreak > 0.0f)) return;
+    if (e.hp <= 0 || ((e.kind == EnemyKind::Boss || e.kind == EnemyKind::Midboss) && phaseBreak > 0.f)) return;
     e.hp -= damage;
     e.flash = 0.07f;
     if (e.kind == EnemyKind::Boss) {
@@ -1018,7 +1098,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
     }
     if (e.hp > 0) return;
     e.hp = 0;
-    events.push_back({EventKind::Destroy, e.pos});
+    if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) events.push_back({EventKind::Destroy, e.pos});
     if (e.kind == EnemyKind::Relay) {
         dropPower(e.pos);
     } else if ((e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) && --killsUntilPower_ == 0) {
@@ -1029,6 +1109,18 @@ void Game::damageEnemy(Enemy& e, int damage) {
     case EnemyKind::Scout: player.score += 120; break;
     case EnemyKind::Lancer: player.score += 260; break;
     case EnemyKind::Relay: player.score += 420; break;
+    case EnemyKind::Midboss:
+        // The pilot yields and climbs out of the district. The road resumes at the
+        // same formation and the same point in its rescue-signal window.
+        e.retreat = true;
+        e.tell = {};
+        midbossState_ = MidbossState::Cleared;
+        nextFormation_ = std::max(nextFormation_, sectorTime + 1.f);
+        bullets.clear();
+        player.score += 700 * sector;
+        dropPower(e.pos);
+        events.push_back({EventKind::MidbossDown, e.pos});
+        break;
     case EnemyKind::Boss:
         bullets.clear();
         bossDischarge = {};
@@ -1038,9 +1130,8 @@ void Game::damageEnemy(Enemy& e, int damage) {
             player.score += sector == FinalSector ? 10000 + 1000 * player.lives : 1200 * sector;
         finale = BossFinale;
         wreck = e.pos;
-        nextBlast_ = 0.2f;
         player.invulnerable = std::max(player.invulnerable, BossFinale);
-        events.push_back({EventKind::BossDown, e.pos});
+        events.push_back({EventKind::BossDown, e.pos, sector});
         break;
     }
 }
@@ -1065,7 +1156,7 @@ void Game::updateShots(float dt) {
         }
         return false;
     });
-    std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0; });
+    std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0 && e.kind != EnemyKind::Midboss; });
 }
 
 void Game::updateThreats(float dt, Vec2 playerStart) {
@@ -1083,7 +1174,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     };
     const bool vulnerable = player.invulnerable == 0.f;
     bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
-        return overlaps(e.pos, player.pos, e.radius + PlayerHitRadius);
+        return e.hp > 0 && overlaps(e.pos, player.pos, e.radius + PlayerHitRadius);
     });
     for (auto& b : bullets) {
         b.pos.x += b.velocity.x * dt;
@@ -1163,7 +1254,7 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
         }
         for (Enemy& enemy : enemies) {
             if (enemy.hp <= 0 || enemy.pos.y < 0.f || !strike.contains(enemy.pos, enemy.radius)) continue;
-            if (enemy.kind != EnemyKind::Boss) {
+            if (enemy.kind != EnemyKind::Boss && enemy.kind != EnemyKind::Midboss) {
                 damageEnemy(enemy, enemy.maxHp);
             } else if (bomb.bossDamageLeft > 0 && phaseBreak == 0.f) {
                 const int damage = bomb.pilot == Pilot::Kohaku ? std::min(13, bomb.bossDamageLeft) : bomb.bossDamageLeft;
@@ -1171,7 +1262,7 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
                 bomb.bossDamageLeft -= damage;
             }
         }
-        std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0; });
+        std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0 && e.kind != EnemyKind::Midboss; });
     }
 }
 

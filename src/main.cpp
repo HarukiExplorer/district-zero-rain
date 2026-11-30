@@ -182,6 +182,10 @@ private:
             case Kind::CriticalContact: input.SetGamepadVibration(.18f, .45f, .085f); break;
             case Kind::Deathbomb: input.SetGamepadVibration(.72f, .36f, .32f); break;
             case Kind::PlayerHit: input.SetGamepadVibration(.80f, .52f, .23f); break;
+            case Kind::MidbossDown: input.SetGamepadVibration(.32f, .14f, .15f); break;
+            case Kind::BossDown: input.SetGamepadVibration(.12f, .28f, .07f); break;
+            case Kind::BossRupture: input.SetGamepadVibration(.36f, .22f, .14f); break;
+            case Kind::BossCoreBurst: input.SetGamepadVibration(.69f, .24f, .28f); break;
             case Kind::BossPhase: input.SetGamepadVibration(.26f, .12f, .19f); break;
             case Kind::Pause: input.StopGamepadVibration(); break;
             default: break;

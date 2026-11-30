@@ -1,6 +1,7 @@
 #include "Presentation.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
+#include "DistrictMidbosses.hpp"
 #include "Game.hpp"
 #include "FlightCinematic.hpp"
 #include "InterceptorFlight.hpp"
@@ -132,7 +133,7 @@ constexpr std::array<std::string_view,4> crewNames{
 };
 // What the pilot hears as the signal is lost over each district.
 constexpr std::array<std::string_view,FinalSector> lostSignal{
-    "汽笛が遠ざかる。七両目の扉は、まだ開いたままだ。",
+    "汽笛が遠ざかる。雨ににじんで、最後尾の赤い灯が見えなくなる。",
     "高架の送電が落ちた。尾灯が雨の中で止まっている。",
     "変電所への回線に、雨の音だけが残った。",
     "潮門のレバーを叩く音が、一度だけ聞こえた。",
@@ -150,6 +151,7 @@ std::string_view firstCharacters(std::string_view text,int count) {
 }
 int speakerInk(Speaker speaker) {
     if (const int sector=bossSpeakerSector(speaker)) return bossFor(sector).accent;
+    if (const int sector=midbossSpeakerSector(speaker)) return midbossFor(sector).accent;
     if (speaker==Speaker::Kohaku) return pilotInfo(Pilot::Kohaku).accent;
     if (speaker==Speaker::Shion) return pilotInfo(Pilot::Shion).accent;
     return speaker==Speaker::Nagi?Teal:Gold;
@@ -175,11 +177,13 @@ struct Presentation::Impl {
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
-        UndertowPilot, SentinelPilot, DistrictWardens, YardPavement, ArtCount };
+        UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
+        MidbossAirframes, YardPavement, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     static constexpr std::array<Art,FinalSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot};
+    static constexpr std::array<Art,FinalSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,DistrictWardens-KohakuPortrait+1> artRequested{};
+    std::array<bool,MidbossAirframes-KohakuPortrait+1> artRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -332,11 +336,12 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=DistrictWardens) {
+        if (id>=KohakuPortrait && id<=MidbossAirframes) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
-                "sentinel-pilot-standing","district-wardens"};
-            static_assert(names.size()==DistrictWardens-KohakuPortrait+1);
+                "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
+                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes"};
+            static_assert(names.size()==MidbossAirframes-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -451,6 +456,7 @@ struct Presentation::Impl {
     void practiceResult(const Game& game);
     void pause(const Game& game,bool muted);
     void dialogue(const Game& game,float dt,float entrance);
+    void dawnBackdrop(float opacity);
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     void radio(const Game& game);
     void powerBadge(float x,float y,float size,float flare);
@@ -460,7 +466,7 @@ struct Presentation::Impl {
     void field(const Game& game,int best,float instruments=1.f);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
     void launch(const Game& game);
-    void bossHull(int sector,float x,float y,float w,float h,float alpha=1,float angle=0,int tint=0xffffff);
+    Image bossArtwork(EnemyKind kind,int sector);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge);
     void warning(const Enemy& enemy,float width);
@@ -710,6 +716,18 @@ void Presentation::Impl::practiceResult(const Game& g) {
     text("Esc  面選択に戻る",back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
 }
 
+void Presentation::Impl::dawnBackdrop(float opacity) {
+    const auto first=quads.size();
+    const float x=-originX/zoom,y=-originY/zoom;
+    const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
+    rect(x,y,w,h,Ink);
+    const Art dawn=artImages[Dawn].texture.IsValid()?Dawn:Spire;
+    cover(dawn,x,y,w,h,.5f,.45f,1.08f,.78f);
+    rect(x,y,w,h,Ink,.30f);
+    rain(x,y,w,h,35,clock,.12f);
+    fadeSpritesFrom(first,opacity);
+}
+
 void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const auto lines=dialogueFor(g.scene(),g.story);
     if (lines.empty()) return;
@@ -720,7 +738,6 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     if (lastDialogueLine!=index) {
         lastDialogueLine=index;
         lineAge=0;
-        if (!closing && index==0) artwork(enemyPilots[district]);
     } else {
         lineAge+=dt;
     }
@@ -764,13 +781,9 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float bodySize=narrow?(stageWidth<430?20.f:stageWidth<700?24.f:26.f):28.f;
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
-    if (closing) {
-        rect(x,y,w,h,Ink);
-        const Art dawn=artImages[Dawn].texture.IsValid()?Dawn:Spire;
-        cover(dawn,x,y,w,h,.5f,.45f,1.08f+.03f*ease(lineAge/6.f),.78f);
-        rect(x,y,w,h,Ink,.30f);
-        rain(0,0,stageWidth,720,35,clock,.12f);
-    } else {
+    if (closing) dawnBackdrop(1.f);
+    const auto firstRadio=quads.size();
+    if (!closing) {
         rect(x,y,w,h,Ink,.28f);
     }
     shape(art::FadeY,stageWidth*.5f,72,stageWidth,144,Ink,.67f);
@@ -787,6 +800,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
     const auto remotePortrait=[&](Speaker speaker) {
         if (const int sector=bossSpeakerSector(speaker)) return enemyPilots[sector-1];
+        if (const int sector=midbossSpeakerSector(speaker)) return midbossPilots[sector-1];
         return speaker==Speaker::Iori?IoriStanding:RitsuStanding;
     };
     const auto channel=[&](Art previous,Art current,float centre,bool speaking) {
@@ -820,6 +834,8 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     text(speakerName(script.speaker),margin+padding,panelY+36,22,colorKey);
     if (const int craft=bossSpeakerSector(script.speaker))
         code(bossFor(craft).callsign,margin+panelWidth-padding,panelY+35,13,colorKey,1);
+    else if (const int craft=midbossSpeakerSector(script.speaker))
+        code(midbossFor(craft).callsign,margin+panelWidth-padding,panelY+35,13,colorKey,1);
     // Characters appear at the pace the simulation reveals them, so a press always shows the whole line.
     const int shown=static_cast<int>(g.dialogueAge/DialogueCharacterSeconds);
     const bool revealed=shown>=characterCount(script.text);
@@ -833,13 +849,8 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         line(chevron,hintY-11,chevron+6,hintY-6,1.4f,colorKey);
         line(chevron+6,hintY-6,chevron,hintY-1,1.4f,colorKey);
     }
-    if (closing) {
-        // Continue the white flash from the Sentinel's last explosion into dawn.
-        rect(x,y,w,h,Paper,1.f-entrance);
-    } else {
-        // The flight deck has already been submitted. Fade only the dialogue batch.
-        fadeSpritesFrom(0,entrance);
-    }
+    // The closing transmission rises over the same skyline already revealed by the last blast.
+    fadeSpritesFrom(firstRadio,entrance);
     originX=previousX; originY=previousY; zoom=previousZoom;
 }
 
@@ -1092,7 +1103,10 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::Bomb: kick(.20f,2.8f); return;
     case EventKind::Deathbomb: duration=.28f; kick(.24f,3.5f); break;
     case EventKind::BossPhase: duration=.95f; kick(.55f,7.f); break;
-    case EventKind::BossDown: duration=1.4f; kick(BossFinale*.85f,11.f); break;
+    case EventKind::BossDown: kick(.13f,3.f); return;
+    case EventKind::BossRupture: kick(.22f,4.f); return;
+    case EventKind::BossCoreBurst: kick(.52f,9.f); return;
+    case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); break;
     default: return;
     }
     effects.push_back({e.kind,e.pos,0,duration,++seed});
@@ -1112,7 +1126,7 @@ void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float
 
 void Presentation::Impl::syncLamp(const Game& g) {
     const auto& lamp=g.signal;
-    if (lamp.kind==SignalKind::None) return;
+    if (lamp.kind==SignalKind::None || g.midbossActive()) return;
     const float x=lamp.pos.x, y=lamp.pos.y, r=lamp.radius;
     const bool carriage=lamp.kind==SignalKind::Carriage;
     const bool confirmed=lamp.confirmed>0, expired=lamp.expired>0;
@@ -1199,47 +1213,53 @@ void Presentation::Impl::launch(const Game& g) {
     arc(w*.5f,h*.5f,radius,radius*.72f,.33f,1.22f,1.2f,Vermilion,(1-u)*.64f);
 }
 
-void Presentation::Impl::bossHull(int sector,float x,float y,float w,float h,float alpha,float angle,int tint) {
-    if (sector==FinalSector) {
-        fitArt(Sentinel,art::Crown,x,y,w,h,alpha,angle,1,tint);
-        return;
+Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
+    const bool midboss=kind==EnemyKind::Midboss;
+    if (!midboss && sector==FinalSector) {
+        return artImages[Sentinel].texture.IsValid()?artImages[Sentinel]:tile(art::Crown);
     }
     const int cell=sector-1;
-    Image hull=artwork(DistrictWardens);
+    Image hull=artwork(midboss?MidbossAirframes:DistrictWardens);
     if (!hull.texture.IsValid()) {
-        constexpr std::array<Art,4> fallback{ScoutArt,LancerArt,RelayArt,Sentinel};
-        fitArt(fallback[cell],art::Crown,x,y,w,h,alpha,angle,1,tint);
-        return;
+        constexpr std::array<Art,FinalSector> fallback{ScoutArt,LancerArt,RelayArt,Sentinel,RelayArt};
+        Image spare=artImages[fallback[cell]];
+        return spare.texture.IsValid()?spare:tile(art::Crown);
     }
-    const int col=cell%2,row=cell/2;
+    const int columns=midboss?3:2;
+    const int col=cell%columns,row=cell/columns;
     const int width=hull.area.right,height=hull.area.bottom;
-    hull.area={col*width/2,row*height/2,(col+1)*width/2,(row+1)*height/2};
-    const int sw=hull.area.right-hull.area.left,sh=hull.area.bottom-hull.area.top;
-    const float scale=std::min(w/sw,h/sh);
-    image(hull,x,y,sw*scale,sh*scale,tint,alpha,angle);
+    hull.area={col*width/columns,row*height/2,(col+1)*width/columns,(row+1)*height/2};
+    return hull;
 }
 
 void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float recoil) {
     const float x=e.pos.x,y=e.pos.y;
-    if(e.kind==EnemyKind::Boss) {
-        const bool sentinel=sector==FinalSector;
-        const int accent=sentinel?(phase==0?0xfc5786:phase==1?0xef8ccf:Red):bossFor(sector).accent;
+    const bool midboss=e.kind==EnemyKind::Midboss;
+    if(midboss || e.kind==EnemyKind::Boss) {
+        const bool sentinel=!midboss && sector==FinalSector;
+        const int accent=midboss?midbossFor(sector).accent:
+                         sentinel?(phase==0?0xfc5786:phase==1?0xef8ccf:Red):bossFor(sector).accent;
         const float engineTime=e.age+cinematicRainTime;
-        const float bank=.025f*std::sin(engineTime*1.1f);
+        const float peel=midboss && e.retreat?ease(e.leaving/.55f):0.f;
+        const float bank=.025f*std::sin(engineTime*1.1f)+(sector%2?-.40f:.40f)*peel;
+        const float hullW=midboss?110.f:sentinel?163.f:143.f+sector*5.f;
+        const float hullH=sentinel?115.f:hullW;
         if (sentinel) {
             const float orbitWidth=87.f+phase*9.f;
             arc(x,y-23,orbitWidth,12,0,2*Pi,2.6f,Vermilion,.24f);
             arc(x,y-23,orbitWidth,12,Pi*.95f,Pi*1.12f,1.1f,0xff9b78,.72f);
         }
-        shape(art::Halo,x,y,178,108,accent,.25f);
+        shape(art::Halo,x,y,midboss?102.f:178.f,midboss?74.f:108.f,accent,.25f);
         for(int side:{-1,1}) {
-            const float px=x+side*49;
-            shape(art::Needle,px,y-20,9,39,accent,.32f+.14f*wave(engineTime*18));
-            shape(art::Needle,px,y-13,3.3f,21,Paper,.69f);
+            const float px=x+side*(midboss?24.f:49.f);
+            shape(art::Needle,px,y-20,midboss?6.f:9.f,midboss?27.f:39.f,accent,.32f+.14f*wave(engineTime*18));
+            shape(art::Needle,px,y-13,midboss?2.2f:3.3f,midboss?15.f:21.f,Paper,.69f);
         }
-        const float hullW=sentinel?163.f:143.f+sector*5.f,hullH=sentinel?115.f:hullW;
-        bossHull(sector,x+2,y+6,hullW,hullH,.43f,bank,Ink);
-        bossHull(sector,x,y-3.8f*recoil,hullW,hullH*(1.f-.026f*recoil),1,bank);
+        const Image hull=bossArtwork(e.kind,sector);
+        const int sw=hull.area.right-hull.area.left,sh=hull.area.bottom-hull.area.top;
+        const float scale=std::min(hullW/sw,hullH/sh);
+        image(hull,x+2,y+6,sw*scale,sh*scale,Ink,.43f,bank);
+        image(hull,x,y-3.8f*recoil,sw*scale,sh*scale*(1.f-.026f*recoil),0xffffff,1,bank);
         shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(engineTime*6));
         if(e.flash>0) {
             const float f=std::min(1.f,e.flash/.075f);
@@ -1346,7 +1366,7 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     const float u=std::clamp(tell.progress,0.f,1.f);
     const float glow=ease(u)*.90f;
     const float x=e.pos.x,y=e.pos.y;
-    const bool boss=e.kind==EnemyKind::Boss;
+    const bool boss=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
     const int pigment=bulletInk(tell.kind);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
@@ -1542,7 +1562,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     constexpr std::array<float,FinalSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f};
     constexpr std::array<float,FinalSector> lightPalette{1,2,3,2,4};
     const int district=std::clamp(g.sector,1,FinalSector)-1;
-    const float transit=(g.sectorTime+cinematicRainTime)*scrollSpeed[district]
+    const float transit=(g.sceneryTime()+cinematicRainTime)*scrollSpeed[district]
         +.10f*(1.f-std::exp(-2.f*g.sectorTime));
     std::array<float,RainConstants> values{
         bounds.x*2/sw-1,1-bounds.y*2/sh,bounds.width*2/sw,-bounds.height*2/sh,
@@ -1567,7 +1587,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             mark[6]=1.f-age/BombAfterglow;
         }
     }
-    const bool atYard = g.sectorTime >= SectorDuration-YardApproachSeconds;
+    const bool atYard = g.sectorTime >= MidbossTime-YardApproachSeconds;
     if (atYard) {
         camera.pack(values.data()+16);
         values[32]=static_cast<float>(g.sector);
@@ -1784,7 +1804,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const bool returning=g.bossIntro.active();
     const bool filming=returning || (g.screen==Screen::Dialogue && !g.epilogue);
     camera.blend=0;
-    if (filming || g.sectorTime>=SectorDuration-YardApproachSeconds)
+    if (filming || g.sectorTime>=MidbossTime-YardApproachSeconds)
         camera.frameShot(g,view,windowWidth,windowHeight);
     const auto& frame=filming?camera.frame:view.field;
     const float glass=ease((.96f-camera.blend)/.96f);
@@ -1800,6 +1820,9 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
     const float width=g.fieldWidth, middle=width*.5f;
     const int sector=std::clamp(g.sector,1,FinalSector);
+    // Warm each new asset separately before it first appears on the radio or in the street.
+    if (g.sectorTime>=MidbossTime-2.f) artwork(MidbossAirframes);
+    if (g.sectorTime>=MidbossTime-1.f) artwork(midbossPilots[sector-1]);
     const auto& guardian=bossFor(sector);
     const int phase=std::clamp(g.bossPhase,1,3)-1;
     const float t=g.elapsed;
@@ -1840,12 +1863,14 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
-        const float arrival=filming && e.kind==EnemyKind::Boss ? g.bossIntro.bossVisibility() : 1.f;
+        const bool counterpart=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
+        const float arrival=filming && counterpart ? g.bossIntro.bossVisibility() : 1.f;
         if (arrival<=0.f) continue;
         const auto entranceStart=quads.size();
-        if (camera.blend>0 && e.kind==EnemyKind::Boss) {
+        if (camera.blend>0 && counterpart) {
             const auto ground=quads.size();
-            shape(art::Halo,e.pos.x,e.pos.y,158.f,44.f,Ink,.52f*camera.blend);
+            const float shadow=e.kind==EnemyKind::Midboss?96.f:158.f;
+            shape(art::Halo,e.pos.x,e.pos.y,shadow,shadow*.28f,Ink,.52f*camera.blend);
             projectActor(ground,e.pos,0);
         }
         const auto aircraft=quads.size();
@@ -1941,11 +1966,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             shape(art::Ring,x,y,d,d*.82f,sector==FinalSector?Pink:guardian.accent,.55f*fade);
             shape(art::Ring,x,y,d*.74f,d*.6f,Paper,.30f*fade);
             shape(art::Halo,x,y,150*(1-u)+40,150*(1-u)+40,Paper,.85f*fade*fade);
-        } else if(e.type==EventKind::BossDown) {
-            const float d=80+ease(u)*1400;
-            shape(art::Halo,x,y,260+u*240,200+u*180,Paper,.75f*fade);
-            shape(art::Ring,x,y,d,d*.78f,sector==FinalSector?Red:guardian.accent,.62f*fade);
-            shape(art::Ring,x,y,d*.66f,d*.52f,Gold,.48f*fade);
+        } else if(e.type==EventKind::MidbossDown) {
+            const int signal=midbossFor(sector).accent;
+            for (int side:{-1,1})
+                arc(x,y,14+74*u,7+34*u,(side>0?.1f:1.1f)*Pi,Pi*.56f,2.f,signal,fade*fade);
+            shape(art::Halo,x,y,72.f*fade,37.f*fade,Paper,.75f*fade);
         } else {
             const bool playerHit=e.type==EventKind::PlayerHit;
             const float span=playerHit?92.f:48.f;
@@ -2004,26 +2029,33 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     if(g.finale>0) {
         const float u=1.f-g.finale/BossFinale;
-        if(sector==FinalSector) {
-            const float flash=ease((u-.72f)/.08f)*(1.f-.25f*ease((u-.86f)/.14f));
-            rect(0,0,width,FieldHeight,Paper,.92f*flash);
-        } else {
-            const float a=ease((u-.35f)/.15f)*ease((1.f-u)/.15f);
+        const float blast=BossFinale-g.finale-BossCoreBurstTime;
+        if(blast>=0.f && blast<.36f) {
+            const float flash=ease(blast/.045f)*(1.f-ease(blast/.36f));
+            rect(0,0,width,FieldHeight,Paper,(sector==FinalSector?.66f:.34f)*flash);
+        }
+        if(sector!=FinalSector) {
+            const float a=ease((blast-.08f)/.15f)*ease((1.f-u)/.09f);
             const float y=FieldHeight*.46f;
             shape(art::FadeX,width*.25f,y,width*.5f,50,Ink,.68f*a,Pi);
             shape(art::FadeX,width*.75f,y,width*.5f,50,Ink,.68f*a);
             text(std::string(guardian.name)+"　撃破",middle,y+9,25,guardian.accent,Type::Display,.5f,a);
         }
     }
-    const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){return e.kind==EnemyKind::Boss;});
-    if(g.bossPhase>0 && boss!=g.enemies.end()) {
+    const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){
+        return e.hp>0 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss);
+    });
+    if(g.screen!=Screen::Dialogue && boss!=g.enemies.end()) {
+        const bool midboss=boss->kind==EnemyKind::Midboss;
+        const auto& contact=midboss?midbossFor(sector):guardian;
         const float bar=std::min(410.f,width-32.f), left=middle-bar*.5f;
         rect(left,9,bar,27,Ink,.75f);
-        text(guardian.name,left+7,24,14,Paper);
-        if(bar>=296.f) code(guardian.callsign,left+99,23,11,Ice);
-        code("P"+digits(phase+1)+"/"+digits(guardian.phases),left+bar-7,23,12,guardian.accent,1);
+        text(contact.name,left+7,24,14,Paper);
+        if(bar>=296.f) code(contact.callsign,left+99,23,11,Ice);
+        if(midboss) text(contact.pilotName,left+bar-7,24,13,contact.accent,Type::Japanese,1.f);
+        else code("P"+digits(phase+1)+"/"+digits(contact.phases),left+bar-7,23,12,contact.accent,1);
         rect(left+6,28,bar-12,3,0x34424c);
-        rect(left+6,28,(bar-12)*std::max(0,boss->hp)/boss->maxHp,3,guardian.accent);
+        rect(left+6,28,(bar-12)*boss->hp/boss->maxHp,3,contact.accent);
     }
     if(visibility>0.f) {
         radio(g);
@@ -2153,19 +2185,78 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
 
 void Presentation::Impl::wreck(const Game& g) {
     if(g.finale<=0) return;
-    const float u=1.f-g.finale/BossFinale;
-    const float fade=1.f-ease((u-.70f)/.12f);
-    if(fade<=0) return;
-    const float tremble=4.f*(1-u);
-    const float x=g.wreck.x+tremble*std::sin(clock*61.f), y=g.wreck.y+u*u*70.f+tremble*std::cos(clock*47.f);
+    // Outer armor, swept wings, relay dishes, pump nacelles and the Sentinel's crown.
+    struct Breakup { float seam, portX, portY, lateralSpeed, lift, spin; };
+    static constexpr std::array<Breakup,FinalSector> rigs{{
+        {.335f,.32f, .04f, 42.f, 10.f, .57f}, {.315f,.35f,-.02f, 78.f,-33.f,1.18f},
+        {.330f,.33f,-.04f, 48.f,-17.f,1.46f}, {.340f,.28f, .07f, 35.f, 16.f, .48f},
+        {.355f,.31f,-.08f, 86.f,-24.f, .88f}
+    }};
+    const auto& rig=rigs[g.sector-1];
+    const float t=BossFinale-g.finale;
     const bool sentinel=g.sector==FinalSector;
-    const int accent=sentinel?Red:bossFor(g.sector).accent;
-    shape(art::Halo,x,y,200+90*u,130+70*u,accent,(.28f+.30f*wave(clock*21.f))*fade);
+    const int accent=bossFor(g.sector).accent;
+    const float drift=std::max(0.f,t-.28f);
+    const float x=g.wreck.x,y=g.wreck.y+5.f*drift*drift;
+    const Image hull=bossArtwork(EnemyKind::Boss,g.sector);
+    const int sourceW=hull.area.right-hull.area.left,sourceH=hull.area.bottom-hull.area.top;
     const float hullW=sentinel?163.f:143.f+g.sector*5.f;
-    bossHull(g.sector,x,y,hullW,sentinel?115.f:hullW,fade,.22f*u*std::sin(clock*3.f),u>.35f?0xffa597:0xffffff);
-    for(int i=0;i<7;++i) {
-        const float angle=i*1.71f+.4f, reach=20+70*ease(u/.7f)*(.55f+.09f*(i%5));
-        line(x,y,x+std::cos(angle)*reach,y+std::sin(angle)*reach*.7f,1.6f,Paper,.85f*fade*ease(u/.3f));
+    const float scale=std::min(hullW/sourceW,(sentinel?115.f:hullW)/sourceH);
+    const float w=scale*sourceW,h=scale*sourceH;
+    const float coreTime=t-BossCoreBurstTime;
+    // The first frame is the same intact silhouette. Break along the craft's actual hull seams.
+    const int cut=static_cast<int>(sourceW*rig.seam);
+    const std::array<int,4> edges{0,cut,sourceW-cut,sourceW};
+    for(int i=0;i<3;++i) {
+        const int side=i-1;
+        const float age=std::max(0.f,side==0?coreTime:t-BossRuptureTime-(side>0?.44f:0.f));
+        Image part=hull;
+        part.area.left=hull.area.left+edges[i];
+        part.area.right=hull.area.left+edges[i+1];
+        const float centre=(edges[i]+edges[i+1]-sourceW)*.5f*scale;
+        const float px=x+centre+side*age*rig.lateralSpeed;
+        const float py=y+age*(rig.lift+27.f*age);
+        const float fade=side==0?1.f-ease(age/.19f):1.f-ease((age-.34f)/1.24f);
+        image(part,px,py,(edges[i+1]-edges[i])*scale,h,0xc2c8cb,fade,side*rig.spin*age);
+    }
+
+    const float trip=1.f-ease(t/.17f);
+    shape(art::Needle,x,y,58.f,2.6f,Paper,trip);
+    const float charge=ease((t-1.44f)/.72f)*(1.f-ease(coreTime/.12f));
+    shape(art::Halo,x,y,23.f+65.f*charge,17.f+50.f*charge,accent,.78f*charge);
+
+    // Ruptures walk from the outer modules into the core; sparks inherit each mounting position.
+    for(int i=0;i<3;++i) {
+        const float age=t-BossRuptureTime-i*.44f;
+        if(age<0.f || age>=.72f) continue;
+        const int side=i==0?-1:i==1?1:0;
+        const float px=x+side*rig.portX*w,py=y+(side?rig.portY:-.14f)*h;
+        const float fade=1.f-ease(age/.72f);
+        const float flare=1.f-ease(age/.21f);
+        shape(art::Halo,px,py,29.f+80.f*age,24.f+58.f*age,accent,fade*.83f);
+        shape(art::Needle,px,py,36.f*flare,3.f,Paper,flare);
+        for(int j=0;j<9;++j) {
+            const float a=j*2.39996f+i+g.sector*.41f, speed=33.f+(j%4)*19.f;
+            const float dx=std::cos(a),dy=std::sin(a);
+            const float sx=px+dx*speed*age,sy=py+dy*speed*age+age*age*35.f;
+            line(sx,sy,sx-dx*(2.f+6.f*fade),sy-dy*(2.f+6.f*fade),1.5f,j%3?accent:Paper,fade);
+        }
+    }
+    if(coreTime>=0.f) {
+        const float u=std::clamp(coreTime/(BossFinale-BossCoreBurstTime),0.f,1.f);
+        const float fade=1.f-ease(u);
+        const float shock=(sentinel?530.f:370.f)*std::sin(u*Pi*.5f);
+        const float core=1.f-ease(coreTime/.31f);
+        shape(art::Halo,x,y,97.f+shock*.78f,72.f+shock*.55f,accent,fade*.86f);
+        shape(art::Halo,x,y,89.f*core,63.f*core,Paper,core);
+        shape(art::Ring,x,y,12.f+shock,8.f+shock*.67f,accent,fade*.84f);
+        shape(art::Ring,x,y,7.f+shock*.72f,5.f+shock*.46f,Paper,fade*fade*.63f);
+        for(int i=0;i<(sentinel?21:14);++i) {
+            const float a=i*2.39996f+g.sector*.51f, dx=std::cos(a),dy=std::sin(a);
+            const float r=(68.f+19.f*(i%6))*u;
+            const float px=x+dx*r, py=y+dy*r*.75f+38.f*u*u;
+            shape(art::Gem,px,py,2.f+3.f*fade,5.f+7.f*fade,i%4?accent:Paper,fade,a+u*4.f);
+        }
     }
 }
 
@@ -2301,6 +2392,8 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         modal(game,best);
     } else {
         field(game,best);
+        if(game.sector==FinalSector && !game.practice && game.finale>0.f && game.finale<.55f)
+            dawnBackdrop(ease(1.f-game.finale/.55f));
         if(game.bossIntro.active() && dialogueScene==game.scene()) {
             const float outgoing=dialogueOpacity*(1.f-ease(game.bossIntro.progress()/RadioFadeEnd));
             if(outgoing>0.f) dialogue(game,0.f,outgoing);
