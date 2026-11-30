@@ -33,12 +33,16 @@ inline Game encounter(Difficulty difficulty, EnemyKind kind, int sector, int pha
     return game;
 }
 
-inline int roadEnemyCount(int sector, Difficulty difficulty) {
+struct RoadTraffic {
+    int total{}, wardens{};
+};
+
+inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
     Game game;
     game.difficulty = difficulty;
     game.startPractice(sector);
     game.player.invulnerable = 3600.f;
-    int total = 0;
+    RoadTraffic traffic;
     for (int frame = 0; frame < 8000; ++frame) {
         Input input;
         input.advance = game.screen == Screen::Dialogue && frame % 2 == 0;
@@ -48,10 +52,17 @@ inline int roadEnemyCount(int sector, Difficulty difficulty) {
             game.shots.push_back({game.enemies.front().pos, {}});
         }
         game.update(tick, input);
-        if (game.screen == Screen::Dialogue && !game.midbossActive()) return total;
-        total += static_cast<int>(std::count_if(game.enemies.begin(), game.enemies.end(), [](const Enemy& enemy) {
-            return enemy.age == tick && enemy.kind != EnemyKind::Midboss && enemy.kind != EnemyKind::Boss;
-        }));
+        if (game.screen == Screen::Dialogue && !game.midbossActive()) return traffic;
+        int wardensInFlight = 0;
+        for (const Enemy& enemy : game.enemies) {
+            if (enemy.kind == EnemyKind::Midboss || enemy.kind == EnemyKind::Boss) continue;
+            if (enemy.age == tick) ++traffic.total;
+            if (enemy.kind != EnemyKind::Warden) continue;
+            ++wardensInFlight;
+            require(enemy.maxHp == 24 + 4*sector && enemy.radius == 23.f, "Warden lost its armored hull");
+            if (enemy.age == tick) ++traffic.wardens;
+        }
+        require(wardensInFlight <= 1, "One district dispatched overlapping Warden patrols");
     }
     throw std::runtime_error("Road formations did not lead to the district guardian");
 }
@@ -61,11 +72,59 @@ inline void check() {
     for (int sector = 1; sector <= FinalSector; ++sector) {
         int previous = 0;
         for (Difficulty difficulty : allDifficulties) {
-            const int current = roadEnemyCount(sector, difficulty);
+            const auto traffic = roadTraffic(sector, difficulty);
+            const int current = traffic.total;
             require(current > previous && current <= 76, "District enemy population did not follow the five ranks");
+            require(traffic.wardens == (difficulty == Difficulty::Ultimate ? 2 : 0),
+                    "Exclusive Warden patrol did not respect the district or difficulty");
             if (difficulty == Difficulty::Normal)
                 require(current == normalRoadCounts[sector - 1], "Authored Normal road population changed");
             previous = current;
+        }
+    }
+
+    for (int beat : {0, 1}) {
+        Game ward = encounter(Difficulty::Ultimate, EnemyKind::Warden, 3, 1, beat, 480.f);
+        ward.enemies.front().origin = {76.f, -164.f};
+        ward.enemies.front().age = 1.85f;
+        AttackTell locked;
+        for (int frame = 0; frame < 110 && ward.bullets.empty(); ++frame) {
+            Input move;
+            move.moveX = locked.count ? 1.f : 0.f;
+            ward.update(tick, move);
+            const auto& shown = ward.enemies.front().tell;
+            if (shown.pattern == AttackPattern::None) continue;
+            if (locked.count) require(locked.angle == shown.angle && locked.echo.angle == shown.echo.angle,
+                                      "Warden tracked the pilot after committing");
+            locked = shown;
+        }
+        require(locked.pattern == AttackPattern::Fan && (beat == 0 ?
+                (locked.echo.count > 0 && locked.echo.angleAt(0) - locked.primary().angleAt(locked.count-1) > .40f) :
+                (locked.echo.count == 0 && locked.kind == BulletKind::Orb && locked.speed < 230.f)),
+                "Warden lost its central escape or slower sweeping response");
+        require(ward.bullets.size() == static_cast<std::size_t>(locked.count + locked.echo.count) &&
+                std::any_of(ward.events.begin(), ward.events.end(), [](const Event& event) {
+                    return event.kind == EventKind::EnemyShot && event.enemyAttack == EnemyAttack::WardenSalvo;
+                }), "Warden fired a different barrage from the lock or used the wrong firing cue");
+
+        if (beat == 0) {
+            ward.player.pos.x = ward.enemies.front().pos.x;
+            ward.phaseBreak = .4f; // An escort has no guardian immunity, even during a phase break.
+            Input bomb;
+            bomb.bomb = true;
+            ward.update(tick, bomb);
+            require(ward.enemies.empty() && ward.powerItems.size() == 1 && ward.player.score == 650 &&
+                    ward.finale == 0.f && !ward.midbossCleared(), "Warden defeat did not behave as an armored road target");
+        } else {
+            ward.withdrawing = true;
+            for (int frame = 0; frame < 90 && !ward.enemies.empty(); ++frame) {
+                ward.update(tick, {});
+                require(std::none_of(ward.events.begin(), ward.events.end(), [](const Event& event) {
+                    return event.kind == EventKind::EnemyShot;
+                }), "A withdrawing Warden kept attacking");
+            }
+            require(ward.enemies.empty() && ward.powerItems.empty() && ward.player.score == 0,
+                    "Warden failed to withdraw cleanly");
         }
     }
 

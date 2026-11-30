@@ -64,7 +64,7 @@ constexpr std::array<DifficultyCaption,allDifficulties.size()> difficultyCaption
     {"予兆を読み、弾の間に進路を見つける", ArcBlue},
     {"増援を撃ち、速くなる弾を先読みする", Gold},
     {"各編隊に増援。重なる弾列をすり抜ける", Red},
-    {"最速の弾幕。予兆のうちに狭い退路を選ぶ", Pink}
+    {"封鎖巡機の挟撃を読み、最速の弾幕へ", Pink}
 }};
 
 Tsukino::Renderer::ClipRect clipRect(const FlightRect& area) {
@@ -187,12 +187,12 @@ struct Presentation::Impl {
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, YardPavement, ArtCount };
+        MidbossAirframes, BlockadeWarden, YardPavement, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     static constexpr std::array<Art,FinalSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot};
     static constexpr std::array<Art,FinalSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,MidbossAirframes-KohakuPortrait+1> artRequested{};
+    std::array<bool,BlockadeWarden-KohakuPortrait+1> artRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -345,12 +345,12 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=MidbossAirframes) {
+        if (id>=KohakuPortrait && id<=BlockadeWarden) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
-                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes"};
-            static_assert(names.size()==MidbossAirframes-KohakuPortrait+1);
+                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","blockade-warden"};
+            static_assert(names.size()==BlockadeWarden-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -478,6 +478,7 @@ struct Presentation::Impl {
     void launch(const Game& game);
     Image bossArtwork(EnemyKind kind,int sector);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
+    void wardenCraft(const Enemy& enemy);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge);
     void warning(const Enemy& enemy,float width);
     void syncLamp(const Game& game);
@@ -1148,7 +1149,17 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     code("CHAIN",right,474,13,Muted);
     code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,475,19,p.grazeChain?Gold:Ice,1);
     if(p.chainTime>0) rect(right,491,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,Gold,.85f);
-    bossCutIn(g,right,530,w);
+    const auto warden=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e) {
+        return e.kind==EnemyKind::Warden && !e.retreat && e.pos.y>8.f;
+    });
+    if(warden!=g.enemies.end()) {
+        code("WARDEN",right,543,13,Red);
+        text("封鎖巡機",right,575,23,Paper);
+        rect(right,588,w,3,Ice,.25f);
+        rect(right,588,w*std::clamp(float(warden->hp)/warden->maxHp,0.f,1.f),3,Red,.88f);
+    } else {
+        bossCutIn(g,right,530,w);
+    }
     fadeSpritesFrom(firstInstrument,instruments);
 }
 
@@ -1338,6 +1349,10 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         }
         return;
     }
+    if(e.kind==EnemyKind::Warden) {
+        wardenCraft(e);
+        return;
+    }
     const bool scout=e.kind==EnemyKind::Scout, relay=e.kind==EnemyKind::Relay;
     const Art portrait=scout?ScoutArt:relay?RelayArt:LancerArt;
     const art::Tile fallback=scout?art::Scout:relay?art::Relay:art::Lancer;
@@ -1357,6 +1372,44 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         const float f=std::clamp(e.flash/.07f,0.f,1.f);
         shape(art::Halo,x,y,span*.83f,span*.72f,0xffd7bd,.70f*f);
         shape(art::Needle,x,y,span*.44f,2.3f,Paper,f);
+    }
+}
+
+void Presentation::Impl::wardenCraft(const Enemy& e) {
+    const float x=e.pos.x,y=e.pos.y;
+    constexpr float span=67.f;
+    const float bank=.045f*std::sin(e.age*1.35f+e.variant*.7f);
+    const float heat=.5f+.5f*std::sin(e.age*22.f);
+    for(int side:{-1,1}) {
+        const float nozzle=x+side*10.4f;
+        shape(art::Needle,nozzle,y-25,4.8f,16.f+4.f*heat,Red,.69f,bank);
+        shape(art::Needle,nozzle,y-24,1.7f,10.f,Paper,.80f,bank);
+    }
+    fitArt(BlockadeWarden,art::Lancer,x+2,y+4,span,span,.43f,bank,1,Ink);
+    fitArt(BlockadeWarden,art::Lancer,x,y,span,span,1.f,bank);
+    if(e.tell.pattern!=AttackPattern::None) {
+        const auto& tell=e.tell;
+        const float charge=ease(tell.progress);
+        const auto contact=[&](float port,float forward,int ink) {
+            shape(art::Halo,x+port,y+forward,7.f+11.f*charge,6.f+7.f*charge,ink,.32f+.48f*charge);
+            line(x+port-2.8f,y+forward,x+port+2.8f,y+forward,1.f+1.4f*charge,Paper,.50f+.47f*charge);
+        };
+        if(tell.echo.count) {
+            const int hand=std::cos(tell.angle)<std::cos(tell.echo.angle)?-1:1;
+            contact(hand*11.5f,21.5f,bulletInk(tell.kind));
+            contact(-hand*11.5f,21.5f,bulletInk(tell.echo.kind));
+        } else {
+            contact(0,3.f,bulletInk(tell.kind));
+            for(int side:{-1,1}) {
+                line(x+side*3.f,y+4,x+side*11.5f,y+21.5f,1.2f,bulletInk(tell.kind),.66f*charge);
+            }
+        }
+    }
+    if(e.flash>0.f) {
+        const float hit=std::clamp(e.flash/.07f,0.f,1.f);
+        for(int side:{-1,1})
+            line(x+side*7,y+7,x+side*22,y-3,2.f,Paper,hit*.90f);
+        shape(art::Halo,x,y,26.f,15.f,0xffd8a8,hit*.59f);
     }
 }
 
@@ -1437,6 +1490,7 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     const float glow=ease(u)*.90f;
     const float x=e.pos.x,y=e.pos.y;
     const bool boss=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
+    const bool warden=e.kind==EnemyKind::Warden;
     const int pigment=bulletInk(tell.kind);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
@@ -1470,17 +1524,17 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     } else {
         const auto rays=[&](const VolleyRays& bank,float inner) {
             const float near=inner+3*(1-u);
-            const float far=inner+5+(boss?.12f*bank.speed:9.f)*u;
+            const float far=inner+5+(boss?.12f*bank.speed:warden?19.f:9.f)*u;
             for(int ray=0;ray<bank.count;++ray) {
                 const float a=bank.angleAt(ray);
                 const float dx=std::cos(a),dy=std::sin(a);
                 line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,bulletInk(bank.kind),glow);
             }
         };
-        rays(tell.primary(),boss?43.f:13.f);
-        rays(tell.echo,boss?28.f:20.f);
+        rays(tell.primary(),boss?43.f:warden?25.f:13.f);
+        rays(tell.echo,boss?28.f:warden?25.f:20.f);
     }
-    if(!boss) {
+    if(!boss && !warden) {
         shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
         shape(art::Needle,x,y,6+14*u,1.7f,pigment,glow);
     }
@@ -1891,6 +1945,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float width=g.fieldWidth, middle=width*.5f;
     const int sector=std::clamp(g.sector,1,FinalSector);
     // Warm each new asset separately before it first appears on the radio or in the street.
+    if (g.difficulty==Difficulty::Ultimate && g.sectorTime>=1.f && !artRequested[BlockadeWarden-KohakuPortrait])
+        artwork(BlockadeWarden);
     if (g.sectorTime>=MidbossTime-2.f) artwork(MidbossAirframes);
     if (g.sectorTime>=MidbossTime-1.f) artwork(midbossPilots[sector-1]);
     const auto& guardian=bossFor(sector);

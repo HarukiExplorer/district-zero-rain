@@ -91,11 +91,10 @@ struct SignalObjective {
 };
 
 enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect };
-enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss };
+enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
-// Ordered by salience when different volleys launch on the same tick.
-enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain };
+enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo };
 struct RayGrouping {
     int size{1};
     float spacing{};                     // Radians between shots within one group.

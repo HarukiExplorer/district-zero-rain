@@ -48,6 +48,8 @@ Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on t
 
 Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends fewer ships and slower shots, giving you time to find a path. Normal is the original challenge. Hard introduces extra escorts on the approach. On Savage and Ultimate, more of them sweep in from the flanks. Midbosses and district guardians also change their shot speed and the time between volleys.
 
+On Ultimate, two Blockade Wardens patrol each district. Watch for white armor with red bands. When the twin guns light up, slip through the middle of the pincer and get ready for a fan of shots from the flank. Destroying a Warden earns 650 points and a power-up.
+
 You meet two pilots in each district. In the Old Quarter, Anzu calls first from her inspection craft, Clipper. Slip between its closing fans of bullets and force her to withdraw. You can then catch up with the train before facing Hasegawa, who guards the crossing at the edge of the district.
 
 ![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)

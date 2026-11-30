@@ -69,7 +69,8 @@ music::Track legacyTrack(music::Track track, const Game& game) {
     return track;
 }
 
-enum class Priority { None, Weapon, Contact, EnemyVolley, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Finale, Result };
+enum class Priority { None, Weapon, Contact, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
+                      Warning, Radio, Critical, Finale, Result };
 
 struct Effect {
     Clip clip{ClipCount};
@@ -88,6 +89,7 @@ Effect armorContact(EnemyKind target) {
     case EnemyKind::Scout:
     case EnemyKind::Lancer:  return {ArmorRivet, Priority::Contact, .66f, .115f};
     case EnemyKind::Relay:   return {ArmorPlate, Priority::Contact, .71f, .15f};
+    case EnemyKind::Warden:  return {ArmorPlate, Priority::Contact, .73f, .17f};
     case EnemyKind::Midboss: return {ArmorBoss, Priority::Contact, .74f, .165f};
     case EnemyKind::Boss:    return {ArmorBoss, Priority::Contact, .82f, .215f};
     }
@@ -100,6 +102,7 @@ Effect enemyVolley(EnemyAttack attack, int bossSector) {
     case EnemyAttack::Needle:     return {EnemyNeedle, EnemyVolley, .54f, .18f};
     case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
+    case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
     case EnemyAttack::BossSalvo:
         if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
         if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
@@ -197,7 +200,7 @@ struct Sound::Impl {
         const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
         mixer->Play(*clips[clip], false, gain * effect.volume, bus);
         cooldowns[effect.cooldownKey()] = effect.cooldown;
-        if (effect.priority == Priority::EnemyVolley || effect.priority == Priority::HeavyVolley)
+        if (effect.priority >= Priority::EnemyVolley && effect.priority <= Priority::HeavyVolley)
             enemyVolleyCooldown = .12f;
     }
 
@@ -225,11 +228,13 @@ struct Sound::Impl {
             // Keep the alarm and its music duck for actual changes of attack.
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
-            if (effect.clip == ClipCount || !clips[effect.clip] || cooldowns[effect.cooldownKey()] > 0.f) continue;
+            if (effect.clip == ClipCount || !clips[effect.clip]) continue;
+            // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
+            if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
             if (event.kind == EventKind::EnemyShot) {
-                // Fuse simultaneous enemy volleys, with immediate release for gates and boss attacks.
+                // The Warden cuts through ordinary fire. Guardians and gate releases still take precedence.
                 if (effect.priority == Priority::EnemyVolley && enemyVolleyCooldown > 0.f) continue;
-                if (volley.clip == ClipCount || event.enemyAttack > strongest) {
+                if (effect.priority > volley.priority || (effect.priority == volley.priority && event.enemyAttack > strongest)) {
                     volley = effect;
                     strongest = event.enemyAttack;
                 }

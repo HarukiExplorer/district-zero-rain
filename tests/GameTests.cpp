@@ -1020,7 +1020,8 @@ void checkDeathbomb() {
 }
 
 void checkShotImpact() {
-    for (const auto kind : {EnemyKind::Scout, EnemyKind::Lancer, EnemyKind::Relay, EnemyKind::Midboss, EnemyKind::Boss}) {
+    for (const auto kind : {EnemyKind::Scout, EnemyKind::Lancer, EnemyKind::Relay, EnemyKind::Warden,
+                            EnemyKind::Midboss, EnemyKind::Boss}) {
         Game contact = collisionFixture();
         if (kind == EnemyKind::Boss) contact.bossPhase = 1;
         Enemy target{};

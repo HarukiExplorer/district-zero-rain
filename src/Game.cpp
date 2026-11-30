@@ -27,6 +27,7 @@ bool overlaps(Vec2 a, Vec2 b, float radius) {
 
 EnemyAttack volleyKind(EnemyKind enemy, AttackPattern pattern) {
     if (pattern == AttackPattern::Curtain) return EnemyAttack::Curtain;
+    if (enemy == EnemyKind::Warden) return EnemyAttack::WardenSalvo;
     if (enemy == EnemyKind::Boss)
         return pattern == AttackPattern::Ring ? EnemyAttack::BossSpiral : EnemyAttack::BossSalvo;
     if (pattern == AttackPattern::Ring) return EnemyAttack::Ring;
@@ -50,6 +51,7 @@ void tuneRayBank(int& count, float& spacing, float& speed, RayGrouping& group,
 
 float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley) {
     const auto tuning = difficultyTuning(difficulty);
+    if (kind == EnemyKind::Warden) return (volley % 2 == 0 ? .82f : .66f) * tuning.warningTime;
     const bool relayGate = kind == EnemyKind::Relay && sector == 4;
     const bool bossGate = kind == EnemyKind::Boss && (sector == 4 || (sector == FinalSector && phase == 3));
     if (volley % 2 == 0 && (relayGate || bossGate)) {
@@ -192,6 +194,7 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector, Difficulty
     case EnemyKind::Scout:  enemy.maxHp = 2 + sector; enemy.radius = 13.0f; break;
     case EnemyKind::Lancer: enemy.maxHp = 5 + sector * 2; enemy.radius = 17.0f; break;
     case EnemyKind::Relay:  enemy.maxHp = 10 + sector * 3; enemy.radius = 21.0f; break;
+    case EnemyKind::Warden: enemy.maxHp = 24 + sector * 4; enemy.radius = 23.0f; break;
     case EnemyKind::Boss:   enemy.maxHp = bossFor(sector).hp; enemy.radius = 41.0f; break;
     case EnemyKind::Midboss: enemy.maxHp = midbossFor(sector).hp; enemy.radius = 28.f; break;
     }
@@ -893,10 +896,14 @@ void Game::spawnFormation() {
         if (enemies.size() > waveStart + 1) enemies.pop_back();
     } else {
         const int escorts = (reinforcementRank + wave % 2) / 2;
+        const bool dispatchWarden = difficulty == Difficulty::Ultimate && wave % 4 == 1 &&
+            std::none_of(enemies.begin(), enemies.end(), [](const Enemy& enemy) { return enemy.kind == EnemyKind::Warden; });
+        const int leadFlank = dispatchWarden ? (wave / 4 % 2 == 0 ? -1 : 1) : side;
         for (int i = 0; i < escorts; ++i) {
             // A delayed pair enters from opposing flanks, behind the original formation.
-            const float flank = i == 0 ? static_cast<float>(side) : static_cast<float>(-side);
-            spawn(EnemyKind::Scout, 240.f + flank * 164.f, -164.f - 64.f * i, 8 + i);
+            const int flank = i == 0 ? leadFlank : -leadFlank;
+            const auto kind = dispatchWarden && i == 0 ? EnemyKind::Warden : EnemyKind::Scout;
+            spawn(kind, 240.f + flank * 164.f, -164.f - 64.f * i, 8 + i);
         }
     }
 }
@@ -930,6 +937,18 @@ void Game::moveEnemies(float dt) {
         } else if (e.kind == EnemyKind::Scout) {
             e.pos.y = e.origin.y + e.age * (110.0f + sector * 8.0f);
             e.pos.x = e.origin.x + fieldWidth * (27.0f / 480.0f) * std::sin(e.age * 1.2f + e.variant * 0.5f);
+        } else if (e.kind == EnemyKind::Warden) {
+            const float inward = e.origin.x < fieldWidth * .5f ? 1.f : -1.f;
+            e.retreat = withdrawing || e.age >= 6.35f;
+            if (e.retreat) {
+                e.pos.x -= inward * 108.f * dt;
+                e.pos.y -= 195.f * dt;
+            } else {
+                // Hold the high shoulder above the lancer/relay hover band (105..161).
+                const float bank = smootherUnit(e.age / 1.85f);
+                e.pos.x = e.origin.x + inward * std::min(84.f, fieldWidth * .105f) * bank;
+                e.pos.y = std::lerp(e.origin.y, 54.f, bank) + bank * 4.f * std::sin(e.age * 2.f);
+            }
         } else {
             const float hover = 105.0f + static_cast<float>(e.variant % 3) * 28.0f;
             const float exitTime = e.kind == EnemyKind::Relay ? 6.6f : 5.0f;
@@ -974,6 +993,16 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                           interval * tuning.volleyInterval, echo, 1, group};
     };
     switch (e.kind) {
+    case EnemyKind::Warden: {
+        if (n % 2 == 0) {
+            // Paired lances bracket the original aim, leaving a route between the jaws.
+            return radial(AttackPattern::Fan, BulletKind::Diamond, 4, aim - .37f, .088f, 238.f, 1.02f,
+                          {4, BulletKind::Needle, aim + .37f, .088f, 238.f});
+        }
+        // Lock a fresh, slower fan from the shoulder this patrol occupies.
+        const float flank = e.origin.x < fieldWidth * .5f ? 1.f : -1.f;
+        return radial(AttackPattern::Fan, BulletKind::Orb, 7, aim + flank * .43f, .086f, 168.f, 1.86f);
+    }
     case EnemyKind::Midboss: {
         const float side = n % 2 == 0 ? 1.f : -1.f;
         switch (sector) {
@@ -1169,7 +1198,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
     if (e.hp > 0) return;
     e.hp = 0;
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) events.push_back({EventKind::Destroy, e.pos});
-    if (e.kind == EnemyKind::Relay) {
+    if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {
         dropPower(e.pos);
     } else if ((e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) && --killsUntilPower_ == 0) {
         dropPower(e.pos);
@@ -1179,6 +1208,7 @@ void Game::damageEnemy(Enemy& e, int damage) {
     case EnemyKind::Scout: player.score += 120; break;
     case EnemyKind::Lancer: player.score += 260; break;
     case EnemyKind::Relay: player.score += 420; break;
+    case EnemyKind::Warden: player.score += 650; break;
     case EnemyKind::Midboss:
         // The pilot yields and climbs out of the district. The road resumes at the
         // same formation and the same point in its rescue-signal window.
