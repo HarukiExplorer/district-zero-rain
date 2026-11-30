@@ -35,17 +35,22 @@ public:
     float progress() const { return active() ? returnProgress_ : 1.f; }
     float shotProgress() const;
     float cameraBlend() const;
-    float flightDistance() const;
+    double flightDistance() const;
     float flightSpeed() const;
+    float thrust() const;
+    float bossVisibility() const;
+    float bossY() const;
     void begin();
     void updateDialogue(float dt);
     void beginReturn();
     void update(float dt, bool skip);
+    void updateCombat(float dt);
 
 private:
-    enum class Phase { Idle, Radio, Returning };
+    enum class Phase { Idle, Radio, Returning, Combat };
     Phase phase_{Phase::Idle};
-    float radioAge_{}; // Frozen at the last line so the return starts from the exact radio pose.
+    double radioAge_{}; // An open radio can be left on the same line indefinitely.
+    double combatAge_{};
     float returnAge_{};
     float returnProgress_{};
     float skipAt_{-1.f};

@@ -82,9 +82,15 @@ float smoothUnit(float value) {
 
 constexpr float RadioTiltTime = 1.15f;
 constexpr float RadioFlightTime = 2.20f;
-constexpr float RadioFlightDistance = 200.f;
-constexpr float EarlyCloseBrakeTime = .35f;
+constexpr float RadioCruiseSpeed = 90.f;
+constexpr float PursuitSpeed = 216.f;
+constexpr float CombatCruiseSpeed = 72.f;
+constexpr float BoostRiseTime = .95f;
+constexpr float BoostHoldTime = 2.25f;
+constexpr float BoostSettleTime = 2.4f;
 constexpr float SkippedReturnTime = .52f;
+constexpr float DistantBossY = -1050.f;
+constexpr float RadioBossY = -75.f;
 
 float smootherUnit(float t) {
     t = std::clamp(t, 0.f, 1.f);
@@ -93,10 +99,10 @@ float smootherUnit(float t) {
     return t <= .5f ? eased : 1.f-eased;
 }
 
-float radioFlightSpeed(float age) {
-    const float t = age / RadioFlightTime;
-    const float ramp = t * (1.f - t);
-    return (RadioFlightDistance / RadioFlightTime) * 30.f * ramp * ramp;
+// Exact integral of smoothUnit(seconds/duration), including its constant-speed tail.
+double rampTravel(double seconds, double duration) {
+    const double t = std::clamp(seconds / duration, 0.0, 1.0);
+    return duration * t*t*t * (1.0 - .5*t) + std::max(0.0, seconds - duration);
 }
 
 Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector) {
@@ -124,7 +130,7 @@ void BossIntro::begin() {
 }
 
 void BossIntro::updateDialogue(float dt) {
-    if (phase_ == Phase::Radio) radioAge_ = std::min(RadioFlightTime, radioAge_ + dt);
+    if (phase_ == Phase::Radio) radioAge_ += dt;
 }
 
 void BossIntro::beginReturn() {
@@ -145,28 +151,49 @@ void BossIntro::update(float dt, bool skip) {
         const float extra = 1.f - start - SkippedReturnTime / BossIntroDuration;
         returnProgress_ = u >= 1.f ? 1.f : returnProgress_ + extra * u * u;
     }
-    if (returnProgress_ >= 1.f) phase_ = Phase::Idle;
+    if (returnProgress_ >= 1.f) phase_ = Phase::Combat;
 }
 
-float BossIntro::flightDistance() const {
-    const float entry = RadioFlightDistance * smootherUnit(radioAge_ / RadioFlightTime);
-    // Integrating the coast over real seconds keeps the same ground under the
-    // craft even when the last line is closed mid-boost or the return is skipped.
-    const float u = std::min(returnAge_ / EarlyCloseBrakeTime, 1.f);
-    const float coast = u * (1.f - u*u*(1.f - .5f*u));
-    return entry + radioFlightSpeed(radioAge_) * EarlyCloseBrakeTime * coast;
+void BossIntro::updateCombat(float dt) {
+    if (phase_ == Phase::Combat) combatAge_ += dt;
+}
+
+double BossIntro::flightDistance() const {
+    const double entry = RadioCruiseSpeed * rampTravel(radioAge_, RadioFlightTime);
+    const float radioSpeed = RadioCruiseSpeed * smoothUnit(static_cast<float>(radioAge_ / RadioFlightTime));
+    const double chase = returnAge_ + combatAge_;
+    return entry + radioSpeed * chase + (PursuitSpeed - radioSpeed) * rampTravel(chase, BoostRiseTime)
+           - (PursuitSpeed - CombatCruiseSpeed) * rampTravel(combatAge_ - BoostHoldTime, BoostSettleTime);
 }
 
 float BossIntro::flightSpeed() const {
-    return radioFlightSpeed(radioAge_) * (1.f - smoothUnit(returnAge_ / EarlyCloseBrakeTime));
+    const float radioSpeed = RadioCruiseSpeed * smoothUnit(static_cast<float>(radioAge_ / RadioFlightTime));
+    const float boost = smoothUnit(static_cast<float>((returnAge_ + combatAge_) / BoostRiseTime));
+    const float settle = smoothUnit(static_cast<float>((combatAge_ - BoostHoldTime) / BoostSettleTime));
+    return std::lerp(radioSpeed, PursuitSpeed, boost) - (PursuitSpeed - CombatCruiseSpeed) * settle;
+}
+
+float BossIntro::thrust() const { return flightSpeed() / PursuitSpeed; }
+
+float BossIntro::bossVisibility() const {
+    const float age = static_cast<float>(radioAge_ + returnAge_);
+    const float sighted = smoothUnit((age - .65f) / .42f);
+    return std::lerp(sighted, 1.f, smoothUnit(returnProgress_ / .55f));
+}
+
+float BossIntro::bossY() const {
+    const float age = static_cast<float>(radioAge_ + returnAge_);
+    const float approach = smootherUnit((age - .60f) / 3.4f);
+    const float radioY = std::lerp(DistantBossY, RadioBossY, approach);
+    return std::lerp(radioY, BossHoverY, smootherUnit(returnProgress_ / .95f));
 }
 
 float BossIntro::cameraBlend() const {
-    return smootherUnit(radioAge_ / RadioTiltTime) * (1.f - smootherUnit(returnProgress_));
+    return smootherUnit(static_cast<float>(radioAge_ / RadioTiltTime)) * (1.f - smootherUnit(returnProgress_));
 }
 
 float BossIntro::shotProgress() const {
-    const float entry = .5f * smootherUnit(radioAge_ / RadioFlightTime);
+    const float entry = .5f * smootherUnit(static_cast<float>(radioAge_ / RadioFlightTime));
     return std::lerp(entry, 1.f, smootherUnit(returnProgress_));
 }
 
@@ -276,6 +303,7 @@ void Game::beginBossDialogue() {
     dialogueLine = 0;
     dialogueAge = 0.0f;
     enemies.clear();
+    enemies.push_back(makeEnemy(EnemyKind::Boss, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector));
     bullets.clear();
     shots.clear();
     powerItems.clear();
@@ -292,7 +320,6 @@ void Game::launchBoss() {
     phaseBreak = 1.9f;
     fireTimer_ = 0.0f;
     const float center = fieldWidth * 0.5f;
-    enemies.push_back(makeEnemy(EnemyKind::Boss, {center, -60.0f}, 0, sector));
     events.push_back({EventKind::BossPhase, {center, 100.0f}});
 }
 
@@ -345,7 +372,10 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::Dialogue) {
         const float readingTime = std::clamp(dt, 0.f, .25f);
-        if (!epilogue) bossIntro.updateDialogue(readingTime);
+        if (!epilogue) {
+            bossIntro.updateDialogue(readingTime);
+            enemies.front().pos.y = bossIntro.bossY();
+        }
         const auto lines = dialogueFor(scene(), story);
         const float reveal = dialogueLine < static_cast<int>(lines.size()) ?
             revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine).text) : 0.0f;
@@ -380,11 +410,7 @@ void Game::update(float dt, const Input& input) {
 
     if (bossIntro.active()) {
         bossIntro.update(std::clamp(dt, 0.f, .25f), advanceLine);
-        auto& boss = enemies.front();
-        const float arrival = smoothUnit(bossIntro.progress() / .48f);
-        boss.pos.y = boss.origin.y + (BossHoverY - boss.origin.y) * arrival;
-        // Ordinary boss flight uses this age and origin on the next combat tick.
-        boss.age = (boss.pos.y - boss.origin.y) / BossEntrySpeed;
+        enemies.front().pos.y = bossIntro.bossY();
         if (!bossIntro.active()) player.invulnerable = std::max(player.invulnerable, phaseBreak);
         return;
     }
@@ -424,12 +450,14 @@ void Game::finishFinale() {
         return;
     }
     epilogue = true;
+    bossIntro = {};
     screen = Screen::Dialogue;
     dialogueLine = 0;
     dialogueAge = 0.0f;
 }
 
 void Game::advance(float dt, const Input& input) {
+    bossIntro.updateCombat(dt);
     if (player.deathbombTime > 0.0f) {
         // Resolve contact before ships, stage boundaries or boss health can advance.
         player.deathbombTime = std::max(0.0f, player.deathbombTime - dt);
@@ -717,7 +745,7 @@ void Game::moveEnemies(float dt) {
         e.age += dt;
         e.flash = std::max(0.0f, e.flash - dt);
         if (e.kind == EnemyKind::Boss) {
-            e.pos.y = std::min(BossHoverY, e.origin.y + e.age * BossEntrySpeed);
+            e.pos.y = std::min(BossHoverY, e.pos.y + dt * BossEntrySpeed);
             const float amplitude = fieldWidth * 0.12f;
             bossDriftPhase_ += std::min(0.48f, 72.0f / amplitude) * dt;
             e.pos.x = fieldWidth * 0.5f + amplitude * std::sin(bossDriftPhase_);
