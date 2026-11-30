@@ -19,6 +19,8 @@ bool check(ma_engine& engine, const char* path, ma_uint32 flags, bool isLoop, Lo
         return false;
     ma_sound_set_looping(&sound, isLoop ? MA_TRUE : MA_FALSE);
     const unsigned rate = ma_engine_get_sample_rate(&engine);
+    const auto atRate = [rate](ma_uint64 frame) { return unsigned((frame * rate + fileRate / 2) / fileRate); };
+    const unsigned begin = atRate(expectedBegin), end = atRate(expectedEnd);
     // Deliberately cross loop boundaries within a read rather than making a
     // frame update or a Play call at the seam.
     std::vector<float> pcm(3 * fileFrames);
@@ -29,6 +31,14 @@ bool check(ma_engine& engine, const char* path, ma_uint32 flags, bool isLoop, Lo
         ma_uint64 read = 0;
         const auto request = std::min<ma_uint64>(257, pcm.size() - count);
         result = ma_data_source_read_pcm_frames(ma_sound_get_data_source(&sound), pcm.data() + count, request, &read);
+        // This first seam is in the middle of a prefetched page. A retry here
+        // would leave part of the actual device callback silent.
+        if (isLoop && begin && count < end && count + request > end && read != request) {
+            std::fprintf(stderr, "Gap at the first loop boundary: %llu of %llu frames read\n",
+                static_cast<unsigned long long>(read), static_cast<unsigned long long>(request));
+            ma_sound_uninit(&sound);
+            return false;
+        }
         count += read;
         if (result == MA_BUSY) { // The offline reader can overtake the decoder worker.
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -37,8 +47,6 @@ bool check(ma_engine& engine, const char* path, ma_uint32 flags, bool isLoop, Lo
         if (result != MA_SUCCESS || !read) break;
     }
     ma_sound_uninit(&sound);
-    const auto atRate = [rate](ma_uint64 frame) { return unsigned((frame * rate + fileRate / 2) / fileRate); };
-    const unsigned begin = atRate(expectedBegin), end = atRate(expectedEnd);
     if ((result != MA_SUCCESS && result != MA_AT_END) || count != (isLoop ? pcm.size() : atRate(fileFrames))) {
         std::fprintf(stderr, "Read result %d, frames %llu, looping %d, marks %llu..%llu at %u Hz\n",
             int(result), static_cast<unsigned long long>(count), int(isLoop),

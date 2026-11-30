@@ -40,6 +40,20 @@ inline ma_result OpenMusicVoice(ma_engine* engine, const char* path, ma_uint32 f
         ma_sound_uninit(sound);
         return ma_sound_init_from_file(engine, path, flags | MA_SOUND_FLAG_LOOPING, group, nullptr, sound);
     }
+    if (flags & MA_SOUND_FLAG_STREAM) {
+        // The stream's decoder has already wrapped *inside* its prefetched
+        // pages. A second seek from the outer reader at loopEnd discards
+        // those pages and returns MA_BUSY in the middle of the audio callback.
+        // Only this inactive voice changes dispatch tables. Native read,
+        // explicit seek, stop and cleanup retain the same callbacks.
+        auto* stream = static_cast<ma_data_source_base*>(ma_sound_get_data_source(sound));
+        static const auto pagedLoop = [native = *stream->vtable] {
+            auto table = native;
+            table.flags |= MA_DATA_SOURCE_SELF_MANAGED_RANGE_AND_LOOP_POINT;
+            return table;
+        }();
+        stream->vtable = &pagedLoop;
+    }
     return MA_SUCCESS;
 }
 
