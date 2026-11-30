@@ -42,6 +42,18 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 | --- | --- |
 | [![Green P cores fall between volleys over the Spire Network. The right panel shows the weapon at full power.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
 
+### Reading the Guardians
+
+| Pilot | What to watch for |
+| --- | --- |
+| Hasegawa · Hound | The crossing bell sounds and striped barriers mark two tracks. Move sideways off the first track and watch where the second one falls. |
+| Tsubame · Raven | One wing fires, then the other. The feathers sweep in from the side and bend into a dive. Follow the lit curve to see where they will descend. |
+| Saku · Reverb | Three relay stations answer in turn. Each ring has a break you can fly through. In phase two the return signal shifts the next opening a little farther across the field. |
+| Tomoe · Undertow | Watermarks light up on the bank. Move up or down between the marks as shots sweep across the screen, then read the height of the returning surge on the opposite bank. |
+| Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. From phase two onward, look for the opening in the seal that blooms there afterward. |
+
+Each full HP bar belongs to one phase. Empty it and the next bar fills before the guardian resumes firing. At P3/3, emptying the bar defeats the guardian.
+
 ## How to Play
 
 Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, select a difficulty, then pick your pilot and take off. You can steer and fire as the first district's name appears.
