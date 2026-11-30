@@ -332,7 +332,7 @@ void Game::enterSector(int number) {
     withdrawing = false;
     sectorTime = 0.0f;
     bossPhase = 0;
-    phaseBreak = bossPhaseTime_ = bossDriftPhase_ = 0.0f;
+    phaseBreak = bossDriftPhase_ = 0.0f;
     finale = nextBlast_ = 0.0f;
     bossIntro = {};
     epilogue = false;
@@ -564,20 +564,20 @@ void Game::advance(float dt, const Input& input) {
     player.firing = input.fire;
     const float length = std::max(1.0f, std::hypot(input.moveX, input.moveY));
     const float travel = dt * (input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed);
+    const Vec2 playerStart = player.pos;
     player.pos.x = clampPlayerX(player.pos.x + input.moveX / length * travel, fieldWidth);
     player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel, 14.0f, FieldHeight - 15.0f);
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
     if (input.fire && fireTimer_ <= 0.0f) {
         firePlayerVolley();
     }
-    if (bossPhase > 0 && phaseBreak == 0.0f) bossPhaseTime_ += dt;
     moveEnemies(dt);
     for (auto& bomb : bombsInFlight) advanceBomb(bomb, dt);
     std::erase_if(bombsInFlight, [](const BombAttack& b) {
         return b.age >= b.strikes[b.count - 1].delay + BombAfterglow;
     });
     updateShots(dt);
-    if (screen == Screen::Playing) updateThreats(dt);
+    if (screen == Screen::Playing) updateThreats(dt, playerStart);
     if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
         updateSignal(dt);
         updatePowerItems(dt);
@@ -834,7 +834,9 @@ void Game::moveEnemies(float dt) {
             continue;
         }
         e.shotTimer -= dt;
-        const float duration = sector == 4 && e.kind == EnemyKind::Relay ? 0.8f :
+        const bool bossGate = e.kind == EnemyKind::Boss && e.volley % 2 == 0 &&
+                              (sector == 4 || (sector == FinalSector && bossPhase == 3));
+        const float duration = bossGate ? (sector == FinalSector ? .84f : .7f) : sector == 4 && e.kind == EnemyKind::Relay ? 0.8f :
                                e.kind == EnemyKind::Boss ? (bossPhase == 2 ? 0.4f : 0.65f) :
                                (e.kind == EnemyKind::Scout ? 0.4f : 0.55f);
         if (e.shotTimer <= duration) {
@@ -854,8 +856,8 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
     const int n = e.volley;
     const float aim = std::atan2(player.pos.y - e.pos.y, player.pos.x - e.pos.x);
     auto radial = [&](AttackPattern pattern, BulletKind kind, int count, float angle, float spacing, float speed, float interval,
-                      VolleyRays echo = {}) {
-        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed, interval, echo};
+                      VolleyRays echo = {}, RayGrouping group = {}) {
+        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed, interval, echo, 1, group};
     };
     switch (e.kind) {
     case EnemyKind::Scout:
@@ -878,7 +880,7 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             const float target = openingGate ? player.pos.x : player.pos.x + sideStep;
             const float gate = std::clamp(target, halfGap, fieldWidth - halfGap);
             return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gate,
-                    halfGap, 0.0f, duration, openingGate ? 133.0f : 148.0f, 1.85f, {}, 1};
+                    halfGap, 0.0f, duration, openingGate ? 300.f : 565.f, 1.85f, {}, 1};
         }
         const int count = 10 + sector * 4;
         const float twist = n * 0.24f;
@@ -888,57 +890,73 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
     }
     case EnemyKind::Boss:
         if (sector == 1) {
-            // The checker locks its searchlight on the pilot, then sweeps one lane across.
-            const float sweep = n % 3 == 0 ? 0.0f : (n % 3 == 1 ? 0.20f : -0.20f);
-            return radial(AttackPattern::Fan, BulletKind::Needle, 7, aim + sweep, 0.15f, 158.0f,
-                          n % 3 == 2 ? 1.38f : 0.92f);
+            // A single searchlight fan teaches the aim lock. Its two replies rake either side in triplets.
+            if (n % 3 == 0)
+                return radial(AttackPattern::Fan, BulletKind::Needle, 7, aim, .16f, 190.f, 1.00f);
+            const float sweep = n % 3 == 1 ? .25f : -.25f;
+            return radial(AttackPattern::Fan, BulletKind::Needle, 9, aim + sweep, .135f, 248.f,
+                          n % 3 == 2 ? 1.30f : .90f, {}, {3, .062f});
         }
         if (sector == 2) {
             // Two wing banks rake opposite sides of the railway at different speeds.
-            const float bank = n % 2 == 0 ? 0.35f : -0.35f;
-            return radial(AttackPattern::Fan, BulletKind::Diamond, 6, aim + bank, 0.14f, 184.0f, 1.02f,
-                          {6, BulletKind::Needle, aim - bank, 0.14f, 138.0f});
+            const float bank = n % 2 == 0 ? .42f : -.42f;
+            const RayGrouping feathers = n % 3 == 0 ? RayGrouping{} : RayGrouping{2, .055f};
+            return radial(AttackPattern::Fan, BulletKind::Diamond, 8, aim + bank, .14f, 260.f, 1.04f,
+                          {8, BulletKind::Needle, aim - bank, .135f, 170.f, feathers}, feathers);
         }
         if (sector == 3) {
             // Broadcast a rotating ring. The second phase sends back a slower counter-rotating echo.
-            const float twist = n * 0.21f;
+            const float twist = n * .19f;
+            const RayGrouping pulse = n % 4 == 0 ? RayGrouping{} : RayGrouping{3, .061f};
             const VolleyRays echo = bossPhase == 2 ?
-                VolleyRays{10, BulletKind::Diamond, -twist + 0.18f, Tau / 10, 98.0f} : VolleyRays{};
-            return radial(AttackPattern::Ring, BulletKind::Orb, 18, twist, Tau / 18, 139.0f,
-                          bossPhase == 2 ? 0.80f : 1.02f, echo);
+                VolleyRays{15, BulletKind::Diamond, -twist + .18f, Tau / 15, 122.f, pulse} : VolleyRays{};
+            return radial(AttackPattern::Ring, BulletKind::Orb, 24, twist, Tau / 24, 194.f,
+                          bossPhase == 2 ? .77f : 1.02f, echo, pulse);
         }
         if (sector == 4) {
             // The sluice alternates marked gates with a pressure burst while the player crosses.
             if (n % 2 == 1)
-                return radial(AttackPattern::Fan, BulletKind::Orb, bossPhase == 2 ? 11 : 7,
-                              aim, 0.17f, 152.0f, 1.30f);
+                return radial(AttackPattern::Fan, BulletKind::Orb, bossPhase == 2 ? 15 : 9,
+                              aim, .14f, bossPhase == 2 ? 236.f : 199.f, 1.42f, {}, {3, .055f});
             const float halfGap = std::min(bossPhase == 2 ? 69.f : 85.f, fieldWidth * 0.35f);
-            const float offset = n == 0 ? 0.0f : (n % 4 == 0 ? -72.0f : 72.0f);
+            const float offset = n == 0 ? 0.f : (n % 4 == 0 ? -112.f : 112.f);
             const float gate = std::clamp(player.pos.x + offset, halfGap, fieldWidth - halfGap);
             return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0, gate, halfGap, 0,
-                    duration, bossPhase == 2 ? 165.f : 145.f, 1.35f, {}, bossPhase};
+                    duration, bossPhase == 2 ? 1370.f : 810.f, 1.55f, {}, bossPhase};
         }
         if (bossPhase == 1) {
             const float interval = n % 4 == 3 ? 1.08f : 0.68f;
             if (n % 2 == 0)
-                return radial(AttackPattern::Fan, BulletKind::Needle, 9, aim, 0.15f, 183.0f, interval,
-                              {6, BulletKind::Orb, aim, 0.23f, 126.0f});
-            return radial(AttackPattern::Fan, BulletKind::Orb, 14, Pi * 0.5f, 0.16f, 147.0f, interval,
-                          {7, BulletKind::Diamond, Pi * 0.5f, 0.27f, 108.0f});
+                return radial(AttackPattern::Fan, BulletKind::Needle, 12, aim, .125f, 229.f, interval,
+                              {8, BulletKind::Orb, aim, .19f, 142.f});
+            return radial(AttackPattern::Fan, BulletKind::Orb, 18, Pi * .5f, .123f, 188.f, interval,
+                          {10, BulletKind::Diamond, Pi * .5f, .20f, 119.f, {2, .075f}}, {3, .048f});
         }
         if (bossPhase == 2) {
             // A fast clockwise spiral crosses a slower counter-clockwise spiral.
-            const float twist = 0.13f * n;
-            return radial(AttackPattern::Ring, BulletKind::Diamond, 20, twist, Tau / 20.0f, 151.0f,
+            const float twist = .116f * n;
+            const RayGrouping outer = n % 8 == 0 ? RayGrouping{} : RayGrouping{4, .052f};
+            const RayGrouping inner = n % 8 == 0 ? RayGrouping{} : RayGrouping{3, .074f};
+            return radial(AttackPattern::Ring, BulletKind::Diamond, 32, twist, Tau / 32.f, 199.f,
                           n % 8 == 7 ? 1.0f : 0.46f,
-                          {16, BulletKind::Orb, -twist + 0.19f, Tau / 16.0f, 108.0f});
+                          {21, BulletKind::Orb, -twist + .19f, Tau / 21.f, 128.f, inner}, outer);
         }
-        if (n % 2 != 0)
-            return radial(AttackPattern::Fan, BulletKind::Needle, 9, aim, 0.16f, 182.0f, 1.0f,
-                          {13, BulletKind::Orb, Pi * 0.5f, 0.19f, 122.0f});
-        const float gateX = fieldWidth * 0.5f + std::min(190.0f, fieldWidth * 0.18f) * std::sin(bossPhaseTime_ * 0.42f);
-        return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * 0.5f, 0.0f, gateX, 64.0f, 0.0f,
-                duration, 158.0f, 1.10f, {}, 2};
+        if (n % 2 != 0) {
+            // Two curtains of raked feathers lean past one another between gates.
+            // Both banks leave the centre open; the slower bank stays on screen into the next cycle.
+            const float lean = n % 4 == 1 ? .09f : -.09f;
+            return radial(AttackPattern::Fan, BulletKind::Needle, 32, aim + lean, .068f, 229.f, 1.20f,
+                          {40, BulletKind::Orb, aim - lean, .065f, 103.f, {4, .019f, .42f}}, {4, .021f, .42f});
+        }
+        const float halfGap = std::min(64.f, fieldWidth * .35f);
+        // Alternate the dodge across the pilot's course. At the rim the open side always wins.
+        float shift = n % 4 == 0 ? 124.f : -124.f;
+        const float aimX = player.pos.x + shift;
+        if ((aimX < halfGap || aimX > fieldWidth - halfGap) &&
+            std::abs(player.pos.x - shift - fieldWidth * .5f) < std::abs(aimX - fieldWidth * .5f)) shift = -shift;
+        const float gateX = std::clamp(player.pos.x + shift, halfGap, fieldWidth - halfGap);
+        return {AttackPattern::Curtain, BulletKind::Diamond, 0, Pi * .5f, 0.f, gateX, halfGap, 0.f,
+                duration, 2280.f, 1.23f, {}, 2};
     }
     return {};
 }
@@ -953,8 +971,8 @@ void Game::fireVolley(Enemy& e) {
         for (int row = 0; row < attack.curtainRows; ++row) {
             const float y = -8.0f - row * 10.0f;
             const float speed = attack.speed * (row == 0 ? 1.0f : 0.84f);
-            for (float x = 8.0f + row * 10.0f; x < fieldWidth; x += 20.0f) {
-                if (std::abs(x - attack.gateX) >= attack.gateHalfWidth)
+            for (float x = AttackTell::curtainFirstX(row); x < fieldWidth; x += AttackTell::CurtainPitch) {
+                if (attack.curtainFiresAt(x))
                     bullets.push_back({{x, y}, {0.0f, speed}, attack.kind, 4.0f});
             }
         }
@@ -988,11 +1006,10 @@ void Game::damageEnemy(Enemy& e, int damage) {
             ++bossPhase;
             player.resetGrazeChain();
             phaseBreak = 1.65f;
-            bossPhaseTime_ = 0.0f;
             e.volley = 0;
             e.tell = {};
             bossDischarge = {};
-            e.shotTimer = 0.7f;
+            e.shotTimer = sector == FinalSector && bossPhase == 3 ? .84f : .7f;
             bullets.clear();
             player.score += 1500;
             dropPower(e.pos);
@@ -1051,18 +1068,29 @@ void Game::updateShots(float dt) {
     std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0; });
 }
 
-void Game::updateThreats(float dt) {
-    std::erase_if(bullets, [&](EnemyBullet& b) {
+void Game::updateThreats(float dt, Vec2 playerStart) {
+    const Vec2 travel{player.pos.x - playerStart.x, player.pos.y - playerStart.y};
+    const auto passesWithin = [&](const EnemyBullet& bullet, float playerRadius) {
+        const float radius = playerRadius + bullet.radius;
+        const Vec2 end{bullet.pos.x - player.pos.x, bullet.pos.y - player.pos.y};
+        const Vec2 step{bullet.velocity.x * dt - travel.x, bullet.velocity.y * dt - travel.y};
+        if (std::abs(end.x) > radius + std::abs(step.x) || std::abs(end.y) > radius + std::abs(step.y)) return false;
+        // Trace both moving centres over this simulation step, including a fast diagonal graze.
+        const float length2 = step.x * step.x + step.y * step.y;
+        const float t = length2 > 0.f ? std::clamp((end.x * step.x + end.y * step.y) / length2, 0.f, 1.f) : 0.f;
+        const Vec2 closest{end.x - t * step.x, end.y - t * step.y};
+        return closest.x * closest.x + closest.y * closest.y <= radius * radius;
+    };
+    const bool vulnerable = player.invulnerable == 0.f;
+    bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
+        return overlaps(e.pos, player.pos, e.radius + PlayerHitRadius);
+    });
+    for (auto& b : bullets) {
         b.pos.x += b.velocity.x * dt;
         b.pos.y += b.velocity.y * dt;
-        return outside(b.pos, 20.0f, fieldWidth);
-    });
-    if (player.invulnerable > 0.0f) return;
-    const auto hitsPlayer = [&](const auto& object) {
-        return overlaps(object.pos, player.pos, object.radius + PlayerHitRadius);
-    };
-    if (std::any_of(bullets.begin(), bullets.end(), hitsPlayer) ||
-        std::any_of(enemies.begin(), enemies.end(), hitsPlayer)) {
+        if (vulnerable && !hit && passesWithin(b, PlayerHitRadius)) hit = true;
+    }
+    if (hit) {
         player.resetGrazeChain();
         if (player.bombs > 0) {
             player.deathbombTime = DeathbombWindow;
@@ -1070,10 +1098,9 @@ void Game::updateThreats(float dt) {
         } else {
             hurtPlayer();
         }
-        return;
-    }
-    for (auto& b : bullets) {
-        if (!b.grazed && overlaps(b.pos, player.pos, b.radius + PlayerGrazeRadius)) {
+    } else if (vulnerable) {
+        for (auto& b : bullets) {
+            if (b.grazed || !passesWithin(b, PlayerGrazeRadius)) continue;
             b.grazed = true;
             const int previous = player.grazeMultiplier();
             ++player.grazes;
@@ -1086,6 +1113,8 @@ void Game::updateThreats(float dt) {
             if (multiplier > previous) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
         }
     }
+    // The leading row can cross a bottom-edge pilot and leave the field in the same tick.
+    std::erase_if(bullets, [&](const auto& b) { return outside(b.pos, 20.f, fieldWidth); });
 }
 
 void Game::hurtPlayer() {

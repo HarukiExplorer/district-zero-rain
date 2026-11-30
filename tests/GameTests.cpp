@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
+#include "BossPatternTests.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -170,16 +171,24 @@ void checkStoryBranches() {
             const auto& boss=bossFor(sector);
             require(!boss.pilotName.empty() && boss.pilotName!=boss.name,
                     "An enemy transmission still identifies the airframe as its speaker");
+            require(lines.size() >= 3, "A boss encounter lost its challenge or reply");
             for (const auto pilot : {Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
-                bool heardPilot=false;
-                for (int n=0; n<static_cast<int>(lines.size()); ++n) {
-                    const auto actual=pilotDialogueLine(sector,routes[i],pilot,n);
-                    if (bossSpeakerSector(actual.speaker)==0) continue;
-                    require(bossSpeakerSector(actual.speaker)==sector && speakerName(actual.speaker)==boss.pilotName,
+                const auto first = pilotDialogueLine(sector, routes[i], pilot, 0);
+                const auto reply = pilotDialogueLine(sector, routes[i], pilot, 1);
+                const auto last = pilotDialogueLine(sector, routes[i], pilot, static_cast<int>(lines.size()) - 1);
+                require(bossSpeakerSector(first.speaker) == sector &&
+                        first.text.find(boss.pilotName) != std::string_view::npos &&
+                        first.text.find(boss.name) != std::string_view::npos,
+                        "The opening transmission did not identify the approaching pilot and craft");
+                require(speakerName(reply.speaker) == pilotInfo(pilot).name && !reply.text.empty(),
+                        "The pilot at the controls did not answer the approaching boss");
+                require(last.speaker == first.speaker, "The opposing pilot did not close the channel before combat");
+                for (int n = 0; n < static_cast<int>(lines.size()); ++n) {
+                    const auto actual = pilotDialogueLine(sector, routes[i], pilot, n);
+                    if (bossSpeakerSector(actual.speaker) == 0) continue;
+                    require(bossSpeakerSector(actual.speaker) == sector && speakerName(actual.speaker) == boss.pilotName,
                             "Radio connected the wrong enemy pilot to the district's craft");
-                    heardPilot=true;
                 }
-                require(heardPilot, "The district pilot did not speak before its encounter");
             }
         }
         for (std::size_t j = 0; j < i; ++j) {
@@ -1720,6 +1729,7 @@ int main() {
         checkResize();
         checkOpeningPace();
         checkEnemyAttackCues();
+        neon::boss_pattern_tests::check();
         checkStoryBranches();
         checkSignalRoute(FieldWidth, {});
         checkSignalRoute(480.0f, {true, false});
