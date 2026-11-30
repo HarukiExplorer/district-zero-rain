@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "CampaignDialogue.hpp"
+#include "BossPatternTests.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -1728,6 +1729,7 @@ int main() {
         checkResize();
         checkOpeningPace();
         checkEnemyAttackCues();
+        neon::boss_pattern_tests::check();
         checkStoryBranches();
         checkSignalRoute(FieldWidth, {});
         checkSignalRoute(480.0f, {true, false});

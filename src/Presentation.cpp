@@ -1351,6 +1351,13 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
         const float strength=.46f+.51f*ease(u);
+        // Sparse firing contacts stay above the action. Their descending tips accelerate as the rails charge.
+        const float tipY=38.f+25.f*u*u;
+        for (float xx=AttackTell::curtainFirstX(0);xx<width;xx+=4.f*AttackTell::CurtainPitch) {
+            if (!tell.curtainFiresAt(xx)) continue;
+            line(xx,36.f,xx,tipY,1.1f,pigment,strength*.55f);
+            shape(art::Needle,xx,tipY,6.f+4.f*u,2.f,pigment,strength,Pi*.5f);
+        }
         for (int side:{-1,1}) {
             const float mark=tell.gateX+side*gap;
             if (mark<=0.f || mark>=width) continue;
@@ -1960,8 +1967,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const float halo=(orb?5.9f:5.2f)*r;
         shape(art::Halo,x,y,halo,halo,pigment,.52f);
         if(!orb) {
-            const float tail=gem?11.f:15.f;
-            shape(art::Needle,x-dx*tail*.44f,y-dy*tail*.44f,r*1.55f,tail+4,pigment,.51f,angle-Pi*.5f);
+            // A fast sluice row travels up to 76 world units per frame at 30 Hz.
+            // Carry its last 1/30 s in a narrow amber wake, leaving the diamond as the collision core.
+            const float tail=gem?std::clamp(b.velocity.y/30.f,11.f,76.f):15.f;
+            shape(art::Needle,x-dx*tail*.50f,y-dy*tail*.50f,r*1.55f,tail+4,pigment,.51f,angle-Pi*.5f);
         }
         const auto form=orb?art::Disc:gem?art::Gem:art::Needle;
         const float a=gem?angle+.32f:angle-Pi*.5f;

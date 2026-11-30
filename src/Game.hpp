@@ -90,11 +90,23 @@ enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
 // Ordered by salience when different volleys launch on the same tick.
 enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain };
+struct RayGrouping {
+    int size{1};
+    float spacing{};                     // Radians between shots within one group.
+    float centreGap{};                   // Extra angular opening between the two middle groups.
+};
 struct VolleyRays {
     int count{};
     BulletKind kind{};
     float angle{}, spacing{}, speed{};
-    float angleAt(int ray) const { return angle + (ray - (count - 1) * .5f) * spacing; }
+    RayGrouping group{};
+    float angleAt(int ray) const {
+        const float split = (ray < count / 2 ? -.5f : .5f) * group.centreGap;
+        const float base = angle + (ray - (count - 1) * .5f) * spacing + split;
+        if (group.size <= 1) return base;
+        const float offset = ray % group.size - (group.size - 1) * .5f;
+        return base + offset * (group.spacing - spacing);
+    }
 };
 struct AttackTell {
     AttackPattern pattern{AttackPattern::None};
@@ -106,7 +118,14 @@ struct AttackTell {
     float speed{}, interval{};           // Projectile speed and time to the next volley.
     VolleyRays echo{};                   // Second set of rays, locked at the same time.
     int curtainRows{1};                  // Each row leaves the advertised gate open.
-    VolleyRays primary() const { return {count, kind, angle, spacing, speed}; }
+    RayGrouping group{};
+    VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
+    static constexpr float CurtainPitch = 20.f;
+    static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
+    bool curtainFiresAt(float x) const {
+        const float offset = x - gateX;
+        return offset <= -gateHalfWidth || offset >= gateHalfWidth;
+    }
     void refitWidth(float ratio);
 };
 struct BossDischarge {
@@ -223,7 +242,7 @@ private:
     int formation_{};
     int killsUntilPower_{1};
     int volleysUntilSupport_{};
-    float nextFormation_{}, fireTimer_{}, bossPhaseTime_{}, bossDriftPhase_{}, nextBlast_{};
+    float nextFormation_{}, fireTimer_{}, bossDriftPhase_{}, nextBlast_{};
     float signalGrace_{};
 
     void startRun(int number, bool isPractice);
@@ -241,7 +260,7 @@ private:
     void firePlayerVolley();
     void dropPower(Vec2 position);
     void updatePowerItems(float dt);
-    void updateThreats(float dt);
+    void updateThreats(float dt, Vec2 playerStart);
     void updateSignal(float dt);
     void hurtPlayer();
     void useBomb();
