@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Difficulty.hpp"
+#include "BossBarrage.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 
@@ -64,7 +64,6 @@ private:
     float skipAt_{-1.f};
 };
 
-struct Vec2 { float x{}, y{}; };
 
 inline constexpr float BombGuardRadius = 72.f;
 inline constexpr float BombAfterglow = .36f;
@@ -93,9 +92,8 @@ struct SignalObjective {
 
 enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect };
 enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
-enum class BulletKind { Needle, Orb, Diamond };
-enum class AttackPattern { None, Fan, Ring, Curtain };
-enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo };
+enum class AttackPattern { None, Fan, Ring, Curtain, Signature };
+enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo, Signature };
 struct RayGrouping {
     int size{1};
     float spacing{};                     // Radians between shots within one group.
@@ -125,6 +123,7 @@ struct AttackTell {
     VolleyRays echo{};                   // Second set of rays, locked at the same time.
     int curtainRows{1};                  // Each row leaves the advertised gate open.
     RayGrouping group{};
+    SignaturePlan signature{};
     VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
@@ -137,12 +136,13 @@ struct AttackTell {
 struct BossDischarge {
     AttackTell attack{};
     float firedAt{};
+    int beat{};
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
-                       ShieldDeflect, MenuMove, MenuConfirm, MenuBack };
+                       ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -182,6 +182,9 @@ struct Enemy {
     bool retreat{};
     AttackTell tell{};
     bool impactSent{};
+    SignaturePlan sequence{};
+    float sequenceAge{};
+    int nextBeat{};
 };
 
 struct EnemyBullet {
@@ -189,6 +192,9 @@ struct EnemyBullet {
     BulletKind kind{};
     float radius{};
     bool grazed{};
+    BossSignature signature{};
+    Vec2 acceleration{}, travel{};
+    float curveTime{};
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -274,6 +280,7 @@ private:
     void moveEnemies(float dt);
     AttackTell planVolley(const Enemy& enemy, float duration);
     void fireVolley(Enemy& enemy);
+    void fireSignatureBeat(const SignaturePlan& plan, int beat);
     void updateShots(float dt);
     void firePlayerVolley();
     void dropPower(Vec2 position);

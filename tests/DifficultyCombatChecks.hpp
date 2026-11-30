@@ -164,7 +164,7 @@ inline void check() {
     }
 
     for (Difficulty difficulty : allDifficulties) {
-        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 3, 1, 480.f);
+        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 3, 3, 480.f);
         for (int frame = 0; frame < 100 && grouped.enemies.front().tell.pattern == AttackPattern::None; ++frame)
             grouped.update(tick, {});
         const auto& fan = grouped.enemies.front().tell;

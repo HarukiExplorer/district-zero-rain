@@ -1,0 +1,172 @@
+#pragma once
+
+#include "Difficulty.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace neon {
+
+struct Vec2 { float x{}, y{}; };
+enum class BulletKind { Needle, Orb, Diamond };
+enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal };
+
+// Acceleration ends at the bend. A warning can therefore sample the entire
+// flight, including the straight descent after a Raven feather has turned.
+struct BarragePath {
+    Vec2 origin{}, velocity{}, acceleration{};
+    float curveTime{};
+    BulletKind kind{};
+
+    Vec2 pointAt(float time) const {
+        const float bend = std::min(time, curveTime);
+        const float weight = bend * (time - .5f * bend);
+        return {origin.x + velocity.x * time + acceleration.x * weight,
+                origin.y + velocity.y * time + acceleration.y * weight};
+    }
+};
+
+struct SignaturePlan {
+    BossSignature kind{};
+    int beats{}, phase{}, side{1};
+    float width{}, height{};
+    Vec2 focus{};
+    Difficulty difficulty{Difficulty::Normal};
+
+    float delay(int beat) const {
+        switch (kind) {
+        case BossSignature::Crossing: return beat * .53f;
+        case BossSignature::WingDive: return beat * .49f;
+        case BossSignature::RelayEcho: return phase == 1 ? beat * .43f : beat == 1 ? .28f : beat * .46f;
+        case BossSignature::Counterflow: return beat * (phase == 1 ? .56f : .73f);
+        case BossSignature::Seal: return beat < 2 ? beat * .39f : .94f + (beat - 2) * .49f;
+        default: return 0.f;
+        }
+    }
+    float trainHalfWidth() const { return std::min(width * .09f, 23.f + 2.f * int(difficulty)); }
+    float gateHalfHeight() const { return 48.f * difficultyTuning(difficulty).gateWidth; }
+    float gateY(int beat) const {
+        const float shift = phase == 1 || beat == 0 ? 0.f : 55.f * side;
+        const float gap = gateHalfHeight();
+        return std::clamp(focus.y + shift, gap + 6.f, height - gap - 6.f);
+    }
+    Vec2 anchor(int beat) const {
+        const float bank = (beat == 0 ? 1.f : -1.f) * side;
+        switch (kind) {
+        case BossSignature::Crossing: {
+            const float margin = std::min(width * .45f, trainHalfWidth() + 5.f);
+            return {std::clamp(focus.x + beat * side * std::min(91.f, width * .2f), margin, width-margin), 5.f};
+        }
+        case BossSignature::WingDive: return {width * (.5f - .43f * bank), 96.f + beat * 18.f};
+        case BossSignature::RelayEcho:
+            return {width * (.5f + (beat-1) * side * .28f), beat == 1 ? 110.f : 166.f};
+        case BossSignature::Counterflow: return {bank > 0.f ? 5.f : width-5.f, gateY(beat)};
+        case BossSignature::Seal:
+            if (beat >= 2) return focus;
+            return {std::clamp(focus.x - bank * std::min(width * .37f, 190.f), width*.05f, width*.95f),
+                    std::max(43.f, focus.y - 260.f + beat * 25.f)};
+        default: return {};
+        }
+    }
+    Vec2 echoTarget(int beat) const {
+        if (phase == 1) return focus;
+        // The returning signal steps towards the open half of the street in two
+        // walkable hops. Don't keep aiming at the pilot once the call is shown.
+        const float inward = focus.x < width*.5f ? 1.f : -1.f;
+        const float walk = std::min(57.f, width*.115f);
+        return {focus.x + beat*walk*inward, focus.y};
+    }
+    float openAngle(int beat) const {
+        if (kind == BossSignature::Seal) return 1.5707963f + (beat == 2 ? -.35f : .35f) * side;
+        const auto center = anchor(beat), target = echoTarget(beat);
+        return std::atan2(target.y - center.y, target.x - center.x);
+    }
+    float openHalfAngle(int beat) const {
+        const float scale = difficultyTuning(difficulty).gateWidth;
+        if (kind == BossSignature::Seal) return .60f*scale;
+        const auto p = echoTarget(beat), a = anchor(beat);
+        const float distance = std::hypot(a.x-p.x, a.y-p.y);
+        // Give a nearby receiver physical clearance from both gap edges.
+        const float nearGap = std::asin(std::min(.97f, 18.f/std::max(1.f,distance)));
+        return std::max(nearGap, phase == 1 ? .42f*scale : std::atan2(45.f*scale,std::max(1.f,distance)));
+    }
+    float waterPitch() const { return 21.f / difficultyTuning(difficulty).rayCount; }
+    int upperRows(int beat) const { return 1 + int((gateY(beat) - gateHalfHeight() - 6.f) / waterPitch()); }
+    int count(int beat) const {
+        const int rank = int(difficulty);
+        switch (kind) {
+        case BossSignature::Crossing: return 3 * (4 + rank);
+        case BossSignature::WingDive: return 9 + 2*rank;
+        case BossSignature::RelayEcho: return 19 + 4*rank + 2*(phase-1);
+        case BossSignature::Counterflow:
+            return upperRows(beat) + 1 + int((height - 6.f - gateY(beat) - gateHalfHeight()) / waterPitch());
+        case BossSignature::Seal: return beat < 2 ? 5*(5+rank+2*phase) : 20 + 4*rank + (beat-2)*5;
+        default: return 0;
+        }
+    }
+    BarragePath path(int beat, int ray) const {
+        constexpr float tau = 6.2831853f;
+        const auto center = anchor(beat);
+        const int total = count(beat);
+        const float speed = difficultyTuning(difficulty).bulletSpeed;
+        if (kind == BossSignature::Crossing) {
+            const float lane = 2.f * (ray % (total/3)) / (total/3 - 1) - 1.f;
+            return {{center.x + lane*trainHalfWidth(), center.y - 10.f*(ray/(total/3))},
+                    {0.f, (440.f + beat*65.f)*speed}, {}, 0.f, beat == 0 ? BulletKind::Diamond : BulletKind::Needle};
+        }
+        if (kind == BossSignature::WingDive) {
+            const float lane = 2.f * ray/(total-1) - 1.f;
+            const float bank = center.x < width*.5f ? 1.f : -1.f;
+            const float bend = .68f/speed;
+            const float endX = width * (.5f + .09f*bank + .16f*lane);
+            const Vec2 exit{(lane*78.f - bank*33.f)*speed, (332.f + 18.f*(1.f-std::abs(lane)))*speed};
+            const Vec2 start{2.f*(endX-center.x)/bend - exit.x, (57.f + 20.f*std::abs(lane))*speed};
+            return {center, start, {(exit.x-start.x)/bend, (exit.y-start.y)/bend}, bend,
+                    beat ? BulletKind::Needle : BulletKind::Diamond};
+        }
+        if (kind == BossSignature::RelayEcho || (kind == BossSignature::Seal && beat >= 2)) {
+            const float gap = openHalfAngle(beat);
+            const float angle = openAngle(beat) + gap + ray*(tau-2.f*gap)/(total-1);
+            float pace = kind == BossSignature::Seal ? 183.f + 34.f*(beat-2) : 168.f + 18.f*beat;
+            if (kind == BossSignature::RelayEcho && phase == 2) {
+                const auto target = echoTarget(beat);
+                // Return to the listening point on the announced rhythm even if
+                // one transmitter is much further away on a wide playfield.
+                pace = std::clamp((std::hypot(target.x-center.x,target.y-center.y)-17.f)/1.75f, 110.f, 850.f);
+            }
+            pace *= speed;
+            const Vec2 radial{std::cos(angle),std::sin(angle)};
+            return {{center.x + 17.f*radial.x, center.y + 17.f*radial.y}, {radial.x*pace, radial.y*pace}, {}, 0.f,
+                    beat % 2 ? BulletKind::Diamond : BulletKind::Orb};
+        }
+        if (kind == BossSignature::Counterflow) {
+            const int upper = upperRows(beat);
+            const float y = ray < upper ? gateY(beat)-gateHalfHeight()-ray*waterPitch() :
+                                          gateY(beat)+gateHalfHeight()+(ray-upper)*waterPitch();
+            const float pace = std::clamp(width*.96f, 425.f, 1120.f)*speed;
+            return {{center.x, y}, {center.x < width*.5f ? pace : -pace, 0.f}, {}, 0.f,
+                    beat ? BulletKind::Diamond : BulletKind::Orb};
+        }
+        // Two parallel ribbons cross the point fixed during the warning. Later
+        // phases stamp a broken ring on that same point after the second stroke.
+        const float dx = focus.x-center.x, dy = focus.y-center.y;
+        const float length = std::max(1.f, std::hypot(dx,dy));
+        const Vec2 unit{dx/length,dy/length};
+        const int columns = total/5;
+        const int layer = ray/columns;
+        const float offset = (2.f*(ray%columns)/(columns-1) - 1.f) * (13.f + 3.5f*layer);
+        const float tail = 7.f*layer;
+        // Hot nib, wet stroke, then a slow trail of ink along the same line.
+        // The trace remains visible under the next volley without sealing a new lane.
+        constexpr float inkSpeed[]{1.f, .84f, .67f, .47f, .30f};
+        const float pace = (beat == 0 ? 505.f : 415.f)*speed*inkSpeed[layer];
+        return {{center.x - unit.y*offset-unit.x*tail,center.y+unit.x*offset-unit.y*tail},
+                {unit.x*pace,unit.y*pace}, {}, 0.f, layer >= 3 ? BulletKind::Orb : beat ? BulletKind::Diamond : BulletKind::Needle};
+    }
+    void refitWidth(float ratio) {
+        width *= ratio;
+        focus.x *= ratio;
+    }
+};
+
+} // namespace neon

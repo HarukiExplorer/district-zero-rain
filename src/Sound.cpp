@@ -33,7 +33,8 @@ enum EffectClip : Clip {
     EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
     RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
     RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
-    ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack, ClipCount
+    ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack,
+    CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -55,7 +56,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav",
     "reactor-trip.wav", "hull-rupture.wav", "disengage.wav",
     "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav",
-    "menu-step.wav", "menu-confirm.wav", "menu-back.wav"
+    "menu-step.wav", "menu-confirm.wav", "menu-back.wav",
+    "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -85,6 +87,14 @@ struct Effect {
     }
 };
 
+struct GuardianSound {
+    Clip warning, discharge;
+};
+constexpr std::array<GuardianSound, FinalSector> GuardianSounds{{
+    {CrossingBell, BossSalvo}, {WireTension, RavenWingbanks}, {RelayTriplet, RelayTransmit},
+    {ValveIntake, TidePressure}, {RegisterSeal, BossSpiral}
+}};
+
 Effect armorContact(EnemyKind target) {
     switch (target) {
     case EnemyKind::Scout:
@@ -104,6 +114,9 @@ Effect enemyVolley(EnemyAttack attack, int bossSector) {
     case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
     case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
+    case EnemyAttack::Signature:
+        if (bossSector < 1 || bossSector > FinalSector) return {};
+        return {GuardianSounds[bossSector-1].discharge, HeavyVolley, .76f, .11f};
     case EnemyAttack::BossSalvo:
         if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
         if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
@@ -149,6 +162,9 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
+    case EventKind::SignatureWarning:
+        if (event.value < 1 || event.value > FinalSector) return {};
+        return {GuardianSounds[event.value-1].warning, Warning, .94f, .28f, .16f};
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
     case EventKind::BombStrike:
@@ -236,6 +252,8 @@ struct Sound::Impl {
             // The first sight of the boss is underscored by the passing ship.
             // Keep the alarm and its music duck for actual changes of attack.
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
+            // A shot later in this tick can break the bar and cancel the announced attack.
+            if (event.kind == EventKind::SignatureWarning && (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
             // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
