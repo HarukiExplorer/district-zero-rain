@@ -44,7 +44,9 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ## How to Play
 
-Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, then pick a pilot and confirm to take off. You can steer and fire as the first district's name appears.
+Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, select a difficulty, then pick your pilot and take off. You can steer and fire as the first district's name appears.
+
+Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends fewer ships and slower shots, giving you time to find a path. Normal is the original challenge. Hard introduces extra escorts on the approach. On Savage and Ultimate, more of them sweep in from the flanks. Midbosses and district guardians also change their shot speed and the time between volleys.
 
 You meet two pilots in each district. In the Old Quarter, Anzu calls first from her inspection craft, Clipper. Slip between its closing fans of bullets and force her to withdraw. You can then catch up with the train before facing Hasegawa, who guards the crossing at the edge of the district.
 
@@ -58,7 +60,7 @@ Advance the last line and your interceptor accelerates to close the gap. The str
 
 Watch the boss's weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
 
-Choose 「ステージ練習」 (Stage Practice), pick a district, then select your pilot. Back out of pilot selection to choose another district. Practice starts with three lives and three bombs and ends when you defeat the boss. Retry from the result screen to fly the same stage with the same pilot. Campaign flights set your high score.
+Choose 「ステージ練習」 (Stage Practice), then pick a district, difficulty and pilot. Practice starts with three lives and three bombs and ends when you defeat the district guardian. Retry from the results screen to fly again with the same selections. Campaign flights set a separate high score for each difficulty.
 
 <details>
 <summary>Show controls</summary>
@@ -66,10 +68,11 @@ Choose 「ステージ練習」 (Stage Practice), pick a district, then select y
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
 | Choose campaign / Confirm takeoff / Retry | Enter | Start / A |
+| Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
-| Go back from pilot or district selection | Esc or click the back button | B / Back |
+| Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
 | Move | Arrow keys / WASD | Left stick / D-pad |
 | Shoot | Hold Z / Space | Hold A |
@@ -79,7 +82,7 @@ Choose 「ステージ練習」 (Stage Practice), pick a district, then select y
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
 
-Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your high score, sound settings and selected pilot are saved automatically.
+Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
 
 </details>
 

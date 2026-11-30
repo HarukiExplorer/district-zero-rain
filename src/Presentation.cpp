@@ -456,8 +456,8 @@ struct Presentation::Impl {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
-    void title(int best,bool muted);
-    void difficultySelect(const Game& game);
+    void title(int best,Difficulty difficulty,bool muted);
+    void difficultySelect(const Game& game,int best);
     void pilotSelect(const Game& game,float dt);
     void firingLane(bool focused,const MenuButton& bounds);
     void playerShot(const PlayerShot& shot,int accent);
@@ -496,7 +496,7 @@ struct Presentation::Impl {
     void render(const Game& game,float dt,int best,bool muted);
 };
 
-void Presentation::Impl::title(int best,bool muted) {
+void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
     const int windowWidth=context->window->GetWidth(),windowHeight=context->window->GetHeight();
     const auto view=practiceViewport(windowWidth,windowHeight);
     zoom=view.scale; originX=view.x; originY=view.y;
@@ -536,11 +536,11 @@ void Presentation::Impl::title(int best,bool muted) {
     key(practice.x+inset,practice.y+17,practiceKeyWidth,"T / Y");
     text("ステージ練習",practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
     rect(68,662,width-136,1,Ice,.27f);
-    code("BEST  "+digits(best,8),69,693,14,Ice);
+    code("BEST  /  "+std::string(difficultyName(difficulty))+"   "+digits(best,8),69,693,14,Ice);
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
 }
 
-void Presentation::Impl::difficultySelect(const Game& g) {
+void Presentation::Impl::difficultySelect(const Game& g,int best) {
     const int winW=context->window->GetWidth(),winH=context->window->GetHeight();
     const auto view=practiceViewport(winW,winH);
     zoom=view.scale; originX=view.x; originY=view.y;
@@ -581,6 +581,9 @@ void Presentation::Impl::difficultySelect(const Game& g) {
             line(x-1,y+4,x+7,y-5,2,caption.accent);
         }
     }
+    rect(firstRow.x,551,283,38,Ink,.89f);
+    code("BEST  /  "+std::string(difficultyName(g.difficulty)),firstRow.x+12,576,15,selected.accent);
+    code(digits(best,8),firstRow.x+270,576,18,Paper,1);
     const auto back=difficultyBackButton(view.compact),next=difficultyNextButton(view.compact);
     rect(back.x,back.y,back.width,back.height,Ink,.90f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.85f:.40f);
@@ -2438,9 +2441,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     originX=(w-1280*zoom)*.5f; originY=(h-720*zoom)*.5f;
     quads.clear(); layer=0;
     if(game.screen==Screen::Title) {
-        title(best,muted);
+        title(best,game.difficulty,muted);
     } else if(game.screen==Screen::DifficultySelect) {
-        difficultySelect(game);
+        difficultySelect(game,best);
     } else if(game.screen==Screen::PilotSelect) {
         pilotSelect(game,dt);
     } else if(game.screen==Screen::PracticeSelect) {
