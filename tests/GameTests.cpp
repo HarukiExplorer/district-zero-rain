@@ -3,6 +3,7 @@
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
+#include "MusicTransitionChecks.hpp"
 #include "MenuChecks.hpp"
 #include "PilotPreviewChecks.hpp"
 
@@ -1702,6 +1703,7 @@ void checkPilotSelection() {
 int main() {
     try {
         checkMusicLoopMetadata();
+        checkMusicTransitions();
         checkMenuGeometry();
         checkControlsAndDamage();
         checkPowerDrops();
