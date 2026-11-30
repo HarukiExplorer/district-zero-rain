@@ -1620,10 +1620,16 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
                 }
             }
             if (i==beat) {
+                // The live bank carries a pressure rail and moving arrowheads. The far
+                // bank keeps just its gate marks until its own current is due.
+                line(edge,0,edge,middle-gap,2.f,tint,.47f*a);
+                line(edge,middle+gap,edge,plan.height,2.f,tint,.47f*a);
                 for (int ray=0;ray<plan.count(i);ray+=2) {
                     const auto path=plan.path(i,ray);
                     const auto a0=path.pointAt(.032f),a1=path.pointAt(.048f+.024f*charge);
-                    line(a0.x,a0.y,a1.x,a1.y,1.7f,tint,a*.77f);
+                    line(a0.x,a0.y,a1.x,a1.y,1.8f,tint,a*.82f);
+                    if (ray%6==0)
+                        shape(art::Chev,a1.x,a1.y,7.f,7.f,Paper,a*.88f,-hand*Pi*.5f);
                 }
             }
         }

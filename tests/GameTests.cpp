@@ -2,6 +2,7 @@
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
 #include "BossHealthChecks.hpp"
+#include "BossSignatureChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
 #include "DistrictBosses.hpp"
@@ -1896,6 +1897,7 @@ int main() {
         checkEnemyAttackCues();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
+        neon::boss_signature_tests::check();
         neon::midboss_tests::check();
         checkStoryBranches();
         checkSignalRoute(FieldWidth, {});

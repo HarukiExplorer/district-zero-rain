@@ -77,7 +77,12 @@ struct SignaturePlan {
         return {focus.x + beat*walk*inward, focus.y};
     }
     float openAngle(int beat) const {
-        if (kind == BossSignature::Seal) return 1.5707963f + (beat == 2 ? -.35f : .35f) * side;
+        if (kind == BossSignature::Seal) {
+            // The stamp always breaks towards open air, including while a pilot
+            // is hugging the bottom or a side wall. Its two impressions overlap.
+            const float inward = focus.x < width*.5f ? .34f : -.34f;
+            return std::atan2(focus.y > height*.55f ? -1.f : 1.f,inward) + (beat == 2 ? -.16f : .16f)*side;
+        }
         const auto center = anchor(beat), target = echoTarget(beat);
         return std::atan2(target.y - center.y, target.x - center.x);
     }

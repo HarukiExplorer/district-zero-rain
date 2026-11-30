@@ -1232,7 +1232,9 @@ void Game::fireVolley(Enemy& e) {
     e.shotTimer = std::max(attack.interval, warningTime(difficulty, e.kind, sector, bossPhase, e.volley));
     if (attack.pattern == AttackPattern::Signature) {
         e.sequence = attack.signature;
-        e.shotTimer = std::max(e.shotTimer, e.sequence.delay(e.sequence.beats-1) +
+        // Finish the accent before the next warning lights up. In particular,
+        // the double stamp must not share its last sound with the upper gate.
+        e.shotTimer = std::max(e.shotTimer, e.sequence.delay(e.sequence.beats-1) + .16f +
                                warningTime(difficulty,e.kind,sector,bossPhase,e.volley));
         e.sequenceAge = 0.f;
         e.nextBeat = 1;
@@ -1397,9 +1399,8 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         b.travel = {b.velocity.x * dt, b.velocity.y * dt};
         if (b.curveTime > 0.f) {
             const float bend = std::min(dt, b.curveTime);
-            const float weight = bend * (dt - .5f*bend);
-            b.travel.x += b.acceleration.x*weight;
-            b.travel.y += b.acceleration.y*weight;
+            // Use the same continuous path sampled by the feather warning.
+            b.travel = BarragePath{{}, b.velocity, b.acceleration, b.curveTime}.pointAt(dt);
             b.velocity.x += b.acceleration.x*bend;
             b.velocity.y += b.acceleration.y*bend;
             b.curveTime -= bend;
