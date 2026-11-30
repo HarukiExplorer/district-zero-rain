@@ -8,8 +8,9 @@ set(effect_inputs)
 set(required_cues curtain-coils shatter overload power-coupler seeker-carrier)
 # Existing five-cue sets use the public WAV for each missing optional mix.
 set(optional_cues
-    seeker-focused boss-salvo bomb-rail bomb-fan-rack bomb-fan-center
-    bomb-echo-query reverb-transmit tide-pressure)
+    seeker-focused enemy-needle enemy-fan enemy-ring
+    boss-salvo raven-wingbanks boss-spiral curtain-release reverb-transmit tide-pressure
+    bomb-rail bomb-fan-rack bomb-fan-center bomb-echo-query)
 set(optional_paths)
 foreach(cue IN LISTS optional_cues)
     list(APPEND optional_paths "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
