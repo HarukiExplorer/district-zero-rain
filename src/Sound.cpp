@@ -32,7 +32,7 @@ enum EffectClip : Clip {
     FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
     EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
     RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
-    RavenWingbanks, RelayTransmit, TidePressure, ClipCount
+    RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -51,7 +51,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "flyby-draft.wav", "canopy-wake.wav",
     "bomb-rail.wav", "bomb-fan-rack.wav", "bomb-fan-center.wav", "bomb-fan-wings.wav",
     "bomb-echo-query.wav", "bomb-echo-link-1.wav", "bomb-echo-link-2.wav", "bomb-echo-link-3.wav",
-    "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav"
+    "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav",
+    "reactor-trip.wav", "hull-rupture.wav", "disengage.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -66,7 +67,7 @@ music::Track legacyTrack(music::Track track, const Game& game) {
     return track;
 }
 
-enum class Priority { None, Weapon, EnemyVolley, Contact, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Result };
+enum class Priority { None, Weapon, EnemyVolley, Contact, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Finale, Result };
 
 struct Effect {
     Clip clip{ClipCount};
@@ -132,7 +133,10 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {}; // The rail discharges and hits on the same tick.
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
-    case EventKind::BossDown: return {Overload, Critical, .94f, .28f, .34f};
+    case EventKind::MidbossDown: return {Disengage, Finale, .82f, .24f, .14f};
+    case EventKind::BossDown: return {ReactorTrip, Finale, .87f, .20f, .19f};
+    case EventKind::BossRupture: return {HullRupture, Finale, .88f, .26f, .17f};
+    case EventKind::BossCoreBurst: return {Overload, Finale, .96f, .28f, .32f};
     case EventKind::BossPhase: return {Redline, Warning, .93f, .22f, .25f};
     case EventKind::Pause: return {Hold, Radio, .90f, .12f, .12f};
     case EventKind::Resume: return {Resume, Radio, .90f, .12f, .12f};
@@ -227,7 +231,7 @@ struct Sound::Impl {
             const bool detail = effect.priority < Priority::Notice;
             if (detail && quietTime > 0.f) continue;
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
-            const bool finalImpact = first.priority == Priority::Result && effect.priority == Priority::Critical;
+            const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
             const bool rescueLayer = effect.clip == PressureReversal && first.clip == bombLaunch(game.pilot);
             if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer) continue;
             play(effect, finalImpact ? .72f : 1.f);

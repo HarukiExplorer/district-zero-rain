@@ -10,7 +10,8 @@ set(required_cues curtain-coils shatter overload power-coupler seeker-carrier)
 set(optional_cues
     seeker-focused enemy-needle enemy-fan enemy-ring
     boss-salvo raven-wingbanks boss-spiral curtain-release reverb-transmit tide-pressure
-    bomb-rail bomb-fan-rack bomb-fan-center bomb-echo-query)
+    bomb-rail bomb-fan-rack bomb-fan-center bomb-echo-query
+    reactor-trip hull-rupture disengage)
 set(optional_paths)
 foreach(cue IN LISTS optional_cues)
     list(APPEND optional_paths "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
