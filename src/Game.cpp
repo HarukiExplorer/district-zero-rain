@@ -195,7 +195,7 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector, Difficulty
     case EnemyKind::Lancer: enemy.maxHp = 5 + sector * 2; enemy.radius = 17.0f; break;
     case EnemyKind::Relay:  enemy.maxHp = 10 + sector * 3; enemy.radius = 21.0f; break;
     case EnemyKind::Warden: enemy.maxHp = 24 + sector * 4; enemy.radius = 23.0f; break;
-    case EnemyKind::Boss:   enemy.maxHp = bossFor(sector).hp; enemy.radius = 41.0f; break;
+    case EnemyKind::Boss:   enemy.maxHp = bossFor(sector).phaseHp(1); enemy.radius = 41.0f; break;
     case EnemyKind::Midboss: enemy.maxHp = midbossFor(sector).hp; enemy.radius = 28.f; break;
     }
     enemy.hp = enemy.maxHp;
@@ -1205,26 +1205,24 @@ void Game::damageEnemy(Enemy& e, int damage) {
     if (e.hp <= 0 || hasPhaseShield(e)) return;
     e.hp -= damage;
     e.flash = 0.07f;
-    if (e.kind == EnemyKind::Boss) {
-        const int phases = bossFor(sector).phases;
-        const int threshold = e.maxHp * (phases - bossPhase) / phases;
-        if (bossPhase < phases && e.hp <= threshold) {
-            e.hp = threshold;
-            ++bossPhase;
-            player.resetGrazeChain();
-            phaseBreak = 1.65f;
-            e.volley = 0;
-            e.tell = {};
-            bossDischarge = {};
-            e.shotTimer = sector == FinalSector && bossPhase == 3 ? .84f : .7f;
-            e.shotTimer = std::max(e.shotTimer, warningTime(difficulty, e.kind, sector, bossPhase, 0));
-            bullets.clear();
-            player.score += 1500;
-            dropPower(e.pos);
-            events.push_back({EventKind::BossPhase, e.pos});
-        }
-    }
     if (e.hp > 0) return;
+    if (e.kind == EnemyKind::Boss && bossPhase < bossFor(sector).phases) {
+        // Excess damage belongs to the broken bar, including simultaneous shots and delayed bomb strikes.
+        ++bossPhase;
+        e.hp = e.maxHp = bossFor(sector).phaseHp(bossPhase);
+        player.resetGrazeChain();
+        phaseBreak = BossPhaseBreak;
+        e.volley = 0;
+        e.tell = {};
+        bossDischarge = {};
+        e.shotTimer = sector == FinalSector && bossPhase == 3 ? .84f : .7f;
+        e.shotTimer = std::max(e.shotTimer, warningTime(difficulty, e.kind, sector, bossPhase, 0));
+        bullets.clear();
+        player.score += 1500;
+        dropPower(e.pos);
+        events.push_back({EventKind::BossPhase, e.pos});
+        return;
+    }
     e.hp = 0;
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) events.push_back({EventKind::Destroy, e.pos});
     if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {

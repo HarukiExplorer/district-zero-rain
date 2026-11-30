@@ -1,4 +1,5 @@
 #include "Presentation.hpp"
+#include "BossHealthBar.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
 #include "DistrictMidbosses.hpp"
@@ -2171,17 +2172,28 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){
         return e.hp>0 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss);
     });
-    if(g.screen!=Screen::Dialogue && boss!=g.enemies.end()) {
-        const bool midboss=boss->kind==EnemyKind::Midboss;
+    if(g.screen!=Screen::Dialogue && (boss!=g.enemies.end() || g.finale>0.f)) {
+        const bool midboss=boss!=g.enemies.end() && boss->kind==EnemyKind::Midboss;
         const auto& contact=midboss?midbossFor(sector):guardian;
+        const auto gauge=bossHealthBar(midboss?1:g.bossPhase,boss!=g.enemies.end()?boss->hp:0,
+                                       boss!=g.enemies.end()?boss->maxHp:1,g.phaseBreak,g.finale);
         const float bar=std::min(410.f,width-32.f), left=middle-bar*.5f;
-        rect(left,9,bar,27,Ink,.75f);
-        text(contact.name,left+7,24,14,Paper);
-        if(bar>=296.f) code(contact.callsign,left+99,23,11,Ice);
-        if(midboss) text(contact.pilotName,left+bar-7,24,13,contact.accent,Type::Japanese,1.f);
-        else code("P"+digits(phase+1)+"/"+digits(contact.phases),left+bar-7,23,12,contact.accent,1);
-        rect(left+6,28,bar-12,3,0x34424c);
-        rect(left+6,28,(bar-12)*boss->hp/boss->maxHp,3,contact.accent);
+        if(gauge.opacity>0.f) {
+            const auto first=quads.size();
+            rect(left,9,bar,27,Ink,.75f);
+            text(contact.name,left+7,24,14,Paper);
+            if(bar>=296.f) code(contact.callsign,left+99,23,11,Ice);
+            if(midboss) text(contact.pilotName,left+bar-7,24,13,contact.accent,Type::Japanese,1.f);
+            else code("P"+digits(gauge.phase)+"/"+digits(contact.phases),left+bar-7,23,12,contact.accent,1);
+            const float filled=(bar-12)*gauge.fill;
+            rect(left+6,28,bar-12,4,0x34424c);
+            if(filled>0.f) {
+                rect(left+6,28,filled,4,contact.accent);
+                const float edge=std::min(2.f,filled);
+                rect(left+6+filled-edge,28,edge,4,Paper,.9f);
+            }
+            fadeSpritesFrom(first,gauge.opacity);
+        }
     }
     if(visibility>0.f) {
         radio(g);

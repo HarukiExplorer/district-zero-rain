@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "DistrictBosses.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +24,7 @@ inline void check() {
         auto& boss = game.enemies.emplace_back();
         boss.kind = EnemyKind::Boss;
         boss.pos = boss.origin = {width * .5f, 98.f};
-        boss.hp = boss.maxHp = 500;
+        boss.hp = boss.maxHp = bossFor(sector).phaseHp(phase);
         boss.radius = 41.f;
         boss.volley = volley;
         boss.shotTimer = .8f;

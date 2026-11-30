@@ -30,6 +30,7 @@ inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
+inline constexpr float BossPhaseBreak = 1.65f; // Shield time between two health bars.
 inline constexpr float BossRuptureTime = .64f;   // Elapsed time from the fatal hit.
 inline constexpr float BossCoreBurstTime = 2.16f;
 inline constexpr float BossIntroDuration = 1.30f; // From closing the radio to restoring control.
