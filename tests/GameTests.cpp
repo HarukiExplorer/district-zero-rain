@@ -36,6 +36,13 @@ int countEvent(const Game& game, EventKind kind) {
         [kind](const Event& e) { return e.kind == kind; }));
 }
 
+void requireSameFlightPose(const BossIntro& actual, const BossIntro& expected, const char* message) {
+    require(std::abs(actual.cameraBlend() - expected.cameraBlend()) < .00001f &&
+            std::abs(actual.shotProgress() - expected.shotProgress()) < .00001f &&
+            std::abs(actual.flightDistance() - expected.flightDistance()) < .001f &&
+            std::abs(actual.flightSpeed() - expected.flightSpeed()) < .001f, message);
+}
+
 void readBriefing(Game& game) {
     require(game.screen == Screen::Dialogue && game.dialogueLine == 0, "Conversation did not open on its first line");
     const auto lines = dialogueFor(game.scene(), game.story);
@@ -46,12 +53,17 @@ void readBriefing(Game& game) {
     pilotInput.fire = pilotInput.focus = pilotInput.bomb = true;
     Input next{};
     next.advance = true;
+    BossIntro heldPose = before.bossIntro;
     for (std::size_t line = 0; line < lines.size(); ++line) {
         require(!lines[line].text.empty() && !speakerName(lines[line].speaker).empty(), "Briefing has a blank line or speaker");
         // Wait a different amount on each line, including longer than the entire radio window.
         for (std::size_t n = 0; n < 20 + line; ++n) game.update(0.25f, pilotInput);
         require(game.screen == Screen::Dialogue && game.dialogueLine == static_cast<int>(line),
                 "Waiting or using a combat control dismissed a line");
+        require(!game.bossIntro.active() && game.bossIntro.cameraBlend() == (before.epilogue ? 0.f : 1.f) &&
+                game.bossIntro.flightSpeed() == 0.f, "Reading did not hold the correct view for this conversation");
+        if (line == 0 && !before.epilogue) heldPose = game.bossIntro;
+        requireSameFlightPose(game.bossIntro, heldPose, "The camera or city drifted while waiting for a line");
         require(game.elapsed == before.elapsed && game.sectorTime == before.sectorTime &&
                 game.story.carriageVoice == before.story.carriageVoice && game.story.gateLink == before.story.gateLink &&
                 game.player.pos.x == before.player.pos.x && game.player.pos.y == before.player.pos.y &&
@@ -63,6 +75,7 @@ void readBriefing(Game& game) {
             for (int hold = 0; hold < 12; ++hold) game.update(Tick, next);
             require(game.screen == Screen::Dialogue && game.dialogueLine == static_cast<int>(line + 1),
                     "A held advance skipped over another line");
+            requireSameFlightPose(game.bossIntro, heldPose, "A speaker change restarted the camera move");
         }
     }
     if (before.epilogue) {
@@ -74,10 +87,11 @@ void readBriefing(Game& game) {
     }
     require(game.screen == Screen::Playing && game.sector == before.sector && game.elapsed == before.elapsed &&
             game.sectorTime == before.sectorTime && game.bossPhase == 1 && countEvent(game, EventKind::BossPhase) == 1 &&
-            game.bossIntro.active() && game.bossIntro.progress() == 0.f && game.bossIntro.cameraBlend() == 0.f &&
+            game.bossIntro.active() && game.bossIntro.progress() == 0.f &&
             game.enemies.size() == 1 && game.enemies.front().kind == EnemyKind::Boss &&
             game.enemies.front().hp == bossFor(game.sector).hp,
             "Closing the pre-boss conversation did not start this district's boss at full health");
+    requireSameFlightPose(game.bossIntro, heldPose, "The final line cut to a different view before the return");
 }
 
 bool atEndOfApproach(const Game& game) {
@@ -149,6 +163,78 @@ void checkDialogueReveal() {
     require(characterCount("凪、") == 2 && characterCount("ab") == 2, "Character count did not follow UTF-8 characters");
 }
 
+void checkRadioCameraEntry() {
+    Game game;
+    game.startPractice(3);
+    approachBoss(game);
+    require(game.bossIntro.cameraBlend() == 0.f && game.bossIntro.flightSpeed() == 0.f &&
+            game.bossIntro.flightDistance() == 0.f, "Radio opened from a different street or view");
+    float peakSpeed = 0.f;
+    for (int frame = 0; frame < 180; ++frame) {
+        const BossIntro prior = game.bossIntro;
+        game.update(Tick, {});
+        const auto& flight = game.bossIntro;
+        const float rise = flight.cameraBlend() - prior.cameraBlend();
+        const float speedFromTravel = (flight.flightDistance() - prior.flightDistance()) / Tick;
+        require(rise >= 0.f && rise < .04f && game.screen == Screen::Dialogue && !flight.active() &&
+                game.enemies.empty() && game.bullets.empty(), "The camera cut, reversed or launched combat mid-conversation");
+        require(speedFromTravel >= -.001f &&
+                std::abs(speedFromTravel - (prior.flightSpeed() + flight.flightSpeed()) * .5f) < .3f,
+                "The city's travel does not match the interceptor's airspeed on approach");
+        peakSpeed = std::max(peakSpeed, flight.flightSpeed());
+    }
+    require(game.bossIntro.cameraBlend() == 1.f && game.bossIntro.flightSpeed() == 0.f &&
+            game.bossIntro.flightDistance() > 0.f && peakSpeed > 150.f,
+            "The entry never accelerated past the street and settled into the radio view");
+    const auto held = game.bossIntro;
+    for (int tick = 0; tick < 240; ++tick) game.update(.25f, {});
+    requireSameFlightPose(game.bossIntro, held, "The radio camera crept forward during a minute on one line");
+}
+
+void checkEarlyRadioReturn() {
+    Input next{};
+    next.advance = true;
+    for (const int entryFrames : {0, 24, 100}) {
+        Game game;
+        game.startPractice(2);
+        approachBoss(game);
+        for (int i = 0; i < entryFrames; ++i) game.update(Tick, {});
+        const auto reading = game.bossIntro;
+        if (entryFrames == 24)
+            require(reading.cameraBlend() > 0.f && reading.cameraBlend() < 1.f && reading.flightSpeed() > 0.f,
+                    "The rapid-read case missed the transition into the radio view");
+        // Two edges on each line can reveal and acknowledge it without advancing the camera clock.
+        const auto lines = dialogueFor(game.scene(), game.story);
+        for (std::size_t presses = 0; presses < 2 * lines.size() && game.screen == Screen::Dialogue; ++presses) {
+            game.update(0.f, {});
+            game.update(0.f, next);
+            requireSameFlightPose(game.bossIntro, reading, "Advancing text teleported the camera, street or airframe");
+        }
+        require(game.screen == Screen::Playing && game.bossIntro.active() && game.enemies.size() == 1,
+                "Fast dialogue did not enter the camera return");
+        Game withSkip = game;
+        for (auto* run : {&game, &withSkip}) {
+            for (int i = 0; i < 100 && run->bossIntro.active(); ++i) {
+                const BossIntro before = run->bossIntro;
+                if (run == &withSkip && i == 3) {
+                    run->update(0.f, next);
+                    requireSameFlightPose(run->bossIntro, before, "Skipping a moving return jumped the view or airspeed");
+                }
+                run->update(Tick, {});
+                const auto& flight = run->bossIntro;
+                const float speedFromTravel = (flight.flightDistance() - before.flightDistance()) / Tick;
+                require(flight.cameraBlend() <= before.cameraBlend() + .00001f && flight.cameraBlend() >= 0.f &&
+                        flight.flightSpeed() <= before.flightSpeed() + .001f && speedFromTravel >= -.001f &&
+                        std::abs(speedFromTravel - (before.flightSpeed() + flight.flightSpeed()) * .5f) < 1.f,
+                        "Early dismissal tilted out again or jumped the street while braking");
+            }
+            require(!run->bossIntro.active() && run->bossIntro.cameraBlend() == 0.f &&
+                    run->bossIntro.flightSpeed() == 0.f && run->player.invulnerable >= run->phaseBreak,
+                    "Combat regained control before the early return settled");
+        }
+    }
+}
+
 void checkBossIntroduction() {
     Game opening;
     opening.startPractice(3);
@@ -158,45 +244,48 @@ void checkBossIntroduction() {
     Input held{};
     held.fire = held.focus = held.bomb = held.advance = true;
     held.moveX = 1.f;
-    for (int i = 0; i < 14; ++i) {
-        natural.update(.25f, held);
-        require(natural.bossIntro.active() && natural.elapsed == opening.elapsed && natural.sectorTime == opening.sectorTime &&
+    int frames = 0;
+    for (; natural.bossIntro.active() && frames < 120; ++frames) {
+        const float prior = natural.bossIntro.cameraBlend();
+        natural.update(Tick, held);
+        require(natural.bossIntro.cameraBlend() <= prior && prior - natural.bossIntro.cameraBlend() < .05f &&
+                natural.elapsed == opening.elapsed && natural.sectorTime == opening.sectorTime &&
                 natural.player.pos.x == opening.player.pos.x && natural.player.bombs == opening.player.bombs &&
                 natural.shots.empty() && natural.bullets.empty() && natural.events.empty(),
-                "Cutaway consumed resources, advanced combat or skipped on the held final dialogue input");
-        if (i == 6) require(natural.bossIntro.cameraBlend() == 1.f, "Camera never reached the oblique view");
+                "The return tilted away from gameplay or consumed combat input before the camera settled");
     }
-    natural.update(.11f, held);
-    require(!natural.bossIntro.active() && natural.bossIntro.cameraBlend() == 0.f &&
-            natural.enemies.front().pos.y == 98.f && natural.phaseBreak == opening.phaseBreak && natural.shots.empty(),
-            "Boss combat opened before the camera and actor reached their gameplay poses");
+    require(frames * Tick >= 1.f && frames * Tick <= 1.5f &&
+            !natural.bossIntro.active() && natural.bossIntro.cameraBlend() == 0.f &&
+            natural.enemies.front().pos.y == 98.f && natural.phaseBreak == opening.phaseBreak,
+            "Reading the last line did not lead directly into the combat-ready overhead view");
     const Enemy ready = natural.enemies.front();
     natural.update(Tick, held);
     require(natural.player.pos.x > opening.player.pos.x && natural.player.focused &&
             countEvent(natural, EventKind::PlayerShot) == 1 && natural.player.bombs == opening.player.bombs,
-            "Held flight controls or bomb edge leaked across the cutaway");
+            "Held flight controls or the bomb edge leaked across the return");
 
     Input pause{};
     pause.pause = true;
     Input skip{};
     skip.advance = true;
-    for (int offset : {16, 85, 191}) {
+    for (const int offset : {4, 30, 65}) {
         Game cut = opening;
         for (int i = 0; i < offset; ++i) cut.update(Tick, {});
-        const float blend = cut.bossIntro.cameraBlend();
+        const BossIntro before = cut.bossIntro;
+        require(before.active(), "Skip fixture missed the active return");
         cut.update(0.f, skip);
-        require(cut.bossIntro.cameraBlend() == blend, "Skip jumped to a different camera pose");
+        requireSameFlightPose(cut.bossIntro, before, "Skip jumped to a different camera pose");
         cut.update(Tick, pause);
         cut.update(.25f, {});
-        require(cut.screen == Screen::Paused && cut.bossIntro.cameraBlend() == blend,
-                "Pausing the cutaway failed to freeze its return");
+        require(cut.screen == Screen::Paused, "Pausing the return did not enter the pause screen");
+        requireSameFlightPose(cut.bossIntro, before, "The camera moved while the return was paused");
         cut.update(Tick, pause);
         cut.setFieldWidth(480.f);
-        float previous = blend;
-        for (int i = 0; i < 49 && cut.bossIntro.active(); ++i) {
+        float previous = before.cameraBlend();
+        for (int i = 0; i < 34 && cut.bossIntro.active(); ++i) {
             cut.update(Tick, {});
             const float current = cut.bossIntro.cameraBlend();
-            require(current <= previous && cut.bullets.empty() && cut.events.empty(),
+            require(current <= previous + .00001f && cut.bullets.empty() && cut.events.empty(),
                     "The skipped camera moved away from gameplay or emitted combat feedback");
             previous = current;
         }
@@ -204,56 +293,8 @@ void checkBossIntroduction() {
         require(!cut.bossIntro.active() && cut.bossIntro.cameraBlend() == 0.f &&
                 boss.pos.x == 240.f && boss.pos.y == ready.pos.y &&
                 boss.hp == ready.hp && boss.shotTimer == ready.shotTimer,
-                "Skipping or refitting the window changed the initial boss encounter");
+                "Skipping or resizing the window changed the initial encounter or delayed the return");
     }
-    BossIntro shot;
-    require(shot.flightDistance()==0.f && shot.flightSpeed()==0.f,"A fresh district inherited a previous flight");
-    shot.begin();
-    float previous = 0.f;
-    float distance = 0.f;
-    for (int i=0; i<216; ++i) {
-        shot.update(Tick,false);
-        const float tilt=shot.cameraBlend();
-        const float travelled=shot.flightDistance()-distance;
-        require(travelled>=0.f && travelled<=175.f*Tick+.0001f,
-                "The interceptor moved backwards or jumped between camera frames");
-        if (i==107) require(shot.flightSpeed()>170.f,"The engine run-up did not reach cruising speed");
-        distance=shot.flightDistance();
-        if (i>=108)
-            require(tilt<=previous && previous-tilt<.018f,
-                    "Natural return exceeded its motion budget or reversed direction");
-        previous=tilt;
-    }
-    shot.update(Tick,false);
-    require(shot.flightSpeed()==0.f && std::abs(shot.flightDistance()-330.f)<.001f,
-            "The natural approach did not settle at the combat position");
-    for (float age : {.09f,1.73f,2.88f,3.54f}) {
-        BossIntro braking;
-        braking.begin();
-        braking.update(age,false);
-        const float position=braking.flightDistance(), speed=braking.flightSpeed();
-        braking.update(0.f,true);
-        require(std::abs(position-braking.flightDistance())<.001f && std::abs(speed-braking.flightSpeed())<.001f,
-                "Skipping changed the pilot's position or speed instantaneously");
-        float prior=position;
-        while (braking.active()) {
-            braking.update(Tick,false);
-            require(braking.flightDistance()>=prior-.0001f && braking.flightDistance()-prior <= 175.f*Tick+.001f,
-                    "The city teleported while braking out of a skipped approach");
-            prior=braking.flightDistance();
-        }
-        require(braking.flightSpeed()==0.f,"Combat resumed before the flyby finished braking");
-    }
-    BossIntro skipped;
-    skipped.begin();
-    skipped.update(2.6f,false);
-    const float shotTime=skipped.shotProgress()*BossIntroDuration;
-    const float tiltBefore=skipped.cameraBlend();
-    skipped.update(.001f,true);
-    const float step=tiltBefore-skipped.cameraBlend();
-    require(step>.0008f && step<.0012f &&
-            std::abs(skipped.shotProgress()*BossIntroDuration-shotTime-.001f)<.00001f,
-            "Skipping a moving return stalled the tilt or fast-forwarded the street");
 }
 
 void checkFinale() {
@@ -1289,6 +1330,8 @@ void checkFullClear(float width) {
             if (event.kind == EventKind::SectorChange) {
                 require(game.sector == ++sectors && defeats[stage-1] == 1, "Sector advanced without defeating the preceding boss");
                 require(game.screen == Screen::Playing && game.sectorTime == 0.f && game.bossPhase == 0 &&
+                        !game.bossIntro.active() && game.bossIntro.flightDistance() == 0.f &&
+                        game.bossIntro.cameraBlend() == 0.f && game.bossIntro.flightSpeed() == 0.f &&
                         game.player.power == before.power && game.player.lives == before.lives &&
                         game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score + 1000,
                         "Stage transition paused flight, carried the old clock or lost the player's equipment");
@@ -1427,6 +1470,8 @@ int main() {
         checkSignalRoute(480.0f, {false, true});
         checkSignalRoute(FieldWidth, {true, true});
         checkDialogueReveal();
+        checkRadioCameraEntry();
+        checkEarlyRadioReturn();
         checkBossIntroduction();
         checkFinale();
         checkPilotSelection();
