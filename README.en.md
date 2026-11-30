@@ -46,9 +46,11 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, then pick a pilot and confirm to take off. You can steer and fire as the first district's name appears.
 
-When the enemy formation clears the sky, the local boss opens a channel. Flight pauses as the speakers and their words fade in over the stretch of city you just crossed. Click to advance one line at a time. Clicking while a line is appearing reveals the rest of it.
+When the enemy formation clears the sky, the pilot defending the district calls you over the radio. Flight pauses as the speakers and their words fade in over the stretch of city you just crossed. Click to advance one line at a time. Clicking while a line is appearing reveals the rest of it.
 
-When the channel closes, the camera tilts behind your craft and the boss comes into view over the rainlit city. Combat begins when the overhead view returns. Left-click, press Enter, or press A on a gamepad to skip the flyby.
+When the channel closes, your interceptor banks and accelerates. From just behind its wings, you can see the enemy craft at the far end of the rainlit street. Combat begins when the overhead view returns. Left-click, press Enter, or press A on a gamepad to skip the flyby.
+
+![Looking past the interceptor’s twin blue exhaust trails toward the enemy craft above the Old Quarter](media/OldQuarter-Flyby.jpg)
 
 Watch the boss's weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
 
