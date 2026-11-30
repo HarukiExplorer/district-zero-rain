@@ -166,7 +166,19 @@ private:
             auto& input = *context_.inputSystem;
             using Kind = neon::EventKind;
             switch (event.kind) {
-            case Kind::Bomb: input.SetGamepadVibration(.58f, .26f, .30f); break;
+            case Kind::Bomb:
+                switch (game_.pilot) {
+                case neon::Pilot::Nagi:   input.SetGamepadVibration(.68f, .39f, .20f); break;
+                case neon::Pilot::Kohaku: input.SetGamepadVibration(.34f, .24f, .075f); break;
+                case neon::Pilot::Shion:  input.SetGamepadVibration(.14f, .42f, .045f); break;
+                }
+                break;
+            case Kind::BombStrike:
+                if (game_.pilot == neon::Pilot::Kohaku)
+                    input.SetGamepadVibration(.44f + .09f * event.value, .18f, .095f);
+                if (game_.pilot == neon::Pilot::Shion)
+                    input.SetGamepadVibration(.12f, .36f + .08f * event.value, .068f);
+                break;
             case Kind::CriticalContact: input.SetGamepadVibration(.18f, .45f, .085f); break;
             case Kind::Deathbomb: input.SetGamepadVibration(.72f, .36f, .32f); break;
             case Kind::PlayerHit: input.SetGamepadVibration(.80f, .52f, .23f); break;
