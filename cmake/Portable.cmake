@@ -60,7 +60,7 @@ install(FILES "${engine_dir}/THIRD_PARTY_NOTICES.md" DESTINATION Licenses COMPON
 install(FILES "${assimp_native}/LICENSE.txt" DESTINATION Licenses COMPONENT ${runtime_component}
     RENAME Assimp-LICENSE.txt)
 install(FILES README.md README.en.md DESTINATION . COMPONENT ${runtime_component})
-install(FILES media/DistrictZeroRain-PV.jpg media/OldQuarter-Dialogue.png media/OldQuarter-Flyby.jpg media/PilotSelect.png media/Gameplay.jpg media/Sentinel.jpg
+install(FILES media/DistrictZeroRain-PV.mp4 media/DistrictZeroRain-PV.jpg media/OldQuarter-Dialogue.png media/OldQuarter-Flyby.jpg media/PilotSelect.png media/Gameplay.jpg media/Sentinel.jpg
     DESTINATION media COMPONENT ${runtime_component})
 
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
