@@ -7,6 +7,106 @@
 #include <stdexcept>
 #include <utility>
 
+inline void checkMenuFeedback() {
+    using namespace neon;
+    Game game;
+    const auto action = [&](Input input, std::optional<EventKind> expected) {
+        game.update(1.f/60.f, input);
+        if ((expected && (game.events.size() != 1 || game.events.front().kind != *expected)) ||
+            (!expected && !game.events.empty()))
+            throw std::runtime_error("Menu input produced a missing, duplicate or unsolicited sound cue");
+    };
+    Input confirm, previous, next, practice, back, row, level, card;
+    confirm.start = true;
+    previous.menu.direction = -1;
+    next.menu.direction = 1;
+    practice.menu.openPractice = true;
+    back.menu.back = true;
+    row.menu.practiceStage = 4;
+    level.menu.difficulty = Difficulty::Hard;
+    card.menu.pilot = Pilot::Shion;
+
+    action(practice, EventKind::MenuConfirm);
+    action(previous, {}); // Stage 1 is already at the top.
+    action(next, EventKind::MenuMove);
+    action(row, EventKind::MenuConfirm); // A direct stage click selects and opens it in one action.
+    action(level, EventKind::MenuMove);
+    action(level, {});
+    action(confirm, EventKind::MenuConfirm);
+    action(confirm, {}); // Held confirm cannot skip the new screen.
+    action(card, EventKind::MenuMove);
+    action(card, {});
+    action(back, EventKind::MenuBack);
+    action(back, EventKind::MenuBack);
+    action(back, EventKind::MenuBack);
+    action({}, {});
+    action(confirm, EventKind::MenuConfirm);
+    action(previous, EventKind::MenuMove);
+    action(previous, EventKind::MenuMove);
+    action(previous, {}); // At Easy.
+    action(confirm, EventKind::MenuConfirm);
+    Input chooseAndFly = card;
+    chooseAndFly.menu.pilot = Pilot::Kohaku;
+    chooseAndFly.start = true;
+    action({}, {});
+    action(chooseAndFly, EventKind::Start);
+    for (Screen screen : {Screen::Paused, Screen::Victory, Screen::GameOver, Screen::PracticeClear}) {
+        for (bool training : {false, true}) {
+            game.screen = screen;
+            game.practice = training;
+            game.practiceSector = 4;
+            action(back, EventKind::MenuBack);
+            if (game.screen != (training ? Screen::PracticeSelect : Screen::Title) || game.practice != training ||
+                (training && game.practiceSector != 4) || game.difficulty != Difficulty::Easy || game.pilot != Pilot::Kohaku)
+                throw std::runtime_error("Leaving a flight lost the selected menu, difficulty or pilot");
+        }
+    }
+    game.screen = Screen::PracticeClear;
+    game.practice = true;
+    action(confirm, EventKind::SectorChange);
+    Input pause;
+    pause.pause = true;
+    action(pause, EventKind::Pause);
+    action(confirm, EventKind::Resume);
+
+    MenuHoverSound hover;
+    using Command = MenuCommand;
+    const auto expect = [&](bool expected, Screen screen, Command target, bool moved = false,
+                            bool activating = false, bool focused = true) {
+        if (hover.update(screen, target, focused, moved, activating, .04f) != expected)
+            throw std::runtime_error("Pointer hover tick did not match a deliberate menu entry");
+    };
+    const auto hold = [&](Screen screen, Command target, int ticks) {
+        for (int i = 0; i < ticks; ++i) expect(false, screen, target);
+    };
+    expect(false, Screen::Title, Command::Launch, true);
+    hold(Screen::Title, Command::Launch, 5); // Initial stationary cursor.
+    expect(false, Screen::Title, Command::OpenPractice, true);
+    hold(Screen::Title, Command::OpenPractice, 2); // Pass over it on the way to Launch.
+    expect(false, Screen::Title, Command::Launch, true);
+    hold(Screen::Title, Command::Launch, 3);
+    expect(true, Screen::Title, Command::Launch);
+    hold(Screen::Title, Command::Launch, 8);
+    expect(false, Screen::Paused, Command::Resume);
+    hold(Screen::Paused, Command::Resume, 6);
+    expect(false, Screen::Paused, Command::ReturnToTitle, true);
+    hold(Screen::Paused, Command::ReturnToTitle, 3);
+    expect(false, Screen::Paused, Command::ReturnToTitle, false, true); // Click wins at dwell expiry.
+    hold(Screen::Paused, Command::ReturnToTitle, 5);
+    expect(false, Screen::Paused, Command::Resume, true);
+    expect(false, Screen::Paused, Command::Resume, false, false, false);
+    expect(false, Screen::Paused, Command::Resume, true); // Regaining focus over the button.
+    hold(Screen::Paused, Command::Resume, 6);
+    expect(false, Screen::Paused, Command::MusicDown); // Layout moved without a mouse gesture.
+    hold(Screen::Paused, Command::MusicDown, 5);
+    expect(false, Screen::Paused, Command::Resume, true);
+    hold(Screen::Paused, Command::Resume, 3);
+    expect(true, Screen::Paused, Command::Resume);
+    if (canAdjust(Command::MusicUp, 10, 3) || canAdjust(Command::EffectsDown, 1, 0) ||
+        !canAdjust(Command::OpenPractice, 0, 0))
+        throw std::runtime_error("Disabled audio settings can still trigger the pointer tick");
+}
+
 inline void checkMenuGeometry() {
     using namespace neon;
     using Command = MenuCommand;
@@ -54,6 +154,17 @@ inline void checkMenuGeometry() {
             titleAtX(practiceRight - 2) != Command::OpenPractice ||
             titleAtX(practiceRight + 2) != Command::None)
             throw std::runtime_error("Title button padding and the gap do not match the click targets");
+        for (Difficulty level : allDifficulties) {
+            const auto row = difficultyRow(level, select.compact);
+            const auto outside = MenuButton{row.x + 8, row.y + row.height + 2, row.width - 16, 6};
+            if (difficultyForCommand(hit(Screen::DifficultySelect, select, row)) != level ||
+                hit(Screen::DifficultySelect, select, outside) != Command::None)
+                throw std::runtime_error("Difficulty rows do not match their click targets and gaps");
+        }
+        if (hit(Screen::DifficultySelect, select, difficultyNextButton(select.compact)) != Command::Launch ||
+            hit(Screen::DifficultySelect, select, difficultyBackButton(select.compact)) != Command::ReturnToTitle ||
+            difficultyForCommand(Command::Launch) || difficultyForCommand(Command::ReturnToTitle))
+            throw std::runtime_error("Changing difficulty and confirming it share an input target");
         for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
             const auto tab = pilotCard(pilot, select.compact);
             if (pilotForCommand(hit(Screen::PilotSelect, select, tab)) != pilot)

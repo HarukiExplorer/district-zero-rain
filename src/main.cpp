@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "FlightLayout.hpp"
+#include "FlightRecord.hpp"
 #include "Menu.hpp"
 #include "Presentation.hpp"
 #include "Sound.hpp"
@@ -33,58 +34,6 @@ bool suspended(const Tsukino::Core::Window& window) {
     return window.IsInBackground() || (SDL_GetWindowFlags(window.GetSDLWindow()) & SDL_WINDOW_MINIMIZED) != 0;
 }
 
-class PilotRecord {
-public:
-    PilotRecord() {
-        char* folder = SDL_GetPrefPath("District Zero Rain", "Pilot");
-        if (!folder) return;
-        directory = std::filesystem::u8path(folder);
-        SDL_free(folder);
-        int score = 0, silence = 0;
-        std::ifstream file(directory / "record.txt");
-        if (file >> score >> silence) {
-            best = std::max(0, score);
-            muted = silence == 1;
-            int music, effects;
-            if (file >> music >> effects) {
-                musicLevel = std::clamp(music, 0, 10);
-                effectsLevel = std::clamp(effects, 0, 10);
-                int selection;
-                if (file >> selection && selection >= 0 && selection < static_cast<int>(neon::pilots.size()))
-                    pilot = static_cast<neon::Pilot>(selection);
-            }
-        }
-    }
-
-    void save(int score, bool silence, int music, int effects, neon::Pilot selected) {
-        if (score <= best && muted == silence && musicLevel == music && effectsLevel == effects && pilot == selected && !dirty) return;
-        best = std::max(best, score);
-        muted = silence;
-        musicLevel = music;
-        effectsLevel = effects;
-        pilot = selected;
-        if (directory.empty()) return;
-        dirty = true;
-        const auto temporary = directory / "record.tmp";
-        std::ofstream file(temporary, std::ios::trunc);
-        file << best << ' ' << static_cast<int>(muted) << ' ' << music << ' ' << effects << ' ' << static_cast<int>(pilot) << '\n';
-        file.close();
-        if (!file) return;
-        std::error_code error;
-        std::filesystem::rename(temporary, directory / "record.txt", error);
-        dirty = static_cast<bool>(error);
-        if (error) Tsukino::Core::Log::Warn("Could not save the pilot record.");
-    }
-
-    int best{};
-    bool muted{};
-    int musicLevel{10}, effectsLevel{10};
-    neon::Pilot pilot{neon::Pilot::Nagi};
-private:
-    bool dirty{};
-    std::filesystem::path directory;
-};
-
 class FlightScene final : public GameSceneBase {
 public:
     FlightScene(EngineContext& context, bool& running)
@@ -101,7 +50,9 @@ private:
     };
     EngineContext& context_;
     bool& running_;
-    PilotRecord record_;
+    neon::FlightRecord record_;
+    std::filesystem::path recordDirectory_;
+    bool recordDirty_{};
     neon::Game game_;
     neon::Sound sound_;
     neon::Presentation presentation_;
@@ -112,12 +63,35 @@ private:
     bool fullscreen_{};
     bool menuArmed_{true};
     bool pointerActive_{true};
+    neon::MenuHoverSound menuHoverSound_;
     int previousMouseX_{}, previousMouseY_{};
 
-    void saveRecord() {
-        record_.save(game_.recordScore(), sound_.muted(),
-                     record_.musicLevel, record_.effectsLevel, game_.pilot);
+    void loadRecord() {
+        char* folder = SDL_GetPrefPath("District Zero Rain", "Pilot");
+        if (!folder) return;
+        recordDirectory_ = std::filesystem::u8path(folder);
+        SDL_free(folder);
+        std::ifstream file(recordDirectory_ / "record.txt");
+        record_ = neon::FlightRecord::read(file);
     }
+
+    void saveRecord(int music, int effects) {
+        const auto before = record_;
+        record_.capture(game_, sound_.muted(), music, effects);
+        if (recordDirectory_.empty() || (before == record_ && !recordDirty_)) return;
+        recordDirty_ = true;
+        const auto temporary = recordDirectory_ / "record.tmp";
+        std::ofstream file(temporary, std::ios::trunc);
+        record_.write(file);
+        file.close();
+        if (!file) return;
+        std::error_code error;
+        std::filesystem::rename(temporary, recordDirectory_ / "record.txt", error);
+        recordDirty_ = static_cast<bool>(error);
+        if (error) Tsukino::Core::Log::Warn("Could not save the pilot record.");
+    }
+
+    void saveRecord() { saveRecord(record_.musicLevel, record_.effectsLevel); }
 
     void setLevels(int music, int effects) {
         music = std::clamp(music, 0, 10);
@@ -126,26 +100,12 @@ private:
         sound_.setLevels(music, effects);
         if (preview) sound_.previewEffects();
         presentation_.setLevels(music, effects);
-        record_.save(record_.best, sound_.muted(), music, effects, game_.pilot);
-    }
-
-    void leaveFlight(float fieldWidth) {
-        saveRecord();
-        const bool selectPractice = game_.practice && game_.screen != Screen::PracticeSelect;
-        const int sector = game_.practiceSector;
-        game_ = {};
-        game_.pilot = record_.pilot;
-        game_.setFieldWidth(fieldWidth);
-        if (selectPractice) {
-            game_.screen = Screen::PracticeSelect;
-            game_.practice = true;
-            game_.practiceSector = sector;
-        }
-        pending_ = {};
+        saveRecord(music, effects);
     }
 
     void OnInitialize(EngineAPI&) override {
-        game_.pilot = record_.pilot;
+        loadRecord();
+        record_.restoreSelections(game_);
         actions_.SetBinding(Fire, {{Key::Z, Key::Space}, {Pad::A}});
         actions_.SetBinding(Focus, {{Key::Shift}, {Pad::LeftShoulder}});
         actions_.SetBinding(Bomb, {{Key::X}, {Pad::B}});
@@ -204,9 +164,12 @@ private:
         game_.setFieldWidth(fieldWidth);
         Tsukino::i32 mouseX{}, mouseY{};
         input.GetMousePosition(&mouseX, &mouseY);
-        const auto hover = neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
-                                        context_.window->GetHeight(), game_.practice);
-        if (mouseX != previousMouseX_ || mouseY != previousMouseY_ || input.IsKeyPressed(Key::LButton))
+        const auto target = neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
+                                         context_.window->GetHeight(), game_.practice);
+        const auto hover = neon::canAdjust(target, record_.musicLevel, record_.effectsLevel) ? target : neon::MenuCommand::None;
+        const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
+        const bool mousePressed = input.IsKeyPressed(Key::LButton);
+        if (mouseMoved || mousePressed)
             pointerActive_ = true;
         previousMouseX_ = mouseX;
         previousMouseY_ = mouseY;
@@ -216,13 +179,14 @@ private:
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) &&
                  !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
-        const auto clicked = focused && menuArmed_ && input.IsKeyPressed(Key::LButton) ? hover : neon::MenuCommand::None;
+        const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto screenAtInput = game_.screen;
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver ||
                             game_.screen == Screen::PracticeClear;
         const bool stageSelect = game_.screen == Screen::PracticeSelect;
         const bool pilotSelect = game_.screen == Screen::PilotSelect;
-        const bool selector = stageSelect || pilotSelect;
+        const bool difficultySelect = game_.screen == Screen::DifficultySelect;
+        const bool selector = stageSelect || pilotSelect || difficultySelect;
         const auto pressed = [&](Action action) { return focused && menuArmed_ && actions_.IsPressed(input, action); };
         const bool escape = focused && menuArmed_ && input.IsKeyPressed(Key::Escape);
         bool changedMenu = false;
@@ -236,30 +200,36 @@ private:
             pending_.menu.back = true;
         } else if ((result && back) || (game_.screen == Screen::Paused && (backOnPad ||
                    clicked == neon::MenuCommand::ReturnToTitle || (focused && input.IsKeyPressed(Key::Q))))) {
-            leaveFlight(fieldWidth);
+            saveRecord();
+            pending_ = {};
+            pending_.menu.back = true;
             changedMenu = true;
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
             pending_.menu.openPractice = true;
         } else if (selector) {
-            const int direction = int(pressed(Down) || (pilotSelect && pressed(Right))) -
-                                  int(pressed(Up) || (pilotSelect && pressed(Left)));
+            const int direction = int(pressed(Down) || (!stageSelect && pressed(Right))) -
+                                  int(pressed(Up) || (!stageSelect && pressed(Left)));
             if (direction) {
                 pending_.menu.direction = direction;
                 pointerActive_ = false;
             }
             if (const int sector = neon::practiceStageFor(clicked)) pending_.menu.practiceStage = sector;
             if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;
+            if (const auto difficulty = neon::difficultyForCommand(clicked)) pending_.menu.difficulty = difficulty;
         } else if (game_.screen == Screen::Paused) {
             using Command = neon::MenuCommand;
             const int musicDelta = int(pressed(Right) || clicked == Command::MusicUp) -
                                    int(pressed(Left) || clicked == Command::MusicDown);
             const int effectsDelta = int(pressed(Up) || clicked == Command::EffectsUp) -
                                      int(pressed(Down) || clicked == Command::EffectsDown);
-            if (musicDelta || effectsDelta) setLevels(record_.musicLevel + musicDelta, record_.effectsLevel + effectsDelta);
+            if (musicDelta || effectsDelta) {
+                if (clicked == Command::None) pointerActive_ = false;
+                setLevels(record_.musicLevel + musicDelta, record_.effectsLevel + effectsDelta);
+            }
         }
         if (focused && actions_.IsPressed(input, Mute)) {
             sound_.toggleMute();
-            record_.save(record_.best, sound_.muted(), record_.musicLevel, record_.effectsLevel, game_.pilot);
+            saveRecord();
         }
         if (focused && actions_.IsPressed(input, Fullscreen)) {
             fullscreen_ = !fullscreen_;
@@ -286,11 +256,16 @@ private:
             if (game_.screen == Screen::Playing) pending_.pause = true;
         }
 
+        const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
+                                pending_.menu.openPractice || pending_.menu.back || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             const auto previousPilot = game_.pilot;
+            const auto previousDifficulty = game_.difficulty;
+            if (pending_.start && (game_.screen == Screen::GameOver || game_.screen == Screen::Victory))
+                saveRecord();
             game_.update(static_cast<float>(Tick), pending_);
-            if (game_.pilot != previousPilot) saveRecord();
+            if (game_.pilot != previousPilot || game_.difficulty != previousDifficulty) saveRecord();
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
             for (const auto& event : game_.events) {
@@ -302,8 +277,11 @@ private:
             accumulated_ -= Tick;
         }
         presentation_.setHover(pointerActive_ && screenAtInput == game_.screen ? hover : neon::MenuCommand::None);
+        if (menuHoverSound_.update(game_.screen, hover, focused && menuArmed_ && screenAtInput == game_.screen,
+                                   mouseMoved, menuAction, dt))
+            sound_.previewEffects(.55f);
         if (!suspended(*context_.window))
-            presentation_.draw(game_, dt, std::max(game_.recordScore(), record_.best), sound_.muted());
+            presentation_.draw(game_, dt, record_.displayedBest(game_), sound_.muted());
     }
 
     void OnExit() override {

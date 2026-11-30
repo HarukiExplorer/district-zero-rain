@@ -1,0 +1,88 @@
+#pragma once
+
+#include "Game.hpp"
+
+#include <algorithm>
+#include <array>
+#include <istream>
+#include <limits>
+#include <ostream>
+#include <string>
+
+namespace neon {
+
+struct FlightRecord {
+    std::array<int, allDifficulties.size()> bestScores{};
+    bool muted{};
+    int musicLevel{10}, effectsLevel{10};
+    Pilot pilot{Pilot::Nagi};
+    Difficulty difficulty{Difficulty::Normal};
+
+    bool operator==(const FlightRecord&) const = default;
+
+    int bestFor(Difficulty level) const { return bestScores[difficultyIndex(level)]; }
+
+    int displayedBest(const Game& game) const {
+        const int best = bestFor(game.difficulty);
+        switch (game.screen) {
+        case Screen::Playing:
+        case Screen::Paused:
+        case Screen::Dialogue:
+        case Screen::GameOver:
+        case Screen::Victory: return std::max(best, game.recordScore());
+        default: return best;
+        }
+    }
+
+    void capture(const Game& game, bool silence, int music, int effects) {
+        bestScores[difficultyIndex(game.difficulty)] = displayedBest(game);
+        difficulty = game.difficulty;
+        pilot = game.pilot;
+        muted = silence;
+        musicLevel = std::clamp(music, 0, 10);
+        effectsLevel = std::clamp(effects, 0, 10);
+    }
+
+    void restoreSelections(Game& game) const {
+        game.pilot = pilot;
+        game.difficulty = difficulty;
+    }
+
+    static FlightRecord read(std::istream& file) {
+        FlightRecord result;
+        const auto scoreValue = [](long long score) {
+            return static_cast<int>(std::clamp(score, 0ll, static_cast<long long>(std::numeric_limits<int>::max())));
+        };
+        long long score{}, silence{}, music{}, effects{}, selection{};
+        if (!(file >> score >> silence)) return result;
+        result.bestScores[difficultyIndex(Difficulty::Normal)] = scoreValue(score);
+        result.muted = silence == 1;
+        if (!(file >> music >> effects)) return result;
+        result.musicLevel = static_cast<int>(std::clamp(music, 0ll, 10ll));
+        result.effectsLevel = static_cast<int>(std::clamp(effects, 0ll, 10ll));
+        if (!(file >> selection)) return result;
+        if (selection >= 0 && selection < static_cast<long long>(pilots.size()))
+            result.pilot = static_cast<Pilot>(selection);
+
+        std::string format;
+        if (!(file >> format >> selection) || format != "difficulties-v1") return result;
+        if (selection >= 0 && selection < static_cast<long long>(allDifficulties.size()))
+            result.difficulty = allDifficulties[static_cast<std::size_t>(selection)];
+        for (auto& best : result.bestScores) {
+            if (!(file >> score)) break;
+            best = std::max(best, scoreValue(score));
+        }
+        return result;
+    }
+
+    void write(std::ostream& file) const {
+        // Older builds still see their Normal record, pilot and volume settings on the first line.
+        file << bestFor(Difficulty::Normal) << ' ' << static_cast<int>(muted) << ' ' << musicLevel << ' '
+             << effectsLevel << ' ' << static_cast<int>(pilot) << '\n';
+        file << "difficulties-v1 " << difficultyIndex(difficulty);
+        for (const int score : bestScores) file << ' ' << score;
+        file << '\n';
+    }
+};
+
+} // namespace neon

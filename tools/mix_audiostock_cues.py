@@ -1,4 +1,4 @@
-"""Add locally licensed accents to the game's publicly shipped combat cues."""
+"""Mix locally licensed Audiostock layers with the game's original effects."""
 
 import argparse
 from array import array
@@ -90,6 +90,14 @@ CUES = (
         (StockLayer(400840, -1.0, .110, .032, .084, (500, 3950)),)),
     Cue("resume", .220, -.3,
         (StockLayer(400840, -.5, .110, .036, .090, (950, 6200)),)),
+    # A dry detent can repeat without a tail; the deeper switch seats on confirm.
+    # The return uses a separate sliding contact, leaving the pitch fall audible.
+    Cue("menu-step", .062, -6.0,
+        (StockLayer(400840, -3.0, .109, .019, .054, (730, 4850)),)),
+    Cue("menu-confirm", .185, -3.0,
+        (StockLayer(1235973, -4.0, .026, .060, .161, (230, 4200)),)),
+    Cue("menu-back", .144, -3.5,
+        (StockLayer(740593, -4.0, .147, .046, .119, (420, 3500)),)),
     Cue("carriage-receiver", .640, -.4,
         (StockLayer(752901, -2.0, .144, .100, .236, (1850, 6100)),)),
     Cue("practice-lock", .420, -.5,

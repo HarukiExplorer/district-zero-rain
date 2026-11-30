@@ -58,6 +58,15 @@ constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
 
+struct DifficultyCaption { std::string_view hint; int accent; };
+constexpr std::array<DifficultyCaption,allDifficulties.size()> difficultyCaptions{{
+    {"ゆっくりした弾。広い隙間で回避に慣れる", Teal},
+    {"予兆を読み、弾の間に進路を見つける", ArcBlue},
+    {"増援を撃ち、速くなる弾を先読みする", Gold},
+    {"各編隊に増援。重なる弾列をすり抜ける", Red},
+    {"封鎖巡機の挟撃を読み、最速の弾幕へ", Pink}
+}};
+
 Tsukino::Renderer::ClipRect clipRect(const FlightRect& area) {
     return {static_cast<int>(area.x),static_cast<int>(area.y),
             static_cast<int>(area.x+area.width),static_cast<int>(area.y+area.height)};
@@ -178,12 +187,12 @@ struct Presentation::Impl {
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, YardPavement, ArtCount };
+        MidbossAirframes, BlockadeWarden, YardPavement, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
     static constexpr std::array<Art,FinalSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot};
     static constexpr std::array<Art,FinalSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,MidbossAirframes-KohakuPortrait+1> artRequested{};
+    std::array<bool,BlockadeWarden-KohakuPortrait+1> artRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -336,12 +345,12 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=MidbossAirframes) {
+        if (id>=KohakuPortrait && id<=BlockadeWarden) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
-                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes"};
-            static_assert(names.size()==MidbossAirframes-KohakuPortrait+1);
+                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","blockade-warden"};
+            static_assert(names.size()==BlockadeWarden-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -447,7 +456,8 @@ struct Presentation::Impl {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
-    void title(int best,bool muted);
+    void title(int best,Difficulty difficulty,bool muted);
+    void difficultySelect(const Game& game,int best);
     void pilotSelect(const Game& game,float dt);
     void firingLane(bool focused,const MenuButton& bounds);
     void playerShot(const PlayerShot& shot,int accent);
@@ -468,6 +478,7 @@ struct Presentation::Impl {
     void launch(const Game& game);
     Image bossArtwork(EnemyKind kind,int sector);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
+    void wardenCraft(const Enemy& enemy);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge);
     void warning(const Enemy& enemy,float width);
     void syncLamp(const Game& game);
@@ -486,7 +497,7 @@ struct Presentation::Impl {
     void render(const Game& game,float dt,int best,bool muted);
 };
 
-void Presentation::Impl::title(int best,bool muted) {
+void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
     const int windowWidth=context->window->GetWidth(),windowHeight=context->window->GetHeight();
     const auto view=practiceViewport(windowWidth,windowHeight);
     zoom=view.scale; originX=view.x; originY=view.y;
@@ -526,8 +537,65 @@ void Presentation::Impl::title(int best,bool muted) {
     key(practice.x+inset,practice.y+17,practiceKeyWidth,"T / Y");
     text("ステージ練習",practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
     rect(68,662,width-136,1,Ice,.27f);
-    code("BEST  "+digits(best,8),69,693,14,Ice);
+    code("BEST  /  "+std::string(difficultyName(difficulty))+"   "+digits(best,8),69,693,14,Ice);
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
+}
+
+void Presentation::Impl::difficultySelect(const Game& g,int best) {
+    const int winW=context->window->GetWidth(),winH=context->window->GetHeight();
+    const auto view=practiceViewport(winW,winH);
+    zoom=view.scale; originX=view.x; originY=view.y;
+    const float left=-originX/zoom,top=-originY/zoom;
+    const float w=winW/zoom,h=winH/zoom;
+    const auto firstRow=difficultyRow(allDifficulties.front(),view.compact);
+    const auto& selected=difficultyCaptions[difficultyIndex(g.difficulty)];
+    rect(left,top,w,h,Ink);
+    cover(Key,left,top,w,h,.75f,.40f,1.03f,view.compact?.58f:.88f);
+    shape(art::FadeX,firstRow.x+firstRow.width*.48f,360,firstRow.width*1.56f,h,Ink,.92f);
+    rain(left,top,w,h,view.compact?32:52,clock,.13f);
+    insignia(firstRow.x,44,26,selected.accent);
+    std::string mission="本編";
+    if(g.practice) {
+        mission="ステージ練習  /  ";
+        mission+=districts[std::clamp(g.practiceSector,1,FinalSector)-1].name;
+    }
+    text(mission,firstRow.x+39,65,18,Ice);
+    text("難易度選択",firstRow.x-2,135,view.compact?48.f:55.f,Paper,Type::Display);
+
+    for(Difficulty level:allDifficulties) {
+        const auto index=difficultyIndex(level);
+        const auto row=difficultyRow(level,view.compact);
+        const auto& caption=difficultyCaptions[index];
+        const bool chosen=g.difficulty==level,hot=hover==difficultyCommand(level);
+        rect(row.x,row.y,row.width,row.height,chosen?0x20343e:hot?Navy:Ink,.94f);
+        stroke(row.x,row.y,row.width,row.height,chosen?caption.accent:Ice,chosen?.90f:hot?.65f:.23f);
+        if(chosen) rect(row.x,row.y,4,row.height,caption.accent);
+        for(std::size_t i=0;i<allDifficulties.size();++i) {
+            const float height=5.f+3.f*float(i);
+            rect(row.x+18+i*5.f,row.y+41-height,3,height,i<=index?caption.accent:Muted,i<=index?.95f:.27f);
+        }
+        code(difficultyName(level),row.x+59,row.y+42,view.compact?26.f:29.f,chosen?Paper:Ice);
+        text(caption.hint,row.x+(view.compact?191.f:204.f),row.y+40,17.f,chosen?Paper:Ice);
+        if(chosen) {
+            const float x=row.x+row.width-27,y=row.y+33;
+            line(x-5,y,x-1,y+4,2,caption.accent);
+            line(x-1,y+4,x+7,y-5,2,caption.accent);
+        }
+    }
+    rect(firstRow.x,551,283,38,Ink,.89f);
+    code("BEST  /  "+std::string(difficultyName(g.difficulty)),firstRow.x+12,576,15,selected.accent);
+    code(digits(best,8),firstRow.x+270,576,18,Paper,1);
+    const auto back=difficultyBackButton(view.compact),next=difficultyNextButton(view.compact);
+    rect(back.x,back.y,back.width,back.height,Ink,.90f);
+    stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.85f:.40f);
+    text("戻る",back.x+16,back.y+36,21,Paper);
+    code("ESC / B",back.x+back.width-14,back.y+34,13,Ice,1);
+    text("↑ ↓  選択",(back.x+back.width+next.x)*.5f,next.y+35,16,Ice,Type::Japanese,.5f);
+    rect(next.x,next.y,next.width,next.height,hover==MenuCommand::Launch?0x304650:Navy,.97f);
+    stroke(next.x,next.y,next.width,next.height,selected.accent,.90f);
+    rect(next.x,next.y,4,next.height,selected.accent);
+    text("パイロット選択へ",next.x+17,next.y+36,21,Paper);
+    code("ENTER / A",next.x+next.width-16,next.y+34,13,selected.accent,1);
 }
 
 void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
@@ -695,7 +763,7 @@ void Presentation::Impl::practiceResult(const Game& g) {
     cover(backgrounds[index],0,0,width,720,.54f,.45f,1.05f,view.compact?.49f:.88f);
     shape(art::FadeX,view.compact?300.f:370.f,360,view.compact?600.f:740.f,720,Ink,.99f);
     insignia(74,48,27,accent);
-    code("STAGE PRACTICE  /  "+digits(index+1,2),116,70,16,Ice);
+    code("STAGE PRACTICE  /  "+digits(index+1,2)+"  /  "+std::string(difficultyName(g.difficulty)),116,70,16,Ice);
     text(districts[index].name,74,159,30,Ice);
     text(cleared?"練習クリア":"練習終了",69,245,65,Paper,Type::Display);
     rect(74,278,451,1,Ice,.42f);
@@ -981,7 +1049,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         originY=hud.y+(hud.height-54*zoom)*.5f;
         pilotPortrait(g.pilot,6,5,40,43,.93f);
         rect(6,46,13,2,pilot.accent);
-        code((g.practice?"PRACTICE ":"STAGE ")+digits(sector,2)+"/05",55,18,12,Ice);
+        code((g.practice?"TRN ":"STG ")+digits(sector,2),55,18,12,Ice);
+        code(difficultyName(g.difficulty),111,18,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
         code(digits(p.score,8),54,43,22,Paper);
         shape(art::Fighter,193,16,16,20,Ice);
         code(digits(p.lives),211,22,17,Paper);
@@ -1030,6 +1099,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code(routeNames[i],left+48,y+20,10,here?Ice:Muted);
     }
 
+    code("DIFFICULTY",left,478,12,Muted);
+    code(difficultyName(g.difficulty),left+w,478,16,difficultyCaptions[difficultyIndex(g.difficulty)].accent,1);
     constexpr float cardY=493.f,cardH=102.f;
     rect(left,cardY,w,cardH,Ink,.90f);
     const float pictureWidth=w*.56f;
@@ -1078,7 +1149,17 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     code("CHAIN",right,474,13,Muted);
     code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,475,19,p.grazeChain?Gold:Ice,1);
     if(p.chainTime>0) rect(right,491,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,Gold,.85f);
-    bossCutIn(g,right,530,w);
+    const auto warden=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e) {
+        return e.kind==EnemyKind::Warden && !e.retreat && e.pos.y>8.f;
+    });
+    if(warden!=g.enemies.end()) {
+        code("WARDEN",right,543,13,Red);
+        text("封鎖巡機",right,575,23,Paper);
+        rect(right,588,w,3,Ice,.25f);
+        rect(right,588,w*std::clamp(float(warden->hp)/warden->maxHp,0.f,1.f),3,Red,.88f);
+    } else {
+        bossCutIn(g,right,530,w);
+    }
     fadeSpritesFrom(firstInstrument,instruments);
 }
 
@@ -1268,6 +1349,10 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         }
         return;
     }
+    if(e.kind==EnemyKind::Warden) {
+        wardenCraft(e);
+        return;
+    }
     const bool scout=e.kind==EnemyKind::Scout, relay=e.kind==EnemyKind::Relay;
     const Art portrait=scout?ScoutArt:relay?RelayArt:LancerArt;
     const art::Tile fallback=scout?art::Scout:relay?art::Relay:art::Lancer;
@@ -1287,6 +1372,44 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         const float f=std::clamp(e.flash/.07f,0.f,1.f);
         shape(art::Halo,x,y,span*.83f,span*.72f,0xffd7bd,.70f*f);
         shape(art::Needle,x,y,span*.44f,2.3f,Paper,f);
+    }
+}
+
+void Presentation::Impl::wardenCraft(const Enemy& e) {
+    const float x=e.pos.x,y=e.pos.y;
+    constexpr float span=67.f;
+    const float bank=.045f*std::sin(e.age*1.35f+e.variant*.7f);
+    const float heat=.5f+.5f*std::sin(e.age*22.f);
+    for(int side:{-1,1}) {
+        const float nozzle=x+side*10.4f;
+        shape(art::Needle,nozzle,y-25,4.8f,16.f+4.f*heat,Red,.69f,bank);
+        shape(art::Needle,nozzle,y-24,1.7f,10.f,Paper,.80f,bank);
+    }
+    fitArt(BlockadeWarden,art::Lancer,x+2,y+4,span,span,.43f,bank,1,Ink);
+    fitArt(BlockadeWarden,art::Lancer,x,y,span,span,1.f,bank);
+    if(e.tell.pattern!=AttackPattern::None) {
+        const auto& tell=e.tell;
+        const float charge=ease(tell.progress);
+        const auto contact=[&](float port,float forward,int ink) {
+            shape(art::Halo,x+port,y+forward,7.f+11.f*charge,6.f+7.f*charge,ink,.32f+.48f*charge);
+            line(x+port-2.8f,y+forward,x+port+2.8f,y+forward,1.f+1.4f*charge,Paper,.50f+.47f*charge);
+        };
+        if(tell.echo.count) {
+            const int hand=std::cos(tell.angle)<std::cos(tell.echo.angle)?-1:1;
+            contact(hand*11.5f,21.5f,bulletInk(tell.kind));
+            contact(-hand*11.5f,21.5f,bulletInk(tell.echo.kind));
+        } else {
+            contact(0,3.f,bulletInk(tell.kind));
+            for(int side:{-1,1}) {
+                line(x+side*3.f,y+4,x+side*11.5f,y+21.5f,1.2f,bulletInk(tell.kind),.66f*charge);
+            }
+        }
+    }
+    if(e.flash>0.f) {
+        const float hit=std::clamp(e.flash/.07f,0.f,1.f);
+        for(int side:{-1,1})
+            line(x+side*7,y+7,x+side*22,y-3,2.f,Paper,hit*.90f);
+        shape(art::Halo,x,y,26.f,15.f,0xffd8a8,hit*.59f);
     }
 }
 
@@ -1367,6 +1490,7 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     const float glow=ease(u)*.90f;
     const float x=e.pos.x,y=e.pos.y;
     const bool boss=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
+    const bool warden=e.kind==EnemyKind::Warden;
     const int pigment=bulletInk(tell.kind);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
@@ -1400,17 +1524,17 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     } else {
         const auto rays=[&](const VolleyRays& bank,float inner) {
             const float near=inner+3*(1-u);
-            const float far=inner+5+(boss?.12f*bank.speed:9.f)*u;
+            const float far=inner+5+(boss?.12f*bank.speed:warden?19.f:9.f)*u;
             for(int ray=0;ray<bank.count;++ray) {
                 const float a=bank.angleAt(ray);
                 const float dx=std::cos(a),dy=std::sin(a);
                 line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,bulletInk(bank.kind),glow);
             }
         };
-        rays(tell.primary(),boss?43.f:13.f);
-        rays(tell.echo,boss?28.f:20.f);
+        rays(tell.primary(),boss?43.f:warden?25.f:13.f);
+        rays(tell.echo,boss?28.f:warden?25.f:20.f);
     }
-    if(!boss) {
+    if(!boss && !warden) {
         shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
         shape(art::Needle,x,y,6+14*u,1.7f,pigment,glow);
     }
@@ -1821,6 +1945,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float width=g.fieldWidth, middle=width*.5f;
     const int sector=std::clamp(g.sector,1,FinalSector);
     // Warm each new asset separately before it first appears on the radio or in the street.
+    if (g.difficulty==Difficulty::Ultimate && g.sectorTime>=1.f && !artRequested[BlockadeWarden-KohakuPortrait])
+        artwork(BlockadeWarden);
     if (g.sectorTime>=MidbossTime-2.f) artwork(MidbossAirframes);
     if (g.sectorTime>=MidbossTime-1.f) artwork(midbossPilots[sector-1]);
     const auto& guardian=bossFor(sector);
@@ -2319,14 +2445,14 @@ void Presentation::Impl::modal(const Game& g,int best) {
     if (narrow) {
         const float sy=std::max(lastLine+32,retry.y-110);
         rect(left,sy-17,width-2*left,1,Ice,.36f);
-        code("FINAL SCORE",left,sy,12,accent);
+        code("FINAL SCORE  /  "+std::string(difficultyName(g.difficulty)),left,sy,12,accent);
         code(digits(g.player.score,8),left-2,sy+43,43,Paper);
         code("BEST  "+digits(std::max(g.player.score,best),8),left,sy+64,13,Ice);
         code("GRAZE  "+digits(g.player.grazes,4)+"    MAX CHAIN  "+digits(g.player.bestGrazeChain)+
              "    TIME  "+clockText(g.elapsed),left,sy+83,13,Ice);
     } else {
         rect(74,353,491,1,Ice,.37f);
-        code("FINAL SCORE",74,388,14,accent);
+        code("FINAL SCORE  /  "+std::string(difficultyName(g.difficulty)),74,388,14,accent);
         code(digits(g.player.score,8),70,450,61,Paper);
         code("BEST       "+digits(std::max(g.player.score,best),8),75,492,17,Ice);
         code("GRAZE      "+digits(g.player.grazes,4),75,520,16,Ice);
@@ -2371,7 +2497,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     originX=(w-1280*zoom)*.5f; originY=(h-720*zoom)*.5f;
     quads.clear(); layer=0;
     if(game.screen==Screen::Title) {
-        title(best,muted);
+        title(best,game.difficulty,muted);
+    } else if(game.screen==Screen::DifficultySelect) {
+        difficultySelect(game,best);
     } else if(game.screen==Screen::PilotSelect) {
         pilotSelect(game,dt);
     } else if(game.screen==Screen::PracticeSelect) {

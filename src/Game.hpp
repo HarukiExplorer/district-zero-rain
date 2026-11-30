@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Difficulty.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 
@@ -89,12 +90,11 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect };
-enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect };
+enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class AttackPattern { None, Fan, Ring, Curtain };
-// Ordered by salience when different volleys launch on the same tick.
-enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain };
+enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo };
 struct RayGrouping {
     int size{1};
     float spacing{};                     // Radians between shots within one group.
@@ -141,12 +141,13 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
-                       ShieldDeflect };
+                       ShieldDeflect, MenuMove, MenuConfirm, MenuBack };
 
 struct MenuInput {
     bool openPractice{}, back{};
     int direction{}, practiceStage{};
     std::optional<Pilot> pilot{};
+    std::optional<Difficulty> difficulty{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -219,6 +220,7 @@ public:
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Pilot pilot{Pilot::Nagi};
+    Difficulty difficulty{Difficulty::Normal};
     bool practice{};
     int practiceSector{1};
     Player player{};
@@ -259,6 +261,7 @@ private:
     float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
 
+    void resetFlight();
     void startRun(int number, bool isPractice);
     void enterSector(int number);
     void beginBossDialogue();

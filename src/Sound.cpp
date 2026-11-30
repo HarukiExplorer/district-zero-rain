@@ -33,7 +33,7 @@ enum EffectClip : Clip {
     EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
     RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
     RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
-    ArmorPlate, ArmorBoss, ShieldDeflect, ClipCount
+    ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -54,7 +54,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "bomb-echo-query.wav", "bomb-echo-link-1.wav", "bomb-echo-link-2.wav", "bomb-echo-link-3.wav",
     "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav",
     "reactor-trip.wav", "hull-rupture.wav", "disengage.wav",
-    "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav"
+    "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav",
+    "menu-step.wav", "menu-confirm.wav", "menu-back.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -69,7 +70,8 @@ music::Track legacyTrack(music::Track track, const Game& game) {
     return track;
 }
 
-enum class Priority { None, Weapon, Contact, EnemyVolley, HeavyVolley, Graze, Destroy, Notice, Warning, Radio, Critical, Finale, Result };
+enum class Priority { None, Weapon, Contact, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
+                      MenuMove, MenuAction, Warning, Radio, Critical, Finale, Result };
 
 struct Effect {
     Clip clip{ClipCount};
@@ -88,6 +90,7 @@ Effect armorContact(EnemyKind target) {
     case EnemyKind::Scout:
     case EnemyKind::Lancer:  return {ArmorRivet, Priority::Contact, .66f, .115f};
     case EnemyKind::Relay:   return {ArmorPlate, Priority::Contact, .71f, .15f};
+    case EnemyKind::Warden:  return {ArmorPlate, Priority::Contact, .73f, .17f};
     case EnemyKind::Midboss: return {ArmorBoss, Priority::Contact, .74f, .165f};
     case EnemyKind::Boss:    return {ArmorBoss, Priority::Contact, .82f, .215f};
     }
@@ -100,6 +103,7 @@ Effect enemyVolley(EnemyAttack attack, int bossSector) {
     case EnemyAttack::Needle:     return {EnemyNeedle, EnemyVolley, .54f, .18f};
     case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
+    case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
     case EnemyAttack::BossSalvo:
         if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
         if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
@@ -124,6 +128,9 @@ Clip bombLaunch(Pilot pilot) {
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
     using enum Priority;
     switch (event.kind) {
+    case EventKind::MenuMove: return {MenuStep, MenuMove, .70f, .075f};
+    case EventKind::MenuConfirm: return {MenuConfirm, MenuAction, .82f, .095f};
+    case EventKind::MenuBack: return {MenuBack, MenuAction, .76f, .095f};
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
     case EventKind::SignalAcquired:
@@ -194,10 +201,15 @@ struct Sound::Impl {
             clip = ArmorSeam;
         if (!clips[clip] || !mixer->IsPrepared(*clips[clip])) return;
         if (effect.clip == ArmorRivet) secondImpact = !secondImpact;
+        if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[MenuStep] &&
+            mixer->IsPlaying(*clips[MenuStep]))
+            mixer->Stop(*clips[MenuStep]);
         const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
         mixer->Play(*clips[clip], false, gain * effect.volume, bus);
         cooldowns[effect.cooldownKey()] = effect.cooldown;
-        if (effect.priority == Priority::EnemyVolley || effect.priority == Priority::HeavyVolley)
+        if (effect.priority == Priority::MenuAction)
+            cooldowns[MenuStep] = std::max(cooldowns[MenuStep], .075f);
+        if (effect.priority >= Priority::EnemyVolley && effect.priority <= Priority::HeavyVolley)
             enemyVolleyCooldown = .12f;
     }
 
@@ -225,11 +237,13 @@ struct Sound::Impl {
             // Keep the alarm and its music duck for actual changes of attack.
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
-            if (effect.clip == ClipCount || !clips[effect.clip] || cooldowns[effect.cooldownKey()] > 0.f) continue;
+            if (effect.clip == ClipCount || !clips[effect.clip]) continue;
+            // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
+            if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
             if (event.kind == EventKind::EnemyShot) {
-                // Fuse simultaneous enemy volleys, with immediate release for gates and boss attacks.
+                // The Warden cuts through ordinary fire. Guardians and gate releases still take precedence.
                 if (effect.priority == Priority::EnemyVolley && enemyVolleyCooldown > 0.f) continue;
-                if (volley.clip == ClipCount || event.enemyAttack > strongest) {
+                if (effect.priority > volley.priority || (effect.priority == volley.priority && event.enemyAttack > strongest)) {
                     volley = effect;
                     strongest = event.enemyAttack;
                 }
@@ -409,9 +423,9 @@ void Sound::setLevels(int music, int effects) {
     if (impl_->mixer) impl_->setBusGains();
 }
 
-void Sound::previewEffects() {
-    if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[ArmorRivet] > 0.f) return;
-    impl_->play(cue({EventKind::ShotImpact}, SignalKind::None));
+void Sound::previewEffects(float gain) {
+    if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[MenuStep] > 0.f) return;
+    impl_->play(cue({EventKind::MenuMove}, SignalKind::None), std::clamp(gain, 0.f, 1.f));
 }
 
 void Sound::toggleMute() {
