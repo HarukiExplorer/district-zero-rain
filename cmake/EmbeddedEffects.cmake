@@ -16,7 +16,7 @@ set(optional_cues
     pulse pulse-focused fan-discharge fan-focused
     bomb-fan-wings bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3
     signal redline transmission blackout hold resume carriage-receiver practice-lock
-    menu-step menu-confirm menu-back
+    menu-step menu-confirm menu-back crossing-bell wire-tension relay-triplet valve-intake register-seal
     power-overflow near-miss slipstream-2 slipstream-3 slipstream-4
     canopy-strike pressure-reversal breach)
 set(optional_paths)
