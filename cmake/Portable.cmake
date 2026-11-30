@@ -23,6 +23,27 @@ endforeach()
 add_custom_target(game-textures DEPENDS ${cooked_art})
 add_dependencies(DistrictZeroRain game-textures)
 
+# Shader-only edits do not relink the game. Stage each compiled binary beside
+# the executable as soon as Tsukino's shader compiler updates it.
+set(shader_dir "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
+file(GLOB shader_sources CONFIGURE_DEPENDS RELATIVE "${shader_dir}" "${shader_dir}/*.vs.sc" "${shader_dir}/*.ps.sc")
+set(runtime_shaders "")
+foreach(profile IN LISTS TSUKINO_SHADER_PROFILES)
+    tsukino_shader_profile_info("${profile}" platform format)
+    foreach(shader IN LISTS shader_sources)
+        set(compiled "${shader_dir}/${format}/${shader}.bin")
+        set(output_dir "${runtime_dir}/Assets/Shaders/${format}")
+        set(output "${output_dir}/${shader}.bin")
+        add_custom_command(OUTPUT "${output}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${output_dir}"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${compiled}" "${output}"
+            DEPENDS "${compiled}" VERBATIM)
+        list(APPEND runtime_shaders "${output}")
+    endforeach()
+endforeach()
+add_custom_target(game-runtime-shaders DEPENDS ${runtime_shaders})
+add_dependencies(DistrictZeroRain game-runtime-shaders)
+
 # Install only the runtime component into a clean CPack staging directory.
 set(runtime_component DistrictZeroRainRuntime)
 install(TARGETS DistrictZeroRain RUNTIME DESTINATION . COMPONENT ${runtime_component})

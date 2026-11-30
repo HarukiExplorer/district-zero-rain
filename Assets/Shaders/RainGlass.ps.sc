@@ -92,7 +92,8 @@ void main()
         vec3 eye = u_user0[4].xyz;
         vec3 ray = u_user0[7].xyz + (2.0*uv.x-1.0)*u_user0[5].xyz*u_user0[5].w
                                   + (1.0-2.0*uv.y)*u_user0[6].xyz*u_user0[6].w;
-        float travel = min(3500.0, eye.y / max(-ray.y,0.0001));
+        float planeDepth = eye.y / max(-ray.y,0.0001);
+        float travel = min(3500.0, planeDepth);
         vec3 ground = eye + travel*ray;
         groundXZ=ground.xz;
         uv = vec2(0.5+ground.x/u_user0[7].w,0.5-(ground.z-u_user0[8].y)/640.0);
@@ -100,9 +101,9 @@ void main()
         vec3 direction=normalize(ray);
         // Sky is behind the horizon, never a replacement for the street at
         // the feet of a visible tower. The lowest skyline meets distant haze.
-        skyCoverage=cameraMix*(1.0-smoothstep(-.008,.045,-direction.y));
+        skyCoverage=cameraMix*smoothstep(1960.0,3300.0,planeDepth)*smoothstep(-.105,.055,direction.y);
         skylineUv=clamp(vec2(0.5+atan2(direction.x,direction.z)*0.43,
-                             0.76-direction.y*3.4),vec2(0.004,0.004),vec2(0.996,0.996));
+                             0.57-direction.y*1.8),vec2(0.004,0.004),vec2(0.996,0.996));
     }
     float t = u_user0[1].x;
     float zone = u_user0[1].y;
