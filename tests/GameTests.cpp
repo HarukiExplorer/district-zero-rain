@@ -2,6 +2,7 @@
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
+#include "MusicLoop.hpp"
 #include "MenuChecks.hpp"
 #include "PilotPreviewChecks.hpp"
 
@@ -23,6 +24,31 @@ constexpr std::array<music::Track, FinalSector> BossThemes{
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkMusicLoopMetadata() {
+    std::array<std::uint8_t, music::LoopHeaderBytes> header{};
+    std::copy_n("fLaC", 4, header.begin());
+    header[7] = 34;
+    header[18] = 0x0a; // 44100 Hz in STREAMINFO's 20-bit sample rate field.
+    header[19] = 0xc4;
+    header[20] = 0x40;
+    header[24] = 0x20; // 8192 source frames
+    header[42] = 0x82; // APPLICATION can be the last metadata block.
+    header[45] = 16;
+    std::copy_n("DZRL", 4, header.begin() + 46);
+    header[52] = 4; // [1024, 4096), with a 64-frame crossfade
+    header[56] = 16;
+    header[61] = 64;
+    const auto loop = music::readLoopPoints(header);
+    require(loop && loop->sampleRate == 44100 && loop->begin == 1024 && loop->end == 4096,
+            "Mastered FLAC loop does not match native sample frames");
+    require(!music::readLoopPoints(std::span{header}.first(60)), "Truncated metadata created a loop");
+    header[56] = 33;
+    require(!music::readLoopPoints(header), "Loop wraps beyond the end of the recording");
+    header[56] = 16;
+    header[46] = 'X';
+    require(!music::readLoopPoints(header), "An unrelated FLAC block enabled custom looping");
 }
 
 void start(Game& game) {
@@ -1675,6 +1701,7 @@ void checkPilotSelection() {
 
 int main() {
     try {
+        checkMusicLoopMetadata();
         checkMenuGeometry();
         checkControlsAndDamage();
         checkPowerDrops();

@@ -1,5 +1,6 @@
 #include "Sound.hpp"
 #include "Music.hpp"
+#include "MusicLoop.hpp"
 
 #include <Tsukino/Audio/AudioManager.hpp>
 #include <Tsukino/Core/IO/FileSystem.hpp>
@@ -146,6 +147,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
 struct Sound::Impl {
     Tsukino::Audio::AudioManager* mixer{};
     std::array<std::shared_ptr<AudioAsset>, ClipCount> clips{};
+    std::array<std::optional<music::LoopPoints>, Pulse> musicLoops{};
     std::array<float, Pulse> levels{};
     std::array<bool, Pulse> playing{};
     std::array<bool, FinalSector> bossQueued{};
@@ -297,7 +299,10 @@ struct Sound::Impl {
             }
         }
         if (!playing[next]) {
-            mixer->Play(*clips[next], true, 0.0f, MusicBus);
+            if (const auto& loop = musicLoops[next])
+                mixer->Play(*clips[next], true, 0.0f, MusicBus, {loop->begin, loop->end, loop->sampleRate});
+            else
+                mixer->Play(*clips[next], true, 0.0f, MusicBus);
             playing[next] = mixer->IsPlaying(*clips[next]);
             if (!playing[next]) return;
             Tsukino::Core::Log::Info("Music: " + Tsukino::Core::Path(clips[next]->filePath).filename());
@@ -335,6 +340,8 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
         }
         const auto handle = context.assetManager->Load(path);
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
+        if (i < music::TrackCount && impl_->clips[i] && path.extension() == ".flac")
+            impl_->musicLoops[i] = music::readLoopPoints(Tsukino::IO::FileSystem::ReadBinaryHead(path, music::LoopHeaderBytes));
         if (impl_->clips[i] && !isBossMusic(i)) impl_->mixer->Prepare(*impl_->clips[i]);
     }
     impl_->setBusGains();
