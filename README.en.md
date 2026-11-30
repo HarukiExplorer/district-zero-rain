@@ -18,7 +18,7 @@ On the night District Zero's evacuation is declared complete, the pilot Nagi hea
 
 Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only one power line remains on the elevated track, and at its end lies the Tide Gate, where the water is rising. Nagi flies alongside the train, straining to hear a radio voice that is fading into the rain.
 
-![Kohaku tells Ritsu about the train whistle. Between their portraits, her interceptor follows the guardian down a rain-soaked street.](media/OldQuarter-Dialogue.png)
+![Kohaku answers Hasegawa, the pilot of Hound, above a railway crossing in the rainy Old Quarter.](media/OldQuarter-Dialogue.png)
 
 ## Flying Through the Rain
 
@@ -32,7 +32,7 @@ Choose one of three pilots before takeoff. Select a name to compare her normal a
 | Kohaku | A rescue pilot who knows the old delivery routes. Her amber fan sweeps across formations. Hold focus to narrow the spread onto one target. | **Amber Bloom.** Five charges burst across a formation in three beats. The centre goes first, then the inner pair, then the outer pair. |
 | Shion | A signals pilot who recognizes aircraft by their transmissions. Violet needles bend toward enemies ahead alongside a straight shot. Focus narrows their search toward the nose. | **Echo Chain.** A discharge arcs between up to three nearby enemy positions, clearing bullets along the links. With no aircraft in range, the pulse expands around Shion. |
 
-When the wings light up, watch the short streaks around the muzzle. Each points along a coming shot. When the Tide Gate coils sound, fly between the two teal marks to pass through the opening in the curtain. Make wide sweeps most of the time, and switch to slow movement when the bullets close in. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
+When the wings light up, watch the short streaks around the muzzle. Each points along a coming shot. When two teal marks light up at the top of the screen, move between them before the curtain fires. The wall of bullets sweeps straight past that opening. Switch to slow movement to thread the gaps between shots. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
 
