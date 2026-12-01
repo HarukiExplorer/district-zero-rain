@@ -21,17 +21,19 @@ struct TechniqueTake {
     int sector{}, phase{}, beats{}, side{}, volley{}, power{};
     float focusX{}, focusY{}, playerX{}, playerY{}, bossY{}, drift{}, warning{};
     bool legacy{}; // A v1 take preserves its original single-pattern title and replay.
+    bool fullField{true};
 
     bool operator==(const TechniqueTake&) const = default;
     bool midboss() const { return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame; }
     bool sameExercise(const TechniqueTake& b) const {
         return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
-               legacy==b.legacy && score().reprise==b.score().reprise;
+               legacy==b.legacy && score().fullField==b.score().fullField && score().reprise==b.score().reprise;
     }
     SignaturePlan score() const {
         SignaturePlan p{};
         p.kind=kind; p.difficulty=difficulty; p.phase=phase; p.beats=beats; p.side=side;
         p.legacyRecording=legacy;
+        p.fullField=fullField && !legacy;
         if(!legacy) p.setReprise(volley);
         return p;
     }

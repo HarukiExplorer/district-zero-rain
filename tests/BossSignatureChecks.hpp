@@ -111,11 +111,19 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
             }
             require(event.value==sector && g.bossDischarge.beat==beat && near(event.pos,plan.anchor(beat)) &&
                     std::abs((frame-started)*tick-plan.delay(beat)) < 1.1f*tick, "Signature fired off its announced beat");
-            require(int(g.bullets.size())==plan.count(beat), "Unannounced projectile or missing barrel");
+            const auto curtain=plan.fieldCurtain(sector,beat);
+            require(int(g.bullets.size())==plan.count(beat)+curtain.count(), "Unannounced projectile or missing barrel");
             for (int i=0; i<plan.count(beat); ++i) {
                 const auto path=plan.path(beat,i); const auto& shot=g.bullets[i];
                 require(shot.signature==plan.kind && shot.kind==path.kind && near(shot.pos,path.pointAt(tick)),
                         "Emitter or heading disagrees with the original warning");
+            }
+            for(int i=0;i<curtain.count();++i) {
+                const auto& shot=g.bullets[plan.count(beat)+i];
+                require(shot.fieldRound && shot.signature==plan.kind && shot.trainingVolley==g.bullets.front().trainingVolley &&
+                        near(shot.pos,curtain.path(i).pointAt(tick)) &&
+                        (shot.pos.x<curtain.safeLeft || shot.pos.x>curtain.safeRight),
+                        "A field column missed its warning, its drill, or the locked escape route");
             }
             if (!beat) {
                 Input pause; pause.pause=true;
@@ -152,7 +160,8 @@ inline void checkLateRepertoire() {
             g.update(tick,{});
             for (const auto& event:g.events) {
                 if (event.kind!=EventKind::EnemyShot || event.enemyAttack!=EnemyAttack::Signature) continue;
-                require(event.signature==plan.kind && event.beat==beats && int(g.bullets.size())==plan.count(beats),
+                require(event.signature==plan.kind && event.beat==beats &&
+                        int(g.bullets.size())==plan.count(beats)+plan.fieldCurtain(sector,beats).count(),
                         "Late guardian discharged a different pattern from its warning");
                 for (int ray=0;ray<plan.count(beats);++ray)
                     require(near(g.bullets[ray].pos,plan.path(beats,ray).pointAt(tick)),"Late barrel missed its announced origin");

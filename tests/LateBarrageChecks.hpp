@@ -106,8 +106,28 @@ inline void fly(const SignaturePlan& plan) {
     constexpr float dt=1.f/30.f;
     const float warning=.92f;
     std::vector<Emission> pattern;
-    for (int beat=0;beat<plan.beats;++beat)
+    const int sector=signatureEntries[static_cast<unsigned>(plan.kind)].sector;
+    for (int beat=0;beat<plan.beats;++beat) {
         for (int ray=0;ray<plan.count(beat);++ray) pattern.push_back({plan.path(beat,ray),warning+plan.delay(beat)});
+        // Columns move monotonically to their exit X and then fall straight.
+        // Checking both endpoints proves that every point of the focused
+        // approach and the subsequent moves between refuges stay open.
+        const auto field=plan.fieldCurtain(sector,beat);
+        if(!field.count()) continue;
+        for(int i=0;i<plan.beats;++i) {
+            const float mark=plan.refugePoint(i).x;
+            require(mark>=field.safeLeft && mark<=field.safeRight &&
+                    plan.focus.x>=field.safeLeft && plan.focus.x<=field.safeRight,
+                    "The column warning excluded a step of the route to the refuge");
+        }
+        for(int ray=0;ray<field.count();++ray) {
+            const auto path=field.path(ray);
+            const float a=path.origin.x,b=path.pointAt(4.f).x;
+            require((std::min(a,b)>field.safeRight || std::max(a,b)<field.safeLeft) &&
+                    std::abs(path.velocityAt(4.f).x)<.001f,
+                    "A curling field column entered the advertised route");
+        }
+    }
     Vec2 pilot=plan.focus;
     int visibleBeat=0;
     Vec2 goal=plan.refugePoint(visibleBeat);

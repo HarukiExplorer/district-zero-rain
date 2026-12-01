@@ -127,6 +127,7 @@ struct AttackTell {
     int curtainRows{1};                  // Each row leaves the advertised gate open.
     RayGrouping group{};
     SignaturePlan signature{};
+    EncounterCurtain curtain{};
     VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
@@ -245,6 +246,7 @@ struct EnemyBullet {
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
     int trainingVolley{-1};
     bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
+    bool fieldRound{};    // Outer column that yields when the next marked route opens.
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -356,6 +358,8 @@ private:
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
     void fireSignatureBeat(const SignaturePlan& plan, int beat);
+    void lockFieldCurtain(Enemy& enemy);
+    void fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature=BossSignature::None);
     void updateShots(float dt);
     void firePlayerVolley();
     void dropPower(Vec2 position);
