@@ -110,6 +110,19 @@ inline void check() {
             "Recording today's Ultimate technique replaced yesterday's drill");
     std::stringstream both; archive.write(both);
     require(FlightRecord::read(both)==archive,"Archived and current barrages did not survive a second save");
+    std::istringstream previous("9120 0 8 9 0\ndifficulties-v1 4 0 9120 0 0 0\n"
+                                "techniques-v3 1\n8 4 0 4 2 3 1 0 3 0.45 520 0.45 520 98 0 1.28 0 1\n");
+    auto previousRelease=FlightRecord::read(previous);
+    require(previousRelease.journal.size()==1,"A version 3 technique was lost during migration");
+    auto latest=previousRelease.journal.front();
+    const auto previousPlan=latest.plan(480.f,640.f);
+    require(previousPlan.fieldCurtain(4,0).count()>0 && !previousPlan.crossfireEnabled &&
+            signatureCrossfire(previousPlan,4,0).count()==0,"An existing full-field drill acquired new projectiles");
+    latest.crossfireEnabled=true;
+    require(recordTechnique(previousRelease.journal,latest)==1 && signatureCrossfire(latest.plan(480.f,640.f),4,0).count()>0,
+            "A live Ultimate drill with crossing banks overwrote the archived version");
+    std::stringstream upgraded; previousRelease.write(upgraded);
+    require(FlightRecord::read(upgraded)==previousRelease,"Archived and current Ultimate patterns no longer replay independently");
     for(bool bossStart:{false,true}) {
         Game restored; loaded.restoreSelections(restored);
         restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
@@ -154,9 +167,9 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    const auto heading=damaged.find("techniques-v3 9");
+    const auto heading=damaged.find("techniques-v4 9");
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,15,"techniques-v3 12");
+    damaged.replace(heading,15,"techniques-v4 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);
