@@ -52,7 +52,7 @@ struct TechniqueTake {
                (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
                (side==1 || side==-1) &&
                volley>=0 && volley<1000000 &&
-               (legacy ? kind<=BossSignature::Palimpsest : encounterTechnique(sector,phase,volley,midboss())==kind) &&
+               (legacy ? kind<=BossSignature::ValveWake : encounterTechnique(sector,phase,volley,midboss())==kind) &&
                power>=1 && power<=4 &&
                focusX>=0.f && focusX<=1.f && playerX>=0.f && playerX<=1.f &&
                focusY>=0.f && focusY<=640.f && playerY>=0.f && playerY<=640.f &&

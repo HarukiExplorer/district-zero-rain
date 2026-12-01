@@ -244,7 +244,7 @@ struct EnemyBullet {
     float turnRate{}, holdTime{}, turnAspect{1.f};
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
     int trainingVolley{-1};
-    bool guardianRound{};
+    bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -263,7 +263,7 @@ struct Event {
     Vec2 pos{};
     int value{};               // GrazeTier carries the new multiplier.
     EnemyAttack enemyAttack{}; // EnemyShot value is the firing boss's sector, or zero for regular enemies.
-    EnemyKind impactTarget{};  // Hull struck by ShotImpact or ShieldDeflect.
+    EnemyKind impactTarget{};  // Hull struck on impact, or the emitter for boss fire and bar events.
     std::uint32_t relayId{};   // Links a gate warning or cut to the antenna that emitted it.
     BossSignature signature{};
     int beat{};
