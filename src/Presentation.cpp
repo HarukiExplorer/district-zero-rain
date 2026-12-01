@@ -200,7 +200,7 @@ struct Presentation::Impl {
     std::array<Tsukino::Renderer::MeshBuffer,FinalSector> facades{};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
-        KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, NagiDialogueRight, HoundPilot, RavenPilot, ReverbPilot,
+        KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
         MidbossAirframes, BlockadeWarden, YardPavement, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
@@ -394,7 +394,7 @@ struct Presentation::Impl {
     }
     Image artwork(Art id) {
         if (id>=KohakuPortrait && id<=BlockadeWarden) {
-            constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing","nagi-dialogue-right",
+            constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
                 "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","blockade-warden"};
@@ -1009,14 +1009,14 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         const float height=(base+(speaking?3.f*settled:-9.f))*scale;
         const float width=height*im.area.right/im.area.bottom;
         const float top=narrow?56.f+base-height:725.f-height;
-        image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,opacity);
+        image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,opacity,0,id==NagiStanding);
     };
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
     const auto portrait=[&](Speaker speaker) {
         if (const int sector=bossSpeakerSector(speaker)) return enemyPilots[sector-1];
         if (const int sector=midbossSpeakerSector(speaker)) return midbossPilots[sector-1];
         switch (speaker) {
-        case Speaker::Nagi:   return NagiDialogueRight;
+        case Speaker::Nagi:   return NagiStanding;
         case Speaker::Kohaku: return KohakuStanding;
         case Speaker::Shion:  return ShionStanding;
         case Speaker::Iori:   return IoriStanding;
@@ -1038,7 +1038,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         }
     };
     if (!allySpeaks) drawAlly();
-    standing(portrait(cast.protagonist),pilotX,script.speaker==cast.protagonist,1.f);
+    standing(standingFor(g.pilot),pilotX,script.speaker==cast.protagonist,1.f);
     if (allySpeaks) drawAlly();
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
@@ -2967,7 +2967,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     // Warm each new asset separately before it first appears on the radio or in the street.
     if (g.difficulty==Difficulty::Ultimate && g.sectorTime>=1.f && !artRequested[BlockadeWarden-KohakuPortrait])
         artwork(BlockadeWarden);
-    if (g.sectorTime>=MidbossTime-3.f) artwork(NagiDialogueRight);
     if (g.sectorTime>=MidbossTime-2.f) artwork(MidbossAirframes);
     if (g.sectorTime>=MidbossTime-1.f) artwork(midbossPilots[sector-1]);
     const auto& guardian=bossFor(sector);
