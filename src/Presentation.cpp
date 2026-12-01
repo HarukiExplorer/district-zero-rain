@@ -1009,7 +1009,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         const float height=(base+(speaking?3.f*settled:-9.f))*scale;
         const float width=height*im.area.right/im.area.bottom;
         const float top=narrow?56.f+base-height:725.f-height;
-        image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,opacity,0,id==NagiStanding);
+        image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,opacity);
     };
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
     const auto portrait=[&](Speaker speaker) {
