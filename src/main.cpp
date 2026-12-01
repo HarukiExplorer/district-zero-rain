@@ -264,7 +264,7 @@ private:
         pending_.focus = actions_.IsDown(input, Focus);
         pending_.bomb |= focused && game_.screen == Screen::Playing && !game_.bossIntro.active() && actions_.IsPressed(input, Bomb);
         if (focused && !changedMenu) {
-            if (game_.screen == Screen::Title || selector || result)
+            if (game_.screen == Screen::Title || game_.screen == Screen::SectorClear || selector || result)
                 pending_.start |= pressed(Launch) || clicked == neon::MenuCommand::Launch;
             if (game_.screen == Screen::Dialogue || (game_.screen == Screen::Playing && game_.bossIntro.active()))
                 pending_.advance |= menuArmed_ && actions_.IsPressed(input, AdvanceDialogue);

@@ -480,7 +480,8 @@ void checkFinale() {
         bomb.moveX = 1.f;
         const int bombs = game.player.bombs;
         const float hitX=game.player.pos.x;
-        for (int tick = 0; tick < (BossFinale + 1) / Tick && game.screen == Screen::Playing; ++tick) {
+        bomb.start = true; // A held confirm must not skip the tally.
+        for (int tick = 0; tick < (BossFinale + DepartureDuration + .1f) / Tick && game.screen == Screen::Playing; ++tick) {
             game.update(Tick, bomb);
             if(tick==0) require(game.player.pos.x>hitX && !game.player.firing,
                                "Defeating the boss should keep steering while the guns fall silent");
@@ -500,6 +501,13 @@ void checkFinale() {
         if (run.practice) {
             require(game.screen == Screen::PracticeClear && !game.epilogue, "A practice flight played the campaign ending");
         } else {
+            require(game.screen == Screen::SectorClear && game.player.pos.y < -50.f && game.sectorScore() == score,
+                    "Final result appeared before the ship left or lost the stage score");
+            for (int tick=0; tick<120; ++tick) game.update(Tick,bomb);
+            require(game.screen == Screen::SectorClear && music::selectedTrack(game)==run.finaleTheme,
+                    "Held confirm skipped the last result or interrupted its music");
+            game.update(Tick,{});
+            game.update(Tick,{.start=true});
             require(game.screen == Screen::Dialogue && game.epilogue && game.scene() == EpilogueScene &&
                     game.sector == FinalSector, "The campaign did not close with its epilogue");
             require(music::selectedTrack(game) == run.finaleTheme, "The last explosion interrupted the ending theme");
@@ -1467,6 +1475,7 @@ void checkSignalRoute(float width, StoryState route) {
     struct Reception { bool appeared{}, expired{}, checkedPartial{}; int ticks{}, acquisitions{}; };
     std::array<Reception, FinalSector> receptions{};
     for (int i = 0; i < CampaignTickLimit && game.screen != Screen::Victory; ++i) {
+        if (game.screen == Screen::SectorClear) game.update(Tick,{.start=true});
         if (game.screen == Screen::Dialogue) {
             if (!game.midbossActive())
                 require(game.story.carriageVoice == (game.sector >= 2 && route.carriageVoice) &&
@@ -1703,9 +1712,15 @@ void checkFullClear(float width) {
     std::array<bool, FinalSector> roadWaves{};
     std::array<std::vector<std::size_t>, FinalSector> roadCounts, bossCounts;
     std::array<std::vector<std::size_t>, bossFor(FinalSector).phases> sentinelCounts;
+    int lastTotal=0;
     for (int tick = 0; tick < CampaignTickLimit && game.screen != Screen::Victory; ++tick) {
         const auto before = game.player;
-        if (game.screen == Screen::Dialogue) {
+        if (game.screen == Screen::SectorClear) {
+            require(game.sectorScore()==game.player.score-lastTotal && game.sectorScore()>0,
+                    "District tally displayed a cumulative or empty score");
+            lastTotal=game.player.score;
+            game.update(Tick,{.start=true});
+        } else if (game.screen == Screen::Dialogue) {
             if (game.midbossActive()) {
                 require(++midContacts[game.sector-1] == 1 && conversations[game.sector-1] == 0,
                         "Midboss called twice or after the guardian");
@@ -1738,7 +1753,7 @@ void checkFullClear(float width) {
             require(game.enemies.empty() && game.bullets.empty() && game.bossPhase == 0,
                     "Hostiles or a boss phase appeared during a sector's safe radio window");
         } else if (game.screen == Screen::Playing && game.bossPhase > 0 && game.finale == 0.0f && !game.midbossActive() &&
-                   !game.withdrawing && !game.bossIntro.active()) {
+                   game.departure==0.f && !game.withdrawing && !game.bossIntro.active()) {
             bossCounts[stage].push_back(game.bullets.size());
             if (game.sector == FinalSector && game.phaseBreak == 0.f && !game.enemies.front().techniqueActive)
                 sentinelCounts.at(game.bossPhase - 1).push_back(game.bullets.size());
@@ -1766,13 +1781,20 @@ void checkFullClear(float width) {
                         !game.bossIntro.active() && game.bossIntro.flightDistance() == 0.f &&
                         game.bossIntro.cameraBlend() == 0.f && game.bossIntro.flightSpeed() == 0.f &&
                         game.player.power == before.power && game.player.lives == before.lives &&
-                        game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score + 1000,
+                        game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score &&
+                        game.sectorScore()==0 && game.player.pos.y>FieldHeight,
                         "Stage transition paused flight, carried the old clock or lost the player's equipment");
                 Game nextStage = game;
                 Input fly{}; fly.fire = true; fly.moveX = (game.player.pos.x < width * .5f ? 1.f : -1.f);
-                nextStage.update(Tick, fly);
-                require(nextStage.sectorTime > 0.f && nextStage.player.pos.x != game.player.pos.x && !nextStage.shots.empty(),
-                        "Next stage ignored controls during its opening title");
+                while(nextStage.arrival>0.f) {
+                    const float y=nextStage.player.pos.y;
+                    nextStage.update(Tick,fly);
+                    require(nextStage.player.pos.y<=y && nextStage.shots.empty() && nextStage.enemies.empty(),
+                            "Arrival skipped the fly-in or enabled combat before settling");
+                }
+                nextStage.update(Tick,fly);
+                require(nextStage.sectorTime>0.f && nextStage.player.pos.x!=game.player.pos.x && !nextStage.shots.empty(),
+                        "Next district failed to hand steering and weapons back after entry");
             }
             if (event.kind == EventKind::BossPhase && event.impactTarget!=EnemyKind::Midboss) {
                 require(music::selectedTrack(game) == BossThemes.at(stage), "A new attack phase switched out the boss theme");

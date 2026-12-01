@@ -33,6 +33,8 @@ inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
+inline constexpr float DepartureDuration = 1.05f;
+inline constexpr float ArrivalDuration = .85f;
 inline constexpr float BossPhaseBreak = 1.65f; // Shield time between two health bars.
 inline constexpr float BossRuptureTime = .64f;   // Elapsed time from the fatal hit.
 inline constexpr float BossCoreBurstTime = 2.16f;
@@ -96,7 +98,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect, SectorClear };
 enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
 enum class AttackPattern { None, Fan, Ring, Curtain, Signature };
 enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo, Signature };
@@ -291,6 +293,8 @@ public:
     // Start the selected 1-based stage with a fresh ship and local practice score.
     void startPractice(int number);
     int recordScore() const { return practice ? 0 : player.score; }
+    int sectorScore() const { return player.score - sectorStartScore_; }
+    float transitThrust() const;
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Pilot pilot{Pilot::Nagi};
@@ -316,6 +320,7 @@ public:
     BossDischarge bossDischarge{}; // Last volley that actually produced hostile bullets.
     AttackTell tidePrimer{}; // A single sluice opens along the road after the fourth midboss.
     float finale{};            // Counts down after a sector boss is defeated.
+    float departure{}, arrival{}; // Remaining flight time off/on screen between districts.
     Vec2 wreck{};
     WreckImpact wreckImpact{};
     int scene() const;         // Conversation shown on the dialogue screen.
@@ -338,6 +343,8 @@ private:
     enum class MidbossState { Ahead, Clearing, Engaged, Cleared };
     MidbossState midbossState_{MidbossState::Ahead};
     float midbossFlightTime_{};
+    int sectorStartScore_{};
+    float departureStartY_{};
     std::uint32_t seed_{};
     std::uint32_t nextRelayId_{1};
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
@@ -360,7 +367,7 @@ private:
     void enterSector(int number);
     void beginBossDialogue();
     void launchBoss();
-    void finishFinale();
+    void advanceTransit(float dt);
     void finishPractice();
     void advance(float dt, const Input& input);
     void spawnFormation();

@@ -72,6 +72,9 @@ inline constexpr MenuButton JournalButton{277,603,252,46};
 inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
 inline constexpr MenuButton HitPracticeButton{350,587,260,51};
 inline constexpr MenuButton PauseTechniqueButton{495,609,264,38};
+inline constexpr MenuButton sectorContinueButton(bool compact) {
+    return {(compact ? 320.f : 640.f) - 141.f, 432.f, 282.f, 52.f};
+}
 
 inline constexpr int techniqueRowFor(MenuCommand command) {
     return command>=MenuCommand::Technique1 && command<=MenuCommand::Technique5 ?
@@ -160,7 +163,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
-        (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
+        screen == Screen::SectorClear || (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
     const float y = (py - view.y) / view.scale;
@@ -208,6 +211,9 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (MusicUpButton.contains(x, y)) return MenuCommand::MusicUp;
         if (EffectsDownButton.contains(x, y)) return MenuCommand::EffectsDown;
         if (EffectsUpButton.contains(x, y)) return MenuCommand::EffectsUp;
+        break;
+    case Screen::SectorClear:
+        if (sectorContinueButton(view.compact).contains(x, y)) return MenuCommand::Launch;
         break;
     case Screen::PracticeClear:
     case Screen::GameOver:

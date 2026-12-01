@@ -399,7 +399,7 @@ struct Sound::Impl {
     void advanceFlyby(const Game& game, float dt) {
         const auto& flight=game.bossIntro;
         const float depth=flight.cameraBlend();
-        const float airspeed=flight.thrust();
+        const float airspeed=std::max(flight.thrust(), game.transitThrust());
         const bool inFlight=game.screen==Screen::Playing || (game.screen==Screen::Dialogue && !game.epilogue);
         const bool audible = inFlight && !muted && effectsLevel > 0;
         if (airspeed==0.f && depth==0.f && previousDepth==0.f && engineLevel==0.f && wakeLevel==0.f) {

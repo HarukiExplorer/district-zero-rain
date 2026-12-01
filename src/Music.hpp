@@ -19,7 +19,7 @@ inline constexpr std::array<Track, FinalSector> BossTracks{BossOldQuarter, BossV
 
 inline Track selectedTrack(const Game& game) {
     if (!game.practice && game.sector == FinalSector &&
-        (game.screen == Screen::Victory || game.finale > 0.f || game.epilogue)) {
+        (game.screen == Screen::Victory || game.screen == Screen::SectorClear || game.finale > 0.f || game.departure > 0.f || game.epilogue)) {
         switch (game.story.ending()) {
         case Ending::RollCall: return RollCallMusic;
         case Ending::Voices: return VoicesMusic;
@@ -37,6 +37,7 @@ inline Track selectedTrack(const Game& game) {
     case Screen::GameOver: return Aftermath;
     case Screen::Dialogue:
     case Screen::PracticeClear: return StageTracks.at(game.sector - 1);
+    case Screen::SectorClear:
     case Screen::Playing:
     case Screen::Paused:
         // Phase one starts on the last radio click, while the camera is still returning.

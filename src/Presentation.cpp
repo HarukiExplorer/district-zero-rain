@@ -512,6 +512,7 @@ struct Presentation::Impl {
     void practiceSelect(const Game& game);
     void techniqueButton(const MenuButton& box,std::string_view label);
     void practiceResult(const Game& game);
+    void sectorResult(const Game& game);
     void pause(const Game& game,bool muted);
     void dialogue(const Game& game,float dt,float entrance);
     void dawnBackdrop(float opacity);
@@ -916,6 +917,28 @@ void Presentation::Impl::practiceResult(const Game& g) {
     const auto& back=ResultReturnButton;
     rect(back.x,back.y,back.width,back.height,Ink,.77f);
     text("Esc  面選択に戻る",back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+}
+
+void Presentation::Impl::sectorResult(const Game& g) {
+    const int w=context->window->GetWidth(), h=context->window->GetHeight();
+    const auto view=practiceViewport(w,h);
+    zoom=view.scale; originX=view.x; originY=view.y;
+    const float center=view.compact?320.f:640.f, left=center-204.f;
+    const auto& district=districts[g.sector-1];
+    rect(-originX/zoom,-originY/zoom,w/zoom,h/zoom,Ink,.64f);
+    rect(left,194,408,314,Navy,.97f);
+    stroke(left,194,408,314,district.accent,.58f);
+    rect(left,194,62,3,district.accent);
+    code("DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,237,16,district.accent,.5f);
+    text(district.name,center,294,39,Paper,Type::Display,.5f);
+    rect(left+39,318,330,1,Ice,.30f);
+    code("STAGE SCORE",center,350,14,Ice,.5f);
+    code(digits(g.sectorScore(),8),center,407,54,Paper,.5f);
+    const auto button=sectorContinueButton(view.compact);
+    rect(button.x,button.y,button.width,button.height,hover==MenuCommand::Launch?0x234149:Ink);
+    stroke(button.x,button.y,button.width,button.height,district.accent,.86f);
+    key(button.x+14,button.y+15,65,"ENTER / A");
+    text(g.sector==FinalSector?"通信を開く":"次の地区へ",button.x+96,button.y+34,21,Paper);
 }
 
 void Presentation::Impl::dawnBackdrop(float opacity) {
@@ -2447,7 +2470,7 @@ void Presentation::Impl::interceptor(const Game& g) {
     const float alpha=std::lerp(1.f,.64f+.36f*wave(t*17),shield);
     const float burn=.68f+.19f*wave(t*40.f)+.13f*wave(t*57.f);
     const float power=player.focused?.64f:1.f;
-    const float boost=g.bossIntro.thrust();
+    const float boost=std::max(g.bossIntro.thrust(),g.transitThrust());
     const int nozzle=g.pilot==Pilot::Nagi?ArcBlue:static_cast<int>(pilotInfo(g.pilot).accent);
     const float thrust=std::min(1.f,std::hypot(exhaustDrift.x,exhaustDrift.y));
     for(int side:{-1,1}) {
@@ -3497,8 +3520,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         modal(game,best);
     } else {
         field(game,best);
-        if(game.sector==FinalSector && !game.practice && game.finale>0.f && game.finale<.55f)
-            dawnBackdrop(ease(1.f-game.finale/.55f));
+        if(game.screen==Screen::SectorClear) sectorResult(game);
         if(game.bossIntro.active() && dialogueScene==game.scene()) {
             const float outgoing=dialogueOpacity*(1.f-ease(game.bossIntro.progress()/RadioFadeEnd));
             if(outgoing>0.f) dialogue(game,0.f,outgoing);

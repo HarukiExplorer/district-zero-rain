@@ -539,6 +539,8 @@ void Game::enterSector(int number) {
     liveTakes_.clear();
     firingTake_=-1;
     sector = number;
+    sectorStartScore_ = player.score;
+    departure = arrival = 0.f;
     screen = Screen::Playing;
     dialogueLine = 0;
     dialogueAge = 0.0f;
@@ -574,7 +576,8 @@ void Game::enterSector(int number) {
     player.resetGrazeChain();
     player.firing = player.focused = false;
     if (sector > 1 && !practice) {
-        player.score += 1000;
+        arrival = ArrivalDuration;
+        player.pos = {fieldWidth * .5f, FieldHeight + 64.f};
         player.bombs = std::min(player.bombs + 1, 3);
         events.push_back({EventKind::SectorChange, player.pos});
     }
@@ -627,6 +630,21 @@ void Game::update(float dt, const Input& input) {
     startHeld_ = input.start;
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
+    if (screen == Screen::SectorClear) {
+        if (launchPressed) {
+            events.push_back({EventKind::MenuConfirm});
+            if (sector < FinalSector) {
+                enterSector(sector + 1);
+            } else {
+                epilogue = true;
+                bossIntro = {};
+                screen = Screen::Dialogue;
+                dialogueLine = 0;
+                dialogueAge = 0.f;
+            }
+        }
+        return;
+    }
     const bool result = screen == Screen::GameOver || screen == Screen::Victory || screen == Screen::PracticeClear;
     if(input.menu.techniques && ((drillIndex>=0 && (screen==Screen::Playing || screen==Screen::Paused)) ||
        (canRevisitHit() && (result || (practice && screen==Screen::Paused))))) {
@@ -802,7 +820,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
-    if (bombPressed && player.bombs > 0 && finale == 0.0f) useBomb();
+    if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f) useBomb();
     for (auto& e : enemies) e.impactSent = false;
     // A slow render frame still runs small collision steps. Ignore time lost to a suspended window.
     float remaining = std::clamp(dt, 0.0f, 0.25f);
@@ -836,25 +854,34 @@ void Game::finishPractice() {
     events.push_back({EventKind::PracticeClear, player.pos});
 }
 
-void Game::finishFinale() {
-    shots.clear();
-    player.firing = player.focused = false;
-    if (practice) {
-        finishPractice();
+float Game::transitThrust() const {
+    if (departure > 0.f) return 1.f - departure / DepartureDuration;
+    return arrival / ArrivalDuration;
+}
+
+void Game::advanceTransit(float dt) {
+    elapsed += dt;
+    sectorTime += dt;
+    if (arrival > 0.f) {
+        arrival = std::max(0.f, arrival - dt);
+        const float remaining = arrival / ArrivalDuration;
+        player.pos.y = std::lerp(Player{}.pos.y, FieldHeight + 64.f, remaining * remaining);
         return;
     }
-    if (sector < FinalSector) {
-        enterSector(sector + 1);
-        return;
+    departure = std::max(0.f, departure - dt);
+    const float travel = 1.f - departure / DepartureDuration;
+    player.pos.y = std::lerp(departureStartY_, -105.f, travel * travel);
+    if (departure == 0.f) {
+        if (practice) finishPractice();
+        else screen = Screen::SectorClear;
     }
-    epilogue = true;
-    bossIntro = {};
-    screen = Screen::Dialogue;
-    dialogueLine = 0;
-    dialogueAge = 0.0f;
 }
 
 void Game::advance(float dt, const Input& input) {
+    if (departure > 0.f || arrival > 0.f) {
+        advanceTransit(dt);
+        return;
+    }
     bossIntro.updateCombat(dt);
     if (player.deathbombTime > 0.0f) {
         // Resolve contact before ships, stage boundaries or boss health can advance.
@@ -882,7 +909,11 @@ void Game::advance(float dt, const Input& input) {
         if (crossed(BossRuptureTime)) events.push_back({EventKind::BossRupture, wreck, sector});
         if (crossed(BossCoreBurstTime)) events.push_back({EventKind::BossCoreBurst, wreck, sector});
         if (finale == 0.0f) {
-            finishFinale();
+            departure = DepartureDuration;
+            departureStartY_ = player.pos.y;
+            player.firing = player.focused = false;
+            shots.clear();
+            powerItems.clear();
             return;
         }
     }
@@ -1908,7 +1939,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         powerItems.clear();
         player.resetGrazeChain();
         if (!practice)
-            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector);
+            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000;
         finale = BossFinale;
         wreck = e.pos;
         player.firing = false;
