@@ -1337,13 +1337,16 @@ void checkBossTell(Game game) {
         require((locked.echo.count > 0) == layered &&
                 int(game.bullets.size()) == locked.count + locked.echo.count, "Volley layers or shape disagreed with its warning");
         int shot = 0;
-        for (const auto& rays : {locked.primary(), locked.echo}) {
+        for (bool echo : {false,true}) {
+            const auto rays=echo ? locked.echo : locked.primary();
             for (int i = 0; i < rays.count; ++i) {
                 const auto& bullet = game.bullets[shot++];
-                const float angle = rays.angleAt(i);
-                require(bullet.kind == rays.kind &&
-                        std::abs(bullet.velocity.x - std::cos(angle) * rays.speed) < 0.01f &&
-                        std::abs(bullet.velocity.y - std::sin(angle) * rays.speed) < 0.01f, "Projectile did not follow its telegraphed ray");
+                const auto path=locked.rayPath(game.enemies.front().pos,echo,i);
+                const auto position=path.pointAt(Tick), velocity=path.velocityAt(Tick);
+                require(bullet.kind==rays.kind &&
+                        std::hypot(bullet.velocity.x-velocity.x,bullet.velocity.y-velocity.y)<.015f &&
+                        std::hypot(bullet.pos.x-position.x,bullet.pos.y-position.y)<.015f,
+                        "Projectile did not follow its telegraphed mount and first flight step");
             }
         }
         if (phase == 1 && game.sector == FinalSector) {
