@@ -48,7 +48,7 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ### Reading the Guardians
 
-Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the name of that bar's signature appears. The district guardians have 23 named techniques and the midbosses have 15. Each new bar starts full, with a more intense ordinary pattern.
+Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The district guardians have 23 named techniques and the midbosses have 15. Each new bar starts full, with a more intense ordinary pattern.
 
 | Pilot | What to watch for |
 | --- | --- |
@@ -74,7 +74,7 @@ Clear a bar without taking a hit or using a bomb to decode that phase. Later dis
 
 Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, select a difficulty, then pick your pilot and take off. You can steer and fire as the first district's name appears.
 
-Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends fewer ships and slower shots, giving you time to find a path. Normal is the original challenge. Hard introduces extra escorts on the approach. On Savage and Ultimate, more of them sweep in from the flanks. Midbosses and district guardians also change their shot speed and the time between volleys.
+Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends smaller formations and gives you time to read each warning. On Normal, midbosses and guardians occasionally layer a curtain of shots over their own attacks. On Hard those curtains become frequent. On Savage, watch for a second row behind the first. Ultimate sends staggered reinforcements from both flanks on the approach. During its midboss and guardian battles, teal marks at the top of the field show the opening in each incoming curtain.
 
 On Ultimate, two Blockade Wardens patrol each district. Watch for white armor with red bands. When the twin guns light up, slip through the middle of the pincer and get ready for a fan of shots from the flank. Destroying a Warden earns 650 points and a power-up.
 
