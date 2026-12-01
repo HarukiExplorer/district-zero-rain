@@ -475,6 +475,7 @@ struct Presentation::Impl {
     void playerShot(const PlayerShot& shot,int accent);
     void pilotBomb(const BombAttack& attack);
     void practiceSelect(const Game& game);
+    void techniqueButton(const MenuButton& box,std::string_view label);
     void practiceResult(const Game& game);
     void pause(const Game& game,bool muted);
     void dialogue(const Game& game,float dt,float entrance);
@@ -729,6 +730,14 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     code("ENTER / A",go.x+go.width-16,go.y+33,13,pilot.accent,1);
 }
 
+void Presentation::Impl::techniqueButton(const MenuButton& b,std::string_view label) {
+    const bool hot=hover==MenuCommand::OpenTechniques;
+    rect(b.x,b.y,b.width,b.height,hot?0x213a43:Ink,.93f);
+    stroke(b.x,b.y,b.width,b.height,hot?Teal:Ice,hot?.86f:.42f);
+    code("T / Y",b.x+15,b.y+b.height*.63f,14,Teal);
+    text(label,b.x+73,b.y+b.height*.68f,19,hot?Teal:Paper);
+}
+
 void Presentation::Impl::practiceSelect(const Game& g) {
     const auto view=practiceViewport(context->window->GetWidth(),context->window->GetHeight());
     zoom=view.scale; originX=view.x; originY=view.y;
@@ -742,6 +751,42 @@ void Presentation::Impl::practiceSelect(const Game& g) {
     shape(art::FadeX,340,360,680,720,Ink,.96f);
     insignia(73,51,26,Red);
     code("DISTRICT ZERO  /  TRAINING",111,72,15,Ice);
+    if(g.screen==Screen::TechniqueSelect) {
+        text("弾幕練習",70,147,54,Paper,Type::Display);
+        const int count=g.techniqueCount(), page=g.techniqueCursor/5;
+        int previewRow=g.techniqueCursor;
+        for(int row=0;row<5 && page*5+row<count;++row) {
+            const int ordinal=page*5+row;
+            const bool selected=ordinal==g.techniqueCursor,hot=techniqueRowFor(hover)==row;
+            if(hot) previewRow=ordinal;
+            const auto& take=g.journal[g.techniqueAt(ordinal)];
+            const auto& district=districts[take.sector-1];
+            const auto b=practiceRow(row+1);
+            rect(b.x,b.y,b.width,b.height,hot||selected?0x19333b:Ink,.94f);
+            stroke(b.x,b.y,b.width,b.height,hot||selected?district.accent:Ice,hot||selected?.83f:.3f);
+            if(selected) rect(b.x,b.y,4,b.height,district.accent);
+            text(take.name(),b.x+17,b.y+32,22,Paper);
+            text(std::string(district.name)+"  P"+digits(take.phase),b.x+b.width-14,b.y+21,15,Ice,Type::Japanese,1);
+            text(std::string(difficultyName(take.difficulty))+"  /  "+std::string(pilotInfo(take.pilot).name),
+                 b.x+b.width-14,b.y+42,14,district.accent,Type::Japanese,1);
+        }
+        if(!view.compact && count>0) {
+            const auto& take=g.journal[g.techniqueAt(previewRow)];
+            cover(backgrounds[take.sector-1],600,190,607,324,.5f,.5f);
+            text(take.name(),600,573,40,Paper,Type::Display);
+        }
+        const auto pageButton=[&](MenuButton b,MenuCommand command,std::string_view label) {
+            rect(b.x,b.y,b.width,b.height,Ink,.9f);
+            stroke(b.x,b.y,b.width,b.height,Ice,.38f);
+            text(label,b.x+b.width*.5f,b.y+29,18,hover==command?Teal:Paper,Type::Japanese,.5f);
+        };
+        if(page>0) pageButton(TechniquePreviousButton,MenuCommand::TechniquePrevious,"前へ");
+        if((page+1)*5<count) pageButton(TechniqueNextButton,MenuCommand::TechniqueNext,"次へ");
+        code(digits(page+1)+" / "+digits((count+4)/5),302,560,18,Ice,.5f);
+        pageButton(PracticeBackButton,MenuCommand::ReturnToTitle,"地区選択へ");
+        text("Enter / A  開始     T / Y  練習中にやり直す",74,677,16,Ice);
+        return;
+    }
     text("ステージ練習",70,147,54,Paper,Type::Display);
     for(int i=1;i<=FinalSector;++i) {
         const auto row=practiceRow(i);
@@ -782,6 +827,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
     rect(back.x,back.y,back.width,back.height,Ink,.82f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.8f:.35f);
     text("Esc  タイトルへ",back.x+18,back.y+31,19,hover==MenuCommand::ReturnToTitle?Teal:Paper);
+    if(!g.journal.empty()) techniqueButton(JournalButton,"弾幕練習");
 }
 
 void Presentation::Impl::practiceResult(const Game& g) {
@@ -815,6 +861,7 @@ void Presentation::Impl::practiceResult(const Game& g) {
     rect(retry.x,retry.y,3,retry.height,accent);
     key(retry.x+13,retry.y+15,60,"ENTER");
     text("この面を再挑戦",retry.x+88,retry.y+35,20,Paper);
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,"被弾した技へ");
     const auto& back=ResultReturnButton;
     rect(back.x,back.y,back.width,back.height,Ink,.77f);
     text("Esc  面選択に戻る",back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
@@ -2738,7 +2785,15 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){
         return e.hp>0 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss);
     });
-    if(g.screen!=Screen::Dialogue && (boss!=g.enemies.end() || g.finale>0.f)) {
+    if(g.drillIndex>=0) {
+        const auto& take=g.journal[g.drillIndex];
+        const float bar=std::min(396.f,width-24.f),left=middle-bar*.5f;
+        rect(left,9,bar,27,Ink,.84f);
+        text(take.name(),left+9,28,17,Paper);
+        if(g.drillResetIn>0.f)
+            text(g.player.lives<3?"再挑戦":g.player.bombs<3?"通過":"回避成功",left+bar-8,27,16,g.player.lives<3?Red:Teal,Type::Japanese,1);
+        else code("P"+digits(take.phase)+"   LOOP",left+bar-8,27,13,Teal,1);
+    } else if(g.screen!=Screen::Dialogue && (boss!=g.enemies.end() || g.finale>0.f)) {
         const bool midboss=boss!=g.enemies.end() && boss->kind==EnemyKind::Midboss;
         const auto& contact=midboss?midbossFor(sector):guardian;
         const auto gauge=bossHealthBar(midboss?1:g.bossPhase,boss!=g.enemies.end()?boss->hp:0,
@@ -2779,9 +2834,9 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     if(visibility>0.f) {
         radio(g);
         districtCard(g);
-        bossWarning(g);
+        if(g.drillIndex<0) bossWarning(g);
     }
-    if(!view.sidePanels && visibility>0.f) {
+    if(!view.sidePanels && visibility>0.f && g.drillIndex<0) {
         const float w=std::min(430.f,width-28);
         const float y=p.pos.y>FieldHeight*.52f?45.f:FieldHeight-(w<340?128.f:90.f);
         bossCutIn(g,width-w-14,y,w);
@@ -2801,7 +2856,9 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     const auto view=pauseViewport(width,height);
     zoom=view.scale; originX=view.x; originY=view.y;
     rect(-originX/zoom,-originY/zoom,width/zoom,height/zoom,Ink,.71f);
-    constexpr float x=399,y=188,w=482,h=420;
+    constexpr float x=399,y=188,w=482;
+    const bool drillAction=g.drillIndex>=0 || (g.practice && g.canRevisitHit());
+    const float h=drillAction?478.f:420.f;
     rect(x,y,w,h,Navy,.98f); stroke(x,y,w,h,Ice,.45f);
     rect(x,y,63,3,Teal);
     code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
@@ -2815,7 +2872,8 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
         text(label,button.x+108,button.y+26,19,hot?Teal:Paper);
     };
     action(ResumeButton,MenuCommand::Resume,"ESC / P","戦闘に戻る");
-    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.practice?"面選択に戻る":"タイトルへ");
+    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.drillIndex>=0?"技選択に戻る":g.practice?"面選択に戻る":"タイトルへ");
+    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0?"技をやり直す":"被弾した技へ");
     rect(463,465,354,1,Ice,.24f);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {
@@ -3069,6 +3127,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
         text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
     }
     originX=savedX; originY=savedY; zoom=savedZoom;
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,"被弾した技へ");
 }
 
 void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
@@ -3100,7 +3159,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         difficultySelect(game,best);
     } else if(game.screen==Screen::PilotSelect) {
         pilotSelect(game,dt);
-    } else if(game.screen==Screen::PracticeSelect) {
+    } else if(game.screen==Screen::PracticeSelect || game.screen==Screen::TechniqueSelect) {
         practiceSelect(game);
     } else if(game.screen==Screen::PracticeClear || (game.screen==Screen::GameOver && game.practice)) {
         practiceResult(game);

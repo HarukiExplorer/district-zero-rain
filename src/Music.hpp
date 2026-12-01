@@ -31,6 +31,7 @@ inline Track selectedTrack(const Game& game) {
     case Screen::Title:
     case Screen::DifficultySelect:
     case Screen::PilotSelect:
+    case Screen::TechniqueSelect:
     case Screen::PracticeSelect: return Skyline;
     case Screen::Victory: return Sunrise;
     case Screen::GameOver: return Aftermath;

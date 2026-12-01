@@ -4,6 +4,7 @@
 #include "PhaseSeal.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
+#include "TechniqueJournal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -92,7 +93,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect };
 enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
 enum class AttackPattern { None, Fan, Ring, Curtain, Signature };
 enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo, Signature };
@@ -153,6 +154,8 @@ struct MenuInput {
     std::optional<bool> practiceFromBoss{};
     std::optional<Pilot> pilot{};
     std::optional<Difficulty> difficulty{};
+    bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
+    int techniqueRow{-1}, techniquePage{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -238,6 +241,7 @@ struct EnemyBullet {
     std::uint32_t relayId{};
     float turnRate{}, holdTime{}, turnAspect{1.f};
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
+    int trainingVolley{-1};
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -277,6 +281,12 @@ public:
     bool practice{};
     int practiceSector{1};
     bool practiceBossOnly{};
+    TechniqueJournal journal;
+    int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
+    float drillResetIn{};
+    int techniqueCount() const;
+    int techniqueAt(int row) const;
+    bool canRevisitHit() const { return hitTechnique>=0 && static_cast<std::size_t>(hitTechnique)<journal.size(); }
     Player player{};
     StoryState story{};
     SignalObjective signal{};
@@ -317,6 +327,14 @@ private:
     int volleysUntilSupport_{};
     float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
+    std::optional<TechniqueTake> pendingTake_;
+    struct RecordedVolley { int id, journalEntry; TechniqueTake take; };
+    std::vector<RecordedVolley> liveTakes_;
+    std::optional<TechniqueTake> hitTake_;
+    int firingTake_{-1};
+    Pilot drillReturnPilot_{};
+    Difficulty drillReturnDifficulty_{};
+    void startDrill(int index);
 
     void resetFlight();
     void startRun(int number, bool isPractice, bool fromBoss = false);
