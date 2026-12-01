@@ -36,11 +36,15 @@ When the wings light up, watch the short streaks around the muzzle. Each points 
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
 
+On the approach, destroy another enemy with your guns within 2.25 seconds to build a **SIGNAL LINK**. If the next target is a little too far away, graze a bullet to buy another 0.8 seconds. You get one extension per kill.
+
+To open an escape route, watch the bands on a relay’s wings. Its rounds carry matching bands. Shoot down the relay and its rounds disappear together, while shots from the rest of the formation keep flying.
+
 You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. Listen for calls over the radio as you fly. The voices Nagi picks up can change the conversations ahead and the morning that follows.
 
-| Power cores over the Spire Network | Sentinel of the Central Cathedral |
+| Cutting a relay over the Spire Network | Sentinel of the Central Cathedral |
 | --- | --- |
-| [![Green P cores fall between volleys over the Spire Network. The right panel shows the weapon at full power.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
+| [![The fourth linked kill cuts 38 relay rounds. The escort's shots keep flying past Nagi.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
 
 ### Reading the Guardians
 
@@ -53,6 +57,8 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 | Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. From phase two onward, look for the opening in the seal that blooms there afterward. |
 
 Each full HP bar belongs to one phase. Empty it and the next bar fills before the guardian resumes firing. At P3/3, emptying the bar defeats the guardian.
+
+Clear a bar without taking a hit or using a bomb to decode that phase. Later districts and phases pay a larger bonus. Each new bar gives you another chance, even if you missed the previous one.
 
 ## How to Play
 
@@ -74,7 +80,7 @@ Advance the last line and your interceptor accelerates to close the gap. The str
 
 Watch the boss's weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
 
-Choose 「ステージ練習」 (Stage Practice), then pick a district, difficulty and pilot. Practice starts with three lives and three bombs and ends when you defeat the district guardian. Retry from the results screen to fly again with the same selections. Campaign flights set a separate high score for each difficulty.
+In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the two on-screen buttons to choose your starting point before confirming a district. 「道中から」 starts on the approach. 「ボス直行」 takes you straight to the guardian’s first bar with three lives, three bombs and level-three guns. Choose a difficulty and pilot next. Retry starts at the same point. Campaign flights set a separate high score for each difficulty.
 
 <details>
 <summary>Show controls</summary>
