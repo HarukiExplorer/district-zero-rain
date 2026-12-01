@@ -190,6 +190,8 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> rainPipeline;
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
+    std::shared_ptr<Tsukino::Renderer::PipelineState> stationPipeline;
+    Tsukino::Renderer::BufferHandle stationConstants;
     FlightCamera camera;
     std::shared_ptr<Tsukino::Renderer::PipelineState> airframePipeline;
     Tsukino::Renderer::BufferHandle airframeConstants;
@@ -242,7 +244,7 @@ struct Presentation::Impl {
     MenuCommand hover{MenuCommand::None};
     int dialogueScene{}, lastDialogueLine{-1};
     float dialogueOpacity{};
-    float lineAge{}, dialogueEnteredAt{};
+    float lineAge{}, dialogueEnteredAt{}, stationReversedAt{-1.f};
     float shake{}, shakePower{};     // Remaining seconds and peak offset of the field camera shake.
     int seenBossPhase{};
     float bossClock{};               // Seconds since the boss entered its current phase.
@@ -280,6 +282,7 @@ struct Presentation::Impl {
     ~Impl() {
         if (resources && atlas.IsValid()) resources->DestroyTexture(atlas);
         if (resources && rainConstants.IsValid()) resources->DestroyBuffer(rainConstants);
+        if (resources && stationConstants.IsValid()) resources->DestroyBuffer(stationConstants);
         if (resources && facadeConstants.IsValid()) resources->DestroyBuffer(facadeConstants);
         if (resources && airframeConstants.IsValid()) resources->DestroyBuffer(airframeConstants);
     }
@@ -333,11 +336,17 @@ struct Presentation::Impl {
             return std::static_pointer_cast<Tsukino::Asset::ShaderAsset>(context->assetManager->Get(handle));
         };
         const auto vs=shader("RainGlass.vs.sc"), ps=shader("RainGlass.ps.sc");
+        rainQuad = resources->GetPrimitiveMesh(Tsukino::GraphicsCommon::PrimitiveType::Quad);
         if(vs && ps) {
             rainPipeline = resources->GetPipelineFactory()->Create(*vs,*ps,Tsukino::GraphicsCommon::VertexFormat::Sprite,
                     Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Opaque,Tsukino::Renderer::CullMode::None);
             rainConstants = resources->CreateUserConstantBuffer(sizeof(float)*RainConstants);
-            rainQuad = resources->GetPrimitiveMesh(Tsukino::GraphicsCommon::PrimitiveType::Quad);
+        }
+        const auto stationPS=shader("StationMarkers.ps.sc");
+        if(vs && stationPS) {
+            stationPipeline=resources->GetPipelineFactory()->Create(*vs,*stationPS,Tsukino::GraphicsCommon::VertexFormat::Sprite,
+                Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
+            if(stationPipeline) stationConstants=resources->CreateUserConstantBuffer(sizeof(float)*RainConstants);
         }
         if(rainPipeline && rainQuad && rainConstants.IsValid())
             Tsukino::Core::Log::Info("RainGlass: city rain and refraction GPU pipeline ready.");
@@ -385,15 +394,17 @@ struct Presentation::Impl {
         const auto c = color(tint,a);
         q.color[0]=c.x; q.color[1]=c.y; q.color[2]=c.z; q.color[3]=c.w;
     }
-    void cover(Art id,float x,float y,float w,float h,float fx=.5f,float fy=.5f,float cropZoom=1,float opacity=1) {
-        Image img=artImages[id];
-        if (!img.texture.IsValid()) return;
+    static Image coverCrop(Image img,float w,float h,float fx,float fy,float cropZoom) {
+        if (!img.texture.IsValid()) return img;
         const float sw=static_cast<float>(img.area.right), sh=static_cast<float>(img.area.bottom);
         const float scale=std::max(w/sw,h/sh)*cropZoom;
         const int rw=std::max(1,static_cast<int>(w/scale)), rh=std::max(1,static_cast<int>(h/scale));
         const int u=static_cast<int>((sw-rw)*std::clamp(fx,0.f,1.f)), v=static_cast<int>((sh-rh)*std::clamp(fy,0.f,1.f));
         img.area={u,v,u+rw,v+rh};
-        image(img,x+w*.5f,y+h*.5f,w,h,0xffffff,opacity);
+        return img;
+    }
+    void cover(Art id,float x,float y,float w,float h,float fx=.5f,float fy=.5f,float cropZoom=1,float opacity=1) {
+        image(coverCrop(artImages[id],w,h,fx,fy,cropZoom),x+w*.5f,y+h*.5f,w,h,0xffffff,opacity);
     }
     void fitArt(Art id,art::Tile fallback,float x,float y,float w,float h,float alpha=1,float rotation=0,
                 float squeeze=1.f,int tint=0xffffff) {
@@ -980,15 +991,44 @@ void Presentation::Impl::dawnBackdrop(float opacity) {
 }
 
 void Presentation::Impl::prologueBackdrop(float opacity) {
-    const auto first=quads.size();
     const float x=-originX/zoom,y=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
     const float age=clock-dialogueEnteredAt;
     const Art backdrop=artwork(LeveeStation).texture.IsValid()?LeveeStation:RainQuarter;
-    rect(x,y,w,h,Ink);
-    cover(backdrop,x,y,w,h,.57f,.42f,1.f+.04f*ease(age/20.f),.95f*ease(age/.48f));
-    rain(x,y,w,h,32,clock,.11f);
-    fadeSpritesFrom(first,opacity);
+    const auto sheet=artImages[backdrop];
+    const auto crop=coverCrop(sheet,w,h,.57f,.42f,1.f+.04f*ease(age/20.f));
+    const float pictureOpacity=.95f*ease(age/.48f)*opacity;
+    rect(x,y,w,h,Ink,opacity);
+    if(backdrop==LeveeStation && stationPipeline && stationConstants.IsValid() && rainQuad && pictureOpacity>0.f) {
+        flush();
+        const float sw=static_cast<float>(sheet.area.right),sh=static_cast<float>(sheet.area.bottom);
+        // Follow the second page once, even if another page opens before the lamps have settled.
+        const float change=stationReversedAt<0.f?0.f:clock-stationReversedAt;
+        const float red=1.f-ease((change-.38f)/.29f);
+        const float white=ease((change-.83f)/.45f);
+        std::array<float,RainConstants> values{
+            -1.f,1.f,2.f,-2.f,
+            crop.area.left/sw,crop.area.top/sh,(crop.area.right-crop.area.left)/sw,(crop.area.bottom-crop.area.top)/sh,
+            red,white,pictureOpacity
+        };
+        resources->UpdateUserConstantBuffer(stationConstants,values.data(),sizeof(values));
+        auto& queue=context->renderer->GetDrawQueue();
+        auto& material=queue.AllocMaterial();
+        material.SetPipeline(stationPipeline.get());
+        material.SetTexture(sheet.texture);
+        material.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
+        Tsukino::Renderer::DrawCommand cmd{};
+        cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
+        cmd.sortOrder=layer++;
+        cmd.transform=Tsukino::Core::Math::matrix::identity();
+        cmd.material=&material;
+        cmd.mesh=rainQuad;
+        cmd.userConstantBuffer=stationConstants;
+        queue.Push(cmd);
+    } else {
+        image(crop,x+w*.5f,y+h*.5f,w,h,0xffffff,pictureOpacity);
+    }
+    rain(x,y,w,h,32,clock,.11f*opacity);
 }
 
 void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
@@ -1029,7 +1069,10 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
     if (closing) dawnBackdrop(1.f);
-    if (opening) prologueBackdrop(1.f);
+    if (opening) {
+        if (index>=1 && stationReversedAt<0.f) stationReversedAt=clock;
+        prologueBackdrop(1.f);
+    }
     const auto firstRadio=quads.size();
     if (!closing && !opening) {
         rect(x,y,w,h,Ink,.28f);
@@ -3676,6 +3719,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         if(dialogueScene!=game.scene()) {
             dialogueScene=game.scene();
             dialogueEnteredAt=clock;
+            if(game.screen==Screen::Prologue) stationReversedAt=-1.f;
             lastDialogueLine=-1;
         }
         const float age=clock-dialogueEnteredAt;
