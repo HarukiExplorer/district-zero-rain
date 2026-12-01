@@ -404,7 +404,12 @@ int Game::techniqueAt(int row) const {
 void Game::startDrill(int index) {
     if(index<0 || static_cast<std::size_t>(index)>=journal.size()) return;
     const auto take=journal[index];
+    const int selectedDistrict=practiceSector;
+    const bool selectedBossStart=practiceBossOnly;
     startRun(take.sector,true,true);
+    // The live fight uses sector. These two fields belong to the district selector.
+    practiceSector=selectedDistrict;
+    practiceBossOnly=selectedBossStart;
     drillReturnPilot_=pilot;
     drillReturnDifficulty_=difficulty;
     pilot=take.pilot; difficulty=take.difficulty;

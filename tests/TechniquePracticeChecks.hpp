@@ -81,14 +81,31 @@ inline void check() {
     std::stringstream stream; record.write(stream);
     FlightRecord loaded=FlightRecord::read(stream);
     require(loaded==record && loaded.journal[0]==saved,"Saved lock did not round-trip");
-    Game restored; loaded.restoreSelections(restored);
-    restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
-    restored.update(tick,open); restored.update(tick,techniques);
-    Input click; click.menu.techniqueRow=0; restored.update(tick,click);
-    require(restored.pilot==Pilot::Kohaku && restored.difficulty==Difficulty::Hard &&
-            restored.player.power==3 && restored.drillIndex==0,"Journal failed to restore the original loadout");
-    restored.update(tick,pause); restored.update(tick,back);
-    require(restored.pilot==Pilot::Nagi && restored.difficulty==Difficulty::Normal,"Drill replaced the next campaign's selections");
+    for(bool bossStart:{false,true}) {
+        Game restored; loaded.restoreSelections(restored);
+        restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
+        restored.update(tick,open);
+        Input tide; tide.menu.direction=3; tide.menu.practiceFromBoss=bossStart;
+        restored.update(tick,tide); restored.update(tick,techniques);
+        Input click; click.menu.techniqueRow=0; restored.update(tick,click);
+        require(restored.pilot==Pilot::Kohaku && restored.difficulty==Difficulty::Hard && restored.sector==5 &&
+                restored.player.power==3 && restored.drillIndex==0,"Journal failed to restore the original loadout");
+        restored.update(tick,techniques); // Manual retry, followed by a complete automatic loop.
+        int locks=0;
+        for(int frame=0;frame<1200 && locks<2;++frame) {
+            restored.player.invulnerable=1.f;
+            restored.update(tick,{});
+            for(const auto& e:restored.events) if(e.kind==EventKind::SignatureWarning) ++locks;
+        }
+        require(locks==2,"Drill did not reach the second lock");
+        restored.update(tick,pause); restored.update(tick,back); restored.update(tick,back);
+        require(restored.screen==Screen::PracticeSelect && restored.practiceSector==4 &&
+                restored.practiceBossOnly==bossStart && restored.pilot==Pilot::Nagi && restored.difficulty==Difficulty::Normal,
+                "Leaving a drill replaced the selected district, start point, difficulty or pilot");
+        for(const auto& command:{confirm,Input{},confirm,Input{},confirm}) restored.update(tick,command);
+        require(restored.screen==Screen::Playing && restored.sector==4 && restored.bossIntro.active()==bossStart,
+                "The next stage practice did not start at the restored location");
+    }
 
     // Populate both pages with real variants, preserving each flight's original loadout.
     struct Sample { BossSignature kind; int sector,phase,beats; };
