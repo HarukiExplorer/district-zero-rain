@@ -54,21 +54,15 @@ def write_cue(path: Path, samples: array, rms_db: float, peak_db: float) -> None
         output.writeframes(encoded.tobytes())
 
 
-def lay(target: array, samples: array, at: float, gain: float) -> None:
-    start = 2 * round(at * RATE)
-    for i in range(min(len(samples), len(target) - start)):
-        target[start + i] += samples[i] * gain
-
-
-def bed_pair(low: array, air: array, duration: float, upper_db: float) -> array:
+def bed_pair(base: array, detail: array, duration: float, detail_db: float) -> array:
     # The two physical recordings have different periods. Align the final loop
     # independently so no mechanical hit marks the game voice's rollover.
     def rms(samples: array) -> float:
         return sqrt(sum(x * x for x in samples) / len(samples))
 
-    balance = 10 ** (upper_db / 20) * rms(low) / rms(air)
+    balance = 10 ** (detail_db / 20) * rms(base) / rms(detail)
     length = 2 * round((duration + .42) * RATE)
-    pair = array("f", (low[i % len(low)] + balance * air[i % len(air)] for i in range(length)))
+    pair = array("f", (base[i % len(base)] + balance * detail[i % len(detail)] for i in range(length)))
     return wrap_bed(pair, .42)
 
 
@@ -77,17 +71,10 @@ def render_flight_foley(ffmpeg: str, stock_dir: Path, output: Path, names: set[s
         return excerpt(ffmpeg, stock_dir, stock, start, length, filter_spec)
 
     if "gate-knocks" in names:
-        # Two separate taps on the same piece of metal, with a little body
-        # from a duller impact. Leave time to hear the answering second knock.
-        signal = array("f", [0.0]) * (2 * round(.80 * RATE))
-        knock = "aresample=48000,asetrate=34080,aresample=48000,highpass=f=150,lowpass=f=3200"
-        for start, delay, level in ((.142, .008, 1.0), (.600, .316, .72)):
-            tap = cut(740593, start, .19, knock + ",afade=t=in:d=0.002,afade=t=out:st=0.105:d=0.085")
-            body = cut(372202, .043, .15,
-                       "highpass=f=115,lowpass=f=730,afade=t=in:d=0.004,afade=t=out:st=0.040:d=0.110")
-            lay(signal, tap, delay, level)
-            lay(signal, body, delay + .008, level * .31)
-        write_cue(output / "gate-knocks.wav", signal, -24.0, -5.5)
+        # Keep the performed double knock and the gate's decay between its two taps.
+        gate = cut(1225674, .078, .712, "highpass=f=90,lowpass=f=4950,"
+                   "afade=t=in:d=0.003,afade=t=out:st=0.610:d=0.102")
+        write_cue(output / "gate-knocks.wav", gate, -21.3, -5.5)
 
     if "flyby-draft" in names:
         # A stable stretch of the exterior jet recording, heard through the canopy.
@@ -95,22 +82,20 @@ def render_flight_foley(ffmpeg: str, stock_dir: Path, output: Path, names: set[s
         write_cue(output / "flyby-draft.wav", wrap_bed(motor, .58), -19.5, -6.8)
 
     if "canopy-wake" in names:
+        # Interior rain supplies the near drops. Air from outside the canopy
+        # follows the same wake envelope. Tame isolated drops before looping.
         air = cut(397981, 3.74, 3.61, "highpass=f=1180,lowpass=f=5900")
-        spray = cut(1460614, .127, .82,
-                    "aresample=48000,asetrate=35040,aresample=48000,highpass=f=800,lowpass=f=3500")
-        signal = bed_pair(wrap_bed(air, .38), wrap_bed(spray, .19), 4.36, -8.0)
-        write_cue(output / "canopy-wake.wav", signal, -23.5, -9.2)
+        rain = cut(1693539, 1.38, 7.14, "highpass=f=670,lowpass=f=6300,"
+                   "acompressor=threshold=0.018:ratio=5:attack=0.35:release=64,"
+                   "asoftclip=type=tanh:threshold=0.066:oversample=2")
+        signal = bed_pair(wrap_bed(rain, .53), wrap_bed(air, .38), 6.11, -6.0)
+        write_cue(output / "canopy-wake.wav", signal, -23.8, -9.2)
 
     if "slackline-snap" in names:
         # A release is heard once under the shot. The air loop is reserved for the cockpit.
-        signal = array("f", [0.0]) * (2 * round(.226 * RATE))
-        snap = cut(543198, .058, .156,
-                   "highpass=f=370,lowpass=f=5700,afade=t=in:d=0.002,afade=t=out:st=0.056:d=0.10")
-        wire = cut(740593, .149, .174,
-                   "aresample=48000,asetrate=54720,aresample=48000,highpass=f=750,lowpass=f=5400,"
-                   "afade=t=in:d=0.003,afade=t=out:st=0.050:d=0.124")
-        lay(signal, snap, 0, 1.0)
-        lay(signal, wire, .012, .82)
-        write_cue(output / "slackline-snap.wav", signal, -19.4, -6.7)
+        wire = cut(504069, .294, .218, "aresample=48000,asetrate=53760,aresample=48000,"
+                   "highpass=f=380,lowpass=f=6600,acompressor=threshold=0.033:ratio=3.2:attack=0.45:release=39,"
+                   "asoftclip=type=tanh:threshold=0.24,afade=t=in:d=0.002,afade=t=out:st=0.116:d=0.102")
+        write_cue(output / "slackline-snap.wav", wire, -19.4, -6.7)
 
     return [name + ".wav" for name in FOLEY_NAMES if name in names]
