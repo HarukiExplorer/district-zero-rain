@@ -4,6 +4,7 @@
 #include "BossPatternTests.hpp"
 #include "BossHealthChecks.hpp"
 #include "HalfBarChecks.hpp"
+#include "InterceptionJournalChecks.hpp"
 #include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
 #include "HoundTideChecks.hpp"
@@ -28,7 +29,7 @@ namespace {
 using namespace neon;
 constexpr float Tick = 1.0f / 60.0f;
 // Includes all five approaches, radio handoffs and the longer late guardian duels.
-constexpr int CampaignTickLimit = 1500 * 60;
+constexpr int CampaignTickLimit = 1800 * 60;
 constexpr std::array<music::Track, FinalSector> RoadThemes{
     music::OldQuarter, music::Viaduct, music::RelayDistrict, music::Tideworks, music::Cathedral
 };
@@ -1311,10 +1312,11 @@ Input pilot(const Game& game) {
             gate = &last.attack;
     }
     for (const auto& e : game.enemies) {
-        if (e.kind == EnemyKind::Boss && e.tell.pattern == AttackPattern::Curtain) gate = &e.tell;
+        if ((e.kind == EnemyKind::Boss || e.kind == EnemyKind::Midboss) &&
+            e.tell.pattern == AttackPattern::Curtain) gate = &e.tell;
     }
     if (gate) targetX = gate->gateX;
-    const bool fighting = game.bossPhase > 0 && !game.enemies.empty();
+    const bool fighting = (game.bossPhase > 0 || game.midbossPhase > 0) && !game.enemies.empty();
     if (fighting) {
         const auto& boss = game.enemies.front();
         const bool winding = boss.tell.pattern == AttackPattern::Signature;
@@ -1333,7 +1335,7 @@ Input pilot(const Game& game) {
     const auto nearby = [&](const EnemyBullet& b) {
         return std::hypot(b.pos.x - player.x, b.pos.y - player.y) < 100.f;
     };
-    if (game.bossPhase == 0 && std::abs(targetX - player.x) > 100.f)
+    if (!fighting && std::abs(targetX - player.x) > 100.f)
         input.focus = std::any_of(game.bullets.begin(), game.bullets.end(), nearby);
     constexpr std::array leads{.03f,.09f,.17f,.29f,.44f,.57f};
     struct Threat { Vec2 pos; float radius; };
@@ -1578,7 +1580,9 @@ void checkPractice() {
                     countEvent(game, EventKind::SectorChange) == 0, "Practice advanced the campaign or emitted an ending");
             require(!game.story.carriageVoice && !game.story.gateLink, "Practice unlocked a campaign story branch");
             signalAcquired |= countEvent(game, EventKind::SignalAcquired) != 0;
-            phases += countEvent(game, EventKind::BossPhase);
+            phases += static_cast<int>(std::count_if(game.events.begin(),game.events.end(),[](const Event& e) {
+                return e.kind==EventKind::BossPhase && e.impactTarget!=EnemyKind::Midboss;
+            }));
             defeats += countEvent(game, EventKind::BossDown);
             midDefeats += countEvent(game, EventKind::MidbossDown);
         }
@@ -1747,7 +1751,7 @@ void checkFullClear(float width) {
                 require(nextStage.sectorTime > 0.f && nextStage.player.pos.x != game.player.pos.x && !nextStage.shots.empty(),
                         "Next stage ignored controls during its opening title");
             }
-            if (event.kind == EventKind::BossPhase) {
+            if (event.kind == EventKind::BossPhase && event.impactTarget!=EnemyKind::Midboss) {
                 require(music::selectedTrack(game) == BossThemes.at(stage), "A new attack phase switched out the boss theme");
                 require(conversations[stage] == 1 && game.bossPhase == ++phases[stage],
                         "Boss phase order skipped or repeated a phase");
@@ -1773,6 +1777,7 @@ void checkFullClear(float width) {
             "Pilot could not clear the campaign and finish the epilogue");
     int available = 0;
     for (const auto& guardian : districtBosses) available += guardian.phases;
+    for (const auto& interceptor : districtMidbosses) available += interceptor.phases;
     require(game.phaseSeal.attempted == available && game.phaseSeal.taken == decoded,
             "Campaign results lost a decoded phase between districts");
     for (int i = 0; i < FinalSector; ++i)
@@ -1945,6 +1950,7 @@ int main() {
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
         neon::half_bar_tests::check();
+        neon::interception_journal_tests::check();
         neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();
         neon::hound_tide_tests::check();

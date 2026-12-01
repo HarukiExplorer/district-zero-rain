@@ -2,6 +2,7 @@
 
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
+#include "DistrictMidbosses.hpp"
 #include "GuardianScore.hpp"
 #include "TechniqueNames.hpp"
 #include <algorithm>
@@ -18,20 +19,23 @@ inline void check() {
     std::set<std::string_view> names;
     std::set<BossSignature> owners;
     for (int district=1; district<=FinalSector; ++district) {
-        for (int phase=1; phase<=bossFor(district).phases; ++phase) {
-            const auto title=phaseTitle(district,phase);
-            if (title.empty() || !names.insert(title).second)
-                throw std::runtime_error("Two bars share a technique name");
-            std::set<BossSignature> movements;
-            for (int volley=0; volley<12; ++volley)
-                movements.insert(guardianTechnique(district,phase,volley));
-            for (const auto movement:movements)
-                if (movement==BossSignature::None || !owners.insert(movement).second)
-                    throw std::runtime_error("Two bars share a signature movement");
+        for (bool midboss:{false,true}) {
+            const auto& opponent=midboss ? midbossFor(district) : bossFor(district);
+            for (int phase=1; phase<=opponent.phases; ++phase) {
+                const auto title=phaseTitle(district,phase,midboss);
+                if (title.empty() || !names.insert(title).second)
+                    throw std::runtime_error("Two bars share a technique name");
+                std::set<BossSignature> movements;
+                for (int volley=0; volley<12; ++volley)
+                    movements.insert(encounterTechnique(district,phase,volley,midboss));
+                for (const auto movement:movements)
+                    if (movement==BossSignature::None || !owners.insert(movement).second)
+                        throw std::runtime_error("Two bars share a signature movement");
+            }
         }
     }
-    if (names.size()!=20)
-        throw std::runtime_error("The guardian score lost a named bar");
+    if (names.size()!=38)
+        throw std::runtime_error("The guardian or interception score lost a named bar");
     TechniqueTake whirl{};
     whirl.kind=BossSignature::Maelstrom;
     whirl.difficulty=Difficulty::Normal;

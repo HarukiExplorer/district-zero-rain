@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "DistrictMidbosses.hpp"
 
 #include <algorithm>
 #include <array>
@@ -143,10 +144,13 @@ inline void checkRoad() {
         g.update(tick,next); g.update(tick,{});
     }
     for (int i=0;i<160 && (g.bossIntro.active() || g.phaseBreak>0.f);++i) g.update(tick,{});
-    auto& mid=g.enemies.front();
-    mid.hp=1;
-    g.shots.push_back({mid.pos,{}});
-    g.update(tick,{});
+    for (int phase=1;phase<=midbossFor(4).phases;++phase) {
+        auto& mid=g.enemies.front();
+        mid.hp=1;
+        g.shots.push_back({mid.pos,{}});
+        g.update(tick,{});
+        while(g.phaseBreak>0.f) g.update(tick,{});
+    }
     require(g.midbossCleared(),"Missing road after the sluice midboss");
     g.player.invulnerable=15.f;
     int lamps=0,pulses=0;
