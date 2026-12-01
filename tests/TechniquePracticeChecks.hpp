@@ -1,0 +1,212 @@
+#pragma once
+
+#include "FlightRecord.hpp"
+#include "GuardianScore.hpp"
+#include "Menu.hpp"
+#include <sstream>
+#include <stdexcept>
+
+namespace neon::technique_practice_tests {
+
+inline void check() {
+    const auto require=[](bool ok,const char* message){if(!ok) throw std::runtime_error(message);};
+    constexpr float tick=1.f/60.f;
+    Input techniques; techniques.menu.techniques=true;
+    Input back; back.menu.back=true;
+    Input pause; pause.pause=true;
+    Input open; open.menu.openPractice=true;
+    Input confirm; confirm.start=true;
+    Game g;
+    g.setFieldWidth(480.f);
+    g.update(tick,open); g.update(tick,techniques);
+    require(g.screen==Screen::PracticeSelect && g.journal.empty(),"Unseen techniques were offered");
+
+    // Record a real third-bar attack at a non-centred position. Its first visible
+    // shot unlocks precisely this phase, difficulty and pilot.
+    g.startPractice(5);
+    g.screen=Screen::Playing; g.bossPhase=3; g.difficulty=Difficulty::Hard; g.pilot=Pilot::Kohaku;
+    g.player.pos={137,508}; g.player.power=3; g.player.invulnerable=50;
+    auto& boss=g.enemies.emplace_back(); boss.kind=EnemyKind::Boss;
+    boss.maxHp=200; boss.hp=100; boss.techniqueActive=true;
+    boss.pos=boss.origin={240,98}; boss.radius=27;
+    while(boss.volley<32 && guardianTechnique(5,3,boss.volley)!=BossSignature::Palimpsest) ++boss.volley;
+    require(boss.volley<32,"Final printing attack missing from the live score");
+    boss.shotTimer=2;
+    float duration=0.f; SignaturePlan original{};
+    for(int i=0;i<220 && g.journal.empty();++i) {
+        g.update(tick,{});
+        if(boss.tell.pattern==AttackPattern::Signature) { original=boss.tell.signature; duration=boss.tell.duration; }
+    }
+    require(g.journal.size()==1 && original.kind==BossSignature::Palimpsest,"Real discharge missing from journal");
+    const auto saved=g.journal[0];
+    require(saved.valid() && saved.phase==3 && saved.beats==3 && saved.power==3,"Lost final vertical stroke on capture");
+    require(!g.bullets.empty(),"No printed type to test collision bookmark");
+    // Simulate impact from the recorded live projectile. Drop its hold and place
+    // it on the pilot without destroying its actual source tag.
+    auto round=g.bullets.front(); round.pos=g.player.pos; round.velocity={}; round.holdTime=0;
+    g.bullets.assign(1,round); g.player.invulnerable=0; g.update(tick,{});
+    require(g.canRevisitHit(),"Hit did not bookmark the shot that struck the player");
+    g.update(tick,pause); g.update(tick,techniques);
+    require(g.screen==Screen::Playing && g.drillIndex==0 && g.practice && g.recordScore()==0 &&
+            !g.bossIntro.active() && !g.player.invulnerable,"Quick retry did not start at the lock");
+    float beforeLock=0;
+    while(g.enemies.front().tell.pattern!=AttackPattern::Signature && beforeLock<.5f) {
+        beforeLock+=tick; g.update(tick,{});
+    }
+    const auto replay=g.enemies.front().tell;
+    require(replay.signature.kind==original.kind && replay.signature.focus.x==original.focus.x &&
+            replay.signature.focus.y==original.focus.y && replay.signature.beats==original.beats &&
+            replay.signature.side==original.side && replay.duration==duration && beforeLock<.26f,
+            "Drill failed to reconstruct its original warning");
+    g.update(tick,techniques);
+    require(g.bullets.empty() && g.player.pos.x==137 && g.player.pos.y==508 && g.bossDischarge.attack.pattern==AttackPattern::None,
+            "Manual retry kept a prior bullet or changed the origin");
+    int warnings=0,beats=0;
+    for(int frame=0;frame<1200 && warnings<2;++frame) {
+        g.player.invulnerable=1.f;
+        g.update(tick,{});
+        for(const auto& e:g.events) {
+            if(e.kind==EventKind::EnemyShot) { require(e.signature==original.kind,"Another volley leaked into single-technique practice"); ++beats; }
+            if(e.kind==EventKind::SignatureWarning) ++warnings;
+        }
+    }
+    require(warnings==2 && beats==original.beats && g.journal.size()==1 && g.drillIndex==0,
+            "Rehearsal did not start a fresh lock after the last live round");
+    g.update(tick,pause); g.update(tick,back);
+    require(g.screen==Screen::TechniqueSelect,"Exiting a technique did not return to the journal");
+    g.update(tick,back); g.update(tick,back);
+    require(g.screen==Screen::Title && g.journal.size()==1,"Leaving practice erased the journal");
+
+    FlightRecord record;
+    record.capture(g,false,8,9);
+    std::stringstream stream; record.write(stream);
+    FlightRecord loaded=FlightRecord::read(stream);
+    require(loaded==record && loaded.journal[0]==saved,"Saved lock did not round-trip");
+    // Version 1 stored the individual fountain. A matching lock in the revised
+    // two-part technique is a different exercise even at the same difficulty.
+    std::istringstream oldFile("9120 0 8 9 0\ndifficulties-v1 1 0 9120 0 0 0\n"
+                               "techniques-v1 1\n8 1 0 4 2 3 1 9 3 0.45 520 0.45 520 98 0 1.28\n");
+    auto migrated=FlightRecord::read(oldFile);
+    require(migrated.journal.size()==1 && migrated.journal[0].legacy &&
+            migrated.journal[0].kind==BossSignature::Spillway && migrated.bestFor(Difficulty::Normal)==9120,
+            "The previous journal format lost an individual technique or score");
+    auto current=migrated.journal.front();
+    current.legacy=false;
+    current.volley=0;
+    require(current.valid(),"The live opening fountain is missing from its authored bar");
+    recordTechnique(migrated.journal,current);
+    std::stringstream migratedFile; migrated.write(migratedFile);
+    require(migrated.journal.size()==2 && FlightRecord::read(migratedFile)==migrated,
+            "Saving the revised technique replaced its legacy practice exercise");
+    std::istringstream oldBar("9120 0 8 9 0\ndifficulties-v1 4 0 9120 0 0 0\n"
+                              "techniques-v2 1\n8 4 0 4 2 3 1 0 3 0.45 520 0.45 520 98 0 1.28 0\n");
+    auto archive=FlightRecord::read(oldBar);
+    require(archive.journal.size()==1 && !archive.journal.front().fullField &&
+            archive.journal.front().plan(480.f,640.f).fieldCurtain(4,0).count()==0,
+            "Version 2 replay gained field columns that were absent at the recorded impact");
+    auto live=archive.journal.front();
+    live.fullField=true;
+    require(live.plan(480.f,640.f).fieldCurtain(4,0).count()>0 && recordTechnique(archive.journal,live)==1,
+            "Recording today's Ultimate technique replaced yesterday's drill");
+    std::stringstream both; archive.write(both);
+    require(FlightRecord::read(both)==archive,"Archived and current barrages did not survive a second save");
+    std::istringstream previous("9120 0 8 9 0\ndifficulties-v1 4 0 9120 0 0 0\n"
+                                "techniques-v3 1\n8 4 0 4 2 3 1 0 3 0.45 520 0.45 520 98 0 1.28 0 1\n");
+    auto previousRelease=FlightRecord::read(previous);
+    require(previousRelease.journal.size()==1,"A version 3 technique was lost during migration");
+    auto latest=previousRelease.journal.front();
+    const auto previousPlan=latest.plan(480.f,640.f);
+    require(previousPlan.fieldCurtain(4,0).count()>0 && !previousPlan.crossfireEnabled &&
+            signatureCrossfire(previousPlan,4,0).count()==0,"An existing full-field drill acquired new projectiles");
+    latest.crossfireEnabled=true;
+    require(recordTechnique(previousRelease.journal,latest)==1 && signatureCrossfire(latest.plan(480.f,640.f),4,0).count()>0,
+            "A live Ultimate drill with crossing banks overwrote the archived version");
+    std::stringstream upgraded; previousRelease.write(upgraded);
+    require(FlightRecord::read(upgraded)==previousRelease,"Archived and current Ultimate patterns no longer replay independently");
+    for(bool bossStart:{false,true}) {
+        Game restored; loaded.restoreSelections(restored);
+        restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
+        restored.update(tick,open);
+        Input tide; tide.menu.direction=3; tide.menu.practiceFromBoss=bossStart;
+        restored.update(tick,tide); restored.update(tick,techniques);
+        Input click; click.menu.techniqueRow=0; restored.update(tick,click);
+        require(restored.pilot==Pilot::Kohaku && restored.difficulty==Difficulty::Hard && restored.sector==5 &&
+                restored.player.power==3 && restored.drillIndex==0,"Journal failed to restore the original loadout");
+        restored.update(tick,techniques); // Manual retry, followed by a complete automatic loop.
+        int locks=0;
+        for(int frame=0;frame<1200 && locks<2;++frame) {
+            restored.player.invulnerable=1.f;
+            restored.update(tick,{});
+            for(const auto& e:restored.events) if(e.kind==EventKind::SignatureWarning) ++locks;
+        }
+        require(locks==2,"Drill did not reach the second lock");
+        restored.update(tick,pause); restored.update(tick,back); restored.update(tick,back);
+        require(restored.screen==Screen::PracticeSelect && restored.practiceSector==4 &&
+                restored.practiceBossOnly==bossStart && restored.pilot==Pilot::Nagi && restored.difficulty==Difficulty::Normal,
+                "Leaving a drill replaced the selected district, start point, difficulty or pilot");
+        for(const auto& command:{confirm,Input{},confirm,Input{},confirm}) restored.update(tick,command);
+        require(restored.screen==Screen::Playing && restored.sector==4 && restored.bossIntro.active()==bossStart,
+                "The next stage practice did not start at the restored location");
+    }
+
+    // Populate both pages with real variants, preserving each flight's original loadout.
+    struct Sample { BossSignature kind; int sector,phase,beats; };
+    using enum BossSignature;
+    constexpr std::array samples{
+        Sample{Crossing,1,1,1},Sample{Crossing,1,1,2},Sample{ScissorDive,2,2,2},Sample{RelayEcho,3,1,3},
+        Sample{Interference,3,2,2},Sample{Counterflow,4,1,2},Sample{Spillway,4,2,3},Sample{RoseWindow,5,2,2}
+    };
+    FlightRecord collection=record;
+    collection.bestScores[difficultyIndex(Difficulty::Hard)]=15320;
+    for(const auto& sample:samples) {
+        auto t=saved;
+        t.kind=sample.kind; t.sector=sample.sector; t.phase=sample.phase; t.beats=sample.beats;
+        t.volley=t.kind==Crossing && t.beats==2 ? 1 : 0;
+        require(t.valid(),"Invalid source data for technique pages");
+        recordTechnique(collection.journal,t);
+    }
+    std::ostringstream encoded; collection.write(encoded);
+    std::string damaged=encoded.str();
+    const auto heading=damaged.find("techniques-v4 9");
+    require(heading!=std::string::npos,"Technique journal contains duplicate keys");
+    damaged.replace(heading,15,"techniques-v4 12");
+    const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
+    damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
+    std::istringstream broken(damaged);
+    const FlightRecord recovered=FlightRecord::read(broken);
+    require(recovered==collection,"A damaged line consumed a later technique or damaged scores and settings");
+
+    Game pages;
+    recovered.restoreSelections(pages);
+    pages.update(tick,open); pages.update(tick,techniques);
+    require(pages.techniqueCursor==6 && pages.techniqueCount()==9,"Journal did not start at the selected district");
+    Input previousPage,nextPage,down;
+    previousPage.menu.techniquePage=-1; nextPage.menu.techniquePage=1; down.menu.direction=1;
+    pages.update(tick,previousPage);
+    require(pages.techniqueCursor==1,"Previous page lost the cursor's row");
+    pages.update(tick,nextPage); pages.update(tick,down); pages.update(tick,down);
+    require(pages.techniqueCursor==8,"Final partial page overflowed");
+    for(int ordinal:{8,5,3}) {
+        while(pages.techniqueCursor>ordinal) {
+            Input up; up.menu.direction=-1;
+            pages.update(tick,up);
+        }
+        const auto selected=collection.journal[pages.techniqueAt(ordinal)];
+        pages.update(tick,confirm);
+        require(pages.drillIndex>=0 && pages.journal[pages.drillIndex]==selected && pages.sector==selected.sector &&
+                pages.bossPhase==selected.phase && pages.pilot==selected.pilot,"Cursor launched another encounter");
+        pages.update(tick,pause); pages.update(tick,back);
+        require(pages.techniqueCursor==ordinal && pages.screen==Screen::TechniqueSelect,"Retry exit lost pagination");
+    }
+    for(const auto& size:{std::pair{1280,720},std::pair{540,720}}) {
+        const auto view=practiceViewport(size.first,size.second);
+        const auto hit=[&](MenuButton b,Screen s,int rows) {
+            return menuAt(s,int(view.x+view.scale*(b.x+b.width/2)),int(view.y+view.scale*(b.y+b.height/2)),
+                          size.first,size.second,true,true,rows);
+        };
+        require(hit(JournalButton,Screen::PracticeSelect,1)==MenuCommand::OpenTechniques &&
+                hit(practiceRow(1),Screen::TechniqueSelect,1)==MenuCommand::Technique1 &&
+                hit(practiceRow(2),Screen::TechniqueSelect,1)==MenuCommand::None,"Journal hit boxes exposed an empty row");
+    }
+}
+} // namespace neon::technique_practice_tests

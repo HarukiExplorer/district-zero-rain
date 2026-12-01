@@ -7,7 +7,49 @@ namespace neon {
 enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5,
-    MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion
+    MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
+    DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
+    PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
+    TechniquePrevious, TechniqueNext
+};
+
+inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
+    switch (command) {
+    case MenuCommand::MusicDown: return music > 0;
+    case MenuCommand::MusicUp: return music < 10;
+    case MenuCommand::EffectsDown: return effects > 0;
+    case MenuCommand::EffectsUp: return effects < 10;
+    default: return true;
+    }
+}
+
+class MenuHoverSound {
+public:
+    bool update(Screen screen, MenuCommand target, bool focused, bool moved, bool activating, float dt) {
+        if (!focused || screen_ != screen) {
+            // A new screen or a regained focus can move a button under a stationary pointer.
+            screen_ = focused ? std::optional{screen} : std::nullopt;
+            target_ = target;
+            remaining_ = 0.f;
+            return false;
+        }
+        const bool entered = target != target_;
+        target_ = target;
+        if (activating || target == MenuCommand::None) {
+            remaining_ = 0.f;
+        } else if (entered) {
+            remaining_ = moved ? .125f : 0.f;
+        } else if (remaining_ > 0.f) {
+            remaining_ -= std::clamp(dt, 0.f, .05f);
+            return remaining_ <= 0.f;
+        }
+        return false;
+    }
+
+private:
+    std::optional<Screen> screen_;
+    MenuCommand target_{MenuCommand::None};
+    float remaining_{};
 };
 
 struct MenuButton {
@@ -17,13 +59,24 @@ struct MenuButton {
     }
 };
 
-inline constexpr MenuButton LaunchButton{69, 540, 310, 57};
-inline constexpr MenuButton PracticeButton{398, 540, 180, 57};
+inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
+inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
 inline constexpr MenuButton ResultReturnButton{68, 657, 182, 40};
 inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
+inline constexpr MenuButton ApproachButton{74, 531, 216, 45};
+inline constexpr MenuButton GuardianButton{302, 531, 227, 45};
+inline constexpr MenuButton JournalButton{277,603,252,46};
+inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
+inline constexpr MenuButton HitPracticeButton{350,587,260,51};
+inline constexpr MenuButton PauseTechniqueButton{495,609,264,38};
+
+inline constexpr int techniqueRowFor(MenuCommand command) {
+    return command>=MenuCommand::Technique1 && command<=MenuCommand::Technique5 ?
+        static_cast<int>(command)-static_cast<int>(MenuCommand::Technique1) : -1;
+}
 inline constexpr MenuButton MusicDownButton{622, 473, 45, 32};
 inline constexpr MenuButton MusicUpButton{731, 473, 45, 32};
 inline constexpr MenuButton EffectsDownButton{622, 511, 45, 32};
@@ -31,6 +84,27 @@ inline constexpr MenuButton EffectsUpButton{731, 511, 45, 32};
 
 inline constexpr MenuButton practiceRow(int sector) {
     return {74, 190.f + 68.f * (sector - 1), 455, 52};
+}
+
+inline constexpr MenuButton difficultyRow(Difficulty level, bool compact) {
+    return {compact ? 27.f : 70.f, 167.f + 78.f * float(difficultyIndex(level)), compact ? 586.f : 623.f, 66.f};
+}
+
+inline constexpr MenuButton difficultyBackButton(bool compact) {
+    return {compact ? 27.f : 70.f, 604.f, 161.f, 55.f};
+}
+
+inline constexpr MenuButton difficultyNextButton(bool compact) {
+    return {compact ? 326.f : 407.f, 604.f, 287.f, 55.f};
+}
+
+inline constexpr MenuCommand difficultyCommand(Difficulty level) {
+    return static_cast<MenuCommand>(static_cast<int>(MenuCommand::DifficultyEasy) + difficultyIndex(level));
+}
+
+inline constexpr std::optional<Difficulty> difficultyForCommand(MenuCommand command) {
+    if (command < MenuCommand::DifficultyEasy || command > MenuCommand::DifficultyUltimate) return {};
+    return allDifficulties[static_cast<int>(command) - static_cast<int>(MenuCommand::DifficultyEasy)];
 }
 
 inline constexpr MenuButton pilotCard(Pilot pilot, bool compact) {
@@ -81,10 +155,11 @@ inline MenuViewport pauseViewport(int width, int height) {
     return view;
 }
 
-inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false) {
+inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false,
+                          bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
         (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
@@ -93,6 +168,12 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::Title:
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
+        break;
+    case Screen::DifficultySelect:
+        for (Difficulty level : allDifficulties)
+            if (difficultyRow(level, view.compact).contains(x, y)) return difficultyCommand(level);
+        if (difficultyNextButton(view.compact).contains(x, y)) return MenuCommand::Launch;
+        if (difficultyBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PilotSelect:
         for (std::size_t i = 0; i < pilots.size(); ++i) {
@@ -103,13 +184,24 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (pilotBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PracticeSelect:
+        if (techniqueAction && JournalButton.contains(x,y)) return MenuCommand::OpenTechniques;
+        if (ApproachButton.contains(x, y)) return MenuCommand::PracticeApproach;
+        if (GuardianButton.contains(x, y)) return MenuCommand::PracticeGuardian;
         for (int sector = 1; sector <= FinalSector; ++sector) {
             if (practiceRow(sector).contains(x, y))
                 return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Practice1) + sector - 1);
         }
         if (PracticeBackButton.contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
+    case Screen::TechniqueSelect:
+        for(int row=0;row<visibleRows;++row)
+            if(practiceRow(row+1).contains(x,y)) return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Technique1)+row);
+        if(previousPage && TechniquePreviousButton.contains(x,y)) return MenuCommand::TechniquePrevious;
+        if(nextPage && TechniqueNextButton.contains(x,y)) return MenuCommand::TechniqueNext;
+        if(PracticeBackButton.contains(x,y)) return MenuCommand::ReturnToTitle;
+        break;
     case Screen::Paused:
+        if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ResumeButton.contains(x, y)) return MenuCommand::Resume;
         if (PauseReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
         if (MusicDownButton.contains(x, y)) return MenuCommand::MusicDown;
@@ -120,6 +212,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::PracticeClear:
     case Screen::GameOver:
     case Screen::Victory:
+        if(techniqueAction && HitPracticeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (RetryButton.contains(x, y)) return MenuCommand::Launch;
         if (ResultReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
         break;

@@ -10,45 +10,93 @@ In-game menus and dialogue are in Japanese.
 
 ![A pilot in a red jacket looks out over the city from a rain-soaked cockpit](media/DistrictZeroRain-PV.jpg)
 
+[Watch the Ultimate barrage trailer “The Last Signature” (60 seconds, 1080p, 60 fps, MP4)](media/DistrictZeroRain-Ultimate-60s.mp4) · [The Last Signature in the Central Cathedral (30 seconds, 1440p, 60 fps, MP4)](media/DistrictZeroRain-PV.mp4)
+
 ## Story
 
 On the night District Zero's evacuation is declared complete, the pilot Nagi hears a train whistle above the Old Quarter. The last train is still running along the elevated line, pulling a seventh car with fogged-white windows. According to the evacuation roll, that car should be empty.
 
-Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only one power line remains on the elevated track, and at its end lies the Tide Gate, where the water is rising. Nagi flies alongside the train, straining to hear a radio voice that is fading into the rain.
+“Can you see the window of the seventh car?” Anzu, the ticket collector, calls over the radio. A child is pressing a return ticket against the glass. The crossing signal is red. Ritsu, the security captain who signed the roll, orders Nagi to turn back. Nagi banks alongside the train for another look at that ticket.
 
-![Kohaku and Ritsu discuss the train whistle over the rainy Old Quarter](media/OldQuarter-Dialogue.png)
+![Kohaku answers Hasegawa, the pilot of Hound, above a railway crossing in the rainy Old Quarter.](media/OldQuarter-Dialogue.png)
 
 ## Flying Through the Rain
 
 Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. Watch how the spread and targeting change. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
 
-![Shion on the pilot selection screen, with normal and focused seeker fire shown side by side](media/PilotSelect.png)
+![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Echo Chain bomb](media/PilotSelect.png)
 
-| Pilot | Shot |
-| --- | --- |
-| Nagi | Twin teal lances fire straight ahead. Focus brings the two streams together for sustained fire on a boss. |
-| Kohaku | A rescue pilot who knows the old delivery routes. Her amber fan sweeps across formations. Hold focus to narrow the spread onto one target. |
-| Shion | A signals pilot who recognizes aircraft by their transmissions. Violet needles bend toward enemies ahead alongside a straight shot. Focus narrows their search toward the nose. |
+| Pilot | Shot | Bomb |
+| --- | --- | --- |
+| Nagi | Twin teal lances fire straight ahead. Focus brings the two streams together for sustained fire on a boss. | **Twin Rail.** Line up beneath the boss to land a direct hit. The rails briefly keep a lane clear straight ahead. |
+| Kohaku | A rescue pilot who knows the old delivery routes. Her amber fan sweeps across formations. Hold focus to narrow the spread onto one target. | **Amber Bloom.** Five charges burst across a formation in three beats. The centre goes first, then the inner pair, then the outer pair. |
+| Shion | A signals pilot who recognizes aircraft by their transmissions. Violet needles bend toward enemies ahead alongside a straight shot. Focus narrows their search toward the nose. | **Echo Chain.** A discharge arcs between up to three nearby enemy positions, clearing bullets along the links. With no aircraft in range, the pulse expands around Shion. |
 
-Read the warning glow that runs along enemy wings, then slip into the gaps of their fanning bullet spreads. Make wide sweeps most of the time, and switch to slow movement only when the bullets close in. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
+When the wings light up, watch the short streaks around the muzzle. Each points along a coming shot. When two teal marks light up at the top of the screen, move between them before the curtain fires. The wall of bullets sweeps straight past that opening. Switch to slow movement to thread the gaps between shots. Graze another bullet within two seconds to keep your chain going. The third graze doubles your graze points, the sixth triples them, and the tenth brings the multiplier to four. A bomb breaks the chain, but if you trigger one the instant a bullet hits, you can still save your ship.
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
 
+On the approach, destroy another enemy with your guns within 2.25 seconds to build a **SIGNAL LINK**. If the next target is a little too far away, graze a bullet to buy another 0.8 seconds. You get one extension per kill.
+
+To open an escape route, watch the bands on a relay’s wings. Its rounds carry matching bands. Shoot down the relay and its rounds disappear together, while shots from the rest of the formation keep flying.
+
 You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. Listen for calls over the radio as you fly. The voices Nagi picks up can change the conversations ahead and the morning that follows.
 
-| Power cores over the Spire Network | Sentinel of the Central Cathedral |
+| Cutting a relay over the Spire Network | Sentinel of the Central Cathedral |
 | --- | --- |
-| [![Green P cores fall between volleys over the Spire Network. The right panel shows the weapon at full power.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
+| [![The fourth linked kill cuts 38 relay rounds. The escort's shots keep flying past Nagi.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
+
+### Reading the Guardians
+
+Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The district guardians have 23 named techniques and the midbosses have 15. Each new bar starts full, with a more intense ordinary pattern.
+
+| Pilot | What to watch for |
+| --- | --- |
+| Hasegawa · Hound | Step sideways off the lit track at the first bell. On the second bar, move vertically between the arms closing from both sides. On the third, read the diagonal lines as the points switch tracks. |
+| Tsubame · Raven | The first bar sends feathers down a curve from one wing. On the second, the wings cross overhead and straighten into two diving banks. On the last bar, feathers peel outward from root to tip. Watch the turn and take the notch between the wings. |
+| Saku · Reverb | Three relay stations answer in turn. Each ring has a break you can fly through. When the first bar's signal repeats, it steps across the field. Move with it. |
+| Tomoe · Undertow | Watermarks light up on the bank. Move up or down between the marks as shots sweep across the screen, then read the height of the returning surge on the opposite bank. |
+| Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. When the first bar's call repeats, watch for the seal that blooms in their wake. |
+
+Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
+
+- **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
+- On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.
+- **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch stays open. Her printing attack lays down dormant type, then lights and releases it in rows. Watch the columns as you clear the horizontal lines. The last stroke runs vertically.
+
+![Nagi lining up a shot on the glowing valve on Tomoe's right-hand side of the screen](media/Tideworks-Valve.jpg)
+
+P3/8 means you are fighting the third of eight bars. Empty Haruna's P8/8 bar to defeat her.
+
+Clear a bar without taking a hit or using a bomb to decode that phase. Later districts and phases pay a larger bonus. Each new bar gives you another chance, even if you missed the previous one.
 
 ## How to Play
 
-Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, then pick a pilot and confirm to take off. You can steer and fire as the first district's name appears.
+Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, select a difficulty, then pick your pilot and take off. You can steer and fire as the first district's name appears.
 
-When the enemy formation clears the sky, the local boss opens a channel. Flight pauses as the speakers and their words fade in over the stretch of city you just crossed. Click to advance one line at a time. Clicking while a line is appearing reveals the rest of it.
+Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends smaller formations and gives you time to read each warning. On Normal, midbosses and guardians occasionally layer a curtain of shots over their own attacks. On Hard those curtains become frequent. On Savage, watch for a second row behind the first. Ultimate sends staggered reinforcements from both flanks on the approach. During its midboss and guardian battles, teal marks at the top of the field show the opening in each incoming curtain.
 
-When the channel closes, the boss attacks. Watch its weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
+On Ultimate, midbosses and guardians keep their main guns firing while other ports aim across the field. A short dashed line at each port shows where the next shots are headed. After you slip past a fast needle, watch for a slower row crossing your path.
 
-Choose 「ステージ練習」 (Stage Practice), pick a district, then select your pilot. Back out of pilot selection to choose another district. Practice starts with three lives and three bombs and ends when you defeat the boss. Retry from the result screen to fly the same stage with the same pilot. Campaign flights set your high score.
+On Ultimate, two Blockade Wardens patrol each district. Watch for white armor with red bands. When the twin guns light up, slip through the middle of the pincer and get ready for a fan of shots from the flank. Destroying a Warden earns 650 points and a power-up.
+
+In the Old Quarter and at the Tide Gate, a dashed gold line can lock onto your position on Savage and Ultimate. A shot will drop straight down that line. When the teal marks open beside it, slide across in focus to slip through the following rows.
+
+Each district's midboss carries three short HP bars. In the Old Quarter, Anzu calls first from her ticket-inspection craft, Clipper. Fly through her three techniques to force her to withdraw, then catch up with the train. You can revisit each technique in training once you have seen it fire. Hasegawa guards the crossing at the edge of the district.
+
+![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)
+
+When a pilot calls, the camera drops behind your interceptor and you can make out their craft through the rain up ahead. The street keeps slipping beneath both ships as the pilots talk. Click to advance the dialogue. Clicking while a line is appearing reveals the rest of it.
+
+Advance the last line and your interceptor accelerates to close the gap. The street races beneath your wings as the camera rises. You can open fire as soon as the overhead view returns. To shorten the return, click again, press Enter, or press A on a gamepad after the channel closes.
+
+![Kohaku’s interceptor accelerates in pursuit of the craft guarding the Old Quarter.](media/OldQuarter-Flyby.jpg)
+
+Watch the boss's weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
+
+In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the two on-screen buttons to choose your starting point before confirming a district. 「道中から」 starts on the approach. 「ボス直行」 takes you straight to the guardian’s first bar with three lives, three bombs and level-three guns. Choose a difficulty and pilot next. Retry starts at the same point. Campaign flights set a separate high score for each difficulty.
+
+Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Pick an attack to start just before its warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen jumps back to that exact volley.
 
 <details>
 <summary>Show controls</summary>
@@ -56,10 +104,12 @@ Choose 「ステージ練習」 (Stage Practice), pick a district, then select y
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
 | Choose campaign / Confirm takeoff / Retry | Enter | Start / A |
+| Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Open Stage Practice | T on the title screen | Y on the title screen |
+| Open Barrage Practice from the district list / Restart the current drill | T | Y |
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
-| Go back from pilot or district selection | Esc or click the back button | B / Back |
+| Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
 | Move | Arrow keys / WASD | Left stick / D-pad |
 | Shoot | Hold Z / Space | Hold A |
@@ -69,7 +119,7 @@ Choose 「ステージ練習」 (Stage Practice), pick a district, then select y
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
 
-Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your high score, sound settings and selected pilot are saved automatically.
+Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
 
 </details>
 

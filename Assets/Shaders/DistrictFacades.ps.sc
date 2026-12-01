@@ -1,0 +1,98 @@
+$input v_worldPos, v_normal, v_texcoord0
+#include <bgfx_shader.sh>
+#include "YardAtmosphere.sh"
+SAMPLER2D(s_albedo, 0);
+SAMPLER2D(s_emissiveMap, 3);
+uniform vec4 u_user0[9];
+
+float strip(float coordinate, float span, float thickness)
+{
+    float cell=coordinate/span;
+    float footprint=fwidth(cell);
+    return (1.0-smoothstep(thickness,thickness+max(0.045,footprint*0.75),abs(fract(cell)-0.5))) *
+           (1.0-smoothstep(0.20,0.65,footprint));
+}
+
+void main()
+{
+    if (dot(v_normal,u_user0[4].xyz-v_worldPos) <= 0.0) discard;
+    vec2 tile=floor((v_texcoord0+0.001)/512.0);
+    vec2 p=v_texcoord0-tile*512.0;
+    float finish=tile.x, id=tile.y;
+    vec3 world=v_worldPos;
+    float depth=dot(world-u_user0[4].xyz,u_user0[7].xyz);
+    float fog=yardMist(depth,u_user0[4].w);
+    float reach=1.0-smoothstep(1580.0,1920.0,depth);
+    // Keep murals fixed to their lot when the circular street crosses zero.
+    // The material seam lies at the boundary between two plots of land.
+    world.z=mod(world.z+399.0,u_user0[2].y)-399.0;
+    if (finish>5.5) {
+        vec2 border=min(p,vec2(100.0,100.0)-p);
+        float contact=smoothstep(0.0,20.0,min(border.x,border.y));
+        gl_FragColor=vec4(0.004,0.007,0.012,0.72*contact*(1.0-fog)*reach);
+        return;
+    }
+    bool roof=v_normal.y>0.5;
+    vec3 palette=u_user0[3].xyz;
+    vec3 cold=vec3(0.14,0.53,0.58);
+    vec2 wallUv=vec2(dot(world.xz,vec2(-v_normal.z,v_normal.x))*.007,-world.y*.006);
+    vec2 rawUv=(roof?world.xz*.005:wallUv)+vec2(id*.071,id*.093);
+    vec2 reflectionUv=1.0-abs(fract(rawUv*0.5)*2.0-1.0);
+    vec3 reflection=texture2D(s_emissiveMap,reflectionUv).rgb;
+    float facing = dot(v_normal,vec3(-0.27,0.66,-0.52));
+    vec3 base = vec3(0.014,0.022,0.032)*(0.9+facing*0.50);
+    base += reflection*(roof?0.40:0.36);
+    float bay = 9.0 + mod(id,5.0);
+    float seams=strip(p.y,19.0,0.023);
+    float ribs=strip(p.x,23.0,0.027);
+    float row=floor(p.y/12.0), column=floor(p.x/bay);
+    float seed=fract(sin(dot(vec2(column,row),vec2(28.7,47.3))+id*3.7)*1593.7);
+    float lights=strip(p.x,bay,0.26)*strip(p.y,12.0,0.17);
+    float bolt=strip(p.x,17.0,0.032)*strip(p.y,19.0,0.034);
+    float streak=0.84+0.16*sin(19.7*reflectionUv.x+sin(37.0*reflectionUv.x));
+    if (finish>4.5) {
+        vec3 concrete=vec3(0.057,0.064,0.076)+reflection*0.26;
+        base=concrete*(roof?1.08:0.68)*(0.9+0.15*facing);
+        if (roof) base+=vec3(0.045,0.047,0.052)*strip(world.x+world.z,21.0,0.025);
+    } else if (roof) {
+        base = base*(1.0-ribs*0.41-seams*0.23) + vec3(0.025,0.037,0.049)*bolt;
+        if (finish>2.5 && finish<3.5)
+            base+=vec3(0.12,0.088,0.048)*strip(p.x+6.0,38.0,0.022)*step(0.34,fract(p.y/32.0));
+    } else if (finish<0.5) {
+        float nightWindow=smoothstep(0.66,0.90,seed);
+        float wave=0.84+0.16*sin(u_user0[1].x*1.5+row*0.9+world.z*0.013);
+        base = base*streak*(0.67+0.61*lights)*(1.0-0.43*ribs-0.33*seams);
+        base += mix(cold,palette,step(0.54,fract(id*.176+row*.174))) * lights*nightWindow*wave*0.52;
+    } else if (finish<1.5) {
+        float vent=strip(p.x,17.0,0.28)*strip(p.y,25.0,0.22)*strip(p.y,2.8,0.15);
+        base=base*streak*(1.0-0.43*vent-0.34*seams-0.12*ribs) + reflection*0.11;
+        base+=vec3(0.097,0.055,0.037)*smoothstep(0.33,0.88,reflection.r)*streak + cold*bolt*.086;
+    } else if (finish<3.5) {
+        float wear=sin(p.y*.78)*.5+.5;
+        base=base*(0.90+wear*0.14) + reflection*(0.16+0.14*facing);
+        base+=vec3(0.098,0.075,0.056)*bolt;
+    } else {
+        float diode=strip(p.y,6.0,0.22)*strip(p.x,5.0,0.28);
+        base+=mix(palette,vec3(.90,.16,.09),step(.63,fract(id*.39)))*(.12+.47*diode);
+    }
+    if (!roof && finish<1.5 && u_user0[8].z>0.5) {
+        // These are orthographic elevations, perpendicular to the mesh face.
+        // Give each mural a world-space size instead of stretching it to fit a
+        // tower. Cropping a setback therefore preserves the size of a window.
+        float panel=clamp(u_user0[8].x-1.0,0.0,3.0);
+        if (finish<0.5 && mod(id,3.0)<1.0) panel=0.0;
+        float muralHeight=finish<0.5?91.0:84.0;
+        float horizontal=dot(world.xz,vec2(-v_normal.z,v_normal.x));
+        vec2 local=fract(vec2(horizontal/(muralHeight*u_user0[8].w), -world.y/muralHeight) +
+                         vec2(id*.097,id*.061));
+        vec2 quadrant=vec2(mod(panel,2.0),floor(panel*.5));
+        vec2 atlasUv=(quadrant+mix(vec2(.009,.009),vec2(.991,.991),local))*.5;
+        vec3 painted=texture2D(s_albedo,atlasUv).rgb;
+        vec3 wetPaint=painted*(1.07+facing*.29)*vec3(.96,1.0,1.04) +
+                      reflection*.045+vec3(.003,.005,.009);
+        base=mix(base,wetPaint,.95);
+    }
+    if (!roof) base*=mix(0.62,1.0,smoothstep(0.0,22.0,world.y));
+    base=mix(base,yardMistColor(),fog);
+    gl_FragColor=vec4(base,reach);
+}

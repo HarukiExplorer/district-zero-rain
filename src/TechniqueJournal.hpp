@@ -1,0 +1,80 @@
+#pragma once
+
+#include "BossBarrage.hpp"
+#include "DistrictBosses.hpp"
+#include "DistrictMidbosses.hpp"
+#include "GuardianScore.hpp"
+#include "Pilots.hpp"
+#include "TechniqueNames.hpp"
+#include <algorithm>
+#include <cmath>
+#include <string_view>
+#include <vector>
+
+namespace neon {
+
+// Normalized horizontal coordinates keep a captured lock usable in either layout.
+struct TechniqueTake {
+    BossSignature kind{};
+    Difficulty difficulty{};
+    Pilot pilot{};
+    int sector{}, phase{}, beats{}, side{}, volley{}, power{};
+    float focusX{}, focusY{}, playerX{}, playerY{}, bossY{}, drift{}, warning{};
+    bool legacy{}; // A v1 take preserves its original single-pattern title and replay.
+    bool fullField{true};
+    bool crossfireEnabled{true};
+
+    bool operator==(const TechniqueTake&) const = default;
+    bool midboss() const { return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame; }
+    bool sameExercise(const TechniqueTake& b) const {
+        const auto aPlan=score(), bPlan=b.score();
+        return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
+               legacy==b.legacy && aPlan.fullField==bPlan.fullField && aPlan.reprise==bPlan.reprise &&
+               aPlan.crossfireEnabled==bPlan.crossfireEnabled;
+    }
+    SignaturePlan score() const {
+        SignaturePlan p{};
+        p.kind=kind; p.difficulty=difficulty; p.phase=phase; p.beats=beats; p.side=side;
+        p.legacyRecording=legacy;
+        p.fullField=fullField && !legacy;
+        p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
+        if(!legacy) p.setReprise(volley);
+        return p;
+    }
+    SignaturePlan plan(float width,float height) const {
+        auto p=score();
+        p.width=width; p.height=height; p.focus={focusX*width,focusY};
+        return p;
+    }
+    std::string_view name() const {
+        return legacy ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
+    }
+    std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
+    bool valid() const {
+        const auto id=static_cast<unsigned>(kind);
+        return id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&
+               difficultyIndex(difficulty)<allDifficulties.size() && static_cast<unsigned>(pilot)<pilots.size() &&
+               phase>=1 && phase<=(midboss() ? midbossFor(sector) : bossFor(sector)).phases &&
+               (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
+               (side==1 || side==-1) &&
+               volley>=0 && volley<1000000 &&
+               (legacy ? kind<=BossSignature::ValveWake : encounterTechnique(sector,phase,volley,midboss())==kind) &&
+               power>=1 && power<=4 &&
+               focusX>=0.f && focusX<=1.f && playerX>=0.f && playerX<=1.f &&
+               focusY>=0.f && focusY<=640.f && playerY>=0.f && playerY<=640.f &&
+               bossY>=0.f && bossY<=640.f && std::isfinite(drift) && warning>=.3f && warning<=3.f;
+    }
+};
+
+using TechniqueJournal = std::vector<TechniqueTake>;
+
+inline int recordTechnique(TechniqueJournal& journal,const TechniqueTake& take) {
+    const auto it=std::find_if(journal.begin(),journal.end(),[&](const auto& saved){return saved.sameExercise(take);});
+    if(it!=journal.end()) {
+        *it=take;
+        return static_cast<int>(it-journal.begin());
+    }
+    journal.push_back(take);
+    return static_cast<int>(journal.size())-1;
+}
+} // namespace neon

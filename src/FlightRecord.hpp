@@ -1,0 +1,124 @@
+#pragma once
+
+#include "Game.hpp"
+
+#include <algorithm>
+#include <array>
+#include <istream>
+#include <iomanip>
+#include <limits>
+#include <ostream>
+#include <sstream>
+#include <string>
+
+namespace neon {
+
+struct FlightRecord {
+    std::array<int, allDifficulties.size()> bestScores{};
+    bool muted{};
+    int musicLevel{10}, effectsLevel{10};
+    Pilot pilot{Pilot::Nagi};
+    Difficulty difficulty{Difficulty::Normal};
+    TechniqueJournal journal;
+
+    bool operator==(const FlightRecord&) const = default;
+
+    int bestFor(Difficulty level) const { return bestScores[difficultyIndex(level)]; }
+
+    int displayedBest(const Game& game) const {
+        const int best = bestFor(game.difficulty);
+        switch (game.screen) {
+        case Screen::Playing:
+        case Screen::Paused:
+        case Screen::Dialogue:
+        case Screen::GameOver:
+        case Screen::Victory: return std::max(best, game.recordScore());
+        default: return best;
+        }
+    }
+
+    void capture(const Game& game, bool silence, int music, int effects) {
+        bestScores[difficultyIndex(game.difficulty)] = displayedBest(game);
+        if (game.drillIndex<0) {
+            difficulty = game.difficulty;
+            pilot = game.pilot;
+        }
+        journal=game.journal;
+        muted = silence;
+        musicLevel = std::clamp(music, 0, 10);
+        effectsLevel = std::clamp(effects, 0, 10);
+    }
+
+    void restoreSelections(Game& game) const {
+        game.pilot = pilot;
+        game.difficulty = difficulty;
+        game.journal = journal;
+    }
+
+    static FlightRecord read(std::istream& file) {
+        FlightRecord result;
+        const auto scoreValue = [](long long score) {
+            return static_cast<int>(std::clamp(score, 0ll, static_cast<long long>(std::numeric_limits<int>::max())));
+        };
+        long long score{}, silence{}, music{}, effects{}, selection{};
+        if (!(file >> score >> silence)) return result;
+        result.bestScores[difficultyIndex(Difficulty::Normal)] = scoreValue(score);
+        result.muted = silence == 1;
+        if (!(file >> music >> effects)) return result;
+        result.musicLevel = static_cast<int>(std::clamp(music, 0ll, 10ll));
+        result.effectsLevel = static_cast<int>(std::clamp(effects, 0ll, 10ll));
+        if (!(file >> selection)) return result;
+        if (selection >= 0 && selection < static_cast<long long>(pilots.size()))
+            result.pilot = static_cast<Pilot>(selection);
+
+        std::string format;
+        if (!(file >> format >> selection) || format != "difficulties-v1") return result;
+        if (selection >= 0 && selection < static_cast<long long>(allDifficulties.size()))
+            result.difficulty = allDifficulties[static_cast<std::size_t>(selection)];
+        for (auto& best : result.bestScores) {
+            if (!(file >> score)) break;
+            best = std::max(best, scoreValue(score));
+        }
+        int count=0;
+        if(!(file>>format>>count) || (format!="techniques-v1" && format!="techniques-v2" &&
+            format!="techniques-v3" && format!="techniques-v4") || count<0 || count>2048) return result;
+        std::string line;
+        std::getline(file,line);
+        for(int i=0;i<count && std::getline(file,line);++i) {
+            std::istringstream row(line);
+            TechniqueTake t{};
+            int kind{},rank{},pilot{};
+            if(!(row>>kind>>rank>>pilot>>t.sector>>t.phase>>t.beats>>t.side>>t.volley>>t.power
+                    >>t.focusX>>t.focusY>>t.playerX>>t.playerY>>t.bossY>>t.drift>>t.warning)) continue;
+            int legacy=1, fullField=0, crossfire=0;
+            if(format!="techniques-v1" && (!(row>>legacy) || (legacy!=0 && legacy!=1))) continue;
+            if((format=="techniques-v3" || format=="techniques-v4") && (!(row>>fullField) || (fullField!=0 && fullField!=1))) continue;
+            if(format=="techniques-v4" && (!(row>>crossfire) || (crossfire!=0 && crossfire!=1))) continue;
+            t.legacy=legacy==1;
+            t.fullField=fullField==1;
+            t.crossfireEnabled=crossfire==1;
+            t.kind=static_cast<BossSignature>(kind);
+            t.difficulty=static_cast<Difficulty>(rank);
+            t.pilot=static_cast<Pilot>(pilot);
+            if(t.valid()) recordTechnique(result.journal,t);
+        }
+        return result;
+    }
+
+    void write(std::ostream& file) const {
+        // Older builds still see their Normal record, pilot and volume settings on the first line.
+        file << bestFor(Difficulty::Normal) << ' ' << static_cast<int>(muted) << ' ' << musicLevel << ' '
+             << effectsLevel << ' ' << static_cast<int>(pilot) << '\n';
+        file << "difficulties-v1 " << difficultyIndex(difficulty);
+        for (const int score : bestScores) file << ' ' << score;
+        file << '\n';
+        file << "techniques-v4 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
+        for(const auto& t:journal)
+            file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
+                <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
+                <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
+                <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<'\n';
+    }
+};
+
+} // namespace neon

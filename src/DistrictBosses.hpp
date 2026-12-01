@@ -7,16 +7,21 @@
 namespace neon {
 
 struct DistrictBoss {
-    std::string_view name, callsign;
+    std::string_view name, callsign, pilotName;
     int hp, phases, accent;
+
+    // Distribute odd points to the opening bars, preserving the encounter's full durability.
+    constexpr int phaseHp(int phase) const {
+        return hp / phases + (phase <= hp % phases ? 1 : 0);
+    }
 };
 
 inline constexpr std::array<DistrictBoss, 5> districtBosses{{
-    {"番犬", "HOUND", 145, 1, 0xffa569},
-    {"渡り鴉", "RAVEN", 185, 1, 0xffcf76},
-    {"反響", "REVERB", 240, 2, 0xc6a1ff},
-    {"逆潮", "UNDERTOW", 295, 2, 0x78e2cf},
-    {"センチネル", "SENTINEL", 500, 3, 0xff7ac2}
+    {"番犬", "HOUND", "長谷川", 1440, 3, 0xffa569},
+    {"渡り鴉", "RAVEN", "燕", 1590, 3, 0xffcf76},
+    {"反響", "REVERB", "朔", 2800, 4, 0xc6a1ff},
+    {"逆潮", "UNDERTOW", "巴", 4000, 5, 0x78e2cf},
+    {"センチネル", "SENTINEL", "榛名", 6560, 8, 0xff7ac2}
 }};
 
 inline constexpr const DistrictBoss& bossFor(int sector) {

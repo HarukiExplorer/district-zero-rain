@@ -27,9 +27,11 @@ endif()
 
 add_subdirectory(External/TsukinoEngine)
 include(cmake/tsukino-font-cache/Backport.cmake)
+include(cmake/OverlayDepth.cmake)
+include(cmake/music-loop/MusicLoop.cmake)
 set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets")
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
-    set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio" "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
+    set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio")
 endif()
 tsukino_add_app(DistrictZeroRain
     SOURCES src/main.cpp src/Game.cpp src/Presentation.cpp src/Sound.cpp
@@ -42,6 +44,10 @@ target_compile_definitions(DistrictZeroRain PRIVATE
 set_target_properties(DistrictZeroRain PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin/$<CONFIG>"
 )
+set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "" CACHE PATH "External directory containing the optional Windows game effect mixes")
+if(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR)
+    include(cmake/EmbeddedEffects.cmake)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -50,6 +56,11 @@ if(BUILD_TESTING)
     target_compile_options(GameTests PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
     target_include_directories(GameTests PRIVATE src)
     add_test(NAME gameplay COMMAND GameTests)
+    add_executable(MusicLoopTests tests/MusicLoopTests.cpp)
+    target_compile_features(MusicLoopTests PRIVATE cxx_std_20)
+    target_include_directories(MusicLoopTests PRIVATE cmake/music-loop)
+    target_link_libraries(MusicLoopTests PRIVATE Tsukino.Audio miniaudio)
+    add_test(NAME music_loop COMMAND MusicLoopTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/loop-steps.flac")
     if(WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release")
         # Release resolves the engine root beside the executable, so the junction
         # fixture can run entirely in a temporary directory.
