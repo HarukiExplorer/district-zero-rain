@@ -190,7 +190,13 @@ struct SignaturePlan {
         }
     }
     Vec2 echoTarget(int beat) const {
-        if (!advancedResponse()) return focus;
+        if (!advancedResponse()) {
+            if(kind==BossSignature::RelayEcho && difficulty==Difficulty::Ultimate && fullField && crossfireEnabled && !legacyRecording) {
+                const float sign=focus.x<width*.5f ? 1.f : -1.f;
+                return {focus.x+sign*std::min(32.f,width*.095f),focus.y};
+            }
+            return focus;
+        }
         // The returning signal steps towards the open half of the street in two
         // walkable hops. Don't keep aiming at the pilot once the call is shown.
         const float inward = focus.x < width*.5f ? 1.f : -1.f;

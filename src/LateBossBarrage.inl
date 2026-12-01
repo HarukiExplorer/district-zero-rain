@@ -256,6 +256,16 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
 }
 
 inline Vec2 SignaturePlan::refugePoint(int beat) const {
+    if(kind==BossSignature::Crossing && difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording && width>=180.f) {
+        const float first=anchor(0).x, last=anchor(beats-1).x, clearance=trainHalfWidth()+11.f;
+        float best=focus.x, cost=width+1.f;
+        for(float edge:{first-clearance,first+clearance,last-clearance,last+clearance}) {
+            if(edge<11.f || edge>width-11.f || std::min(std::abs(edge-first),std::abs(edge-last))<clearance-.01f) continue;
+            const float walk=std::abs(edge-focus.x);
+            if(walk<cost) {best=edge; cost=walk;}
+        }
+        return {best,focus.y};
+    }
     if (kind != BossSignature::Interference) return readPoint(beat);
     // Both carriers are still in flight when the second warning appears.
     // Their open lanes overlap here for the full passage of both combs.
@@ -278,6 +288,8 @@ inline EncounterCurtain SignaturePlan::fieldCurtain(int sector,int beat) const {
 }
 
 inline float SignaturePlan::recoveryAfterLastBeat() const {
+    if(kind==BossSignature::WingDive && phase==1 && difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording)
+        return .74f; // The returning feather must reach the old aim before the next dive turns it off.
     if (kind<BossSignature::Interference || beats<1) return .16f;
     // A new mark can send a pilot back across the previous mark. Only wait for
     // strokes that can still enter the local step, even on an ultrawide field.

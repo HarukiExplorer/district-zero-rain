@@ -30,6 +30,7 @@ inline constexpr std::array<CrossfirePair,10> crossfireVoices{{
 struct UltimateCrossfire {
     int sector{}, phase{}, pulse{}, wing{};
     bool midboss{};
+    BossSignature movement{};
     float width{}, height{640.f}, clearance{};
     Vec2 focus{}, gap{};
     // Some main attacks request a second step before the previous beat clears.
@@ -51,10 +52,20 @@ struct UltimateCrossfire {
         const float aspect=width/480.f;
         const Vec2 target{gap.x/aspect,gap.y}, lock{focus.x/aspect,focus.y};
         const auto& pair=crossfireVoices[(sector-1)*2+int(!midboss)];
-        const auto& voice=bank ? pair.answer : pair.lead;
+        auto voice=bank ? pair.answer : pair.lead;
         Vec2 port=voice.port;
         if((phase+pulse)%2) port.x=480.f-port.x;
         if(target.y<height*.43f) port.y=height-port.y;
+        const bool lastBar=sector==5 && !midboss && phase==8 && movement==BossSignature::None;
+        if(lastBar) {
+            // From the last bar's two pen rests, the short horizontal stroke
+            // meets the descending pen before the next shutter crosses the page.
+            const float hand=lock.x<155.f ? 1.f : lock.x>325.f ? -1.f : (pulse/2%2 ? 1.f : -1.f);
+            const float fromAbove=lock.y>height*.45f ? -1.f : 1.f;
+            port={std::clamp(lock.x+hand*(bank?-68.f:166.f),8.f,472.f),
+                  std::clamp(lock.y+fromAbove*(bank?166.f:44.f),8.f,height-8.f)};
+            voice.speed=bank?389.f:354.f;
+        }
         // Check the whole approach before lighting a transmitter. The last
         // relay mark may be far from the pilot who is still at the first.
         const auto nearRoute=[&](Vec2 transmitter) {
@@ -63,7 +74,7 @@ struct UltimateCrossfire {
                 closest=std::min(closest,std::hypot(transmitter.x-marks[i].x/aspect,transmitter.y-marks[i].y));
             return closest;
         };
-        if(nearRoute(port)<205.f) {
+        if(!lastBar && nearRoute(port)<205.f) {
             const Vec2 opposite{480.f-port.x,port.y};
             port=nearRoute(opposite)>=205.f ? opposite : Vec2{opposite.x,height-opposite.y};
         }
@@ -114,6 +125,21 @@ struct UltimateCrossfire {
         // The inside nib catches a pilot who keeps firing from the old lock.
         // Keep it on the outside of every promised signature mark.
         if(rank==0 && edge*cross(lock)>reach+margin+3.f) dest=lock;
+        if(ray==guideRay(1)) {
+            // A single trailing feather pins the square below the wing. The
+            // echo uses this carrier on its opening call; returning receivers
+            // still need the entire horizontal walk between their stations.
+            const bool pin=movement==BossSignature::WingDive ||
+                           (movement==BossSignature::RelayEcho && markCount && marks[0].x==marks[markCount-1].x);
+            if(pin) {
+                const float dy=lock.y>height*.5f ? -164.f : 164.f;
+                return {{focus.x,focus.y+dy},{0.f,-dy/.58f},{},0.f,voice.kind};
+            }
+            if(sector==4 && !midboss && phase==1 && movement==BossSignature::None) {
+                const float dx=(lock.x<240.f ? 1.f : -1.f)*151.f;
+                return {{(lock.x+dx)*aspect,focus.y},{-dx*aspect/.44f,0.f},{},0.f,BulletKind::Diamond};
+            }
+        }
         const float length=std::max(1.f,std::hypot(dest.x-start.x,dest.y-start.y));
         const float speed=voice.speed*(1.f+.12f*accent+.012f*std::min(phase-1,7));
         const float time=length/speed;
@@ -147,17 +173,14 @@ inline UltimateCrossfire signatureCrossfire(const SignaturePlan& s,int sector,in
     const bool midboss=s.kind>=BossSignature::TicketPunch;
     auto p=normalCrossfire(s.difficulty,sector,midboss,s.phase,beat,s.width,s.focus);
     if(!p.count()) return {};
-    p.height=s.height;
+    p.height=s.height; p.movement=s.kind;
     const float inward=s.focus.x<s.width*.5f ? 1.f : -1.f;
-    const float up=s.focus.y>s.height*.5f ? -1.f : 1.f;
     for(int i=0;i<s.beats && i<int(p.marks.size());++i) {
         Vec2 mark=s.refugePoint(i);
         if(s.kind==BossSignature::RelayEcho) {
             mark=s.echoTarget(i);
-            if(!s.advancedResponse()) mark.y+=up*21.f;
-        } else if(s.kind==BossSignature::Crossing || s.kind==BossSignature::WingDive) {
-            // The illuminated track/wing is the obstacle; go to its open flank.
-            mark={s.focus.x+inward*(s.kind==BossSignature::Crossing?48.f:31.f),s.focus.y};
+        } else if(s.kind==BossSignature::WingDive) {
+            mark={s.focus.x+inward*31.f,s.focus.y};
         } else if(s.kind==BossSignature::Counterflow) mark={s.focus.x,s.gateY(i)};
         else if(s.kind==BossSignature::Seal) {
             const float angle=s.openAngle(2);
