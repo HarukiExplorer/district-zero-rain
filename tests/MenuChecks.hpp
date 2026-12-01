@@ -49,7 +49,9 @@ inline void checkMenuFeedback() {
     chooseAndFly.menu.pilot = Pilot::Kohaku;
     chooseAndFly.start = true;
     action({}, {});
-    action(chooseAndFly, EventKind::Start);
+    action(chooseAndFly, EventKind::MenuConfirm);
+    if (game.screen != Screen::Prologue || game.pilot != Pilot::Kohaku)
+        throw std::runtime_error("Confirming a pilot did not take that selection into the station opening");
     for (Screen screen : {Screen::Paused, Screen::Victory, Screen::GameOver, Screen::PracticeClear}) {
         for (bool training : {false, true}) {
             game.screen = screen;

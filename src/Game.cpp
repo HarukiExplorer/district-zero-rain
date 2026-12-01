@@ -482,6 +482,7 @@ float Game::jitter() {
 }
 
 int Game::scene() const {
+    if (screen == Screen::Prologue) return PrologueScene;
     if (epilogue) return EpilogueScene;
     return midbossActive() ? midbossScene(sector) : sector;
 }
@@ -791,16 +792,23 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::PilotSelect || result) {
         if (launchPressed) {
-            startRun(practice ? practiceSector : 1, practice, practiceBossOnly);
+            if (screen == Screen::PilotSelect && !practice) {
+                screen = Screen::Prologue;
+                dialogueLine = 0;
+                dialogueAge = 0.f;
+                events.push_back({EventKind::MenuConfirm});
+            } else {
+                startRun(practice ? practiceSector : 1, practice, practiceBossOnly);
+            }
             startHeld_ = input.start;
             advanceHeld_ = input.advance;
             bombHeld_ = input.bomb;
         }
         return;
     }
-    if (screen == Screen::Dialogue) {
+    if (screen == Screen::Dialogue || screen == Screen::Prologue) {
         const float readingTime = std::clamp(dt, 0.f, .25f);
-        if (!epilogue) {
+        if (screen == Screen::Dialogue && !epilogue) {
             bossIntro.updateDialogue(readingTime);
             enemies.front().pos.y = bossIntro.bossY();
         }
@@ -818,6 +826,11 @@ void Game::update(float dt, const Input& input) {
                 ++dialogueLine;
                 dialogueAge = 0.0f;
                 events.push_back({EventKind::DialogueAdvance, player.pos, 1});
+            } else if (screen == Screen::Prologue) {
+                startRun(1, false);
+                startHeld_ = input.start;
+                advanceHeld_ = input.advance;
+                bombHeld_ = input.bomb;
             } else if (epilogue) {
                 screen = Screen::Victory;
                 events.push_back({EventKind::Victory, player.pos});

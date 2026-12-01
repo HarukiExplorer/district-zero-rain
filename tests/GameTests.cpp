@@ -66,10 +66,47 @@ void checkMusicLoopMetadata() {
     require(!music::readLoopPoints(header), "An unrelated FLAC block enabled custom looping");
 }
 
+void readPrologue(Game& game) {
+    require(game.screen == Screen::Prologue && game.scene() == PrologueScene && game.dialogueLine == 0,
+            "A new campaign did not open at the station");
+    const auto pilot = game.pilot;
+    const auto difficulty = game.difficulty;
+    const auto flightTime = game.elapsed, sectorTime = game.sectorTime;
+    const auto pages = dialogueFor(game.scene(), game.story);
+    require(!pages.empty() && music::selectedTrack(game) == music::Skyline, "The station opening lost its text or title music");
+    Input next{};
+    next.advance = true;
+    for (int page = 0; page < static_cast<int>(pages.size()); ++page) {
+        const auto line = pilotDialogueLine(PrologueScene, game.story, pilot, page);
+        const auto cast = dialogueCast(PrologueScene, game.story, pilot, page);
+        require(line.speaker == Speaker::Nagi && !line.text.empty() && cast.protagonist == Speaker::Nagi &&
+                !cast.ally && !cast.opponent, "The station memory changed its narrator or opened an enemy channel");
+        game.update(Tick, {});
+        game.update(Tick, next);
+        require(game.screen == Screen::Prologue && game.dialogueLine == page && game.dialogueAge >= revealSeconds(line.text) &&
+                game.events.size() == 1 && game.events.front().kind == EventKind::DialogueAdvance && game.events.front().value == 0,
+                "The first press did not finish the station line in place");
+        game.update(Tick, next);
+        require(game.screen == Screen::Prologue && game.dialogueLine == page && game.events.empty() &&
+                game.elapsed == flightTime && game.sectorTime == sectorTime, "Holding advance skipped the station page or started flight");
+        game.update(Tick, {});
+        game.update(Tick, next);
+        if (page + 1 < static_cast<int>(pages.size()))
+            require(game.screen == Screen::Prologue && game.dialogueLine == page + 1 && game.dialogueAge == 0.f &&
+                    game.events.size() == 1 && game.events.front().kind == EventKind::DialogueAdvance && game.events.front().value == 1,
+                    "The second press failed to turn exactly one station page");
+    }
+    require(game.screen == Screen::Playing && !game.practice && game.sector == 1 && game.pilot == pilot &&
+            game.difficulty == difficulty && game.elapsed == 0.f && game.sectorTime == 0.f &&
+            game.events.size() == 1 && game.events.front().kind == EventKind::Start && music::selectedTrack(game) == RoadThemes[0],
+            "The station did not hand the selected pilot and difficulty to a fresh Old Quarter flight");
+}
+
 void start(Game& game) {
     Input input{};
     input.start = true;
     const bool newFlight = game.screen == Screen::Title || game.screen == Screen::PracticeSelect;
+    const bool opensPrologue = game.screen == Screen::Title || (game.screen == Screen::PilotSelect && !game.practice);
     game.update(Tick, {});
     game.update(Tick, input);
     if (newFlight) {
@@ -80,6 +117,7 @@ void start(Game& game) {
         game.update(Tick, {});
         game.update(Tick, input);
     }
+    if (opensPrologue) readPrologue(game);
 }
 
 int countEvent(const Game& game, EventKind kind) {
@@ -564,6 +602,11 @@ void checkControlsAndDamage() {
     require(game.screen == Screen::PilotSelect, "Holding confirm skipped the pilot roster");
     game.update(Tick, {});
     game.update(Tick, select);
+    require(game.screen == Screen::Prologue && game.dialogueAge == 0.f, "Pilot confirmation skipped the station opening");
+    game.update(Tick, select);
+    require(game.screen == Screen::Prologue && game.dialogueLine == 0 && game.events.empty(),
+            "Holding the pilot confirmation also confirmed the first station page");
+    readPrologue(game);
     require(game.screen == Screen::Playing && game.player.lives == 3 && game.sectorTime == 0.f,
             "Launch did not enter live flight with a fresh stage clock");
     Input pause{};
@@ -2029,6 +2072,7 @@ void checkPilotSelection() {
     next.menu.direction = -1;
     campaign.update(Tick, next);
     campaign.update(Tick, confirm);
+    readPrologue(campaign);
     require(!campaign.practice && campaign.sector == 1 && campaign.pilot == Pilot::Shion &&
             countEvent(campaign, EventKind::Start) == 1, "Campaign confirm launched the wrong flight");
     campaign.screen = Screen::Victory;
