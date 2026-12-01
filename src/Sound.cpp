@@ -195,6 +195,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::MenuMove: return {MenuStep, MenuMove, .70f, .075f};
     case EventKind::MenuConfirm: return {MenuConfirm, MenuAction, .82f, .095f};
     case EventKind::MenuBack: return {MenuBack, MenuAction, .76f, .095f};
+    // A soft key click under the radio voices; quieter than the menus it borrows from.
+    case EventKind::DialogueAdvance: return {MenuStep, MenuMove, event.value ? .50f : .38f, .075f};
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
     case EventKind::SignalAcquired:

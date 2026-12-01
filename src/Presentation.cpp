@@ -209,6 +209,14 @@ struct Presentation::Impl {
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
+    // Hostile rounds as the last frame showed them, and those a phase break, technique
+    // or hit has since withdrawn. They open in a wave from where the order was given.
+    struct SeenRound { Vec2 pos; float radius; int ink; bool guardian; };
+    struct WithdrawnRound { Vec2 pos; float radius; int ink; float delay; };
+    std::vector<SeenRound> seenRounds;
+    std::vector<WithdrawnRound> withdrawn;
+    float seenAt{-1.f}, withdrawnAge{}, withdrawnEnd{};
+    static constexpr float WithdrawnPop=.26f;
     PilotPreview pilotPreview;
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     float powerFlash{};
@@ -230,6 +238,30 @@ struct Presentation::Impl {
         if (shake<=0) shakePower=0;
         shake=std::max(shake,seconds);
         shakePower=std::max(shakePower,power);
+    }
+    void withdrawRounds(Vec2 origin,bool guardianOnly) {
+        // Only rounds that were on the glass a moment ago can be seen leaving it.
+        if(clock-seenAt>.2f) return;
+        constexpr float WaveSpeed=2100.f;
+        constexpr std::size_t Budget=400;
+        std::size_t eligible=0;
+        for(const auto& round:seenRounds)
+            if(!guardianOnly || round.guardian) ++eligible;
+        if(!eligible) return;
+        withdrawn.clear();
+        withdrawnAge=withdrawnEnd=0.f;
+        // Past the budget, keep an even sample so the densest fields still read as one wave.
+        const std::size_t kept=std::min(eligible,Budget);
+        std::size_t index=0;
+        for(const auto& round:seenRounds) {
+            if(guardianOnly && !round.guardian) continue;
+            const bool keep=(index+1)*kept/eligible>index*kept/eligible;
+            ++index;
+            if(!keep) continue;
+            const float delay=std::hypot(round.pos.x-origin.x,round.pos.y-origin.y)/WaveSpeed;
+            withdrawn.push_back({round.pos,round.radius,round.ink,delay});
+            withdrawnEnd=std::max(withdrawnEnd,delay+WithdrawnPop);
+        }
     }
 
     ~Impl() {
@@ -489,6 +521,7 @@ struct Presentation::Impl {
     void linkGauge(const SignalLink& link,float x,float baseline,float width,bool compact);
     void sealMark(float x,float y,float radius,bool whole,int ink,float alpha=1.f);
     void enemyBullets(const Game& game);
+    void withdrawnRounds();
     void cockpitSurround(const FlightLayout& view,float width,float height,float opacity,bool maskField);
     void flightHud(const Game& game,const FlightLayout& view,int best,float instruments);
     void field(const Game& game,int best,float instruments=1.f);
@@ -1311,13 +1344,17 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::Start:
     case EventKind::SectorChange:
         effects.clear(); powerFlash=linkFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
+        seenRounds.clear(); withdrawn.clear();
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::EnemyShot:
         if (e.value>0) return; // The boss hull itself carries the flash of the volley it fired.
         duration=.13f; break;
     case EventKind::ShotImpact: duration=.15f; break;
-    case EventKind::PlayerHit: duration=.82f; alarm=.42f; bank=0; lastFlyTime=-1; kick(.38f,7.f); break;
+    case EventKind::PlayerHit:
+        duration=.82f; alarm=.42f; bank=0; lastFlyTime=-1; kick(.38f,7.f);
+        withdrawRounds(e.pos,false);
+        break;
     case EventKind::Destroy: duration=.41f; break;
     case EventKind::Graze: duration=.28f; break;
     case EventKind::GrazeTier: duration=.32f; break;
@@ -1328,7 +1365,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::RelayCut: duration=1.06f; break;
     case EventKind::RelaySpark: duration=.30f; break;
     case EventKind::PhaseDecoded: duration=1.42f; break;
-    case EventKind::TechniqueShift: duration=.64f; break;
+    case EventKind::TechniqueShift: duration=.64f; withdrawRounds(e.pos,true); break;
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
     case EventKind::PowerMaxBonus: duration=.22f; break;
     case EventKind::Bomb: kick(.20f,2.8f); return;
@@ -1336,11 +1373,12 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::BossPhase:
         duration=.95f;
         if(e.impactTarget==EnemyKind::Midboss) kick(.17f,2.3f); else kick(.55f,7.f);
+        withdrawRounds(e.pos,false);
         break;
-    case EventKind::BossDown: kick(.13f,3.f); return;
+    case EventKind::BossDown: kick(.13f,3.f); withdrawRounds(e.pos,false); return;
     case EventKind::BossRupture: kick(.22f,4.f); return;
     case EventKind::BossCoreBurst: kick(.52f,9.f); return;
-    case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); break;
+    case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
     default: return;
     }
     effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget});
@@ -2757,6 +2795,33 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         if(b.crossfireRound && b.holdTime<=0.f) shell(b,0xffffff);
     for(const auto& b:game.bullets)
         if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f) shell(b,0xffffff);
+    seenRounds.clear();
+    seenAt=clock;
+    for(const auto& b:game.bullets) {
+        int ink=0xc9d8e1; // Field columns leave in the steel of their shells.
+        if(!b.fieldRound)
+            ink=b.crossfireRound?art::crossfireInk(b.kind):
+                b.relayId?art::relayBody(b.relayId):art::projectileInk(b.kind,b.signature);
+        seenRounds.push_back({b.pos,b.radius,ink,b.guardianRound});
+    }
+}
+
+void Presentation::Impl::withdrawnRounds() {
+    // A withdrawn round holds its place as a dim core until the wave reaches it, then
+    // opens into a ring of its own ink. Nothing here keeps moving like a live shot.
+    for(const auto& round:withdrawn) {
+        const float t=withdrawnAge-round.delay;
+        if(t>=WithdrawnPop) continue;
+        const float x=round.pos.x,y=round.pos.y,core=round.radius*2.1f;
+        if(t<0.f) {
+            shape(art::Disc,x,y,core,core,round.ink,.5f);
+            continue;
+        }
+        const float u=t/WithdrawnPop,fade=1.f-u;
+        const float d=round.radius*(2.4f+5.6f*ease(u));
+        shape(art::Ring,x,y,d,d,round.ink,.82f*fade);
+        shape(art::Disc,x,y,core*fade,core*fade,Paper,.88f*fade);
+    }
 }
 
 void Presentation::Impl::field(const Game& g,int best,float instruments) {
@@ -2995,6 +3060,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
     }
+    if(!filming) withdrawnRounds();
     enemyBullets(g);
     if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
@@ -3028,11 +3094,16 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             rect(0,0,width,FieldHeight,Paper,(sector==FinalSector?.66f:.34f)*flash);
         }
         if(sector!=FinalSector) {
-            const float a=ease((blast-.08f)/.15f)*ease((1.f-u)/.09f);
+            // The name arrives with the rupture and holds through the core burst: time enough
+            // to read it and the district's clear bonus before the next approach begins.
+            const float a=ease((BossFinale-g.finale-BossRuptureTime-.06f)/.20f)*ease((1.f-u)/.09f);
             const float y=FieldHeight*.46f;
-            shape(art::FadeX,width*.25f,y,width*.5f,50,Ink,.68f*a,Pi);
-            shape(art::FadeX,width*.75f,y,width*.5f,50,Ink,.68f*a);
+            const bool bonus=!g.practice;
+            const float band=bonus?70.f:50.f, centre=bonus?y+12.f:y;
+            shape(art::FadeX,width*.25f,centre,width*.5f,band,Ink,.68f*a,Pi);
+            shape(art::FadeX,width*.75f,centre,width*.5f,band,Ink,.68f*a);
             text(std::string(guardian.name)+"　撃破",middle,y+9,25,guardian.accent,Type::Display,.5f,a);
+            if(bonus) text("+"+digits(districtClearBonus(sector)),middle,y+33,14,Paper,Type::Mono,.5f,a);
         }
     }
     const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){
@@ -3440,6 +3511,8 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         std::erase_if(effects,[&](const auto& e){
             return e.age>=e.duration || (game.bossIntro.active() && e.type==EventKind::BossPhase);
         });
+        withdrawnAge+=dt;
+        if(withdrawnAge>=withdrawnEnd) withdrawn.clear();
         alarm=std::max(0.f,alarm-dt);
         gunFlare=std::max(0.f,gunFlare-dt);
         powerFlash=std::max(0.f,powerFlash-dt);

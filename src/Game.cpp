@@ -751,11 +751,15 @@ void Game::update(float dt, const Input& input) {
             revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine).text) : 0.0f;
         dialogueAge += readingTime;
         if (advanceLine) {
+            // The radio key answers every press that changes the page: 0 completes
+            // the line being typed, 1 turns to the next one.
             if (dialogueAge < reveal) {
                 dialogueAge = reveal;
+                events.push_back({EventKind::DialogueAdvance, player.pos, 0});
             } else if (dialogueLine + 1 < static_cast<int>(lines.size())) {
                 ++dialogueLine;
                 dialogueAge = 0.0f;
+                events.push_back({EventKind::DialogueAdvance, player.pos, 1});
             } else if (epilogue) {
                 screen = Screen::Victory;
                 events.push_back({EventKind::Victory, player.pos});
@@ -1506,8 +1510,22 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             // The sluice alternates marked gates with a pressure burst while the player crosses.
             if (n % 2 == 1) {
                 const float surge = bossPhase >= 4 ? (n%4 == 1 ? .16f : -.16f) : 0.f;
-                return radial(AttackPattern::Fan, BulletKind::Orb, bossPhase >= 2 ? 15 : 9,
-                              aim+surge, .14f, bossPhase >= 2 ? 236.f : 199.f, 1.42f, {}, {3, .055f});
+                auto burst = radial(AttackPattern::Fan, BulletKind::Orb, bossPhase >= 2 ? 15 : 9,
+                                    aim+surge, .14f, bossPhase >= 2 ? 236.f : 199.f, 1.42f, {}, {3, .055f});
+                if (bossPhase >= 2) {
+                    // The undertow follows every burst from the second bar: slow needles
+                    // drift down the alleys between the triplets and are still in the
+                    // water when the next gate is called. Each bar adds a strand. On the
+                    // last bar it pulls against the surge without leaving its alley, so
+                    // the open side of every alley changes from one burst to the next.
+                    const int strands = std::min(3, bossPhase - 1);
+                    const int alleys = burst.count / burst.group.size - 1;
+                    const float alley = burst.spacing * burst.group.size;
+                    const float pull = bossPhase >= 5 ? (surge > 0.f ? -.18f : .18f) * alley : 0.f;
+                    burst.echo = {alleys * strands, BulletKind::Needle, aim + surge + pull, alley / strands,
+                                  128.f * tuning.bulletSpeed, {strands, burst.group.spacing}};
+                }
+                return burst;
             }
             const float halfGap = std::min((bossPhase >= 2 ? 69.f : 85.f) * tuning.gateWidth, fieldWidth * 0.35f);
             const float offset = n == 0 ? 0.f : (n % 4 == 0 ? -112.f : 112.f);
@@ -1871,7 +1889,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
         powerItems.clear();
         player.resetGrazeChain();
         if (!practice)
-            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : 1200 * sector;
+            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector);
         finale = BossFinale;
         wreck = e.pos;
         player.invulnerable = std::max(player.invulnerable, BossFinale);

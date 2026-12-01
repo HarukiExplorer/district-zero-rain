@@ -77,6 +77,47 @@ inline void check() {
             }
         }
     }
+    // Undertow's pressure burst gains a slower bank on every bar. The needles stay inside the
+    // alleys between the fast triplets at every rank, and only the last bar pulls them aside.
+    for (const Difficulty difficulty : allDifficulties) {
+        for (int phase = 1; phase <= bossFor(4).phases; ++phase) {
+            float firstPull = 0.f;
+            for (int volley : {1, 3}) {
+                Game game = encounter(4, phase, volley, 240.f, 480.f);
+                game.difficulty = difficulty;
+                AttackTell tell;
+                for (int frame=0; frame<90 && game.bullets.empty(); ++frame) {
+                    game.update(tick, {});
+                    const auto& next = game.enemies.front().tell;
+                    if (next.pattern != AttackPattern::None) tell = next;
+                }
+                const auto burst = tell.primary();
+                const auto& undertow = tell.echo;
+                const int strands = std::min(3, phase - 1);
+                require(tell.pattern == AttackPattern::Fan && burst.group.size == 3 && burst.count % 3 == 0 && burst.count >= 6,
+                        "The sluice lost the triplets of its pressure burst");
+                const int alleys = burst.count / 3 - 1;
+                require(undertow.count == alleys * strands &&
+                        game.bullets.size() == static_cast<std::size_t>(burst.count + undertow.count + tell.curtain.count() + tell.crossfire.count()),
+                        "The undertow did not gain one strand per bar or fired differently from its tell");
+                if (!strands) continue;
+                require(undertow.group.size == strands && undertow.kind != burst.kind && undertow.speed < burst.speed * .62f,
+                        "The undertow can no longer be told apart from the burst it follows");
+                float pull = 0.f;
+                for (int alley = 0; alley < alleys; ++alley) {
+                    const float left = burst.angleAt(alley*3 + 2), right = burst.angleAt(alley*3 + 3);
+                    const float first = undertow.angleAt(alley*strands), last = undertow.angleAt(alley*strands + strands - 1);
+                    require(first > left + .004f && last < right - .004f && last >= first,
+                            "The undertow drifted out of the alley between two triplets");
+                    pull = (first + last - left - right) * .5f;
+                    require(phase >= 5 ? std::abs(pull) > (right - left) * .2f : std::abs(pull) < .0005f,
+                            "The undertow pulled aside before the last bar or stayed centred on it");
+                }
+                if (volley == 1) firstPull = pull;
+                else require(phase < 5 || pull * firstPull < 0.f, "The last bar's undertow kept pulling to the same side");
+            }
+        }
+    }
     for (float width : {360.f, 795.f, 1680.f}) {
         for (const auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
             for (const auto stage : {Example{4,1,2,0,0}, {4,2,4,0,0}, {5,3,2,0,0}}) {
