@@ -2,38 +2,33 @@
 
 #include "BossBarrage.hpp"
 
+#include <array>
+
 namespace neon {
 
-inline BossSignature guardianTechnique(int sector, int phase, int volley) {
+// Each bar opens with ordinary fire. Only its lower half reads this score.
+inline constexpr BossSignature guardianTechnique(int sector, int phase, int volley) {
     using enum BossSignature;
-    if (sector == 1)
-        return volley==1 || volley%6==4 ? Crossing : None;
-    if (sector == 2)
-        return volley%6==1 ? WingDive : None;
-    const int slot = volley % 12;
-    if (sector == 3) {
-        // One call introduces the receiver. Later calls alternate waiting in
-        // the carrier gap and leaving the place the scanner was aiming at.
-        if (slot == (phase == 1 ? 1 : 5)) return RelayEcho;
-        if (slot == (phase == 1 ? 7 : 1) || (phase == 2 && slot == 9)) return Backscatter;
-        if (slot == 4 || (phase == 1 && slot == 10)) return Interference;
-        return None;
+    constexpr std::array spire{RelayEcho, Interference, Backscatter, Doppler};
+    constexpr std::array tide{Counterflow, Spillway, Maelstrom, Siphon, Breakwater};
+    constexpr std::array core{Seal, RoseWindow, Palimpsest, Quire, Pendulum, Oculus, Rubric, Coda};
+    if (phase < 1) return None;
+    switch (sector) {
+    case 1: return phase == 1 ? Crossing : None;
+    case 2: return phase <= 2 ? WingDive : None;
+    case 3:
+        if (phase == 3 && volley % 2 == 1) return RelayEcho;
+        if (phase == 4 && volley % 2 == 1) return PhaseKey;
+        return phase <= static_cast<int>(spire.size()) ? spire[phase-1] : None;
+    case 4:
+        if (phase == 2 && volley % 2 == 1) return Maelstrom;
+        if (phase == 3 && volley % 2 == 1) return Counterflow;
+        return phase <= static_cast<int>(tide.size()) ? tide[phase-1] : None;
+    case 5:
+        if (phase == 4 && volley % 2 == 1) return Seal;
+        return phase <= static_cast<int>(core.size()) ? core[phase-1] : None;
+    default: return None;
     }
-    if (sector==4) {
-        // The pump vents its last fountain, exposes the feeding valve, then winds a vortex.
-        if (slot==(phase==1 ? 1 : 5)) return Counterflow;
-        if (slot==(phase==1 ? 4 : 9)) return Spillway;
-        if (slot==(phase==1 ? 5 : 10) || (phase==2 && slot==1)) return Maelstrom;
-        return None;
-    }
-    if (sector == 5) {
-        if (phase == 1) return slot == 1 || slot == 7 ? Seal : None;
-        if (slot == 5) return Seal;
-        if (phase == 2) return slot == 1 || slot == 8 ? RoseWindow : None;
-        if (slot == 1 || slot == 7) return Palimpsest;
-        if (slot == 10) return RoseWindow;
-    }
-    return None;
 }
 
 } // namespace neon
