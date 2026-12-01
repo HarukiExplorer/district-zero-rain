@@ -251,9 +251,19 @@ void checkDialogueReveal() {
     game.update(Tick, next);
     require(game.screen == Screen::Dialogue && game.dialogueLine == 0 &&
             game.dialogueAge >= revealSeconds(lines[0].text), "An early press did not show the whole line first");
+    require(game.events.size() == 1 && game.events.front().kind == EventKind::DialogueAdvance && game.events.front().value == 0,
+            "Completing a line did not sound the radio key once");
     game.update(Tick, {});
+    require(game.events.empty(), "The radio key sounded while the pilot was only reading");
     game.update(Tick, next);
     require(game.dialogueLine == 1 && game.dialogueAge == 0.0f, "A press on a fully shown line did not move on");
+    require(game.events.size() == 1 && game.events.front().kind == EventKind::DialogueAdvance && game.events.front().value == 1,
+            "Turning to the next line did not sound the radio key once");
+    while (game.screen == Screen::Dialogue) {
+        game.update(Tick, {});
+        game.update(Tick, next);
+    }
+    require(countEvent(game, EventKind::DialogueAdvance) == 0, "Closing the channel sounded the page key over the launch");
     require(characterCount("凪、") == 2 && characterCount("ab") == 2, "Character count did not follow UTF-8 characters");
 }
 

@@ -751,11 +751,15 @@ void Game::update(float dt, const Input& input) {
             revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine).text) : 0.0f;
         dialogueAge += readingTime;
         if (advanceLine) {
+            // The radio key answers every press that changes the page: 0 completes
+            // the line being typed, 1 turns to the next one.
             if (dialogueAge < reveal) {
                 dialogueAge = reveal;
+                events.push_back({EventKind::DialogueAdvance, player.pos, 0});
             } else if (dialogueLine + 1 < static_cast<int>(lines.size())) {
                 ++dialogueLine;
                 dialogueAge = 0.0f;
+                events.push_back({EventKind::DialogueAdvance, player.pos, 1});
             } else if (epilogue) {
                 screen = Screen::Victory;
                 events.push_back({EventKind::Victory, player.pos});
