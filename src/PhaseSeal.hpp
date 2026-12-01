@@ -1,18 +1,16 @@
 #pragma once
 
-#include "Difficulty.hpp"
-#include <array>
-#include <string_view>
+#include "DistrictBosses.hpp"
+#include "GuardianScore.hpp"
+#include "TechniqueNames.hpp"
 
 namespace neon {
 
-inline constexpr std::string_view phaseTitle(int sector, int phase) {
-    constexpr std::array<std::array<std::string_view, 3>, 5> names{{
-        {"閉鎖踏切"}, {"架線渡り", "双翼折返し"}, {"三局呼応", "折返信号"}, {"岸壁放流", "逆潮水門"},
-        {"二筆照合", "薔薇窓", "最後の署名"}
-    }};
-    if (sector < 1 || sector > int(names.size()) || phase < 1 || phase > 3) return {};
-    return names[sector - 1][phase - 1];
+inline std::string_view phaseTitle(int sector, int phase) {
+    if (sector < 1 || sector > int(districtBosses.size()) || phase < 1 || phase > bossFor(sector).phases)
+        return {};
+    if (sector == 1) return "閉鎖踏切";
+    return techniqueName(guardianTechnique(sector,phase,0),phase == 1 ? 1 : 2);
 }
 
 struct PhaseSeal {
