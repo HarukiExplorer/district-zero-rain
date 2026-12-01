@@ -22,18 +22,22 @@ struct TechniqueTake {
     float focusX{}, focusY{}, playerX{}, playerY{}, bossY{}, drift{}, warning{};
     bool legacy{}; // A v1 take preserves its original single-pattern title and replay.
     bool fullField{true};
+    bool crossfireEnabled{true};
 
     bool operator==(const TechniqueTake&) const = default;
     bool midboss() const { return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame; }
     bool sameExercise(const TechniqueTake& b) const {
+        const auto aPlan=score(), bPlan=b.score();
         return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
-               legacy==b.legacy && score().fullField==b.score().fullField && score().reprise==b.score().reprise;
+               legacy==b.legacy && aPlan.fullField==bPlan.fullField && aPlan.reprise==bPlan.reprise &&
+               aPlan.crossfireEnabled==bPlan.crossfireEnabled;
     }
     SignaturePlan score() const {
         SignaturePlan p{};
         p.kind=kind; p.difficulty=difficulty; p.phase=phase; p.beats=beats; p.side=side;
         p.legacyRecording=legacy;
         p.fullField=fullField && !legacy;
+        p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
         if(!legacy) p.setReprise(volley);
         return p;
     }
