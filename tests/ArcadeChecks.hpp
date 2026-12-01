@@ -145,9 +145,10 @@ inline void checkRelayCut() {
             events(shot, EventKind::RelaySpark) == 10, "Cut cancelled an escort, exceeded its budget, or paid twice");
     bool first = false, last = false;
     for (const auto& event : shot.events) {
-        if (event.kind == EventKind::RelayCut) require(event.value == 30, "Offscreen rounds earned credit");
+        if (event.kind == EventKind::RelayCut)
+            require(event.value == 30 && event.relayId == source, "Cut lost its source or credited offscreen rounds");
         if (event.kind != EventKind::RelaySpark) continue;
-        require(event.pos.y == 255.f, "Offscreen bullet left a spark");
+        require(event.pos.y == 255.f && event.relayId == source, "Spark did not match the visible transmitter");
         first |= event.pos.x == 100.f;
         last |= event.pos.x == 245.f;
     }
@@ -204,7 +205,7 @@ inline void checkInterruptedWarnings() {
     const auto surviving = std::find_if(road.events.begin(), road.events.end(),
         [](const Event& e) { return e.kind == EventKind::CurtainWarning; });
     require(road.enemies.size() == 1 && events(road, EventKind::CurtainWarning) == 1 &&
-            surviving->value == static_cast<int>(road.enemies[0].relayId),
+            surviving->relayId == road.enemies[0].relayId,
             "Destroying one of two relays announced the cancelled gate or muted its neighbor");
 
     for (int phase : {1, 2}) {

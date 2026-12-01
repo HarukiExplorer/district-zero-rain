@@ -244,6 +244,7 @@ struct Event {
     int value{};               // GrazeTier carries the new multiplier.
     EnemyAttack enemyAttack{}; // EnemyShot value is the firing boss's sector, or zero for regular enemies.
     EnemyKind impactTarget{};  // Hull struck by ShotImpact or ShieldDeflect.
+    std::uint32_t relayId{};   // Links a gate warning or cut to the antenna that emitted it.
 };
 
 class Game {

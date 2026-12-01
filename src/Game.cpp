@@ -1051,7 +1051,7 @@ void Game::moveEnemies(float dt) {
             if (e.tell.pattern == AttackPattern::None) {
                 e.tell = planVolley(e, duration);
                 if (e.tell.pattern == AttackPattern::Curtain)
-                    events.push_back({EventKind::CurtainWarning, {e.tell.gateX, 0.0f}, static_cast<int>(e.relayId)});
+                    events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f}, .relayId=e.relayId});
                 else if (e.tell.pattern == AttackPattern::Signature)
                     events.push_back({EventKind::SignatureWarning, e.tell.signature.anchor(0), sector});
             }
@@ -1325,7 +1325,7 @@ void Game::cutRelay(const Enemy& relay) {
     const int contacts = static_cast<int>(std::count_if(bullets.begin(), bullets.end(), visible));
     if (contacts > 0) {
         player.score += 10 * std::min(contacts, 12);
-        events.push_back({EventKind::RelayCut, relay.pos, contacts});
+        events.push_back({.kind=EventKind::RelayCut, .pos=relay.pos, .value=contacts, .relayId=relay.relayId});
     }
     // Space the sparks across the entire volley even on a screen-wide curtain.
     const int samples = std::min(contacts, 10);
@@ -1334,7 +1334,7 @@ void Game::cutRelay(const Enemy& relay) {
         if (bullet.relayId != relay.relayId) return false;
         if (visible(bullet)) {
             if (emitted < samples && seen == (emitted * (contacts - 1)) / std::max(1, samples - 1)) {
-                events.push_back({EventKind::RelaySpark, bullet.pos});
+                events.push_back({.kind=EventKind::RelaySpark, .pos=bullet.pos, .relayId=relay.relayId});
                 ++emitted;
             }
             ++seen;
@@ -1353,7 +1353,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
     // emitter's pending warning if a lethal hit cancels it on the very same tick.
     if (e.tell.pattern == AttackPattern::Curtain) {
         std::erase_if(events, [&](const Event& event) {
-            return event.kind == EventKind::CurtainWarning && event.value == static_cast<int>(e.relayId);
+            return event.kind == EventKind::CurtainWarning && event.relayId == e.relayId;
         });
     } else if (e.tell.pattern == AttackPattern::Signature && e.kind == EnemyKind::Boss) {
         std::erase_if(events, [&](const Event& event) {
