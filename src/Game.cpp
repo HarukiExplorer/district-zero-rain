@@ -1051,7 +1051,7 @@ void Game::moveEnemies(float dt) {
             if (e.tell.pattern == AttackPattern::None) {
                 e.tell = planVolley(e, duration);
                 if (e.tell.pattern == AttackPattern::Curtain)
-                    events.push_back({EventKind::CurtainWarning, {e.tell.gateX, 0.0f}});
+                    events.push_back({EventKind::CurtainWarning, {e.tell.gateX, 0.0f}, static_cast<int>(e.relayId)});
                 else if (e.tell.pattern == AttackPattern::Signature)
                     events.push_back({EventKind::SignatureWarning, e.tell.signature.anchor(0), sector});
             }
@@ -1349,6 +1349,17 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
     e.hp -= damage;
     e.flash = 0.07f;
     if (e.hp > 0) return;
+    // Enemies choose their tells before player shots resolve. Withdraw only this
+    // emitter's pending warning if a lethal hit cancels it on the very same tick.
+    if (e.tell.pattern == AttackPattern::Curtain) {
+        std::erase_if(events, [&](const Event& event) {
+            return event.kind == EventKind::CurtainWarning && event.value == static_cast<int>(e.relayId);
+        });
+    } else if (e.tell.pattern == AttackPattern::Signature && e.kind == EnemyKind::Boss) {
+        std::erase_if(events, [&](const Event& event) {
+            return event.kind == EventKind::SignatureWarning && event.value == sector;
+        });
+    }
     if (e.kind == EnemyKind::Boss) {
         const int bonus = phaseSeal.finish(sector, bossPhase, difficulty);
         if (bonus > 0) {

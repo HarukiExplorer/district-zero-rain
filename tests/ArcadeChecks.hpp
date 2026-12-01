@@ -181,9 +181,63 @@ inline void checkRelayCut() {
             "Bomb damage harvested remote bullets outside the strike");
 }
 
+inline void checkInterruptedWarnings() {
+    // Two transmitters have announced a gate this tick. Shooting one down must
+    // not mute the other, even if their openings happen to share an x coordinate.
+    Game road;
+    road.setFieldWidth(480.f);
+    road.startPractice(4);
+    for (int i = 0; i < 2; ++i) {
+        auto& relay = road.enemies.emplace_back();
+        relay.kind = EnemyKind::Relay;
+        relay.pos = relay.origin = {100.f + i * 240.f, 96.f};
+        relay.relayId = 25 + i;
+        relay.hp = relay.maxHp = 1;
+        relay.radius = 21.f;
+        relay.shotTimer = .6f;
+    }
+    auto both = road;
+    both.update(tick, {});
+    require(events(both, EventKind::CurtainWarning) == 2, "A live relay warning was dropped");
+    road.shots.push_back({road.enemies[0].pos});
+    road.update(tick, {});
+    const auto surviving = std::find_if(road.events.begin(), road.events.end(),
+        [](const Event& e) { return e.kind == EventKind::CurtainWarning; });
+    require(road.enemies.size() == 1 && events(road, EventKind::CurtainWarning) == 1 &&
+            surviving->value == static_cast<int>(road.enemies[0].relayId),
+            "Destroying one of two relays announced the cancelled gate or muted its neighbor");
+
+    for (int phase : {1, 2}) {
+        for (int volley : {0, 1}) {
+            Game fight;
+            fight.setFieldWidth(480.f);
+            fight.startPractice(4);
+            fight.bossPhase = phase;
+            fight.phaseSeal.begin();
+            auto& boss = fight.enemies.emplace_back();
+            boss.kind = EnemyKind::Boss;
+            boss.pos = boss.origin = {240.f,98.f};
+            boss.hp = boss.maxHp = 1;
+            boss.radius = 41.f;
+            boss.volley = volley;
+            boss.shotTimer = .6f;
+            auto intact = fight;
+            const auto cue = volley == 0 ? EventKind::CurtainWarning : EventKind::SignatureWarning;
+            intact.update(tick, {});
+            require(events(intact, cue) == 1, "Intact guardian failed to announce its attack");
+            fight.shots.push_back({boss.pos});
+            fight.update(tick, {});
+            require(events(fight, cue) == 0 && events(fight, EventKind::PhaseDecoded) == 1 &&
+                    events(fight, phase == 1 ? EventKind::BossPhase : EventKind::BossDown) == 1,
+                    "A cancelled warning competed with the completed guardian phase");
+        }
+    }
+}
+
 inline void check() {
     checkLink();
     checkBreaks();
     checkRelayCut();
+    checkInterruptedWarnings();
 }
 }
