@@ -18,7 +18,8 @@ set(optional_cues
     armor-rivet armor-seam armor-plate armor-boss shield-deflect
     pulse pulse-focused fan-discharge fan-focused
     bomb-fan-wings bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3
-    signal redline transmission blackout hold resume carriage-receiver practice-lock
+    signal redline transmission blackout hold resume gate-knocks carriage-receiver practice-lock
+    flyby-draft canopy-wake slackline-snap
     menu-step menu-confirm menu-back crossing-bell wire-tension relay-triplet valve-intake register-seal
     relay-cutoff phase-decoded carrier-beat return-scan spring-head vortex-intake rose-glass type-register
     valve-unlock valve-strike
