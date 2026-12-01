@@ -13,6 +13,39 @@ float strip(float coordinate, float span, float thickness)
            (1.0-smoothstep(0.20,0.65,footprint));
 }
 
+// These finishes belong to individual fixtures. All light stays on the
+// model, so a distant rail marker can never drift across the flight lane.
+vec3 fixtureLight(float finish, vec3 world, vec3 normal, float time, float cameraMix)
+{
+    float exposure=mix(0.48,1.0,cameraMix);
+    float sky=0.5+0.5*dot(normal,vec3(-0.28,0.78,-0.55));
+    if (finish<8.5) {
+        // Two lenses on one signal share a single, slowly alternating phase.
+        float phase=sin(time*3.4)*(finish<7.5?1.0:-1.0);
+        float lens=smoothstep(-0.68,0.68,phase)*(0.52+0.48*max(-normal.z,0.0));
+        return vec3(0.10,0.031,0.024)*sky+vec3(0.55,0.095,0.037)*lens*exposure;
+    }
+    if (finish<9.5) {
+        // Lamps are spaced by 46 metres. The two tracks carry opposing waves.
+        float runner=smoothstep(-0.65,0.85,cos(world.z*(6.2831853/276.0)-sign(world.x)*time*1.9));
+        return vec3(0.045,0.086,0.095)*sky+vec3(0.058,0.29,0.32)*runner*exposure;
+    }
+    if (finish<10.5) {
+        vec3 sweep=vec3(sin(time*0.43)*0.72,0.66,cos(time*0.43)*0.72);
+        float sheen=smoothstep(0.49,0.98,dot(normal,sweep));
+        return vec3(0.12,0.109,0.16)*sky+vec3(0.16,0.093,0.24)*sheen*exposure;
+    }
+    if (finish<11.5) {
+        float ripple=sin(world.x*0.20+world.y*0.27+time*1.35)
+                    +sin(world.y*0.16-world.z*0.12-time*0.85);
+        float reflected=smoothstep(0.34,1.74,ripple);
+        return vec3(0.26,0.19,0.088)*sky+vec3(0.092,0.19,0.13)*reflected*exposure;
+    }
+    float amber=smoothstep(-0.72,0.74,sin(world.x*0.42+world.y*0.31));
+    vec3 glass=mix(vec3(0.35,0.050,0.075),vec3(0.50,0.25,0.08),amber);
+    return glass*(0.30+0.38*sky+0.32*exposure*(0.86+0.14*sin(time*0.85+world.y*0.09)));
+}
+
 void main()
 {
     if (dot(v_normal,u_user0[4].xyz-v_worldPos) <= 0.0) discard;
@@ -26,6 +59,11 @@ void main()
     // Keep murals fixed to their lot when the circular street crosses zero.
     // The material seam lies at the boundary between two plots of land.
     world.z=mod(world.z+399.0,u_user0[2].y)-399.0;
+    if (finish>6.5) {
+        vec3 fixture=fixtureLight(finish,world,v_normal,u_user0[1].x,u_user0[4].w);
+        gl_FragColor=vec4(mix(fixture,yardMistColor(),fog),reach);
+        return;
+    }
     if (finish>5.5) {
         vec2 border=min(p,vec2(100.0,100.0)-p);
         float contact=smoothstep(0.0,20.0,min(border.x,border.y));

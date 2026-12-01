@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FlightLayout.hpp"
+#include "DistrictBuildings.hpp"
 
 #include <Tsukino/Core/Math/Matrix.hpp>
 #include <Tsukino/GraphicsCommon/Mesh/MeshData.hpp>
@@ -195,6 +196,11 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
         }
     };
     const float3 horizontal(1.f,0.f,0.f);
+    const auto surface=[&](int finish,const float3& a,const float3& b,const float3& c,const float3& d,
+                           const float3& normal,float width,float height) {
+        material=finish;
+        quad(a,b,c,d,normal,width,height);
+    };
     // Each row owns a 138-unit lot. Keep the tower and its signs behind the
     // full footprint of the railway or street frontage, including roof caps.
     for (int row=YardRows-1; row>=0; --row) {
@@ -216,15 +222,131 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
             const float towerX=side*std::max(235.f+float((seed>>3)%116),frontageEdge+25.f+towerW*.5f);
             const float towerZ=z+float((seed>>6)%17)-8.f;
             if (towerLot) {
-                const int finish=seed%3==1?1:0;
-                const float setback=lot==1?.83f:.62f;
                 foundation(towerX,towerZ,towerW,towerD);
-                box(finish,towerX,curbHeight,towerZ,towerW,tall*setback-curbHeight,towerD);
-                box(finish,towerX+side*6,tall*setback,towerZ+3,towerW*.73f,tall*(1.f-setback),towerD*.78f);
-                box(3,towerX+side*6,tall,towerZ+3,towerW*.76f,2.8f,towerD*.81f);
-                box(1,towerX+side*10,tall+2.8f,towerZ+8,towerW*.31f,7,towerD*.29f);
-                if (lot==3) box(2,towerX-side*7,tall+2.8f,towerZ-7,2,24,2);
-                if (seed%3==0) box(4,towerX-side*(towerW*.5f+1.5f),tall*.16f,towerZ-17,3,tall*.35f,12);
+                const auto corner=[&](int i,float scale,float y) {
+                    const float a=turn*((i%8)+.5f)/8.f;
+                    return float3(towerX+towerW*.5f*scale*std::cos(a),y,
+                                  towerZ+towerD*.5f*scale*std::sin(a));
+                };
+                const auto tier=[&](int finish,float base,float lower,float top,float upper) {
+                    material=finish;
+                    for (int i=0;i<8;++i) {
+                        const auto a=corner(i,lower,base),b=corner(i+1,lower,base);
+                        const auto c=corner(i+1,upper,top),d=corner(i,upper,top);
+                        quad(a,b,c,d,hlslpp::normalize(hlslpp::cross(d-a,b-a)),
+                             float(hlslpp::length(b-a)),float(hlslpp::length(d-a)));
+                    }
+                    // A convex octagon needs just three quads to close its crown.
+                    for (int i=1;i<7;i+=2)
+                        quad(corner(0,upper,top),corner(i,upper,top),corner(i+1,upper,top),
+                             corner(i+2,upper,top),up,towerW*upper,towerD*upper);
+                };
+                if (sector==1) {
+                    const float shop=tall*.37f, upper=tall*.59f;
+                    box(0,towerX,curbHeight,towerZ,towerW,shop-curbHeight,towerD);
+                    box(3,towerX,shop,towerZ,towerW,3,towerD);
+                    box(1,towerX+side*4,shop+3,towerZ,towerW*.74f,upper-shop-3,towerD*.71f);
+                    box(3,towerX+side*4,upper,towerZ,towerW*.85f,3,towerD*.82f);
+                    box(0,towerX+side*6,upper+3,towerZ+4,towerW*.42f,8,towerD*.45f);
+                    box(3,towerX+side*6,upper+11,towerZ+4,towerW*.49f,2.6f,towerD*.51f);
+                    box(4,towerX-side*(towerW*.5f-2),shop*.32f,towerZ-9,4,shop*.62f,9);
+                } else if (sector==2) {
+                    // Four exposed uprights and a suspended lift cabin leave
+                    // a clear opening under the rail hoist's transfer shed.
+                    const float foot=std::max(10.f,tall*.13f), gantry=tall*.79f;
+                    const float dx=towerW*.38f,dz=towerD*.35f;
+                    box(5,towerX,curbHeight,towerZ,towerW,foot-curbHeight,towerD);
+                    for (int end : {-1,1}) {
+                        const float px=towerX+end*dx;
+                        for (int flank : {-1,1})
+                            box(2,px,foot,towerZ+flank*dz,5,gantry-foot,5);
+                        girder(px,foot,towerZ-dz,gantry,towerZ+dz,3.3f);
+                        box(2,px,gantry-3,towerZ,6,4,towerD*.78f);
+                    }
+                    box(3,towerX,gantry,towerZ,towerW*.93f,7,towerD*.88f);
+                    box(2,towerX,gantry+7,towerZ,towerW*.23f,5,towerD*.54f);
+                    const float floor=foot+(gantry-foot)*(lot==1?.23f:.47f),carH=12.f;
+                    for (int cable : {-1,1})
+                        box(2,towerX+cable*towerW*.11f,floor+carH,towerZ,1.8f,gantry-floor-carH,2);
+                    box(1,towerX,floor,towerZ,towerW*.37f,carH,towerD*.42f);
+                } else if (sector==3) {
+                    tier(1,curbHeight,.98f,tall*.36f,.86f);
+                    tier(2,tall*.36f,.89f,tall*.53f,.56f);
+                    tier(1,tall*.53f,.55f,tall*.70f,.44f);
+                    tier(Reflector,tall*.70f,.49f,tall*.78f,.26f);
+                    tier(2,tall*.78f,.23f,tall+8.f,.035f);
+                    for (int arm : {-1,1}) {
+                        const float px=towerX+arm*towerW*.27f;
+                        beam(2,{towerX,tall*.53f,towerZ},{px,tall*.67f,towerZ},3.f);
+                        box(Reflector,px,tall*.64f,towerZ,2.8f,tall*.17f,3.f);
+                    }
+                } else if (sector==4) {
+                    // Low wet concrete halls with paired intake fans, not a
+                    // tower: the lock machinery stays taller than the roof.
+                    const float eave=std::min(54.f,tall*.42f),roof=eave+5.f;
+                    box(1,towerX,curbHeight,towerZ,towerW,eave-curbHeight,towerD);
+                    box(3,towerX,eave,towerZ,towerW,5,towerD);
+                    for (int intake : {-1,1}) {
+                        const float px=towerX+intake*towerW*.23f;
+                        const float radius=std::min(towerW*.18f,towerD*.23f);
+                        box(2,px,roof,towerZ,radius*2.2f,5,radius*2.2f);
+                        const float3 fan(px,roof+6.2f,towerZ);
+                        rim(GateBrass,fan,horizontal,{0.f,0.f,1.f},radius,2.1f,10);
+                        box(2,px,roof+5,towerZ,radius*1.75f,1.7f,2.3f);
+                        box(2,px,roof+5,towerZ,2.3f,1.8f,radius*1.75f);
+                    }
+                } else {
+                    // The raised drum carries a hollow bell chamber. Its
+                    // lancets are openings through the thickness of the wall.
+                    const float sill=tall*.43f, impost=tall*.64f, cornice=tall*.78f;
+                    tier(5,curbHeight,1.f,sill-3.f,.79f);
+                    tier(3,sill-3.f,.85f,sill,.85f);
+                    for (int i=0;i<8;++i) {
+                        const auto left=corner(i,.72f,sill), right=corner(i+1,.72f,sill);
+                        const float3 radial=hlslpp::normalize(hlslpp::cross(up,right-left));
+                        const float bay=float(hlslpp::length(right-left));
+                        const auto wall=[&](float t,float y,float inset) {
+                            return left+(right-left)*t+up*(y-sill)-radial*inset;
+                        };
+                        const auto fill=[&](float t0,float y0,float t1,float y1) {
+                            for (int inside=0;inside<=1;++inside) {
+                                const float inset=inside*2.4f;
+                                quad(wall(t0,y0,inset),wall(t1,y1,inset),wall(t1,cornice,inset),
+                                     wall(t0,cornice,inset),inside?-radial:radial,(t1-t0)*bay,cornice-y0);
+                            }
+                        };
+                        const auto reveal=[&](float t0,float y0,float t1,float y1) {
+                            const auto a=wall(t0,y0,0),b=wall(t1,y1,0);
+                            quad(a,b,wall(t1,y1,2.4f),wall(t0,y0,2.4f),
+                                 hlslpp::normalize(hlslpp::cross(b-a,-radial)),float(hlslpp::length(b-a)),2.4f);
+                        };
+                        const float crest=cornice-2.8f, shoulder=std::lerp(impost,crest,.67f);
+                        constexpr std::array<float,5> bayX{.16f,.27f,.50f,.73f,.84f};
+                        const std::array<float,5> bayY{impost,shoulder,crest,shoulder,impost};
+                        material=5;
+                        fill(0.f,sill,bayX.front(),sill); fill(bayX.back(),sill,1.f,sill);
+                        reveal(bayX.front(),sill,bayX.front(),impost);
+                        for (int arch=0;arch<4;++arch) {
+                            fill(bayX[arch],bayY[arch],bayX[arch+1],bayY[arch+1]);
+                            reveal(bayX[arch],bayY[arch],bayX[arch+1],bayY[arch+1]);
+                        }
+                        reveal(bayX.back(),impost,bayX.back(),sill);
+                        if (i%2==0) {
+                            material=RoseGlass;
+                            quad(wall(.5f,sill,1.f),wall(.61f,impost,1.f),
+                                 wall(.5f,shoulder,1.f),wall(.39f,impost,1.f),
+                                 radial,bay*.22f,shoulder-sill);
+                        }
+                    }
+                    tier(3,cornice,.79f,cornice+3.f,.78f);
+                    tier(3,cornice+3.f,.78f,tall*.92f,.39f);
+                    tier(5,tall*.92f,.38f,tall+11.f,.035f);
+                }
+            }
+            if (sector==2 && (lot==0 || lot==5)) {
+                districtFrontage(sector,side,side*247.f,z,box,beam,surface);
+            } else if (sector!=2 && (lot==1 || lot==4)) {
+                districtFrontage(sector,side,side*(147.f+float((seed>>8)%16)),z,box,beam,surface);
             }
             if (sector!=2 && towerLot) continue;
             if (sector==2) {
@@ -238,7 +360,7 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                     const float front=z-69.f+joint*46.f, edge=track-side*18;
                     girder(edge,deck-4,front,deck-15,front+23,2.8f);
                     girder(edge,deck-15,front+23,deck-4,front+46,2.8f);
-                    box(2,track-side*25,deck-4,front,1.5f,7,1.5f);
+                    box(GuideLamp,track-side*25,deck-4,front,1.5f,7,1.5f);
                 }
                 box(2,track-side*25,deck+3,z,1.2f,1.2f,138);
                 box(2,track+side*13,deck+6,z,2,2,138);
@@ -289,7 +411,7 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                             const float3 shade=hlslpp::normalize(axis-hlslpp::normalize(r+s)*(.016f*(inner+outer)));
                             const auto p=dishPoint(r,inner),q=dishPoint(r,outer);
                             const auto u=dishPoint(s,outer),v=dishPoint(s,inner);
-                            material=3; quad(p,q,u,v,shade,outer-inner,9.f);
+                            material=Reflector; quad(p,q,u,v,shade,outer-inner,9.f);
                             material=2; quad(v,u,q,p,-shade,outer-inner,9.f);
                         }
                         if (k%4==0) beam(2,dishPoint(r,20.f),centre+axis*16.f,1.4f);
@@ -316,11 +438,11 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                 for (int rib=0;rib<3;++rib) box(3,x,9+rib*9,gateZ-2.4f,43,2,2.5f);
                 const float3 hub(x,hoist+3,gateZ-6);
                 box(3,x,hoist,gateZ-3,6,6,7);
-                rim(3,hub,horizontal,up,10.f,2.f,12);
+                rim(GateBrass,hub,horizontal,up,10.f,2.f,12);
                 for(int spoke=0;spoke<3;++spoke) {
                     const float a=turn*spoke/6.f;
                     const float3 arm=(horizontal*std::cos(a)+up*std::sin(a))*9.f;
-                    beam(3,hub-arm,hub+arm,1.7f);
+                    beam(GateBrass,hub-arm,hub+arm,1.7f);
                 }
             } else if (sector==5) {
                 const float rise=59.f+float(seed%32);
@@ -351,7 +473,7 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                 for (int lobe=0;lobe<3;++lobe) {
                     const float a=turn*(lobe/3.f+.25f);
                     const float3 centre=rose+(horizontal*std::cos(a)+up*std::sin(a))*3.65f;
-                    rim(4,centre,horizontal,up,3.7f,1.25f,8);
+                    rim(RoseGlass,centre,horizontal,up,3.7f,1.25f,8);
                 }
             } else {
                 const float height=25.f+float(seed%39);
@@ -371,7 +493,8 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                     beam(2,{farX,27.f,front},{side*126.f,36.f,front},2.8f);
                     const float signal=side*117.f;
                     box(2,signal,25,front,13,11,5);
-                    for (int lamp : {-1,1}) box(4,signal+lamp*3.f,28.f,front-3,3.8f,3.8f,2);
+                    for (int lamp : {-1,1})
+                        box(lamp<0?CrossingLeft:CrossingRight,signal+lamp*3.f,28.f,front-3,3.8f,3.8f,2);
                     box(3,nearX,3,front-5,6,8,6);
                     const float3 pivot(nearX,9.f,front-6),tip(nearX-side*7.f,28.f,front-6);
                     beam(3,pivot,tip,3.2f);
