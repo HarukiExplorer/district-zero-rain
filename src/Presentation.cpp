@@ -5,6 +5,7 @@
 #include "DistrictMidbosses.hpp"
 #include "Game.hpp"
 #include "FlightCinematic.hpp"
+#include "OldQuarterRail.hpp"
 #include "InterceptorFlight.hpp"
 #include "FlightLayout.hpp"
 #include "Menu.hpp"
@@ -55,8 +56,9 @@ constexpr float RadioFadeEnd = .20f;  // Fraction of the camera return used to c
 // Street projection, bomb ignition and strikes, then the wreck's light on the pavement.
 constexpr std::size_t StreetConstants = 9 * 4;
 constexpr std::size_t RainWreckOffset = StreetConstants + 4 + 8 * std::tuple_size_v<decltype(BombAttack::strikes)>;
-constexpr std::size_t RainConstants = RainWreckOffset+8;
-static_assert(RainConstants==88); // RainGlass.vs.sc and RainGlass.ps.sc
+constexpr std::size_t RainRailOffset = RainWreckOffset+8;
+constexpr std::size_t RainConstants = RainRailOffset+8;
+static_assert(RainConstants==96); // RainGlass and StationMarkers share the screen quad.
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
@@ -2835,6 +2837,20 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         }
     }
     const bool atYard = g.sectorTime >= MidbossTime-YardApproachSeconds;
+    Tsukino::Renderer::TextureHandle runningLine{};
+    const double cameraZ=district==0 ? oldQuarterRailCameraZ(g) : yardCameraTravel(g.sectorTime)+g.bossIntro.flightDistance();
+    // The approach lies in the first yard tile. Once well behind the camera, the turnout must
+    // not return with the repeating buildings, even if a radio conversation is left open.
+    if (district==0 && cameraZ<1500.) {
+        runningLine=artwork(EscortTrack).texture;
+        if (runningLine.IsValid()) {
+            float* rail=values.data()+RainRailOffset;
+            rail[0]=static_cast<float>(cameraZ); rail[1]=oldQuarterRail::CentreX;
+            rail[2]=oldQuarterRail::DeckWidth; rail[3]=oldQuarterRail::TileLength;
+            rail[4]=oldQuarterRail::TileOriginZ; rail[5]=oldQuarterRail::StartZ;
+            rail[6]=oldQuarterRail::Radius; rail[7]=oldQuarterRail::TurnAngle;
+        }
+    }
     if(g.finale>0.f) {
         const auto glow=color(bossFor(g.sector).accent,1.f);
         float* light=values.data()+RainWreckOffset;
@@ -2845,7 +2861,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     if (atYard) {
         camera.pack(values.data()+16);
         values[32]=static_cast<float>(g.sector);
-        values[33]=yardTravelPhase(yardCameraTravel(g.sectorTime)+g.bossIntro.flightDistance());
+        values[33]=yardTravelPhase(cameraZ);
         values[18]+=values[33]; // Mesh and pavement share the camera's position within the repeating street.
         values[34]=sky.IsValid()?1.f:0.f;
         values[35]=bounds.width/bounds.height;
@@ -2855,6 +2871,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     auto& material=queue.AllocMaterial();
     material.SetPipeline(rainPipeline.get());
     material.SetTexture(img.texture);
+    if(runningLine.IsValid()) material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::AO,runningLine);
     material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::MetallicRoughness,floor.IsValid()?floor:img.texture);
     material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
                         sky.IsValid()?sky:img.texture);

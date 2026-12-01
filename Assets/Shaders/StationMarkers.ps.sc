@@ -2,7 +2,7 @@ $input v_texcoord0
 #include <bgfx_shader.sh>
 
 SAMPLER2D(s_albedo, 0);
-uniform vec4 u_user0[22]; // Shared screen-quad vertex shader.
+uniform vec4 u_user0[24]; // Shared screen-quad vertex shader.
 
 float footprint(vec2 p, vec2 centre, vec2 radius)
 {
