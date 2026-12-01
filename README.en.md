@@ -10,7 +10,7 @@ In-game menus and dialogue are in Japanese.
 
 ![A pilot in a red jacket looks out over the city from a rain-soaked cockpit](media/DistrictZeroRain-PV.jpg)
 
-[Fly all five districts in “The Last Signature” gameplay trailer (Ultimate, 60 seconds, 1080p, 60 fps, MP4)](media/DistrictZeroRain-Ultimate-60s.mp4) · [The Last Signature in the Central Cathedral (30 seconds, 1440p, 60 fps, MP4)](media/DistrictZeroRain-PV.mp4)
+[Depart Levee Station and fly all five districts in “The Last Signature” (Ultimate gameplay trailer, 60 seconds, 1080p, 60 fps, MP4)](media/DistrictZeroRain-Ultimate-60s.mp4) · [The Last Signature in the Central Cathedral (30 seconds, 1440p, 60 fps, MP4)](media/DistrictZeroRain-PV.mp4)
 
 ## Story
 
