@@ -123,7 +123,7 @@ inline BarragePath maelstrom(const SignaturePlan& p, int beat, int ray) {
             arm%2 ? BulletKind::Diamond : BulletKind::Orb,omega};
 }
 
-inline BarragePath roseWindow(const SignaturePlan& p, int beat, int ray) {
+inline BarragePath roseWindow(const SignaturePlan& p, int beat, float ray) {
     const Vec2 hub = p.anchor(beat), target = p.readPoint(beat);
     const float aim = std::atan2(target.y-hub.y,target.x-hub.x);
     const float gap = std::atan2(34.f*difficultyTuning(p.difficulty).gateWidth,

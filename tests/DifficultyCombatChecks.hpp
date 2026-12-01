@@ -3,6 +3,7 @@
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
 #include "WarningStroke.hpp"
+#include "WarningCurveChecks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -200,6 +201,7 @@ inline void checkShiftingGate() {
 }
 
 inline void check() {
+    warning_curve_tests::check();
     checkShiftingGate();
     constexpr std::array normalRoadCounts{26, 38, 40, 22, 35};
     for (int sector = 1; sector <= FinalSector; ++sector) {

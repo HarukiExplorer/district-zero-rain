@@ -31,9 +31,9 @@ struct Staff {
 
 inline float speedScale(const SignaturePlan& p) { return difficultyTuning(p.difficulty).bulletSpeed; }
 
-inline BarragePath doppler(const SignaturePlan& p,int beat,int ray) {
+inline BarragePath doppler(const SignaturePlan& p,int beat,int ray,float between=0.f) {
     const Staff staff(p,beat,true);
-    const float x=staff.at(ray/2), sign=p.focus.y>=p.height*.5f ? 1.f : -1.f;
+    const float x=staff.at(ray/2)+between*staff.pitch, sign=p.focus.y>=p.height*.5f ? 1.f : -1.f;
     const float carrier=.5f+.5f*std::cos((x-p.focus.x)*.031f+beat*1.7f);
     const int echo=ray%2;
     const float depth=9.f+44.f*carrier+18.f*echo;
@@ -135,12 +135,9 @@ inline float distanceToEdge(const SignaturePlan& p, Vec2 at, Vec2 direction) {
     return std::min(dx,dy);
 }
 
-inline BarragePath oculus(const SignaturePlan& p,int beat,int ray) {
+inline BarragePath oculusLeaf(const SignaturePlan& p,int beat,int leaf,float t) {
     const auto quiet=p.readPoint(beat);
     const float axis=std::atan2(quiet.y-p.focus.y,quiet.x-p.focus.x);
-    const int group=p.count(beat)/4;
-    const float t=float(ray%group)/(group-1);
-    const int leaf=ray/group;
     // Opposing shutters pass through the old position. Remove both directions
     // of the exit diameter, including the returning rays on the far side.
     const float wing=(leaf%2 ? .78f : .04f);
@@ -153,6 +150,11 @@ inline BarragePath oculus(const SignaturePlan& p,int beat,int ray) {
     const float v=(115.f+radius)/time;
     return {{p.focus.x+radius*dir.x,p.focus.y+radius*dir.y},{-dir.x*v,-dir.y*v},{},0.f,
             beat ? BulletKind::Diamond : BulletKind::Orb};
+}
+
+inline BarragePath oculus(const SignaturePlan& p,int beat,int ray) {
+    const int group=p.count(beat)/4;
+    return oculusLeaf(p,beat,ray/group,float(ray%group)/(group-1));
 }
 
 inline Vec2 nibDirection(const SignaturePlan& p,int beat) {
