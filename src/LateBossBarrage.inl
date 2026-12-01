@@ -163,6 +163,7 @@ inline BarragePath palimpsest(const SignaturePlan& p, int beat, int ray) {
 inline int SignaturePlan::authoredBeats() const {
     switch (kind) {
     case BossSignature::None: return 0;
+    case BossSignature::WingDive: return phase == 1 ? 1 : 2;
     case BossSignature::RelayEcho:
     case BossSignature::Spillway:
     case BossSignature::Maelstrom: return 3;

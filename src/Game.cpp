@@ -3,6 +3,7 @@
 #include "Difficulty.hpp"
 #include "DistrictBosses.hpp"
 #include "DistrictMidbosses.hpp"
+#include "GuardianScore.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -49,32 +50,6 @@ void tuneRayBank(int& count, float& spacing, float& speed, RayGrouping& group,
     speed *= tuning.bulletSpeed;
 }
 
-BossSignature guardianTechnique(int sector, int phase, int volley) {
-    using enum BossSignature;
-    if (sector == 1 || sector == 2)
-        return volley % 6 == 1 ? (sector == 1 ? Crossing : WingDive) : None;
-    struct Repertoire { BossSignature original, first, second; };
-    constexpr std::array<Repertoire, 3> districts{{
-        {RelayEcho, Interference, Backscatter},
-        {Counterflow, Spillway, Maelstrom},
-        {Seal, RoseWindow, Palimpsest}
-    }};
-    const auto& score = districts[sector - 3];
-    const int slot = volley % 12;
-    // Each bar still opens with its regular weapon. Leave several ordinary
-    // volleys between the long phrases, especially the Cathedral's double helix.
-    if (phase == 2) {
-        if (slot == 1) return score.second;
-        if (slot == 5) return score.original;
-        if (slot == 9) return score.first;
-    } else {
-        if (slot == 1) return score.original;
-        if (slot == 4) return phase == 3 ? score.second : score.first;
-        if (slot == 7) return phase == 3 ? score.first : score.second;
-    }
-    return None;
-}
-
 float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley) {
     const auto tuning = difficultyTuning(difficulty);
     const auto technique = kind == EnemyKind::Boss ? guardianTechnique(sector,phase,volley) : BossSignature::None;
@@ -106,8 +81,13 @@ void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focus
         shot.aimVelocityX = shot.velocity.x;
         float best = std::numeric_limits<float>::max();
         for (const Enemy& enemy : enemies) {
-            const float ahead = shot.pos.y - enemy.pos.y;
-            const float dx = enemy.pos.x - shot.pos.x;
+            Vec2 target = enemy.pos;
+            if (enemy.tideValve.open()) {
+                const auto valve = enemy.tideValve.position(enemy.pos);
+                if (std::abs(valve.x-shot.pos.x)<std::abs(target.x-shot.pos.x)) target=valve;
+            }
+            const float ahead = shot.pos.y - target.y;
+            const float dx = target.x - shot.pos.x;
             const float offset = std::abs(dx);
             if (enemy.hp <= 0 || enemy.pos.y < 0.f || ahead <= 0.f ||
                 offset > enemy.radius + ahead * (focused ? .48f : 1.4f)) continue;
@@ -343,6 +323,7 @@ void Game::setFieldWidth(float width) {
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
     signal.pos.x *= ratio;
     bossDischarge.attack.refitWidth(ratio);
+    tidePrimer.refitWidth(ratio);
     wreck.x *= ratio;
     for (auto& bomb : bombsInFlight) {
         bomb.origin.x *= ratio;
@@ -444,6 +425,7 @@ void Game::enterSector(int number) {
     bossIntro = {};
     epilogue = false;
     bossDischarge = {};
+    tidePrimer = {};
     wreck = {};
     signal = {};
     signalGrace_ = 0.0f;
@@ -470,6 +452,7 @@ void Game::enterSector(int number) {
 
 void Game::beginBossDialogue() {
     screen = Screen::Dialogue;
+    tidePrimer = {};
     player.link.clear();
     bossIntro.begin();
     dialogueLine = 0;
@@ -695,6 +678,7 @@ void Game::advance(float dt, const Input& input) {
     } else {
         const float previous = sectorTime;
         sectorTime += dt;
+        if (sector==4 && bossPhase==0 && midbossCleared()) updateTidePrimer(previous,dt);
         if (bossPhase == 0 && midbossState_ == MidbossState::Ahead && previous <= MidbossTime && sectorTime >= MidbossTime) {
             midbossState_ = MidbossState::Clearing;
             sectorTime = MidbossTime;
@@ -1006,10 +990,41 @@ void Game::spawnFormation() {
     }
 }
 
+void Game::updateTidePrimer(float previous,float dt) {
+    // Let the retreating midboss clear the foreground before the pump lights up.
+    constexpr float trigger=MidbossTime+1.15f;
+    if (previous<trigger && sectorTime>=trigger) {
+        tidePrimer.pattern=AttackPattern::Signature;
+        tidePrimer.duration=1.28f*difficultyTuning(difficulty).warningTime;
+        auto& plan=tidePrimer.signature;
+        plan.kind=BossSignature::Spillway;
+        plan.phase=plan.beats=1;
+        plan.side=player.pos.x<fieldWidth*.5f ? 1 : -1;
+        plan.width=fieldWidth; plan.height=FieldHeight;
+        plan.focus=player.pos; plan.difficulty=difficulty;
+        events.push_back({.kind=EventKind::SignatureWarning,.pos=plan.anchor(0),.value=sector,.signature=plan.kind});
+        return;
+    }
+    if (tidePrimer.pattern==AttackPattern::Signature) {
+        tidePrimer.progress+=dt/tidePrimer.duration;
+        if (tidePrimer.progress>=1.f) {
+            fireSignatureBeat(tidePrimer.signature,0);
+            tidePrimer={};
+        }
+    }
+}
+
 void Game::moveEnemies(float dt) {
     for (Enemy& e : enemies) {
         e.age += dt;
         e.flash = std::max(0.0f, e.flash - dt);
+        if (e.tideValve.remaining>0.f) {
+            const bool wasOpen=e.tideValve.open();
+            e.tideValve.remaining=std::max(0.f,e.tideValve.remaining-dt);
+            if (!wasOpen && e.tideValve.open())
+                events.push_back({EventKind::ValveOpen,e.tideValve.position(e.pos),sector});
+        }
+        e.tideValve.hitFlash=std::max(0.f,e.tideValve.hitFlash-dt);
         if (midbossState_ == MidbossState::Clearing) {
             // Escorts peel out of the centre before the pilot opens a channel.
             e.retreat = true;
@@ -1186,8 +1201,12 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             plan.difficulty = difficulty;
             plan.side = ((n/6 + bossPhase) % 2) ? 1 : -1;
             if (plan.kind == BossSignature::Crossing) {
+                if (n==1) plan.beats=1;
                 if (player.pos.x < fieldWidth*.23f) plan.side = 1;
                 if (player.pos.x > fieldWidth*.77f) plan.side = -1;
+            } else if (plan.kind==BossSignature::Maelstrom && e.tideValve.side!=0) {
+                // The opened valve feeds the first vortex on this side of the receiver.
+                plan.side=-e.tideValve.side;
             } else if (plan.kind == BossSignature::Counterflow) {
                 // Put the first relief channel within a short vertical sidestep.
                 plan.side = player.pos.y > FieldHeight*.5f ? -1 : 1;
@@ -1208,11 +1227,14 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                           n % 3 == 2 ? 1.30f : .90f, {}, {3, .062f});
         }
         if (sector == 2) {
-            // Two wing banks rake opposite sides of the railway at different speeds.
             const float bank = n % 2 == 0 ? .42f : -.42f;
             const RayGrouping feathers = n % 3 == 0 ? RayGrouping{} : RayGrouping{2, .055f};
+            // In the opening bar each pass comes from one bank. On the second
+            // bar the other wing stays in play, with a slower flight to cross.
+            const VolleyRays otherWing = bossPhase == 1 ? VolleyRays{} :
+                VolleyRays{8, BulletKind::Needle, aim - bank, .135f, 170.f, feathers};
             return radial(AttackPattern::Fan, BulletKind::Diamond, 8, aim + bank, .14f, 260.f, 1.04f,
-                          {8, BulletKind::Needle, aim - bank, .135f, 170.f, feathers}, feathers);
+                          otherWing, feathers);
         }
         if (sector == 3) {
             // Broadcast a rotating ring. The second phase sends back a slower counter-rotating echo.
@@ -1286,6 +1308,19 @@ void Game::fireVolley(Enemy& e) {
         e.sequenceAge = 0.f;
         e.nextBeat = 1;
         fireSignatureBeat(e.sequence, 0);
+        if (e.sequence.kind==BossSignature::Spillway) {
+            const int last=e.sequence.beats-1;
+            const auto crest=e.sequence.path(last,e.sequence.count(last)-1);
+            // The highest jet returns to nozzle height exactly at the end of its gravity arc.
+            const float landing=e.sequence.delay(last)+crest.curveTime;
+            const int bank=e.sequence.readPoint(last).x<e.pos.x ? -1 : 1;
+            e.tideValve={bank,landing+TideValve::Window};
+            // Let the closing shutter settle before the first vortex warning.
+            e.shotTimer=std::max(e.shotTimer,e.tideValve.remaining+.08f+
+                                 warningTime(difficulty,e.kind,sector,bossPhase,e.volley));
+        }
+        if (e.sequence.kind==BossSignature::Maelstrom) e.tideValve={};
+        if (e.nextBeat>=e.sequence.beats) e.sequence={};
         return;
     }
     const auto before = bullets.size();
@@ -1388,6 +1423,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
         });
     }
     if (e.kind == EnemyKind::Boss) {
+        e.tideValve={};
         const int bonus = phaseSeal.finish(sector, bossPhase, difficulty);
         if (bonus > 0) {
             player.score += bonus;
@@ -1439,7 +1475,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
         e.retreat = true;
         e.tell = {};
         midbossState_ = MidbossState::Cleared;
-        nextFormation_ = std::max(nextFormation_, sectorTime + 1.f);
+        nextFormation_ = std::max(nextFormation_, sectorTime + (sector==4 ? 2.6f : 1.f));
         bullets.clear();
         player.score += 700 * sector;
         dropPower(e.pos);
@@ -1468,6 +1504,21 @@ void Game::updateShots(float dt) {
         shot.pos.y += shot.velocity.y * dt;
         if (outside(shot.pos, 16.0f, fieldWidth)) return true;
         for (Enemy& e : enemies) {
+            if (e.hp>0 && e.tideValve.open()) {
+                const auto valve=e.tideValve.position(e.pos);
+                const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
+                const float lengthSquared=step.x*step.x+step.y*step.y;
+                const float along=lengthSquared==0.f ? 0.f :
+                    std::clamp(((valve.x-start.x)*step.x+(valve.y-start.y)*step.y)/lengthSquared,0.f,1.f);
+                if (overlaps({start.x+step.x*along,start.y+step.y*along},valve,TideValve::Radius+3.f)) {
+                    if (e.tideValve.hitFlash==0.f) {
+                        e.tideValve.hitFlash=.10f;
+                        events.push_back({EventKind::ValveHit,valve,sector});
+                    }
+                    damageEnemy(e,3,DamageSource::Shot);
+                    return true;
+                }
+            }
             if (e.hp > 0 && e.pos.y >= 0.0f && overlaps(shot.pos, e.pos, e.radius + 3.0f)) {
                 const bool shielded = hasPhaseShield(e);
                 damageEnemy(e, 1, DamageSource::Shot);

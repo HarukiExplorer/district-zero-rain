@@ -35,7 +35,7 @@ enum EffectClip : Clip {
     RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
     ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack,
     CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
-    CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ClipCount
+    CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -60,7 +60,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "menu-step.wav", "menu-confirm.wav", "menu-back.wav",
     "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav",
     "relay-cutoff.wav", "phase-decoded.wav",
-    "carrier-beat.wav", "return-scan.wav", "spring-head.wav", "vortex-intake.wav", "rose-glass.wav", "type-register.wav"
+    "carrier-beat.wav", "return-scan.wav", "spring-head.wav", "vortex-intake.wav", "rose-glass.wav", "type-register.wav",
+    "valve-unlock.wav", "valve-strike.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -85,7 +86,7 @@ struct Effect {
 
     Clip cooldownKey() const {
         if (priority == Priority::Weapon) return Pulse;
-        if (priority == Priority::Contact) return ArmorRivet;
+        if (priority == Priority::Contact && clip != ValveStrike) return ArmorRivet;
         return clip;
     }
 };
@@ -171,6 +172,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
     case EventKind::EnemyShot: return enemyVolley(event);
     case EventKind::InkRelease: return {ArmorSeam, HeavyVolley, .58f, .10f};
+    case EventKind::ValveOpen: return {ValveUnlock, Notice, .86f, .18f, .10f};
+    case EventKind::ValveHit: return {ValveStrike, Contact, .89f, .14f};
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
@@ -280,7 +283,7 @@ struct Sound::Impl {
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             // A shot later in this tick can break the bar and cancel the announced attack.
             if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::CurtainWarning ||
-                 event.kind == EventKind::InkRelease) &&
+                 event.kind == EventKind::InkRelease || event.kind == EventKind::ValveOpen) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;

@@ -145,7 +145,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
-                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease };
+                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -202,6 +202,16 @@ struct Player {
     void resetGrazeChain() { grazeChain = 0; chainTime = 0.0f; }
 };
 
+struct TideValve {
+    static constexpr float Window = 2.10f;
+    static constexpr float Radius = 14.f;
+    int side{};
+    float remaining{}, hitFlash{};
+    bool open() const { return remaining>0.f && remaining<=Window; }
+    static Vec2 port(Vec2 hull,int bank) { return {hull.x+bank*51.f,hull.y+21.f}; }
+    Vec2 position(Vec2 hull) const { return port(hull,side); }
+};
+
 struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
@@ -214,6 +224,7 @@ struct Enemy {
     float sequenceAge{};
     int nextBeat{};
     std::uint32_t relayId{};  // Only road relays tag their fire. Zero belongs to ordinary rounds.
+    TideValve tideValve{};
 };
 
 struct EnemyBullet {
@@ -276,6 +287,7 @@ public:
     bool epilogue{};           // The closing conversation after the Sentinel falls.
     BossIntro bossIntro{};
     BossDischarge bossDischarge{}; // Last volley that actually produced hostile bullets.
+    AttackTell tidePrimer{}; // A single sluice opens along the road after the fourth midboss.
     float finale{};            // Counts down after a sector boss is defeated.
     Vec2 wreck{};
     int scene() const;         // Conversation shown on the dialogue screen.
@@ -315,6 +327,7 @@ private:
     void finishPractice();
     void advance(float dt, const Input& input);
     void spawnFormation();
+    void updateTidePrimer(float previous, float dt);
     void moveEnemies(float dt);
     AttackTell planVolley(const Enemy& enemy, float duration);
     void fireVolley(Enemy& enemy);

@@ -1429,6 +1429,31 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         image(hull,x+2,y+6,sw*scale,sh*scale,Ink,.43f,bank);
         image(hull,x,y-3.8f*recoil,sw*scale,sh*scale*(1.f-.026f*recoil),0xffffff,1,bank);
         shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(engineTime*6));
+        if (!midboss && sector==4) {
+            // Shutter leaves retract far enough to expose the actual shot target.
+            for (const int bank:{-1,1}) {
+                const TideValve& valve=e.tideValve;
+                const Vec2 port=TideValve::port(e.pos,bank);
+                const bool feeding=valve.side==bank && valve.remaining>0.f;
+                const bool open=feeding && valve.open();
+                const float pressure=feeding ? ease(1.f-(valve.remaining-TideValve::Window)/2.3f) : 0.f;
+                const float door=open ? 10.f : 2.f;
+                const int copper=0xffbe69;
+                line(x+bank*26.f,y+6.f,port.x,port.y,2.2f,accent,.33f+.53f*pressure);
+                shape(art::Disc,port.x,port.y,28.f,28.f,Ink,.94f);
+                if (open) {
+                    shape(art::Halo,port.x,port.y,46.f,46.f,copper,.62f+.15f*wave(engineTime*11.f));
+                    shape(art::Rim,port.x,port.y,26.f,26.f,copper,1.f);
+                    shape(art::Gem,port.x,port.y,14.f,14.f,valve.hitFlash>0.f?Paper:copper,.96f);
+                }
+                for (const int side:{-1,1}) {
+                    arc(port.x+door*side,port.y,10.f,10.f,side>0?-Pi*.48f:Pi*.52f,
+                        Pi*.96f,2.6f,open?Paper:accent,feeding?.90f:.48f);
+                    shape(art::Disc,port.x+12.f*side,port.y-10.f,3.6f,3.6f,
+                          open?copper:accent,feeding?.55f+.45f*wave(engineTime*(5.f+7.f*pressure)):.42f);
+                }
+            }
+        }
         if(e.flash>0) {
             const float f=std::min(1.f,e.flash/.075f);
             shape(art::Needle,x,y,39,2,Paper,.82f*f);
@@ -1566,9 +1591,10 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
     }
     case 2: {
         // The bright wing charges the faster bank. Roles swap on the next pass.
-        const int hand=std::cos(attack.angle)>std::cos(attack.echo.angle)?1:-1;
+        const int hand=attack.echo.count ? (std::cos(attack.angle)>std::cos(attack.echo.angle)?1:-1) :
+                                           (std::cos(attack.angle)>=0.f?1:-1);
         feed(39.f*hand,22.f,ink,ease(charge*1.40f));
-        feed(-39.f*hand,22.f,echoInk,ease((charge-.17f)/.83f));
+        if (attack.echo.count) feed(-39.f*hand,22.f,echoInk,ease((charge-.17f)/.83f));
         break;
     }
     case 3:
@@ -2504,6 +2530,15 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     originX+=shakeX; originY+=shakeY;
     launch(g);
     syncLamp(g);
+
+    if (!filming && sector==4 && g.bossPhase==0) {
+        if (g.tidePrimer.pattern==AttackPattern::Signature)
+            signatureGuide(g.tidePrimer.signature,0,g.tidePrimer.progress);
+        const auto& fired=g.bossDischarge;
+        const float burst=ease(1.f-(g.elapsed-fired.firedAt)/.23f);
+        if (fired.attack.signature.kind==BossSignature::Spillway && burst>0.f)
+            signatureFlash(fired.attack.signature,0,burst);
+    }
 
     flightSpray(g);
     for(const auto& bomb:g.bombsInFlight) pilotBomb(bomb);
