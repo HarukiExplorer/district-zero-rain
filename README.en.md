@@ -26,7 +26,9 @@ The night crew stayed at the substation to keep the hospital's drainage pumps ru
 
 ## Flying Through the Rain
 
-Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. Watch how the spread and targeting change. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
+Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
+
+The campaign opens at Levee Station. Watch the seventh car pull away through Nagi's eyes, then follow it into the Old Quarter. Click, press Enter, or press A on a controller to read her opening narration and the conversations in flight at your own pace.
 
 ![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Echo Chain bomb](media/PilotSelect.png)
 

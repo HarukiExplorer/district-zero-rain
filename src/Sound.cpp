@@ -512,7 +512,7 @@ void Sound::update(const Game& game, float deltaTime) {
     impl_->advanceFlyby(game, dt);
     float target = .86f;
     if (game.screen == Screen::Paused) target = .24f;
-    else if (game.screen == Screen::Dialogue) target = .42f;
+    else if (game.screen == Screen::Dialogue || game.screen == Screen::Prologue) target = .42f;
     else if (game.screen == Screen::PracticeClear) target = .68f;
     else if (game.screen == Screen::Playing) target = impl_->quietTime > 0.f ? .54f : .72f;
     const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -8.f * dt, 1.15f * dt);

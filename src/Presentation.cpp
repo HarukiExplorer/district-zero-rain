@@ -141,8 +141,8 @@ struct DistrictBrief {
     int accent;
 };
 constexpr std::array<DistrictBrief, FinalSector> districts{{
-    {"雨の旧市街", {Crew::Nagi,"甲斐さん、七両目だけ街へ戻るの？"},
-        {Crew::Kai,"ああ。変電所の夜勤班を迎えにね。"}, Teal},
+    {"雨の旧市街", {Crew::Kai,"旧市街に入るよ。上から前照灯は見えるかい？"},
+        {Crew::Nagi,"見えてる。甲斐さん、そのまま。屋根を追っていくよ。"}, Teal},
     {"高架環状線", {Crew::Kai,"高架に入った。澪が沿線電話を直してる。"},
         {Crew::Nagi,"白い輪の中で速度を落とせば、澪に届くね。"}, Gold},
     {"天楼通信街", {Crew::Kai,"分岐で停めた。どのホームでみんなを拾う？"},
@@ -202,7 +202,7 @@ struct Presentation::Impl {
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, BlockadeWarden, YardPavement,
+        MidbossAirframes, LeveeStation, BlockadeWarden, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
@@ -407,7 +407,7 @@ struct Presentation::Impl {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
-                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","blockade-warden"};
+                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","levee-station","blockade-warden"};
             static_assert(names.size()==BlockadeWarden-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
@@ -527,6 +527,7 @@ struct Presentation::Impl {
     void pause(const Game& game,bool muted);
     void dialogue(const Game& game,float dt,float entrance);
     void dawnBackdrop(float opacity);
+    void prologueBackdrop(float opacity);
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     void radio(const Game& game);
     void powerBadge(float x,float y,float size,float flare);
@@ -978,11 +979,24 @@ void Presentation::Impl::dawnBackdrop(float opacity) {
     fadeSpritesFrom(first,opacity);
 }
 
+void Presentation::Impl::prologueBackdrop(float opacity) {
+    const auto first=quads.size();
+    const float x=-originX/zoom,y=-originY/zoom;
+    const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
+    const float age=clock-dialogueEnteredAt;
+    const Art backdrop=artwork(LeveeStation).texture.IsValid()?LeveeStation:RainQuarter;
+    rect(x,y,w,h,Ink);
+    cover(backdrop,x,y,w,h,.57f,.42f,1.f+.04f*ease(age/20.f),.95f*ease(age/.48f));
+    rain(x,y,w,h,32,clock,.11f);
+    fadeSpritesFrom(first,opacity);
+}
+
 void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const auto lines=dialogueFor(g.scene(),g.story);
     if (lines.empty()) return;
     const int district=std::clamp(g.sector,1,FinalSector)-1;
     const bool closing=g.epilogue;
+    const bool opening=g.screen==Screen::Prologue;
     const int index=std::clamp(static_cast<int>(g.dialogueLine),0,static_cast<int>(lines.size())-1);
     const auto script=pilotDialogueLine(g.scene(),g.story,g.pilot,index);
     if (lastDialogueLine!=index) {
@@ -1015,8 +1029,9 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
     if (closing) dawnBackdrop(1.f);
+    if (opening) prologueBackdrop(1.f);
     const auto firstRadio=quads.size();
-    if (!closing) {
+    if (!closing && !opening) {
         rect(x,y,w,h,Ink,.28f);
     }
     shape(art::FadeY,stageWidth*.5f,72,stageWidth,144,Ink,.67f);
@@ -1057,12 +1072,15 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         }
     };
     if (!allySpeaks) drawAlly();
-    standing(standingFor(g.pilot),pilotX,script.speaker==cast.protagonist,1.f);
+    if (!opening) standing(standingFor(g.pilot),pilotX,script.speaker==cast.protagonist,1.f);
     if (allySpeaks) drawAlly();
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
     rect(badgeX+5,badgeY,closing?248.f:218.f,39,Ink,.83f);
-    if (closing) {
+    if (opening) {
+        code("PROLOGUE",badgeX+17,badgeY+24,13,badgeInk);
+        text("堤防駅",badgeX+103,badgeY+27,20,Paper);
+    } else if (closing) {
         code("EPILOGUE",badgeX+17,badgeY+24,13,badgeInk);
         text("夜明けの零番街",badgeX+103,badgeY+27,20,Paper);
     } else {
@@ -1084,7 +1102,9 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
             panelWidth-2*padding-(narrow?12.f:34.f),bodySize,bodySize+10,.86f+.14f*settled);
     const float hintY=panelY+panelHeight-22;
     const float hintX=margin+panelWidth-padding-13;
-    text("クリック / Enter / A　次へ",hintX,hintY,narrow?16.f:15.f,Ice,Type::Japanese,1,revealed?1.f:.38f);
+    const bool takeoff=opening && index+1==static_cast<int>(lines.size());
+    text(takeoff?"クリック / Enter / A　出撃":"クリック / Enter / A　次へ",hintX,hintY,
+         narrow?16.f:15.f,Ice,Type::Japanese,1,revealed?1.f:.38f);
     if (revealed) {
         const float chevron=hintX+9+2*wave(clock*3.f);
         line(chevron,hintY-11,chevron+6,hintY-6,1.4f,colorKey);
@@ -3639,6 +3659,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     zoom=std::min(w/1280.f,h/720.f);
     originX=(w-1280*zoom)*.5f; originY=(h-720*zoom)*.5f;
     quads.clear(); layer=0;
+    constexpr float takeoffDissolve=.6f;
+    const bool leavingStation=dialogueScene==PrologueScene && game.sector==1 && game.elapsed<takeoffDissolve &&
+        (game.screen==Screen::Playing || game.screen==Screen::Paused);
     if(game.screen==Screen::Title) {
         title(best,game.difficulty,muted);
     } else if(game.screen==Screen::DifficultySelect) {
@@ -3649,7 +3672,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         practiceSelect(game);
     } else if(game.screen==Screen::PracticeClear || (game.screen==Screen::GameOver && game.practice)) {
         practiceResult(game);
-    } else if(game.screen==Screen::Dialogue) {
+    } else if(game.screen==Screen::Dialogue || game.screen==Screen::Prologue) {
         if(dialogueScene!=game.scene()) {
             dialogueScene=game.scene();
             dialogueEnteredAt=clock;
@@ -3657,12 +3680,13 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         }
         const float age=clock-dialogueEnteredAt;
         dialogueOpacity=game.epilogue ? ease(age/1.1f) : ease((age-.16f)/.46f);
-        if(!game.epilogue) field(game,best,1.f-ease(age/.22f));
+        if(!game.epilogue && game.screen==Screen::Dialogue) field(game,best,1.f-ease(age/.22f));
         dialogue(game,dt,dialogueOpacity);
     } else if(game.screen==Screen::Victory || game.screen==Screen::GameOver) {
         modal(game,best);
     } else {
         field(game,best);
+        if(leavingStation) prologueBackdrop(1.f-ease(game.elapsed/takeoffDissolve));
         if(game.screen==Screen::SectorClear) sectorResult(game);
         if(game.bossIntro.active() && dialogueScene==game.scene()) {
             const float outgoing=dialogueOpacity*(1.f-ease(game.bossIntro.progress()/RadioFadeEnd));
@@ -3670,7 +3694,8 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         }
         if(game.screen==Screen::Paused) pause(game,muted);
     }
-    if(game.screen!=Screen::Dialogue && !game.bossIntro.active()) dialogueScene=0;
+    if(game.screen!=Screen::Dialogue && game.screen!=Screen::Prologue && !game.bossIntro.active() && !leavingStation)
+        dialogueScene=0;
     flush();
 }
 
