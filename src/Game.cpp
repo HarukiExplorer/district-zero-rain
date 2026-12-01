@@ -78,23 +78,30 @@ EnemyBullet movingRound(const BarragePath& path,float radius) {
     return bullet;
 }
 
-// Exact intersections of a straight older volley with the pilot's transfer
-// strip at its announced altitude, up to the passing of the last sounding shot.
-bool crossesTransfer(Vec2 pos,Vec2 velocity,float left,float right,float y,float seconds,float clearance=15.f) {
+struct MarkedRoute {
+    float left,right,top,bottom;
+    explicit MarkedRoute(Vec2 pilot) : left(pilot.x),right(pilot.x),top(pilot.y),bottom(pilot.y) {}
+    void include(Vec2 mark) {
+        left=std::min(left,mark.x); right=std::max(right,mark.x);
+        top=std::min(top,mark.y); bottom=std::max(bottom,mark.y);
+    }
+};
+
+bool crossesTransfer(Vec2 pos,Vec2 velocity,const MarkedRoute& route,float seconds,float clearance=15.f) {
     float from=0.f,to=seconds;
     if(std::abs(velocity.y)<.001f) {
-        if(std::abs(pos.y-y)>clearance) return false;
+        if(pos.y<route.top-clearance || pos.y>route.bottom+clearance) return false;
     } else {
-        const float a=(y-clearance-pos.y)/velocity.y, c=(y+clearance-pos.y)/velocity.y;
+        const float a=(route.top-clearance-pos.y)/velocity.y, c=(route.bottom+clearance-pos.y)/velocity.y;
         from=std::max(0.f,std::min(a,c));
         to=std::min(seconds,std::max(a,c));
         if(from>to) return false;
     }
     const float first=pos.x+velocity.x*from,last=pos.x+velocity.x*to;
-    return std::min(first,last)<=right+clearance && std::max(first,last)>=left-clearance;
+    return std::min(first,last)<=route.right+clearance && std::max(first,last)>=route.left-clearance;
 }
 
-bool crossesGate(const EnemyBullet& b,float left,float right,float y,float window) {
+bool crossesGate(const EnemyBullet& b,const MarkedRoute& route,float window) {
     const float active=window-b.holdTime;
     if(active<=0.f) return false;
     const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime};
@@ -103,9 +110,27 @@ bool crossesGate(const EnemyBullet& b,float left,float right,float y,float windo
         const Vec2 average{b.velocity.x+.5f*b.acceleration.x*bend,b.velocity.y+.5f*b.acceleration.y*bend};
         // A constant-acceleration arc deviates from its chord by at most |a| t²/8 on each axis.
         const float slack=std::max(std::abs(b.acceleration.x),std::abs(b.acceleration.y))*bend*bend*.125f;
-        if(crossesTransfer(b.pos,average,left,right,y,bend,15.f+slack)) return true;
+        if(crossesTransfer(b.pos,average,route,bend,15.f+slack)) return true;
     }
-    return active>bend && crossesTransfer(path.pointAt(bend),path.velocityAt(bend),left,right,y,active-bend);
+    return active>bend && crossesTransfer(path.pointAt(bend),path.velocityAt(bend),route,active-bend);
+}
+
+bool routeOccupied(const AttackTell& next,Vec2 pilot,const std::vector<EnemyBullet>& bullets) {
+    const bool shift=next.curtain.lockX>=0.f;
+    if(bullets.empty() || (!shift && next.pattern!=AttackPattern::Signature)) return false;
+    MarkedRoute route{pilot};
+    if(shift) {
+        route.left=std::min(pilot.x-9.f,next.curtain.safeLeft);
+        route.right=std::max(pilot.x+9.f,next.curtain.safeRight);
+    } else {
+        for(int beat=0;beat<next.signature.beats;++beat)
+            route.include(next.signature.kind==BossSignature::RelayEcho ?
+                          next.signature.echoTarget(beat) : next.signature.refugePoint(beat));
+    }
+    return std::any_of(bullets.begin(),bullets.end(),[&](const EnemyBullet& b) {
+        const bool preceding=shift ? b.guardianRound : b.fieldRound || b.crossfireRound;
+        return preceding && crossesGate(b,route,next.duration+next.interval);
+    });
 }
 
 float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley, bool techniqueActive = false) {
@@ -1378,17 +1403,11 @@ void Game::moveEnemies(float dt) {
                     e.tell.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
                 } else {
                     auto next=planVolley(e,duration);
-                    // A shifting gate promises a focused transfer from the locked position.
-                    // Let the preceding searchlight pass before announcing a blocked transfer.
-                    if(next.curtain.lockX>=0.f) {
-                        const float left=std::min(next.curtain.safeLeft,player.pos.x-9.f);
-                        const float right=std::max(next.curtain.safeRight,player.pos.x+9.f);
-                        if(std::any_of(bullets.begin(),bullets.end(),[&](const EnemyBullet& b) {
-                            return b.guardianRound && crossesGate(b,left,right,player.pos.y,duration+next.interval);
-                        })) {
-                            e.shotTimer=duration+.10f;
-                            continue;
-                        }
+                    // A new move can bring the pilot back across the preceding volley.
+                    // Open the full warning after its live banks clear the promised marks.
+                    if(routeOccupied(next,player.pos,bullets)) {
+                        e.shotTimer=duration+.10f;
+                        continue;
                     }
                     e.tell=next;
                 }
