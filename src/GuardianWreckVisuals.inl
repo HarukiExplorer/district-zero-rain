@@ -87,30 +87,88 @@ void Presentation::Impl::wreckBurst(int sector,Vec2 p,float t) {
     const float u=t/life, fade=1.f-ease(u);
     const float expansion=1.f-(1.f-u)*(1.f-u);
     const float hot=1.f-ease(t/.34f);
-    const float reach=sector==FinalSector?145.f:111.f;
-    const float radius=7.f+reach*expansion;
-    // Several displaced lobes describe hot gas with a lit rim and a cooler interior.
-    // They darken into the rain while the faster leading front is still moving.
-    for(int k=0;k<7;++k) {
-        const float a=k*2.39996f+sector*.83f;
-        const float puff=22.f+(.15f+.85f*expansion)*(30.f+8.f*(k%3));
-        const float dx=std::cos(a),dy=std::sin(a);
-        const float x=p.x+dx*(7.f+.29f*radius),y=p.y+dy*(6.f+.22f*radius)-u*u*9.f;
-        shape(art::Halo,x,y,puff*1.27f,puff,ember,(.62f+.35f*hot)*fade);
-        shape(art::Halo,x-dx*3,y-dy*2,puff*.64f,puff*.58f,0xffe4b0,hot*.92f);
-        shape(art::Halo,x+dx*3,y-4,puff*.83f,puff*.70f,0x283442,ease(t/.39f)*fade*.78f);
+    // The broken pipes determine where pressure can leave the hull.
+    // A jet has a hot, narrow root and a softer edge which travels farther.
+    const auto jet=[&](Vec2 base,float angle,float length,float width,int tint,float light) {
+        const float dx=std::cos(angle),dy=std::sin(angle);
+        shape(art::Halo,base.x+dx*length*.46f,base.y+dy*length*.46f,length*1.32f,width,tint,.88f*light,angle);
+        shape(art::Needle,base.x+dx*length*.31f,base.y+dy*length*.31f,length*.65f,width*.37f,Paper,light*.79f,angle);
+    };
+    switch(sector) {
+    case 1: // The two shutter guides blow out sideways, then shed bolts along their rails.
+        for(int s:{-1,1}) {
+            const Vec2 port{p.x+s*11.f,p.y+5.f};
+            jet(port,s>0?.09f:Pi-.09f,54.f+80.f*expansion,32.f-15.f*u,Gold,fade);
+            for(int j=0;j<5;++j) {
+                const float travel=(40.f+(j*23)%65)*expansion;
+                const float x=port.x+s*travel,y=port.y+(j-2)*4.f+45.f*u*u;
+                line(x-s*(5.f+10.f*fade),y-2.f,x,y,1.6f+(j%2),j%2?ember:Paper,fade);
+            }
+        }
+        break;
+    case 2: // Opposing feather shears leave an asymmetric pair of inclined blades.
+        for(int s:{-1,1}) for(int j=0;j<3;++j) {
+            const float rake=.36f+j*.20f+u*.25f;
+            const float a=s>0?-rake:Pi+rake;
+            const Vec2 port{p.x+s*9.f,p.y+5.f*j};
+            jet(port,a,(96.f-20.f*j)*(0.56f+expansion),22.f-3.f*j,j==1?Ice:ink,fade);
+        }
+        break;
+    case 3: // Two broadcasting dishes throw opposing echo fronts; an offset second
+        // pulse chases the first while the carrier flashes through the receiver.
+        for(int s:{-1,1}) for(int j=0;j<2;++j) {
+            const float age=t-j*.11f;
+            if(age<0.f) continue;
+            const float r=18.f+103.f*ease(std::min(1.f,age/.65f));
+            arc(p.x+s*(9.f+17.f*expansion),p.y-5.f*j,r,r*(.89f-.12f*j),
+                (s>0?-.98f:Pi-.98f),1.96f,j?1.5f:3.f,j?ArcBlue:ink,fade*(j?.73f:.96f));
+        }
+        jet(p,-Pi*.47f,31.f+29.f*expansion,25.f,ink,fade);
+        break;
+    case 4: { // A buckled pump throws a vertical column and two low fans of runoff.
+        const float column=39.f+80.f*expansion;
+        for(int j=-2;j<=2;++j) {
+            const float tilt=-Pi*.5f+j*.13f;
+            jet({p.x+j*4.f,p.y+8.f},tilt,column*(1.f-.13f*std::abs(j)),34.f-5.f*std::abs(j),
+                j%2?ArcBlue:ink,fade);
+        }
+        for(int s:{-1,1}) {
+            const Vec2 foot{p.x+s*4.f,p.y+11.f};
+            jet(foot,s>0?.10f:Pi-.10f,40.f+79.f*expansion,22.f,ink,fade);
+            const float r=13.f+101.f*expansion;
+            arc(foot.x,foot.y+11.f,r,r*.23f,s>0?-.55f:Pi-.55f,1.16f,2.f,Ice,fade*.78f);
+        }
+        break;
     }
-    shape(art::Halo,p.x,p.y,71.f+51.f*expansion,60.f+39.f*expansion,Paper,hot);
-    shape(art::Needle,p.x,p.y,33.f+150.f*expansion,3.f+5.f*hot,Paper,hot);
-    // Only the pressure front is continuous; its separated reflections have their own speed.
-    const float flatten=sector==4?.48f:sector==1?.65f:.79f;
-    shape(art::Rim,p.x,p.y,2.f*radius,2.f*radius*flatten,ink,fade*.72f);
-    for(int i=0;i<3;++i) {
-        const float a=sector*.67f+i*2.0944f;
-        arc(p.x,p.y,radius*1.12f,radius*flatten*1.12f,a,.98f,1.1f+fade,Paper,fade*.68f);
+    default: // The hot core fires up through the torn crown. The two banks
+        // refract its light in rose and amber as the last halo breaks in flight.
+        jet(p,-Pi*.5f,64.f+87.f*expansion,35.f,Paper,fade);
+        for(int s:{-1,1}) {
+            const float a=s>0?-.64f:Pi+.64f;
+            const int glass=s>0?Pink:Gold;
+            const Vec2 base{p.x+s*7.f,p.y+4.f};
+            jet(base,a,73.f+61.f*expansion,28.f,glass,fade);
+            jet(base,a-s*.31f,48.f+54.f*expansion,15.f,glass,fade*.85f);
+            const float span=38.f+65.f*expansion;
+            arc(p.x+s*(10.f+15.f*expansion),p.y-14.f-11.f*u,span,span*.29f,
+                s>0?-1.2f:Pi-1.2f,1.72f,2.1f,glass,fade*.83f);
+        }
+        break;
     }
-    // Incandescent chips leave narrow streaks; the larger tumbling fragments
-    // keep travelling after their hot edges cool.
+    // Unequal packets roll from the torn chamber in a rising trail. Their
+    // trailing sides cool first; the recently emitted gas still glows below.
+    for(int k=0;k<5;++k) {
+        const float age=std::max(0.f,t-.029f*k), lift=age*(28.f+9.f*k);
+        const float x=p.x+std::sin(k*3.1f+.8f*sector)*(6.f+19.f*age)+(k-2)*3.8f;
+        const float y=p.y+6.f-lift-2.4f*k;
+        const float size=(21.f+((k*17)%19))*(1.f+age*.66f);
+        const float cooling=ease(age/.56f);
+        const int vapor=art::mixRgb(sector==4?Ice:ember,sector==4?0x67818b:0x4a474a,cooling);
+        shape(art::Halo,x,y,size*(1.f+.16f*k),size*.79f,vapor,fade*(.61f+.30f*hot),k*.63f);
+        shape(art::Halo,x+3.f,y+size*.13f,size*.53f,size*.42f,0xffe0b0,hot*.71f);
+    }
+    shape(art::Halo,p.x,p.y,31.f+23.f*hot,23.f+18.f*hot,Paper,hot);
+    // Slag leaves hot, pitches edge-on, and only then silhouettes against the fire.
     const int count=sector==FinalSector?29:22;
     for(int k=0;k<count;++k) {
         const float a=k*2.39996f+sector*.62f;
@@ -119,9 +177,11 @@ void Presentation::Impl::wreckBurst(int sector,Vec2 p,float t) {
         const float x=p.x+dx*distance,y=p.y+dy*distance*.80f+31.f*u*u;
         const float trail=(5.f+(k%4)*4.f)*fade;
         line(x-dx*trail,y-dy*trail*.8f,x,y,1.1f+(k%3)*.5f,k%3?ember:Paper,fade);
-        if(k%3==0) {
-            shape(art::Gem,x,y,3.f+4.f*fade,7.f+4.f*fade,Navy,fade,a+u*3);
-            shape(art::Needle,x+1,y-1,2.f,5.f,ink,fade,a+u*3);
+        if(k%5==0) {
+            const float pitch=a+u*(k%2?4.1f:-5.f);
+            const float edge=1.f+2.8f*std::abs(std::sin(pitch));
+            const int steel=art::mixRgb(ember,0x4e4c52,ease((t-.09f)/.33f));
+            shape(art::Solid,x,y,edge,4.f+(k%7),steel,fade,pitch);
         }
     }
 }
@@ -201,6 +261,20 @@ void Presentation::Impl::wreck(const Game& g) {
     const float trip=1.f-ease(t/.18f);
     shape(art::Halo,hit.contact.x,hit.contact.y,48.f,33.f,ink,trip*.83f);
     shape(art::Needle,hit.contact.x,hit.contact.y,38.f,2.8f,Paper,trip);
+    if(t>.07f && t<BossRuptureTime+.12f) {
+        const float front=3.f*ease((t-.07f)/(BossRuptureTime-.07f));
+        const std::array<Vec2,4> conduit{{hit.contact,{core.x+struck*.09f*w,core.y+.11f*h},
+            {core.x+struck*.21f*w,core.y-.07f*h},{centre.x+struck*rig.portX*w,centre.y+rig.portY*h}}};
+        for(int j=0;j<3;++j) {
+            const float head=std::clamp(front-j,0.f,1.f),tail=std::clamp(front-j-.92f,0.f,1.f);
+            if(head<=tail) continue;
+            const auto a=conduit[j],b=conduit[j+1];
+            const float x=std::lerp(a.x,b.x,head),y=std::lerp(a.y,b.y,head);
+            const float light=1.f-ease((t-BossRuptureTime)/.12f);
+            line(std::lerp(a.x,b.x,tail),std::lerp(a.y,b.y,tail),x,y,1.6f,ink,.9f*light);
+            shape(art::Halo,x,y,13.f,10.f,Paper,.76f*light);
+        }
+    }
     for(int side:{-1,1}) {
         const Vec2 port{centre.x+side*rig.portX*w,centre.y+rig.portY*h};
         const float age=t-BossRuptureTime-(side==struck?0.f:.44f);
