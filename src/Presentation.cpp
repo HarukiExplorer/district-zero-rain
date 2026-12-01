@@ -865,7 +865,7 @@ void Presentation::Impl::practiceResult(const Game& g) {
     rect(retry.x,retry.y,3,retry.height,accent);
     key(retry.x+13,retry.y+15,60,"ENTER");
     text("この面を再挑戦",retry.x+88,retry.y+35,20,Paper);
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,"被弾した技へ");
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
     const auto& back=ResultReturnButton;
     rect(back.x,back.y,back.width,back.height,Ink,.77f);
     text("Esc  面選択に戻る",back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
@@ -3032,7 +3032,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     };
     action(ResumeButton,MenuCommand::Resume,"ESC / P","戦闘に戻る");
     action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.drillIndex>=0?"技選択に戻る":g.practice?"面選択に戻る":"タイトルへ");
-    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0?"技をやり直す":"被弾した技へ");
+    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? "技をやり直す" : std::string(g.journal[g.hitTechnique].name())+"を練習");
     rect(463,465,354,1,Ice,.24f);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {
@@ -3290,7 +3290,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
         text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
     }
     originX=savedX; originY=savedY; zoom=savedZoom;
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,"被弾した技へ");
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
 }
 
 void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
