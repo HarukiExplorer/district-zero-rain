@@ -144,20 +144,23 @@ void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focus
         shot.aimVelocityX = shot.velocity.x;
         float best = std::numeric_limits<float>::max();
         for (const Enemy& enemy : enemies) {
+            if (enemy.hp <= 0 || enemy.pos.y < 0.f) continue;
+            const auto consider=[&](Vec2 target,float radius) {
+                const float ahead=shot.pos.y-target.y, dx=target.x-shot.pos.x, offset=std::abs(dx);
+                if (ahead<=0.f || offset>radius+ahead*(focused ? .48f : 1.4f)) return;
+                const float rank=ahead+offset*(focused ? 3.f : .7f);
+                if (rank>=best) return;
+                best=rank;
+                shot.aimVelocityX=std::clamp(dx*-shot.velocity.y/std::max(24.f,ahead),-455.f,455.f);
+            };
             Vec2 target = enemy.pos;
             if (enemy.tideValve.open()) {
                 const auto valve = enemy.tideValve.position(enemy.pos);
                 if (std::abs(valve.x-shot.pos.x)<std::abs(target.x-shot.pos.x)) target=valve;
             }
-            const float ahead = shot.pos.y - target.y;
-            const float dx = target.x - shot.pos.x;
-            const float offset = std::abs(dx);
-            if (enemy.hp <= 0 || enemy.pos.y < 0.f || ahead <= 0.f ||
-                offset > enemy.radius + ahead * (focused ? .48f : 1.4f)) continue;
-            const float rank = ahead + offset * (focused ? 3.f : .7f);
-            if (rank >= best) continue;
-            best = rank;
-            shot.aimVelocityX = std::clamp(dx * -shot.velocity.y / std::max(24.f, ahead), -455.f, 455.f);
+            consider(target,enemy.radius);
+            for (const auto& funnel:enemy.funnels)
+                if (funnel.exposed()) consider(funnel.pos,RelayFunnel::Radius);
         }
     }
     const float turn = 1750.f * dt;
@@ -412,6 +415,10 @@ void Game::setFieldWidth(float width) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
         enemy.tell.refitWidth(ratio);
+        for (auto& funnel:enemy.funnels) {
+            funnel.pos.x*=ratio;
+            funnel.target.x*=ratio;
+        }
         if (enemy.sequence.kind != BossSignature::None) enemy.sequence.refitWidth(ratio);
     }
     // A shot aimed at the player should still point at the refitted target, at the
@@ -431,7 +438,8 @@ void Game::setFieldWidth(float width) {
         shot.nextScan = 0.f;
     }
     for (auto& bullet : bullets) {
-        if (bullet.signature == BossSignature::None && !bullet.fieldRound && !bullet.crossfireRound) refitShot(bullet);
+        if (bullet.signature == BossSignature::None && !bullet.fieldRound && !bullet.crossfireRound && bullet.curveTime==0.f)
+            refitShot(bullet);
         else {
             bullet.pos.x *= ratio;
             bullet.velocity.x *= ratio;
@@ -1256,6 +1264,8 @@ void Game::updateTidePrimer(float previous,float dt) {
     }
 }
 
+#include "BossNormalFlight.inl"
+
 void Game::moveEnemies(float dt) {
     for (Enemy& e : enemies) {
         const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
@@ -1320,6 +1330,8 @@ void Game::moveEnemies(float dt) {
             e.sequence = {};
             continue;
         }
+        if (e.kind==EnemyKind::Boss && sector==3 && !e.techniqueActive && e.hp>0 &&
+            e.pos.y>=BossHoverY-10.f && drillIndex<0) moveFunnels(e,dt);
         e.shotTimer -= dt;
         if (e.sequence.kind != BossSignature::None) {
             e.sequenceAge += dt;
@@ -1437,8 +1449,10 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             tuneRayBank(count, spacing, speed, group, pattern, tuning, spentBars>0);
             tuneRayBank(echo.count, echo.spacing, echo.speed, echo.group, pattern, tuning, spentBars>0);
         }
-        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed,
-                          interval * tuning.volleyInterval, echo, 1, group};
+        AttackTell tell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed,
+                        interval * tuning.volleyInterval, echo, 1, group};
+        if (e.kind==EnemyKind::Boss) { tell.mountSector=sector; tell.mountBeat=n; }
+        return tell;
     };
     switch (e.kind) {
     case EnemyKind::Warden: {
@@ -1666,15 +1680,14 @@ void Game::fireVolley(Enemy& e) {
             }
         }
     } else if (!overlaps(player.pos, e.pos, 70.0f)) {
-        auto emitRays = [&](const VolleyRays& rays) {
+        auto emitRays = [&](const VolleyRays& rays,bool echoBank) {
             const float radius = rays.kind == BulletKind::Orb ? 4.2f : 3.5f;
             for (int i = 0; i < rays.count; ++i) {
-                const float angle = rays.angleAt(i);
-                bullets.push_back({e.pos, {std::cos(angle) * rays.speed, std::sin(angle) * rays.speed}, rays.kind, radius});
+                bullets.push_back(movingRound(attack.rayPath(e.pos,echoBank,i),radius));
             }
         };
-        emitRays(attack.primary());
-        emitRays(attack.echo);
+        emitRays(attack.primary(),false);
+        emitRays(attack.echo,true);
     }
     fireFieldCurtain(attack.curtain);
     fireCrossfire(attack.crossfire);
@@ -1838,8 +1851,10 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     e.hp -= damage;
     e.flash = 0.07f;
     if (e.hp > 0) {
-        if (phase>0 && !e.techniqueActive && e.hp <= e.maxHp/2)
+        if (phase>0 && !e.techniqueActive && e.hp <= e.maxHp/2) {
+            e.funnels.clear();
             beginTechnique(e);
+        }
         return;
     }
     // Enemies choose their tells before player shots resolve. Withdraw only this
@@ -1867,6 +1882,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     }
     if (phase>0) {
         e.tideValve={};
+        e.funnels.clear();
         pendingTake_.reset();
         const int bonus = phaseSeal.finish(sector, phase, difficulty);
         if (bonus > 0) {
@@ -1957,6 +1973,19 @@ void Game::updateShots(float dt) {
         shot.pos.y += shot.velocity.y * dt;
         if (outside(shot.pos, 16.0f, fieldWidth)) return true;
         for (Enemy& e : enemies) {
+            if (!e.funnels.empty()) {
+                const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
+                const float length2=step.x*step.x+step.y*step.y;
+                for (auto& f:e.funnels) {
+                    if (!f.exposed()) continue;
+                    const float t=length2==0.f ? 0.f :
+                        std::clamp(((f.pos.x-start.x)*step.x+(f.pos.y-start.y)*step.y)/length2,0.f,1.f);
+                    if (overlaps({start.x+step.x*t,start.y+step.y*t},f.pos,RelayFunnel::Radius+3.f)) {
+                        damageFunnel(f,1);
+                        return true;
+                    }
+                }
+            }
             if (e.hp>0 && e.tideValve.open()) {
                 const auto valve=e.tideValve.position(e.pos);
                 const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
@@ -2006,7 +2035,11 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     };
     const bool vulnerable = player.invulnerable == 0.f;
     bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
-        return e.hp > 0 && overlaps(e.pos, player.pos, e.radius + PlayerHitRadius);
+        if (e.hp<=0) return false;
+        if (overlaps(e.pos,player.pos,e.radius+PlayerHitRadius)) return true;
+        return std::any_of(e.funnels.begin(),e.funnels.end(),[&](const auto& f) {
+            return f.exposed() && overlaps(f.pos,player.pos,RelayFunnel::Radius+PlayerHitRadius);
+        });
     });
     if(hit && drillIndex<0) { hitTechnique=-1; hitTake_.reset(); }
     bool releasedInk = false;
@@ -2123,6 +2156,8 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
             events.push_back({EventKind::BombStrike, strike.to, wave});
         }
         for (Enemy& enemy : enemies) {
+            for (auto& f:enemy.funnels)
+                if (f.exposed() && strike.contains(f.pos,RelayFunnel::Radius)) damageFunnel(f,f.hp);
             if (enemy.hp <= 0 || enemy.pos.y < 0.f || !strike.contains(enemy.pos, enemy.radius)) continue;
             if (enemy.kind != EnemyKind::Boss && enemy.kind != EnemyKind::Midboss) {
                 damageEnemy(enemy, enemy.maxHp, DamageSource::Bomb,strike.to);

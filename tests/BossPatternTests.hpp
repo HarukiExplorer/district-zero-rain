@@ -2,6 +2,7 @@
 
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
+#include "RelayFunnelChecks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +11,7 @@
 namespace neon::boss_pattern_tests {
 
 inline void check() {
+    checkRelayFunnels();
     constexpr float tick = 1.f / 60.f;
     const auto require = [](bool ok, const char* message) {
         if (!ok) throw std::runtime_error(message);
@@ -55,10 +57,33 @@ inline void check() {
         }
         require(tell.group.size == example.primaryGroup && tell.echo.group.size == example.echoGroup,
                 "Boss lost its district's grouped barrage");
+        const auto hull=game.enemies.front().pos;
+        const auto first=tell.rayPath(hull,false,0);
+        const auto last=tell.rayPath(hull,false,tell.count-1);
+        switch(example.sector) {
+        case 1: require(first.acceleration.y*last.acceleration.y<0.f && first.origin.x!=hull.x,
+                        "Gate cannon no longer lays a staircase from its shoulder"); break;
+        case 2: require(std::abs(first.turnRate*first.curveTime)>.45f && first.origin.x<hull.x,
+                        "Raven wingtip feather no longer hooks across its pass"); break;
+        case 3: require(first.curveTime==0.f && std::abs(first.origin.x-hull.x)>12.f &&
+                        !game.enemies.front().funnels.empty(),"Dish and repeaters lost their separated emitters"); break;
+        case 4: require(first.acceleration.y>100.f && last.origin.x<first.origin.x,
+                        "Hydraulic manifold no longer ejects falling drops"); break;
+        case 5: {
+            std::vector<Vec2> nibs;
+            for (int ray=0;ray<tell.count;++ray) {
+                const Vec2 p=tell.rayPath(hull,false,ray).origin;
+                if (std::none_of(nibs.begin(),nibs.end(),[&](Vec2 n){return n.x==p.x && n.y==p.y;})) nibs.push_back(p);
+            }
+            require(nibs.size()==5,"Cathedral lost its five independent nib origins");
+            break;
+        }
+        }
         require(game.bullets.size() == static_cast<std::size_t>(tell.count + tell.echo.count + tell.curtain.count()+tell.crossfire.count()),
                 "The grouped attack produced a different number of shots than its tell");
         std::size_t index = 0;
-        for (const auto& bank : {tell.primary(), tell.echo}) {
+        for (const bool echo : {false, true}) {
+            const auto bank=echo ? tell.echo : tell.primary();
             if (!bank.count) continue;
             require(bank.count % bank.group.size == 0, "Truncated projectile group at one end of a bank");
             if (bank.group.size > 1) {
@@ -71,9 +96,11 @@ inline void check() {
                         "The final counterpoint fan covered its central approach between fast gates");
             for (int ray=0; ray<bank.count; ++ray) {
                 const auto& b = game.bullets.at(index++);
-                require(std::abs(b.velocity.x - std::cos(bank.angleAt(ray))*bank.speed) < .01f &&
-                        std::abs(b.velocity.y - std::sin(bank.angleAt(ray))*bank.speed) < .01f,
-                        "Grouped shot left on a different heading from its tell");
+                const auto path=tell.rayPath(game.enemies.front().pos,echo,ray);
+                const auto v=path.velocityAt(tick), p=path.pointAt(tick);
+                require(std::hypot(b.velocity.x-v.x,b.velocity.y-v.y)<.025f &&
+                        std::hypot(b.pos.x-p.x,b.pos.y-p.y)<.025f,
+                        "Grouped shot left a different mount or trajectory from its tell");
             }
         }
     }

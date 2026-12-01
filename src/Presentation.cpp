@@ -1559,6 +1559,34 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         image(hull,x+2,y+6,sw*scale,sh*scale,Ink,.43f,bank);
         image(hull,x,y-3.8f*recoil,sw*scale,sh*scale*(1.f-.026f*recoil),0xffffff,1,bank);
         shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(engineTime*6));
+        for (int slot=0;slot<static_cast<int>(e.funnels.size());++slot) {
+            const auto& f=e.funnels[slot];
+            const int light=slot==1 ? 0x89e6f0 : 0xe8a0f7;
+            if (f.mode==FunnelMode::Rebuilding) {
+                const float charged=1.f-f.timer/f.duration;
+                const float socket=x+(slot==0 ? -36.f : slot==1 ? 36.f : 0.f);
+                shape(art::Disc,socket,y+18,13,13,Ink,.88f);
+                arc(socket,y+18,6,6,-Pi*.5f,2.f*Pi*charged,1.7f,light,.86f);
+                if (charged>.8f) shape(art::Halo,socket,y+18,18,18,light,.42f+.34f*wave(engineTime*14.f));
+                continue;
+            }
+            const bool aiming=f.mode==FunnelMode::Charging;
+            const float charge=aiming ? 1.f-f.timer/f.duration : 0.f;
+            const float cant=.10f*std::sin(engineTime*2.4f+slot);
+            const auto port=f.pos;
+            shape(art::Needle,port.x,port.y-12.f,6.f,18.f,light,.63f,cant);
+            fitArt(RelayArt,art::Relay,port.x+1.f,port.y+2.f,36,36,.50f,cant,1,Ink);
+            fitArt(RelayArt,art::Relay,port.x,port.y,36,36,1.f,cant);
+            arc(port.x,port.y,17.f,17.f,-Pi*.40f,Pi*1.8f*f.hp/f.maxHp,1.3f,light,.83f);
+            shape(art::Halo,port.x,port.y,15+13*charge,15+13*charge,f.flash>0 ? Paper : light,.48f+.30f*charge);
+            if (aiming) {
+                for (int ray=0;ray<f.rays;++ray) {
+                    const float a=f.rayAngle(ray), dx=std::cos(a), dy=std::sin(a);
+                    const float tip=30.f+46.f*charge;
+                    line(port.x+dx*19.f,port.y+dy*19.f,port.x+dx*tip,port.y+dy*tip,1.2f,light,.35f+.55f*charge);
+                }
+            }
+        }
         if (!midboss && sector==4) {
             // Shutter leaves retract far enough to expose the actual shot target.
             for (const int bank:{-1,1}) {
@@ -1769,6 +1797,13 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
         break;
     }
     const float aperture=8.f+11.f*charge+17.f*discharge;
+    if (attack.mountSector>0 && attack.count>0) {
+        const int ports=std::min(5,attack.count);
+        for (int i=0;i<ports;++i) {
+            const auto path=attack.rayPath(e.pos,false,i*attack.count/ports);
+            shape(art::Halo,path.origin.x,path.origin.y,9.f+12.f*light,8.f+8.f*light,ink,.64f*light);
+        }
+    }
     shape(art::Halo,x,y,aperture*2.2f,aperture*1.55f,ink,.74f*light);
     shape(art::Needle,x,y,aperture,2.f+2.f*discharge,Paper,.94f*light);
 }
@@ -2367,18 +2402,20 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
             }
         }
     } else {
-        const auto rays=[&](const VolleyRays& bank,float inner) {
+        const auto rays=[&](const VolleyRays& bank,bool echoBank,float inner) {
+            if (bank.count==0) return;
             const float near=inner+3*(1-u);
             const float far=inner+5+(boss?.12f*bank.speed:warden?19.f:9.f)*u;
             const int tint=e.relayId?pigment:bulletInk(bank.kind);
             for(int ray=0;ray<bank.count;++ray) {
-                const float a=bank.angleAt(ray);
-                const float dx=std::cos(a),dy=std::sin(a);
-                line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,tint,glow);
+                const auto path=tell.rayPath(e.pos,echoBank,ray);
+                const auto start=path.pointAt(near/bank.speed);
+                const auto end=path.pointAt(far/bank.speed);
+                line(start.x,start.y,end.x,end.y,1.2f,tint,glow);
             }
         };
-        rays(tell.primary(),boss?43.f:warden?25.f:13.f);
-        rays(tell.echo,boss?28.f:warden?25.f:20.f);
+        rays(tell.primary(),false,tell.mountSector?12.f:boss?43.f:warden?25.f:13.f);
+        rays(tell.echo,true,tell.mountSector?12.f:boss?28.f:warden?25.f:20.f);
     }
     if(!boss && !warden) {
         shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);

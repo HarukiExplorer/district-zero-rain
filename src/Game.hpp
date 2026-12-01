@@ -135,6 +135,8 @@ struct AttackTell {
     EncounterCurtain curtain{};
     UltimateCrossfire crossfire{};
     VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
+    int mountSector{}, mountBeat{};
+    BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
     bool curtainFiresAt(float x) const {
@@ -229,6 +231,19 @@ struct WreckImpact {
     TideValve valve{};
 };
 
+enum class FunnelMode { Launching, Patrolling, Charging, Rebuilding };
+struct RelayFunnel {
+    static constexpr float Radius = 13.f;
+    Vec2 pos{}, target{};
+    FunnelMode mode{FunnelMode::Launching};
+    int hp{}, maxHp{}, rays{};
+    float timer{}, duration{}, flash{};
+    bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
+    float rayAngle(int ray) const {
+        return std::atan2(target.y-pos.y,target.x-pos.x)+(ray-(rays-1)*.5f)*.16f;
+    }
+};
+
 struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
@@ -243,6 +258,7 @@ struct Enemy {
     std::uint32_t relayId{};  // Only road relays tag their fire. Zero belongs to ordinary rounds.
     TideValve tideValve{};
     bool techniqueActive{};   // Latched from half HP until this bar breaks.
+    std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
 };
 
 struct EnemyBullet {
@@ -373,6 +389,8 @@ private:
     void spawnFormation();
     void updateTidePrimer(float previous, float dt);
     void moveEnemies(float dt);
+    void moveFunnels(Enemy& guardian, float dt);
+    void damageFunnel(RelayFunnel& funnel, int damage);
     AttackTell planVolley(const Enemy& enemy, float duration);
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
