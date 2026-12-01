@@ -201,6 +201,14 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
     }
 }
 
+inline Vec2 SignaturePlan::refugePoint(int beat) const {
+    if (kind != BossSignature::Interference) return readPoint(beat);
+    // Both carriers are still in flight when the second warning appears.
+    // Their open lanes overlap here for the full passage of both combs.
+    const auto first = readPoint(0), second = readPoint(1);
+    return {std::midpoint(first.x,second.x),first.y};
+}
+
 inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
     using namespace scoreGeometry;
     const float forward = focus.y >= height*.5f ? 1.f : -1.f;

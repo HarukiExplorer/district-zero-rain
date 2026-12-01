@@ -1794,10 +1794,11 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
     const Vec2 node=plan.anchor(beat);
     // A short split marker at the pilot's altitude is reserved for the actual
     // opening. Keep it hollow so it can never obscure the ship or a live round.
+    const auto currentRefuge=plan.refugePoint(beat);
     for (int i=beat;i<std::min(beat+2,plan.beats);++i) {
-        const auto gap=plan.readPoint(i);
+        const auto gap=plan.refugePoint(i);
         const bool current=i==beat;
-        if (!current && std::hypot(gap.x-plan.readPoint(beat).x,gap.y-plan.readPoint(beat).y)<20.f) continue;
+        if (!current && std::hypot(gap.x-currentRefuge.x,gap.y-currentRefuge.y)<20.f) continue;
         for (int side:{-1,1}) {
             const float x=gap.x+side*(current?10.f:8.f), y=gap.y;
             line(x,y-4,x,y+4,1.6f,Teal,current?alpha:alpha*.40f);

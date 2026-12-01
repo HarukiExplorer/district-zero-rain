@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace neon {
 
@@ -54,6 +55,7 @@ struct SignaturePlan {
 
     int authoredBeats() const;
     Vec2 readPoint(int beat) const;
+    Vec2 refugePoint(int beat) const;
     float scoreDelay(int beat) const;
     Vec2 scoreAnchor(int beat) const;
     int scoreCount(int beat) const;

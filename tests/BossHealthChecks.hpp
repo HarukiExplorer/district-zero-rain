@@ -3,6 +3,7 @@
 #include "BossHealthBar.hpp"
 #include "DistrictBosses.hpp"
 #include <algorithm>
+#include <array>
 #include <stdexcept>
 
 namespace neon::boss_health_tests {

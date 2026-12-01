@@ -58,7 +58,7 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 From Spire Network onward, each guardian can change the shape of the fight mid-bar.
 
-- **Saku** sends two diagonal combs through a shared opening. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
+- **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
 - **Tomoe** opens fountains beneath you. Watch for the falling shots after the jets crest. When the whirlpool forms, move toward the missing arm before its spinning tips release shots in straight lines.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch remains open. Her printing attack lays down dormant type, then lights and releases it in rows. On the last bar she adds a vertical stroke.
 

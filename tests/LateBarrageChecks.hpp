@@ -86,11 +86,12 @@ inline void fly(const SignaturePlan& plan) {
     for (int beat=0;beat<plan.beats;++beat)
         for (int ray=0;ray<plan.count(beat);++ray) pattern.push_back({plan.path(beat,ray),warning+plan.delay(beat)});
     Vec2 pilot=plan.focus;
-    Vec2 goal=plan.readPoint(plan.beats-1);
-    if (plan.kind==BossSignature::Interference)
-        goal.x=(plan.readPoint(0).x+goal.x)*.5f;
+    int visibleBeat=0;
+    Vec2 goal=plan.refugePoint(visibleBeat);
     for (int frame=0;frame<219;++frame) {
         const float time=frame*dt;
+        if (visibleBeat+1<plan.beats && time>=warning+plan.delay(visibleBeat))
+            goal=plan.refugePoint(++visibleBeat);
         const Vec2 previous=pilot;
         const float left=distance(goal,pilot);
         if (time>=.25f && left>0.f) {
