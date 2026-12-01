@@ -554,6 +554,8 @@ struct Presentation::Impl {
     void techniqueWarning(const Game& game,const Enemy& enemy);
     void bossCutIn(const Game& game,float x,float y,float width);
     void wreck(const Game& game);
+    void rupturePlume(int sector,Vec2 port,int side,float age);
+    void wreckBurst(int sector,Vec2 core,float age);
     void event(const Event& e);
     void render(const Game& game,float dt,int best,bool muted);
 };
@@ -3329,82 +3331,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
     wrapped(firstCharacters(bark.text,shown),x+12,y+42,w-28,16,20,a);
 }
 
-void Presentation::Impl::wreck(const Game& g) {
-    if(g.finale<=0) return;
-    // Outer armor, swept wings, relay dishes, pump nacelles and the Sentinel's crown.
-    struct Breakup { float seam, portX, portY, lateralSpeed, lift, spin; };
-    static constexpr std::array<Breakup,FinalSector> rigs{{
-        {.335f,.32f, .04f, 42.f, 10.f, .57f}, {.315f,.35f,-.02f, 78.f,-33.f,1.18f},
-        {.330f,.33f,-.04f, 48.f,-17.f,1.46f}, {.340f,.28f, .07f, 35.f, 16.f, .48f},
-        {.355f,.31f,-.08f, 86.f,-24.f, .88f}
-    }};
-    const auto& rig=rigs[g.sector-1];
-    const float t=BossFinale-g.finale;
-    const bool sentinel=g.sector==FinalSector;
-    const int accent=bossFor(g.sector).accent;
-    const float drift=std::max(0.f,t-.28f);
-    const float x=g.wreck.x,y=g.wreck.y+5.f*drift*drift;
-    const Image hull=bossArtwork(EnemyKind::Boss,g.sector);
-    const int sourceW=hull.area.right-hull.area.left,sourceH=hull.area.bottom-hull.area.top;
-    const float hullW=sentinel?163.f:143.f+g.sector*5.f;
-    const float scale=std::min(hullW/sourceW,(sentinel?115.f:hullW)/sourceH);
-    const float w=scale*sourceW,h=scale*sourceH;
-    const float coreTime=t-BossCoreBurstTime;
-    // The first frame is the same intact silhouette. Break along the craft's actual hull seams.
-    const int cut=static_cast<int>(sourceW*rig.seam);
-    const std::array<int,4> edges{0,cut,sourceW-cut,sourceW};
-    for(int i=0;i<3;++i) {
-        const int side=i-1;
-        const float age=std::max(0.f,side==0?coreTime:t-BossRuptureTime-(side>0?.44f:0.f));
-        Image part=hull;
-        part.area.left=hull.area.left+edges[i];
-        part.area.right=hull.area.left+edges[i+1];
-        const float centre=(edges[i]+edges[i+1]-sourceW)*.5f*scale;
-        const float px=x+centre+side*age*rig.lateralSpeed;
-        const float py=y+age*(rig.lift+27.f*age);
-        const float fade=side==0?1.f-ease(age/.19f):1.f-ease((age-.34f)/1.24f);
-        image(part,px,py,(edges[i+1]-edges[i])*scale,h,0xc2c8cb,fade,side*rig.spin*age);
-    }
-
-    const float trip=1.f-ease(t/.17f);
-    shape(art::Needle,x,y,58.f,2.6f,Paper,trip);
-    const float charge=ease((t-1.44f)/.72f)*(1.f-ease(coreTime/.12f));
-    shape(art::Halo,x,y,23.f+65.f*charge,17.f+50.f*charge,accent,.78f*charge);
-
-    // Ruptures walk from the outer modules into the core; sparks inherit each mounting position.
-    for(int i=0;i<3;++i) {
-        const float age=t-BossRuptureTime-i*.44f;
-        if(age<0.f || age>=.72f) continue;
-        const int side=i==0?-1:i==1?1:0;
-        const float px=x+side*rig.portX*w,py=y+(side?rig.portY:-.14f)*h;
-        const float fade=1.f-ease(age/.72f);
-        const float flare=1.f-ease(age/.21f);
-        shape(art::Halo,px,py,29.f+80.f*age,24.f+58.f*age,accent,fade*.83f);
-        shape(art::Needle,px,py,36.f*flare,3.f,Paper,flare);
-        for(int j=0;j<9;++j) {
-            const float a=j*2.39996f+i+g.sector*.41f, speed=33.f+(j%4)*19.f;
-            const float dx=std::cos(a),dy=std::sin(a);
-            const float sx=px+dx*speed*age,sy=py+dy*speed*age+age*age*35.f;
-            line(sx,sy,sx-dx*(2.f+6.f*fade),sy-dy*(2.f+6.f*fade),1.5f,j%3?accent:Paper,fade);
-        }
-    }
-    if(coreTime>=0.f) {
-        const float u=std::clamp(coreTime/(BossFinale-BossCoreBurstTime),0.f,1.f);
-        const float fade=1.f-ease(u);
-        const float shock=(sentinel?530.f:370.f)*std::sin(u*Pi*.5f);
-        const float core=1.f-ease(coreTime/.31f);
-        shape(art::Halo,x,y,97.f+shock*.78f,72.f+shock*.55f,accent,fade*.86f);
-        shape(art::Halo,x,y,89.f*core,63.f*core,Paper,core);
-        shape(art::Ring,x,y,12.f+shock,8.f+shock*.67f,accent,fade*.84f);
-        shape(art::Ring,x,y,7.f+shock*.72f,5.f+shock*.46f,Paper,fade*fade*.63f);
-        for(int i=0;i<(sentinel?21:14);++i) {
-            const float a=i*2.39996f+g.sector*.51f, dx=std::cos(a),dy=std::sin(a);
-            const float r=(68.f+19.f*(i%6))*u;
-            const float px=x+dx*r, py=y+dy*r*.75f+38.f*u*u;
-            shape(art::Gem,px,py,2.f+3.f*fade,5.f+7.f*fade,i%4?accent:Paper,fade,a+u*4.f);
-        }
-    }
-}
+#include "GuardianWreckVisuals.inl"
 
 void Presentation::Impl::modal(const Game& g,int best) {
     const bool victory=g.screen==Screen::Victory;
