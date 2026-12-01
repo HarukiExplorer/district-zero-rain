@@ -36,6 +36,8 @@ inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's w
 inline constexpr float BossPhaseBreak = 1.65f; // Shield time between two health bars.
 inline constexpr float BossRuptureTime = .64f;   // Elapsed time from the fatal hit.
 inline constexpr float BossCoreBurstTime = 2.16f;
+// Score for bringing down a district guardian on the way to the cathedral.
+inline constexpr int districtClearBonus(int sector) { return 1200 * sector; }
 inline constexpr float BossIntroDuration = 1.30f; // From closing the radio to restoring control.
 
 class BossIntro {

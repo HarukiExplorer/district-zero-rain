@@ -1889,7 +1889,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
         powerItems.clear();
         player.resetGrazeChain();
         if (!practice)
-            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : 1200 * sector;
+            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector);
         finale = BossFinale;
         wreck = e.pos;
         player.invulnerable = std::max(player.invulnerable, BossFinale);
