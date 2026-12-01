@@ -48,17 +48,17 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ### Reading the Guardians
 
-Watch the centre mark on the guardian's HP bar. At half health, ordinary rounds clear and the name of that bar's signature appears. There are 20 named techniques. Each new bar starts full, with a more intense ordinary pattern.
+Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the name of that bar's signature appears. The district guardians have 23 named techniques and the midbosses have 15. Each new bar starts full, with a more intense ordinary pattern.
 
 | Pilot | What to watch for |
 | --- | --- |
-| Hasegawa · Hound | The first crossing bell marks a single track. Step off it sideways. On the next call, a second barrier drops on the neighboring track a beat after the first. |
-| Tsubame · Raven | The first bar sends feathers down a curve from one wing. On the second, the wings cross overhead and straighten into two diving banks. Find the notch between them and hold through the return dive. |
+| Hasegawa · Hound | Step sideways off the lit track at the first bell. On the second bar, move vertically between the arms closing from both sides. On the third, read the diagonal lines as the points switch tracks. |
+| Tsubame · Raven | The first bar sends feathers down a curve from one wing. On the second, the wings cross overhead and straighten into two diving banks. On the last bar, feathers peel outward from root to tip. Watch the turn and take the notch between the wings. |
 | Saku · Reverb | Three relay stations answer in turn. Each ring has a break you can fly through. When the first bar's signal repeats, it steps across the field. Move with it. |
 | Tomoe · Undertow | Watermarks light up on the bank. Move up or down between the marks as shots sweep across the screen, then read the height of the returning surge on the opposite bank. |
 | Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. When the first bar's call repeats, watch for the seal that blooms in their wake. |
 
-Saku has four bars at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
+Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
 
 - **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
 - On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.
@@ -78,7 +78,7 @@ Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends fewer ships 
 
 On Ultimate, two Blockade Wardens patrol each district. Watch for white armor with red bands. When the twin guns light up, slip through the middle of the pincer and get ready for a fan of shots from the flank. Destroying a Warden earns 650 points and a power-up.
 
-You meet two pilots in each district. In the Old Quarter, Anzu calls first from her inspection craft, Clipper. Slip between its closing fans of bullets and force her to withdraw. You can then catch up with the train before facing Hasegawa, who guards the crossing at the edge of the district.
+Each district's midboss carries three short HP bars. In the Old Quarter, Anzu calls first from her ticket-inspection craft, Clipper. Fly through her three techniques to force her to withdraw, then catch up with the train. You can revisit each technique in training once you have seen it fire. Hasegawa guards the crossing at the edge of the district.
 
 ![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)
 
