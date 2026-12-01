@@ -48,20 +48,20 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ### Reading the Guardians
 
-Watch the centre mark on the guardian's HP bar. At half health, ordinary rounds clear and the guardian gives the first warning for that bar's signature attack. Each new bar starts full, with a more intense ordinary pattern.
+Watch the centre mark on the guardian's HP bar. At half health, ordinary rounds clear and the name of that bar's signature appears. There are 20 named techniques. Each new bar starts full, with a more intense ordinary pattern.
 
 | Pilot | What to watch for |
 | --- | --- |
 | Hasegawa · Hound | The first crossing bell marks a single track. Step off it sideways. On the next call, a second barrier drops on the neighboring track a beat after the first. |
-| Tsubame · Raven | On the first bar, one wing sends feathers down a lit curve. On the second bar the opposite wing answers a beat later. Watch that wing as you slip past the first dive. |
-| Saku · Reverb | Three relay stations answer in turn. Each ring has a break you can fly through. When the rings return on a later bar, move with the signal as it steps across the field. |
+| Tsubame · Raven | The first bar sends feathers down a curve from one wing. On the second, the wings cross overhead and straighten into two diving banks. Find the notch between them and hold through the return dive. |
+| Saku · Reverb | Three relay stations answer in turn. Each ring has a break you can fly through. When the first bar's signal repeats, it steps across the field. Move with it. |
 | Tomoe · Undertow | Watermarks light up on the bank. Move up or down between the marks as shots sweep across the screen, then read the height of the returning surge on the opposite bank. |
-| Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. When those strokes return on a later bar, watch for the seal that blooms in their wake. |
+| Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. When the first bar's call repeats, watch for the seal that blooms in their wake. |
 
 Saku has four bars at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
 
 - **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
-- On the approach to **Tomoe**, a single outlet lights and sends a jet up, over its crest and back down. Watch for that same arc in her fight. When the last drop lands, a valve on one side of her hull opens and glows gold for about two seconds. Shots into it deal triple hull damage. You can also stay wide and line up for the whirlpool that follows.
+- On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch stays open. Her printing attack lays down dormant type, then lights and releases it in rows. Watch the columns as you clear the horizontal lines. The last stroke runs vertically.
 
 ![Nagi lining up a shot on the glowing valve on Tomoe's right-hand side of the screen](media/Tideworks-Valve.jpg)

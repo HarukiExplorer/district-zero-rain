@@ -12,7 +12,7 @@
 namespace neon::art {
 
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
-constexpr int SignaturePalettes = static_cast<int>(BossSignature::Coda) + 1;
+constexpr int SignaturePalettes = static_cast<int>(BossSignature::ValveWake) + 1;
 constexpr int ProjectilePalettes = SignaturePalettes + 2; // The last two columns carry the relay markings.
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim,
@@ -37,8 +37,11 @@ constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
     constexpr std::array<unsigned,SignaturePalettes> signatures{
         0,0xff9257,0xffcb76,0xd0a4ff,0xffb571,0xff79b2,
         0xa9a1ff,0xff93dd,0x8bd2fa,0x9de6bb,0xffa759,0xff827d,
-        0xca98ff,0xffa6cf,0x83c7ff,0xffbc78,0xffce99,0xe9a9ff,0xffa8c6,0xff765d,0xffcf75
+        0xca98ff,0xffa6cf,0x83c7ff,0xffbc78,0xffce99,0xe9a9ff,0xffa8c6,0xff765d,0xffcf75,
+        0xffb966,0x9cddff
     };
+    if(signature==BossSignature::ScissorDive && kind==BulletKind::Needle) return 0xff776c;
+    if(signature==BossSignature::ValveWake && kind==BulletKind::Diamond) return 0x91f0cd;
     if (signature != BossSignature::None) return signatures[static_cast<int>(signature)];
     return kind == BulletKind::Orb ? 0xff5398 : kind == BulletKind::Diamond ? 0xffa144 : 0xeb89ff;
 }
@@ -93,7 +96,7 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
             paint = mixRgb(paint,0x571f41,.58f);
         else if ((signature == BossSignature::Doppler || signature == BossSignature::PhaseKey) && std::abs(y+.39f)<.09f)
             paint = 0xf9deff;
-        else if ((signature == BossSignature::Siphon || signature == BossSignature::Breakwater) && std::abs(y-.43f+.44f*ax)<.11f)
+        else if ((signature == BossSignature::Siphon || signature == BossSignature::Breakwater || signature == BossSignature::ValveWake) && std::abs(y-.43f+.44f*ax)<.11f)
             paint = 0xf1fdff;
         else if ((signature == BossSignature::Quire || signature == BossSignature::Rubric || signature == BossSignature::Coda) &&
                  std::abs(y+.52f-.42f*x)<.12f)

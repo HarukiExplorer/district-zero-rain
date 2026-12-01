@@ -1,16 +1,8 @@
 #pragma once
 
-#include "DistrictBosses.hpp"
-#include "GuardianScore.hpp"
 #include "TechniqueNames.hpp"
 
 namespace neon {
-
-inline constexpr std::string_view phaseTitle(int sector, int phase) {
-    if (sector < 1 || sector > int(districtBosses.size()) || phase < 1 || phase > bossFor(sector).phases)
-        return {};
-    return techniqueName(guardianTechnique(sector,phase,0),phase == 1 ? 1 : 2);
-}
 
 struct PhaseSeal {
     int taken{}, attempted{};

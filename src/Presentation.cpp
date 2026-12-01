@@ -127,6 +127,7 @@ struct FlightEffect {
     unsigned seed;
     int value;
     std::uint32_t relayId;
+    int bossPhase;
 };
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
@@ -765,7 +766,9 @@ void Presentation::Impl::practiceSelect(const Game& g) {
             rect(b.x,b.y,b.width,b.height,hot||selected?0x19333b:Ink,.94f);
             stroke(b.x,b.y,b.width,b.height,hot||selected?district.accent:Ice,hot||selected?.83f:.3f);
             if(selected) rect(b.x,b.y,4,b.height,district.accent);
-            text(take.name(),b.x+17,b.y+32,22,Paper);
+            const auto part=take.part();
+            text(take.name(),b.x+17,b.y+(part.empty()?32.f:25.f),22,Paper);
+            if(!part.empty()) text(part,b.x+18,b.y+43,13,Ice);
             text(std::string(district.name)+"  P"+digits(take.phase),b.x+b.width-14,b.y+21,15,Ice,Type::Japanese,1);
             text(std::string(difficultyName(take.difficulty))+"  /  "+std::string(pilotInfo(take.pilot).name),
                  b.x+b.width-14,b.y+42,14,district.accent,Type::Japanese,1);
@@ -774,6 +777,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
             const auto& take=g.journal[g.techniqueAt(previewRow)];
             cover(backgrounds[take.sector-1],600,190,607,324,.5f,.5f);
             text(take.name(),600,573,40,Paper,Type::Display);
+            if(!take.part().empty()) text(take.part(),601,602,18,Ice);
         }
         const auto pageButton=[&](MenuButton b,MenuCommand command,std::string_view label) {
             rect(b.x,b.y,b.width,b.height,Ink,.9f);
@@ -1313,7 +1317,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::RelayCut: duration=1.06f; break;
     case EventKind::RelaySpark: duration=.30f; break;
     case EventKind::PhaseDecoded: duration=1.42f; break;
-    case EventKind::TechniqueShift: duration=.46f; break;
+    case EventKind::TechniqueShift: duration=.64f; break;
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
     case EventKind::PowerMaxBonus: duration=.22f; break;
     case EventKind::Bomb: kick(.20f,2.8f); return;
@@ -1325,7 +1329,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); break;
     default: return;
     }
-    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId});
+    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase});
 }
 
 void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity) {
@@ -1613,8 +1617,12 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
             feed(-34.f*hand,9.f,tint,charge);
             for (int side:{-1,1})
                 shape(art::Gem,x+side*22,y-9,5,12,Paper,.74f*light,side*.35f);
+        } else if (plan.kind==BossSignature::ScissorDive) {
+            feed(-34.f*hand,9.f,art::projectileInk(BulletKind::Needle,plan.kind),charge);
+            for(int wing:{-1,1})
+                line(x+wing*40,y+14,x+wing*21,y+3,2.f,wing>0?tint:art::projectileInk(BulletKind::Needle,plan.kind),light);
         } else if (plan.kind==BossSignature::Spillway || plan.kind==BossSignature::Maelstrom ||
-                   plan.kind==BossSignature::Siphon || plan.kind==BossSignature::Breakwater) {
+                   plan.kind==BossSignature::Siphon || plan.kind==BossSignature::Breakwater || plan.kind==BossSignature::ValveWake) {
             rotor(17.f+2.f*light,hand*charge*Pi*.6f,tint,3);
             line(x-10.f,y+10,x+10.f,y+10,1.5f,tint,.7f*light);
         } else if (plan.kind==BossSignature::RoseWindow || plan.kind==BossSignature::Palimpsest || plan.kind>=BossSignature::Quire) {
@@ -1759,7 +1767,7 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
             // A narrow second-phase notch is only a few pixels wide at the tower.
             // Repeat its centre at the pilot's altitude; the next station's twin
             // ticks reveal which way to walk before the return signal arrives.
-            if (active || plan.phase>1) {
+            if (active || plan.advancedResponse()) {
                 const auto quiet=plan.echoTarget(i);
                 const float nx=-std::sin(heading),ny=std::cos(heading);
                 for (int side:{-1,1})
@@ -1846,6 +1854,7 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
     case BossSignature::Siphon: case BossSignature::Breakwater:
     case BossSignature::Quire: case BossSignature::Pendulum:
     case BossSignature::Oculus: case BossSignature::Rubric: case BossSignature::Coda:
+    case BossSignature::ScissorDive: case BossSignature::ValveWake:
         lateGuide(plan,beat,charge);
         break;
     default: break;
@@ -2067,6 +2076,21 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
         }
         break;
     }
+    case BossSignature::ScissorDive: case BossSignature::ValveWake: {
+        // The two launch banks exchange colours on the return stroke. Trace the outer
+        // and central members of each fan through the bend and onto their final course.
+        for(int bank=0;bank<2;++bank) {
+            for(int i:{bank,(count/4)*2+bank,count-2+bank}) {
+                const auto p=plan.path(beat,i);
+                const int ink=art::projectileInk(p.kind,plan.kind);
+                guideTrace(p,0.f,p.curveTime+.42f,13,ink,.75f*alpha);
+                guideArrow(p,p.curveTime*(.62f+.30f*charge),ink,alpha);
+                const auto exit=p.pointAt(p.curveTime+.24f);
+                if(i==bank) shape(art::Rim,exit.x,exit.y,7,7,ink,.76f*alpha);
+            }
+        }
+        break;
+    }
     default: break;
     }
 }
@@ -2112,7 +2136,7 @@ void Presentation::Impl::signatureFlash(const SignaturePlan& plan,int beat,float
         for (int i=0;i<samples;++i) {
             const auto p=plan.path(beat,i*(count-1)/(samples-1));
             const auto a=p.origin,b=p.pointAt(.015f+.075f*(1.f-light));
-            line(a.x,a.y,b.x,b.y,1.7f,tint,.78f*light);
+            line(a.x,a.y,b.x,b.y,1.7f,art::projectileInk(p.kind,plan.kind),.78f*light);
         }
     } else {
         shape(art::Halo,port.x,port.y,2*r,1.4f*r,tint,.68f*light);
@@ -2895,6 +2919,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const float bar=std::min(396.f,width-24.f),left=middle-bar*.5f;
         rect(left,9,bar,27,Ink,.84f);
         text(take.name(),left+9,28,17,Paper);
+        if(!take.part().empty() && bar>=300.f) text(take.part(),left+bar*.53f,27,13,Ice,Type::Japanese,.5f);
         if(g.drillResetIn>0.f)
             text(g.player.lives<3?"再挑戦":g.player.bombs<3?"通過":"回避成功",left+bar-8,27,16,g.player.lives<3?Red:Teal,Type::Japanese,1);
         else code("P"+digits(take.phase)+"   LOOP",left+bar-8,27,13,Teal,1);
@@ -2910,22 +2935,25 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if(gauge.opacity>0.f) {
             const auto first=quads.size();
             rect(left,9,bar,midboss?27.f:31.f,Ink,.82f);
-            text(contact.name,left+7,24,14,Paper);
+            if(midboss || bar>=295.f) text(contact.name,left+7,24,14,Paper);
             if(midboss && bar>=296.f) code(contact.callsign,left+99,23,11,Ice);
             if(midboss) text(contact.pilotName,left+bar-7,24,13,contact.accent,Type::Japanese,1.f);
             else {
                 const bool technique=gauge.phase!=g.bossPhase || g.finale>0.f ||
                                      (boss!=g.enemies.end() && boss->techniqueActive);
-                if(bar>=219.f && award==effects.end()) {
+                if(bar>=146.f && award==effects.end()) {
                     std::string label=technique?"技":"通常弾幕";
-                    if(technique && bar>=295.f) {
-                        const auto& score=boss!=g.enemies.end() && boss->tell.signature.kind!=BossSignature::None ?
-                                          boss->tell.signature : g.bossDischarge.attack.signature;
-                        const auto name=score.kind!=BossSignature::None && score.phase==gauge.phase ?
-                                        techniqueName(score.kind,score.beats) : phaseTitle(sector,gauge.phase);
-                        label+="　"; label+=name;
+                    if(technique) { label+="　"; label+=phaseTitle(sector,gauge.phase); }
+                    const float cx=bar>=295.f ? left+bar*.53f : left+(bar-54)*.5f;
+                    const auto shift=std::find_if(effects.rbegin(),effects.rend(),[&](const FlightEffect& e){
+                        return e.type==EventKind::TechniqueShift && e.bossPhase==gauge.phase;
+                    });
+                    const float onset=technique && shift!=effects.rend() ? 1.f-shift->age/shift->duration : 0.f;
+                    if(onset>0.f) {
+                        const float span=std::min(54.f,(bar-62.f)*.42f)*ease((1.f-onset)*6.f);
+                        rect(cx-span,25,span*2,1.4f,contact.accent,onset);
                     }
-                    text(label,left+bar*.53f,23,13,technique?contact.accent:Ice,Type::Japanese,.5f);
+                    text(label,cx,23,13,onset>.45f?Paper:technique?contact.accent:Ice,Type::Japanese,.5f);
                 }
                 const bool whole=gauge.phase==g.bossPhase && g.finale<=0.f ? g.phaseSeal.eligible : award!=effects.end();
                 sealMark(left+bar-51,18.5f,5.2f,whole,ArcBlue);
@@ -2956,9 +2984,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         }
         if(!midboss && award!=effects.end()) {
             const float alpha=ease(award->age/.10f)*ease((award->duration-award->age)/.22f);
-            const float cx=left+bar*.60f;
-            if(gauge.opacity<1.f) rect(cx-51,9,102,18,Ink,.75f*alpha*(1.f-gauge.opacity));
-            text("解読  +"+digits(award->value),cx,23,13,ArcBlue,Type::Japanese,.5f,alpha);
+            const float cx=bar>=295.f ? left+bar*.53f : left+(bar-54)*.5f;
+            if(gauge.opacity<1.f) rect(cx-70,9,140,18,Ink,.75f*alpha*(1.f-gauge.opacity));
+            const std::string result=std::string(phaseTitle(sector,award->bossPhase))+"  +"+digits(award->value);
+            text(result,cx,23,12,ArcBlue,Type::Japanese,.5f,alpha);
         }
     }
     if(visibility>0.f) {

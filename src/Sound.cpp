@@ -121,6 +121,8 @@ GuardianSound guardianSound(const Event& event) {
     case Oculus:       return {RoseGlass, event.beat == 0 ? EchoQuery : BossSpiral};
     case Rubric:       return {RegisterSeal, event.beat % 2 == 0 ? RailDischarge : FanRack};
     case Coda:         return {RoseGlass, event.beat == 0 ? FanRack : event.beat == 1 ? EchoLink2 : FanCenter};
+    case ScissorDive:  return {WireTension, event.beat == 0 ? RavenWingbanks : FanWings};
+    case ValveWake:    return {ValveIntake, event.beat == 0 ? PressureReversal : TidePressure};
     default:           return GuardianSounds[event.value-1];
     }
 }

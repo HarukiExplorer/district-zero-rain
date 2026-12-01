@@ -2,6 +2,7 @@
 
 #include "BossBarrage.hpp"
 #include "DistrictBosses.hpp"
+#include "GuardianScore.hpp"
 #include "Pilots.hpp"
 #include "TechniqueNames.hpp"
 #include <algorithm>
@@ -18,27 +19,37 @@ struct TechniqueTake {
     Pilot pilot{};
     int sector{}, phase{}, beats{}, side{}, volley{}, power{};
     float focusX{}, focusY{}, playerX{}, playerY{}, bossY{}, drift{}, warning{};
+    bool legacy{}; // A v1 take preserves its original single-pattern title and replay.
 
     bool operator==(const TechniqueTake&) const = default;
     bool sameExercise(const TechniqueTake& b) const {
-        return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats;
+        return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
+               legacy==b.legacy && score().reprise==b.score().reprise;
     }
-    SignaturePlan plan(float width,float height) const {
+    SignaturePlan score() const {
         SignaturePlan p{};
         p.kind=kind; p.difficulty=difficulty; p.phase=phase; p.beats=beats; p.side=side;
+        p.legacyRecording=legacy;
+        if(!legacy) p.setReprise(volley);
+        return p;
+    }
+    SignaturePlan plan(float width,float height) const {
+        auto p=score();
         p.width=width; p.height=height; p.focus={focusX*width,focusY};
         return p;
     }
     std::string_view name() const {
-        return techniqueName(kind,beats);
+        return legacy ? techniqueName(kind,beats) : phaseTitle(sector,phase);
     }
+    std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
         return id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&
                difficultyIndex(difficulty)<allDifficulties.size() && static_cast<unsigned>(pilot)<pilots.size() &&
-               phase>=1 && phase<=bossFor(sector).phases && (beats==plan(480.f,640.f).authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
+               phase>=1 && phase<=bossFor(sector).phases && (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
                (side==1 || side==-1) &&
-               volley>=0 && volley<1000000 && power>=1 && power<=4 &&
+               volley>=0 && volley<1000000 && (legacy || guardianTechnique(sector,phase,volley)==kind) &&
+               power>=1 && power<=4 &&
                focusX>=0.f && focusX<=1.f && playerX>=0.f && playerX<=1.f &&
                focusY>=0.f && focusY<=640.f && playerY>=0.f && playerY<=640.f &&
                bossY>=0.f && bossY<=640.f && std::isfinite(drift) && warning>=.3f && warning<=3.f;
