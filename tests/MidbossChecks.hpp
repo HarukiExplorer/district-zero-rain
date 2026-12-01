@@ -74,6 +74,8 @@ inline void check() {
         game.pilot = static_cast<Pilot>((sector - 1) % pilots.size());
         game.sectorTime = MidbossTime - tick * .5f;
         const bool signalStage = sector == 2 || sector == 4;
+        for (auto kind : {PickupKind::Power, PickupKind::Bomb, PickupKind::Score})
+            game.pickups.push_back({.pos=game.player.pos, .kind=kind});
         if (signalStage) {
             game.signal.kind = sector == 2 ? SignalKind::Carriage : SignalKind::Sluice;
             game.signal.pos = game.player.pos;
@@ -82,6 +84,7 @@ inline void check() {
         }
         game.update(tick, {});
         require(game.screen == Screen::Dialogue && game.midbossActive() && game.scene() == midbossScene(sector) &&
+                game.pickups.empty() && game.player.power == 1 && game.player.score == 0 &&
                 game.enemies.size() == 1 && game.enemies.front().kind == EnemyKind::Midboss &&
                 game.enemies.front().hp == midbossFor(sector).phaseHp(1) && music::selectedTrack(game) == music::StageTracks[sector-1],
                 "The mid-stage radio did not connect the district's interception craft");
@@ -136,7 +139,8 @@ inline void check() {
         });
         require(yielded == 1 && game.midbossCleared() && !game.midbossActive() && !game.epilogue &&
                 !game.enemies.empty() && game.enemies.front().retreat && game.enemies.front().hp == 0 &&
-                game.finale == 0 && game.bossPhase == 0 && game.sector == sector && !game.powerItems.empty(),
+                game.finale == 0 && game.bossPhase == 0 && game.sector == sector && game.pickups.size() == 2 &&
+                game.pickups[0].kind == PickupKind::Power && game.pickups[1].kind == PickupKind::Bomb,
                 "Disabling the interceptor did not return the pilot to the district");
         for (int n = 0; n < 120; ++n) game.update(tick, {});
         require(game.screen == Screen::Playing && game.scene() == sector && game.sectorTime > MidbossTime + 1.9f &&

@@ -185,6 +185,15 @@ void checkStoryBranches() {
     for (std::size_t i = 0; i < routes.size(); ++i) {
         const auto ending = endingFor(routes[i]);
         require(!ending.title.empty() && !ending.first.empty() && !ending.second.empty(), "A route lost part of its ending");
+        for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
+            const auto lines = dialogueFor(EpilogueScene, routes[i]);
+            for (int n = 0; n < static_cast<int>(lines.size()); ++n) {
+                const auto voice = pilotDialogueLine(EpilogueScene, routes[i], pilot, n).speaker;
+                const auto cast = dialogueCast(EpilogueScene, routes[i], pilot, n);
+                require(!cast.opponent && speakerName(cast.protagonist) == pilotInfo(pilot).name &&
+                        (voice == cast.protagonist || voice == cast.ally), "Closing call put crew on the enemy channel");
+            }
+        }
         for (int sector = 1; sector <= FinalSector; ++sector) {
             for (const auto scene : {midbossScene(sector), sector}) {
                 const bool mid = scene != sector;
@@ -204,6 +213,10 @@ void checkStoryBranches() {
                             "The pilot at the controls did not answer the opposing pilot");
                     for (int n = 0; n < static_cast<int>(lines.size()); ++n) {
                         const auto actual = pilotDialogueLine(scene, routes[i], pilot, n);
+                        const auto cast = dialogueCast(scene, routes[i], pilot, n);
+                        require(speakerName(cast.protagonist) == pilotInfo(pilot).name && cast.opponent == first.speaker &&
+                                (actual.speaker == cast.protagonist || actual.speaker == cast.ally || actual.speaker == cast.opponent),
+                                "A caller displaced the selected pilot or the opposing craft's pilot");
                         require(!actual.text.empty() && !speakerName(actual.speaker).empty(), "Blank radio channel");
                         if (bossSpeakerSector(actual.speaker) || midbossSpeakerSector(actual.speaker))
                             require(actual.speaker == first.speaker, "Radio connected a different enemy pilot");
@@ -630,7 +643,7 @@ void placeNearMiss(Game& game) {
     game.bullets.push_back({{game.player.pos.x + 14.0f, game.player.pos.y}, {}, BulletKind::Orb, 3.0f});
 }
 
-void checkPowerDrops() {
+void checkItemDrops() {
     Game game = collisionFixture();
     const Vec2 origin{100.f, 100.f};
     auto target = [&](EnemyKind kind) {
@@ -642,52 +655,72 @@ void checkPowerDrops() {
         enemy.shotTimer = 5.f;
         game.enemies.push_back(enemy);
     };
+    const auto dropped = [&](PickupKind kind) {
+        return std::count_if(game.pickups.begin(), game.pickups.end(), [=](const Pickup& p) { return p.kind == kind; });
+    };
     for (int kill = 1; kill <= 5; ++kill) {
         target(EnemyKind::Scout);
         game.shots.push_back({origin, {}});
         game.update(Tick, {});
-        require(game.enemies.empty() && game.powerItems.size() == (kill < 5 ? 1u : 2u),
-                "Scout drop cadence changed or a kill produced duplicate cores");
+        require(game.enemies.empty() && dropped(PickupKind::Power) == (kill < 5 ? 1 : 2) &&
+                dropped(PickupKind::Score) == kill / 2, "Scout dropped the wrong type or number of items");
     }
     target(EnemyKind::Relay);
     game.player.pos.x = origin.x;
     Input bomb{};
     bomb.bomb = true;
     game.update(Tick, bomb);
-    require(game.powerItems.size() == 3 && game.enemies.empty(), "A relay destroyed by a bomb lost its guaranteed core");
-    const auto item = game.powerItems.front();
+    require(dropped(PickupKind::Power) == 3 && game.enemies.empty(), "A relay destroyed by a bomb lost its guaranteed core");
+    for (auto kind : {EnemyKind::Relay, EnemyKind::Warden}) {
+        target(kind);
+        game.shots.push_back({origin, {}});
+        game.update(Tick, {});
+    }
+    require(dropped(PickupKind::Power) == 5 && dropped(PickupKind::Bomb) == 1 &&
+            game.pickups.back().pos.x - game.pickups[game.pickups.size()-2].pos.x > 20.f,
+            "An armored supply pair was missing or stacked on the same spot");
+    const auto item = game.pickups.front();
     game.setFieldWidth(game.fieldWidth * .5f);
-    require(std::abs(game.powerItems.front().pos.x - item.pos.x * .5f) < .001f, "Resizing displaced a dropped core");
+    require(std::abs(game.pickups.front().pos.x - item.pos.x * .5f) < .001f, "Resizing displaced a dropped core");
     Input pause{}; pause.pause = true;
     game.update(Tick, pause);
     game.update(.25f, {});
-    require(game.powerItems.front().age == item.age, "A paused power core kept falling");
+    require(game.pickups.front().age == item.age, "A paused power core kept falling");
     game.update(Tick, pause);
-    game.powerItems = {{{game.player.pos.x - 65.f, game.player.pos.y}, .5f}};
+    game.pickups = {{{game.player.pos.x - 65.f, game.player.pos.y}, .5f}};
     game.update(Tick, {});
-    require(!game.powerItems.front().attracted, "A core outside the normal capture range latched early");
+    require(!game.pickups.front().attracted, "A core outside the normal capture range latched early");
     Input focus{}; focus.focus = true;
     game.update(Tick, focus);
-    require(game.powerItems.front().attracted, "Focus failed to attract a nearby core");
-    for (int i = 0; i < 40 && !game.powerItems.empty(); ++i) game.update(Tick, {});
-    require(game.player.power == 2 && game.powerItems.empty() && countEvent(game, EventKind::PowerCollected) == 1 &&
+    require(game.pickups.front().attracted, "Focus failed to attract a nearby core");
+    for (int i = 0; i < 40 && !game.pickups.empty(); ++i) game.update(Tick, {});
+    require(game.player.power == 2 && game.pickups.empty() && countEvent(game, EventKind::PowerCollected) == 1 &&
             game.events.back().value == 2, "A homing core failed to upgrade the ship exactly once");
-    game.powerItems = {{game.player.pos}, {game.player.pos}, {game.player.pos}};
+    game.pickups = {{game.player.pos}, {game.player.pos}, {game.player.pos}};
     const int score = game.player.score;
     game.update(Tick, {});
     require(game.player.power == MaxPower && countEvent(game, EventKind::PowerCollected) == 2 &&
             countEvent(game, EventKind::PowerMaxBonus) == 1 && game.player.score == score + MaxPowerBonus,
             "Simultaneous pickups exceeded the cap or rewarded the wrong number of bonus cores");
-    game.powerItems = {{{20.f, FieldHeight + 16.f}, 1.f}};
+    game.pickups = {{{20.f, FieldHeight + 16.f}, 1.f}};
     game.update(Tick, {});
-    require(game.powerItems.empty() && game.player.score == score + MaxPowerBonus, "An escaped core awarded a bonus");
-    game.powerItems.push_back({origin});
+    require(game.pickups.empty() && game.player.score == score + MaxPowerBonus, "An escaped core awarded a bonus");
+    game.player.bombs = MaxBombs - 1;
+    game.pickups = {{.pos=game.player.pos, .kind=PickupKind::Bomb}, {.pos=game.player.pos, .kind=PickupKind::Bomb},
+                    {.pos=game.player.pos, .kind=PickupKind::Score}};
+    game.update(Tick, {});
+    require(game.pickups.empty() && game.player.bombs == MaxBombs && countEvent(game, EventKind::BombCollected) == 1 &&
+            countEvent(game, EventKind::ScoreCollected) == 2 &&
+            game.player.score == score + MaxPowerBonus + FullBombBonus + ScorePickupValue,
+            "A mixed collection overfilled the bomb rack or failed to credit a score token");
+    for (auto kind : {PickupKind::Power, PickupKind::Bomb, PickupKind::Score})
+        game.pickups.push_back({.pos=origin, .kind=kind});
     game.sectorTime = SectorDuration - Tick * .5f;
     game.update(Tick, {});
-    require(game.screen == Screen::Dialogue && game.player.power == MaxPower && game.powerItems.empty(),
+    require(game.screen == Screen::Dialogue && game.player.power == MaxPower && game.pickups.empty(),
             "Entering the boss conversation carried a loose core or lost the equipped weapon");
     game.startPractice(3);
-    require(game.player.power == 1 && game.powerItems.empty() && game.player.score == 0,
+    require(game.player.power == 1 && game.pickups.empty() && game.player.score == 0,
             "A separate drill inherited campaign power or score");
 }
 
@@ -1984,7 +2017,7 @@ int main() {
         checkMenuGeometry();
         checkMenuFeedback();
         checkControlsAndDamage();
-        checkPowerDrops();
+        checkItemDrops();
         checkPowerWeapons();
         checkPilotWeapons();
         checkPilotPreview();

@@ -222,6 +222,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ValveHit: return {ValveStrike, Contact, .89f, .14f};
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
+    case EventKind::BombCollected: return {PracticeLock, Notice, .77f, .18f, .08f};
+    case EventKind::ScoreCollected: return {PowerOverflow, Graze, .56f, .14f};
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};

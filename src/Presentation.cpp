@@ -520,6 +520,7 @@ struct Presentation::Impl {
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     void radio(const Game& game);
     void powerBadge(float x,float y,float size,float flare);
+    void pickupBadge(const Pickup& pickup);
     void powerGauge(float x,float y,float width,float height,int level);
     void linkGauge(const SignalLink& link,float x,float baseline,float width,bool compact);
     void sealMark(float x,float y,float radius,bool whole,int ink,float alpha=1.f);
@@ -972,25 +973,8 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     }
     const float settled=ease(lineAge/.18f);
     const auto& location=districts[district];
-    // Leave each side's last speaker on screen when the other side answers.
-    auto cockpit=g.pilot;
-    Speaker opponent=lines.front().speaker;
-    auto priorCockpit=cockpit;
-    auto priorOpponent=opponent;
-    for (int i=0;i<=index;++i) {
-        if (i==index) {
-            priorCockpit=cockpit;
-            priorOpponent=opponent;
-        }
-        const auto speaker=pilotDialogueLine(g.scene(),g.story,g.pilot,i).speaker;
-        switch (speaker) {
-        case Speaker::Nagi: cockpit=Pilot::Nagi; break;
-        case Speaker::Kohaku: cockpit=Pilot::Kohaku; break;
-        case Speaker::Shion: cockpit=Pilot::Shion; break;
-        default: opponent=speaker; break;
-        }
-    }
-    const bool cockpitSpeaks=script.speaker==Speaker::Nagi || script.speaker==Speaker::Kohaku || script.speaker==Speaker::Shion;
+    const auto cast=dialogueCast(g.scene(),g.story,g.pilot,index);
+    const auto previous=dialogueCast(g.scene(),g.story,g.pilot,index-1);
     const int colorKey=speakerInk(script.speaker);
     const int badgeInk=closing?Teal:location.accent;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
@@ -1016,37 +1000,45 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         rect(x,y,w,h,Ink,.28f);
     }
     shape(art::FadeY,stageWidth*.5f,72,stageWidth,144,Ink,.67f);
-    const auto standing=[&](Art id,float cx,bool speaking,float opacity) {
+    const auto standing=[&](Art id,float cx,bool speaking,float opacity,float scale=1.f) {
         if (opacity<=0.f) return;
         const Image im=artwork(id);
         if (!im.texture.IsValid()) return;
         const float base=narrow?std::min(697.f,530.f+.20f*stageWidth):701.f;
-        const float height=base+(speaking?3.f*settled:-9.f);
+        const float height=(base+(speaking?3.f*settled:-9.f))*scale;
         const float width=height*im.area.right/im.area.bottom;
-        const float top=narrow?56.f:725.f-height;
+        const float top=narrow?56.f+base-height:725.f-height;
         image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,opacity,0,id==NagiStanding);
     };
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
-    const auto remotePortrait=[&](Speaker speaker) {
+    const auto portrait=[&](Speaker speaker) {
         if (const int sector=bossSpeakerSector(speaker)) return enemyPilots[sector-1];
         if (const int sector=midbossSpeakerSector(speaker)) return midbossPilots[sector-1];
-        return speaker==Speaker::Iori?IoriStanding:RitsuStanding;
+        switch (speaker) {
+        case Speaker::Nagi:   return NagiStanding;
+        case Speaker::Kohaku: return KohakuStanding;
+        case Speaker::Shion:  return ShionStanding;
+        case Speaker::Iori:   return IoriStanding;
+        default:              return RitsuStanding;
+        }
     };
-    const auto channel=[&](Art previous,Art current,float centre,bool speaking) {
-        if (index>0 && previous!=current && lineAge<.16f) {
-            // One portrait at a time: the departing channel dims before the
-            // new caller resolves at the same position.
-            if (lineAge<.055f) standing(previous,centre,false,1.f-ease(lineAge/.055f));
-            else standing(current,centre,speaking,ease((lineAge-.055f)/.105f));
-        } else standing(current,centre,speaking,1.f);
+    if (cast.opponent) standing(portrait(*cast.opponent),right,script.speaker==*cast.opponent,1.f);
+    // Keep both faces to the left of the flight path; the caller joins over the pilot's inboard shoulder.
+    const float join=cast.ally ? (previous.ally || index==0 ? 1.f : settled) : 0.f;
+    const float pilotX=left-std::min(95.f,stageWidth*.075f)*join;
+    const float allyX=left+std::min(94.f,stageWidth*.115f);
+    const bool allySpeaks=cast.ally==script.speaker;
+    const auto drawAlly=[&] {
+        if (index>0 && previous.ally!=cast.ally && previous.ally && lineAge<.075f) {
+            standing(portrait(*previous.ally),allyX,false,1.f-ease(lineAge/.075f),.83f);
+        } else if (cast.ally) {
+            const float opacity=previous.ally && previous.ally!=cast.ally ? ease((lineAge-.075f)/.105f) : join;
+            standing(portrait(*cast.ally),allyX,allySpeaks,opacity,.83f);
+        }
     };
-    if (cockpitSpeaks) {
-        channel(remotePortrait(priorOpponent),remotePortrait(opponent),right,false);
-        channel(standingFor(priorCockpit),standingFor(cockpit),left,true);
-    } else {
-        channel(standingFor(priorCockpit),standingFor(cockpit),left,false);
-        channel(remotePortrait(priorOpponent),remotePortrait(opponent),right,true);
-    }
+    if (!allySpeaks) drawAlly();
+    standing(standingFor(g.pilot),pilotX,script.speaker==cast.protagonist,1.f);
+    if (allySpeaks) drawAlly();
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
     rect(badgeX+5,badgeY,closing?248.f:218.f,39,Ink,.83f);
@@ -1145,6 +1137,33 @@ void Presentation::Impl::powerBadge(float x,float y,float size,float flare) {
     rect(x-1*u,y-5*u,4*u,2*u,Paper);
     rect(x+2*u,y-3*u,2*u,4*u,Paper);
     rect(x-1*u,y,4*u,2*u,Paper);
+}
+
+void Presentation::Impl::pickupBadge(const Pickup& pickup) {
+    const auto [x,y]=pickup.pos;
+    const float glow=pickup.attracted?1.f:wave(pickup.age*6.f);
+    if (pickup.kind==PickupKind::Power) {
+        powerBadge(x,y,18.f,glow);
+        return;
+    }
+    const bool bomb=pickup.kind==PickupKind::Bomb;
+    const int ink=bomb?Gold:ArcBlue;
+    shape(art::Halo,x,y,32,32,ink,.15f+.12f*glow);
+    if (bomb) {
+        // An ammunition case with brass end caps and a stencil B.
+        rect(x-10,y-8,20,16,Ink);
+        stroke(x-10,y-8,20,16,ink);
+        for (int s:{-1,1}) rect(x+s*10-1,y-5,2,10,ink);
+        rect(x-3,y-5,2,10,Paper);
+        for (int dy:{-5,-1,3}) rect(x-1,y+dy,4,2,Paper);
+        for (int dy:{-3,1}) rect(x+2,y+dy,2,2,Paper);
+    } else {
+        // A smaller, cyan score token with a cut-in plus; distinct even without colour.
+        shape(art::Solid,x,y,14,14,ink,1.f,Pi*.25f);
+        shape(art::Solid,x,y,11.6f,11.6f,Ink,1.f,Pi*.25f);
+        rect(x-3.5f,y-1.f,7,2,Paper);
+        rect(x-1.f,y-3.5f,2,7,Paper);
+    }
 }
 
 void Presentation::Impl::powerGauge(float x,float y,float width,float height,int level) {
@@ -1398,6 +1417,8 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::TechniqueShift: duration=.64f; withdrawRounds(e.pos,true); break;
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
     case EventKind::PowerMaxBonus: duration=.22f; break;
+    case EventKind::BombCollected: duration=.39f; break;
+    case EventKind::ScoreCollected: duration=.26f; break;
     case EventKind::Bomb: kick(.20f,2.8f); return;
     case EventKind::Deathbomb: duration=.28f; kick(.24f,3.5f); break;
     case EventKind::BossPhase:
@@ -3026,10 +3047,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         fadeSpritesFrom(entranceStart,arrival);
     }
     wreck(g);
-    for(const auto& item:g.powerItems) {
-        const float glow=item.attracted?1.f:wave(item.age*6.f);
-        powerBadge(item.pos.x,item.pos.y,18.f,glow);
-    }
+    if (!filming && g.screen!=Screen::Dialogue)
+        for (const auto& item:g.pickups) pickupBadge(item);
     const auto& p=g.player;
     if (camera.blend>0) {
         const auto ground=quads.size();
@@ -3110,13 +3129,16 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         } else if(e.type==EventKind::EnemyShot) {
             shape(art::Halo,x,y,23+u*9,20+u*8,Red,.60f*fade);
             shape(art::Needle,x,y,22.f*fade,1.7f,Paper,.89f*fade);
-        } else if(e.type==EventKind::PowerCollected || e.type==EventKind::PowerMaxBonus) {
-            const bool level=e.type==EventKind::PowerCollected;
+        } else if(e.type==EventKind::PowerCollected || e.type==EventKind::PowerMaxBonus ||
+                  e.type==EventKind::BombCollected || e.type==EventKind::ScoreCollected) {
+            if (filming || g.screen==Screen::Dialogue) continue;
+            const bool level=e.type==EventKind::PowerCollected || e.type==EventKind::BombCollected;
+            const int ink=e.type==EventKind::BombCollected?Gold:e.type==EventKind::ScoreCollected?ArcBlue:PowerGreen;
             const float span=12+(level?26.f:12.f)*ease(u);
             for(int i=0;i<4;++i) {
                 const float angle=Pi*(.25f+i*.5f);
                 const float dx=std::cos(angle),dy=std::sin(angle);
-                line(x+dx*span,y+dy*span,x+dx*(span+5),y+dy*(span+5),1.7f,PowerGreen,fade);
+                line(x+dx*span,y+dy*span,x+dx*(span+5),y+dy*(span+5),1.7f,ink,fade);
             }
         } else if(e.type==EventKind::GrazeTier) {
             for(int side:{-1,1})

@@ -251,7 +251,7 @@ inline void check() {
             Input bomb;
             bomb.bomb = true;
             ward.update(tick, bomb);
-            require(ward.enemies.empty() && ward.powerItems.size() == 1 && ward.player.score == 650 &&
+            require(ward.enemies.empty() && ward.pickups.size() == 1 && ward.player.score == 650 &&
                     ward.finale == 0.f && !ward.midbossCleared(), "Warden defeat did not behave as an armored road target");
         } else {
             ward.withdrawing = true;
@@ -261,7 +261,7 @@ inline void check() {
                     return event.kind == EventKind::EnemyShot;
                 }), "A withdrawing Warden kept attacking");
             }
-            require(ward.enemies.empty() && ward.powerItems.empty() && ward.player.score == 0,
+            require(ward.enemies.empty() && ward.pickups.empty() && ward.player.score == 0,
                     "Warden failed to withdraw cleanly");
         }
     }

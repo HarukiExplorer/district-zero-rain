@@ -410,7 +410,7 @@ void Game::setFieldWidth(float width) {
             bomb.strikes[i].to.x *= ratio;
         }
     }
-    for (auto& item : powerItems) item.pos.x = clampPlayerX(item.pos.x * ratio, width);
+    for (auto& item : pickups) item.pos.x = clampPlayerX(item.pos.x * ratio, width);
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
@@ -579,7 +579,7 @@ void Game::enterSector(int number) {
     enemies.clear();
     bullets.clear();
     shots.clear();
-    powerItems.clear();
+    pickups.clear();
     bombFlash = 0.0f;
     bombsInFlight.clear();
     player.resetGrazeChain();
@@ -587,7 +587,7 @@ void Game::enterSector(int number) {
     if (sector > 1 && !practice) {
         arrival = ArrivalDuration;
         player.pos = {fieldWidth * .5f, FieldHeight + 64.f};
-        player.bombs = std::min(player.bombs + 1, 3);
+        player.bombs = std::min(player.bombs + 1, MaxBombs);
         events.push_back({EventKind::SectorChange, player.pos});
     }
 }
@@ -605,10 +605,8 @@ void Game::beginBossDialogue() {
     enemies.push_back(makeEnemy(kind, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector, difficulty));
     bullets.clear();
     shots.clear();
-    if (!midbossActive()) {
-        powerItems.clear();
-        signal = {};
-    }
+    pickups.clear();
+    if (!midbossActive()) signal = {};
     bombFlash = 0.0f;
     bombsInFlight.clear();
     player.resetGrazeChain();
@@ -856,7 +854,7 @@ void Game::finishPractice() {
     enemies.clear();
     bullets.clear();
     shots.clear();
-    powerItems.clear();
+    pickups.clear();
     player.resetGrazeChain();
     player.firing = player.focused = false;
     screen = Screen::PracticeClear;
@@ -922,7 +920,7 @@ void Game::advance(float dt, const Input& input) {
             departureStartY_ = player.pos.y;
             player.firing = player.focused = false;
             shots.clear();
-            powerItems.clear();
+            pickups.clear();
             return;
         }
     }
@@ -975,7 +973,7 @@ void Game::advance(float dt, const Input& input) {
     if (screen == Screen::Playing) updateThreats(dt, playerStart);
     if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
         if (!midbossActive() && midbossState_ != MidbossState::Clearing) updateSignal(dt);
-        updatePowerItems(dt);
+        updatePickups(dt);
     }
 }
 
@@ -1021,16 +1019,24 @@ void Game::firePlayerVolley() {
     events.push_back({EventKind::PlayerShot, player.pos});
 }
 
-void Game::dropPower(Vec2 position) {
+void Game::dropPickup(Vec2 position, PickupKind kind) {
     if (position.y < 0.f || position.y > FieldHeight) return;
     position.x = clampPlayerX(position.x, fieldWidth);
-    powerItems.push_back({position});
+    pickups.push_back({.pos=position, .kind=kind});
 }
 
-void Game::updatePowerItems(float dt) {
+void Game::dropSupplyPair(Vec2 position) {
+    const float edge = clampPlayerX(0.f, fieldWidth);
+    const float spread = std::min(15.f, fieldWidth * .5f - edge);
+    const float left = std::clamp(position.x - spread, edge, fieldWidth - edge - 2.f * spread);
+    dropPickup({left, position.y}, PickupKind::Power);
+    dropPickup({left + 2.f * spread, position.y}, PickupKind::Bomb);
+}
+
+void Game::updatePickups(float dt) {
     constexpr float collectionRadius = 14.f;
     const float attractionRadius = player.focused ? 84.f : 46.f;
-    std::erase_if(powerItems, [&](PowerItem& item) {
+    std::erase_if(pickups, [&](Pickup& item) {
         item.age += dt;
         if (!item.attracted) {
             item.pos.y += std::min(138.f, -50.f + 215.f * item.age) * dt;
@@ -1045,13 +1051,30 @@ void Game::updatePowerItems(float dt) {
             item.pos.y += delta.y * travel / distance;
             return false;
         }
-        if (player.power < MaxPower) {
-            ++player.power;
-            volleysUntilSupport_ = 0;
-            events.push_back({EventKind::PowerCollected, player.pos, player.power});
-        } else {
-            player.score += MaxPowerBonus;
-            events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
+        switch (item.kind) {
+        case PickupKind::Power:
+            if (player.power < MaxPower) {
+                ++player.power;
+                volleysUntilSupport_ = 0;
+                events.push_back({EventKind::PowerCollected, player.pos, player.power});
+            } else {
+                player.score += MaxPowerBonus;
+                events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
+            }
+            break;
+        case PickupKind::Bomb:
+            if (player.bombs < MaxBombs) {
+                ++player.bombs;
+                events.push_back({EventKind::BombCollected, player.pos, player.bombs});
+            } else {
+                player.score += FullBombBonus;
+                events.push_back({EventKind::ScoreCollected, player.pos, FullBombBonus});
+            }
+            break;
+        case PickupKind::Score:
+            player.score += ScorePickupValue;
+            events.push_back({EventKind::ScoreCollected, player.pos, ScorePickupValue});
+            break;
         }
         return true;
     });
@@ -1915,7 +1938,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         bullets.clear();
         if (!interceptor) {
             player.score += 1500;
-            dropPower(e.pos);
+            dropPickup(e.pos, PickupKind::Power);
         }
         events.push_back({.kind=EventKind::BossPhase, .pos=e.pos, .impactTarget=e.kind, .bossPhase=nextPhase});
         return;
@@ -1930,10 +1953,15 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         }
     }
     if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {
-        dropPower(e.pos);
-    } else if ((e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) && --killsUntilPower_ == 0) {
-        dropPower(e.pos);
-        killsUntilPower_ = 4;
+        if (--armoredKillsUntilBomb_ == 0) {
+            dropSupplyPair(e.pos);
+            armoredKillsUntilBomb_ = 3;
+        } else dropPickup(e.pos, PickupKind::Power);
+    } else if (e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) {
+        if (--killsUntilPower_ == 0) {
+            dropPickup(e.pos, PickupKind::Power);
+            killsUntilPower_ = 4;
+        } else if (killsUntilPower_ % 2 == 1) dropPickup(e.pos, PickupKind::Score);
     }
     switch (e.kind) {
     case EnemyKind::Scout: player.score += 120; break;
@@ -1952,13 +1980,13 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         nextFormation_ = std::max(nextFormation_, sectorTime + (sector==4 ? 2.6f : 1.f));
         bullets.clear();
         player.score += 700 * sector;
-        dropPower(e.pos);
+        dropSupplyPair(e.pos);
         events.push_back({EventKind::MidbossDown, e.pos});
         break;
     case EnemyKind::Boss:
         bullets.clear();
         bossDischarge = {};
-        powerItems.clear();
+        pickups.clear();
         player.resetGrazeChain();
         if (!practice)
             player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000;
@@ -2120,7 +2148,7 @@ void Game::hurtPlayer() {
     bullets.clear();
     if (--player.lives == 0) {
         player.firing = false;
-        powerItems.clear();
+        pickups.clear();
         screen = Screen::GameOver;
         events.push_back({EventKind::GameOver, player.pos});
         return;

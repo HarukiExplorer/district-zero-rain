@@ -32,6 +32,9 @@ inline constexpr float GrazeWindow = 2.0f;
 inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
+inline constexpr int MaxBombs = 3;
+inline constexpr int ScorePickupValue = 200;
+inline constexpr int FullBombBonus = 600;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
 inline constexpr float DepartureDuration = 1.05f;
 inline constexpr float ArrivalDuration = .85f;
@@ -156,7 +159,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
-                       TechniqueShift, DialogueAdvance };
+                       TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -200,7 +203,7 @@ struct SignalLink {
 
 struct Player {
     Vec2 pos{FieldWidth * 0.5f, 550.0f};
-    int lives{3}, bombs{3}, score{}, grazes{};
+    int lives{3}, bombs{MaxBombs}, score{}, grazes{};
     int power{1};
     float invulnerable{};
     bool focused{}, firing{};
@@ -286,10 +289,12 @@ struct PlayerShot {
     ShotKind kind{ShotKind::Lance};
     float nextScan{}, aimVelocityX{}; // Only seekers receive course updates.
 };
-struct PowerItem {
+enum class PickupKind { Power, Bomb, Score };
+struct Pickup {
     Vec2 pos{};
     float age{};
     bool attracted{};
+    PickupKind kind{PickupKind::Power};
 };
 struct Event {
     EventKind kind{};
@@ -354,7 +359,7 @@ public:
     std::vector<Enemy> enemies;
     std::vector<EnemyBullet> bullets;
     std::vector<PlayerShot> shots;
-    std::vector<PowerItem> powerItems;
+    std::vector<Pickup> pickups;
     std::vector<Event> events;
 
 private:
@@ -368,6 +373,7 @@ private:
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     int killsUntilPower_{1};
+    int armoredKillsUntilBomb_{3};
     int volleysUntilSupport_{};
     float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
@@ -402,8 +408,9 @@ private:
     void fireCrossfire(const UltimateCrossfire& crossfire,BossSignature signature=BossSignature::None);
     void updateShots(float dt);
     void firePlayerVolley();
-    void dropPower(Vec2 position);
-    void updatePowerItems(float dt);
+    void dropPickup(Vec2 position, PickupKind kind);
+    void dropSupplyPair(Vec2 position);
+    void updatePickups(float dt);
     void updateThreats(float dt, Vec2 playerStart);
     void updateSignal(float dt);
     void hurtPlayer();
