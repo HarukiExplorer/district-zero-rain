@@ -91,6 +91,9 @@ float ease(float t) {
     t = std::clamp(t, 0.f, 1.f);
     return t*t*(3.f-2.f*t);
 }
+float districtCardY(float width) {
+    return FieldHeight*std::lerp(.47f,.34f,ease((width-346.f)/48.f));
+}
 int bulletInk(BulletKind kind) {
     return kind==BulletKind::Orb ? Pink : kind==BulletKind::Diamond ? Gold : 0xeaa3ff;
 }
@@ -190,6 +193,8 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> rainPipeline;
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
+    std::shared_ptr<Tsukino::Renderer::PipelineState> stationPipeline;
+    Tsukino::Renderer::BufferHandle stationConstants;
     FlightCamera camera;
     std::shared_ptr<Tsukino::Renderer::PipelineState> airframePipeline;
     Tsukino::Renderer::BufferHandle airframeConstants;
@@ -202,7 +207,7 @@ struct Presentation::Impl {
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, LeveeStation, BlockadeWarden, YardPavement,
+        MidbossAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
@@ -242,7 +247,7 @@ struct Presentation::Impl {
     MenuCommand hover{MenuCommand::None};
     int dialogueScene{}, lastDialogueLine{-1};
     float dialogueOpacity{};
-    float lineAge{}, dialogueEnteredAt{};
+    float lineAge{}, dialogueEnteredAt{}, stationReversedAt{-1.f};
     float shake{}, shakePower{};     // Remaining seconds and peak offset of the field camera shake.
     int seenBossPhase{};
     float bossClock{};               // Seconds since the boss entered its current phase.
@@ -280,6 +285,7 @@ struct Presentation::Impl {
     ~Impl() {
         if (resources && atlas.IsValid()) resources->DestroyTexture(atlas);
         if (resources && rainConstants.IsValid()) resources->DestroyBuffer(rainConstants);
+        if (resources && stationConstants.IsValid()) resources->DestroyBuffer(stationConstants);
         if (resources && facadeConstants.IsValid()) resources->DestroyBuffer(facadeConstants);
         if (resources && airframeConstants.IsValid()) resources->DestroyBuffer(airframeConstants);
     }
@@ -333,11 +339,17 @@ struct Presentation::Impl {
             return std::static_pointer_cast<Tsukino::Asset::ShaderAsset>(context->assetManager->Get(handle));
         };
         const auto vs=shader("RainGlass.vs.sc"), ps=shader("RainGlass.ps.sc");
+        rainQuad = resources->GetPrimitiveMesh(Tsukino::GraphicsCommon::PrimitiveType::Quad);
         if(vs && ps) {
             rainPipeline = resources->GetPipelineFactory()->Create(*vs,*ps,Tsukino::GraphicsCommon::VertexFormat::Sprite,
                     Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Opaque,Tsukino::Renderer::CullMode::None);
             rainConstants = resources->CreateUserConstantBuffer(sizeof(float)*RainConstants);
-            rainQuad = resources->GetPrimitiveMesh(Tsukino::GraphicsCommon::PrimitiveType::Quad);
+        }
+        const auto stationPS=shader("StationMarkers.ps.sc");
+        if(vs && stationPS) {
+            stationPipeline=resources->GetPipelineFactory()->Create(*vs,*stationPS,Tsukino::GraphicsCommon::VertexFormat::Sprite,
+                Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
+            if(stationPipeline) stationConstants=resources->CreateUserConstantBuffer(sizeof(float)*RainConstants);
         }
         if(rainPipeline && rainQuad && rainConstants.IsValid())
             Tsukino::Core::Log::Info("RainGlass: city rain and refraction GPU pipeline ready.");
@@ -385,15 +397,17 @@ struct Presentation::Impl {
         const auto c = color(tint,a);
         q.color[0]=c.x; q.color[1]=c.y; q.color[2]=c.z; q.color[3]=c.w;
     }
-    void cover(Art id,float x,float y,float w,float h,float fx=.5f,float fy=.5f,float cropZoom=1,float opacity=1) {
-        Image img=artImages[id];
-        if (!img.texture.IsValid()) return;
+    static Image coverCrop(Image img,float w,float h,float fx,float fy,float cropZoom) {
+        if (!img.texture.IsValid()) return img;
         const float sw=static_cast<float>(img.area.right), sh=static_cast<float>(img.area.bottom);
         const float scale=std::max(w/sw,h/sh)*cropZoom;
         const int rw=std::max(1,static_cast<int>(w/scale)), rh=std::max(1,static_cast<int>(h/scale));
         const int u=static_cast<int>((sw-rw)*std::clamp(fx,0.f,1.f)), v=static_cast<int>((sh-rh)*std::clamp(fy,0.f,1.f));
         img.area={u,v,u+rw,v+rh};
-        image(img,x+w*.5f,y+h*.5f,w,h,0xffffff,opacity);
+        return img;
+    }
+    void cover(Art id,float x,float y,float w,float h,float fx=.5f,float fy=.5f,float cropZoom=1,float opacity=1) {
+        image(coverCrop(artImages[id],w,h,fx,fy,cropZoom),x+w*.5f,y+h*.5f,w,h,0xffffff,opacity);
     }
     void fitArt(Art id,art::Tile fallback,float x,float y,float w,float h,float alpha=1,float rotation=0,
                 float squeeze=1.f,int tint=0xffffff) {
@@ -407,7 +421,8 @@ struct Presentation::Impl {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
-                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","levee-station","blockade-warden"};
+                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","levee-station",
+                "seventh-car","escort-track","blockade-warden"};
             static_assert(names.size()==BlockadeWarden-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
@@ -542,6 +557,7 @@ struct Presentation::Impl {
     void field(const Game& game,int best,float instruments=1.f);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
     void launch(const Game& game);
+    void escortCar(const Game& game,bool paintedViaduct);
     Image bossArtwork(EnemyKind kind,int sector);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
     void wardenCraft(const Enemy& enemy);
@@ -980,15 +996,53 @@ void Presentation::Impl::dawnBackdrop(float opacity) {
 }
 
 void Presentation::Impl::prologueBackdrop(float opacity) {
-    const auto first=quads.size();
     const float x=-originX/zoom,y=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
     const float age=clock-dialogueEnteredAt;
     const Art backdrop=artwork(LeveeStation).texture.IsValid()?LeveeStation:RainQuarter;
-    rect(x,y,w,h,Ink);
-    cover(backdrop,x,y,w,h,.57f,.42f,1.f+.04f*ease(age/20.f),.95f*ease(age/.48f));
-    rain(x,y,w,h,32,clock,.11f);
-    fadeSpritesFrom(first,opacity);
+    const auto sheet=artImages[backdrop];
+    // Frame the whole carriage and wet rails above the dialogue panel on tall screens.
+    // The bottom of the shot falls into shadow behind the text.
+    const float portrait=1.f-ease((w/h-.70f)/.55f);
+    const float shotHeight=1.f-.17f*portrait;
+    const float feather=.12f*portrait;
+    const auto crop=coverCrop(sheet,w,h*shotHeight,.57f,.42f,1.f+.04f*ease(age/20.f));
+    const float pictureOpacity=.95f*ease(age/.48f)*opacity;
+    rect(x,y,w,h,Ink,opacity);
+    if(backdrop==LeveeStation && stationPipeline && stationConstants.IsValid() && rainQuad && pictureOpacity>0.f) {
+        flush();
+        const float sw=static_cast<float>(sheet.area.right),sh=static_cast<float>(sheet.area.bottom);
+        // Follow the second page once, even if another page opens before the lamps have settled.
+        const float change=stationReversedAt<0.f?0.f:clock-stationReversedAt;
+        const float red=1.f-ease((change-.38f)/.29f);
+        const float white=ease((change-.83f)/.45f);
+        std::array<float,RainConstants> values{
+            -1.f,1.f,2.f,-2.f*shotHeight,
+            crop.area.left/sw,crop.area.top/sh,(crop.area.right-crop.area.left)/sw,(crop.area.bottom-crop.area.top)/sh,
+            red,white,pictureOpacity,feather
+        };
+        resources->UpdateUserConstantBuffer(stationConstants,values.data(),sizeof(values));
+        auto& queue=context->renderer->GetDrawQueue();
+        auto& material=queue.AllocMaterial();
+        material.SetPipeline(stationPipeline.get());
+        material.SetTexture(sheet.texture);
+        material.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
+        Tsukino::Renderer::DrawCommand cmd{};
+        cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
+        cmd.sortOrder=layer++;
+        cmd.transform=Tsukino::Core::Math::matrix::identity();
+        cmd.material=&material;
+        cmd.mesh=rainQuad;
+        cmd.userConstantBuffer=stationConstants;
+        queue.Push(cmd);
+    } else {
+        image(crop,x+w*.5f,y+h*shotHeight*.5f,w,h*shotHeight,0xffffff,pictureOpacity);
+        if(feather>0.f) {
+            const float depth=h*shotHeight*feather;
+            shape(art::FadeY,x+w*.5f,y+h*shotHeight-depth*.5f,w,depth,Ink,opacity,Pi);
+        }
+    }
+    rain(x,y,w,h,32,clock,.11f*opacity);
 }
 
 void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
@@ -1029,7 +1083,10 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
     if (closing) dawnBackdrop(1.f);
-    if (opening) prologueBackdrop(1.f);
+    if (opening) {
+        if (index>=1 && stationReversedAt<0.f) stationReversedAt=clock;
+        prologueBackdrop(1.f);
+    }
     const auto firstRadio=quads.size();
     if (!closing && !opening) {
         rect(x,y,w,h,Ink,.28f);
@@ -1553,6 +1610,88 @@ void Presentation::Impl::syncLamp(const Game& g) {
         for (int post=-1;post<=1;++post)
             line(x+post*6,tabY-3,x+post*6,tabY+4,1.4f,station,alpha);
     }
+}
+
+void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
+    if(camera.blend>0.f || g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return;
+    const bool opening=g.sector==1 && !g.practiceBossOnly && g.sectorTime<8.f;
+    const bool restored=g.sector==2 && (g.finale>0.f || g.departure>0.f);
+    if(!opening && !restored) return;
+
+    // The viaduct painting's straight rails are centred 85 world units west of the street.
+    // Keep the wheel gauge and the track in world space even when the cockpit is resized.
+    const float x=g.fieldWidth*.5f-85.f;
+    if(x+45.f<0.f) return;
+    constexpr float span=204.f;
+    // Match the Old Quarter street shader's travel, including the initial thrust.
+    const float travel=opening ? FieldHeight/.94f*(.115f*g.sceneryTime()+.10f*(1.f-std::exp(-2.f*g.sectorTime))) : 0.f;
+    const float street=opening ? 1.f-ease((g.sectorTime-6.7f)/1.3f) : 1.f;
+    if(opening || !paintedViaduct) {
+        const Image track=artwork(EscortTrack);
+        constexpr float deck=87.f;
+        rect(x-deck*.5f+4.f,0,deck+3.f,FieldHeight,Ink,.37f*street);
+        for(float top=std::fmod(travel,span)-span;top<FieldHeight;top+=span)
+            image(track,x,top+span*.5f,deck,span,opening?0x87999f:0xa3b9be,street);
+    }
+
+    const Image body=artwork(SeventhCar);
+    if(!body.texture.IsValid()) return;
+    constexpr float w=58.f;
+    const float h=w*(body.area.bottom-body.area.top)/(body.area.right-body.area.left);
+    const float t=opening ? g.sectorTime : g.departure>0.f ? BossFinale+DepartureDuration-g.departure : BossFinale-g.finale;
+    float y;
+    if(opening) {
+        // Hold the cab below the title while the fighter draws alongside, then pull ahead.
+        y=districtCardY(g.fieldWidth)+54.f+h*.5f+77.f*t*t/(t+4.f);
+    } else {
+        const float climb=std::max(0.f,t-1.70f);
+        y=FieldHeight+h*.53f-303.f*(1.f-std::exp(-1.55f*t))-8.f*t-130.f*climb*climb;
+    }
+    const float nose=y-h*.5f;
+    if(nose>FieldHeight+78.f || nose+h<0.f) return;
+    const auto carriage=quads.size();
+    const float headlights=opening ? 1.f : ease((t-ViaductRelightTime+.03f)/.18f);
+    for(float side:{-1.f,1.f}) {
+        const float lamp=x+side*.25f*w;
+        if(opening) {
+            shape(art::Headlamp,lamp+side*5.f,nose-52.f,64.f,112.f,0xe1ead4,.54f,side*.09f);
+            // Each lacquered sleeper catches the headlights at its painted position under the cab.
+            for(float tie : {24.f,66.f,108.f,156.f,198.f,240.f,288.f,330.f}) {
+                const float tileOffset=(nose-travel)/span-tie/352.f;
+                const float distance=(tileOffset-std::floor(tileOffset))*span;
+                if(distance>=100.f) continue;
+                const float strength=1.f-distance/100.f;
+                shape(art::Halo,lamp+side*distance*.085f,nose-distance,10.f+distance*.23f,3.5f,
+                      0xe1deba,.59f*strength*strength);
+            }
+        } else shape(art::Halo,lamp+side*2.f,nose-20.f,17.f,73.f,0xb6d6df,.38f*headlights);
+    }
+    const float shadow=opening?5.f:2.5f;
+    image(body,x+shadow,y+3.5f,w,h,Ink,.72f);
+    image(body,x,y,w,h,opening?0xffffff:0xdce4e4);
+    if(opening) {
+        // Grazing light follows the metal brow above the windscreen and the outer roof seam.
+        arc(x,nose+h*.054f,w*.475f,h*.051f,Pi*1.13f,Pi*.53f,1.35f,0xa3c6c9,.53f);
+        line(x-w*.451f,nose+h*.104f,x-w*.451f,nose+h*.52f,1.4f,0x82a6ad,.34f);
+    }
+    for(float side:{-1.f,1.f}) {
+        const float lamp=x+side*.25f*w, aperture=nose+.014f*h;
+        const float glow=opening?15.f:11.f;
+        shape(art::Halo,lamp,aperture,glow,glow*.9f,0xbce5f1,.65f*headlights);
+        shape(art::Disc,lamp,aperture,opening?3.7f:2.8f,opening?3.2f:2.5f,0xfff7d8,headlights);
+    }
+    // Restore the eleven actual coach compartments from cab to tail. Each stays on.
+    for(int bay=0;bay<11;++bay) {
+        const float lit=opening ? .16f : ease((t-ViaductRelightTime-.085f*bay)/.13f);
+        if(lit<=0.f) break;
+        const float windowY=nose+h*(.159f+.0775f*bay);
+        for(float side:{-1.f,1.f}) {
+            const float windowX=x+side*w*.39f;
+            shape(art::Halo,windowX+side*2.f,windowY,15.f,h*.09f,0xf9a14f,.37f*lit);
+            rect(windowX-w*.0235f,windowY-h*.0305f,w*.047f,h*.061f,0xf4bd79,.91f*lit);
+        }
+    }
+    fadeSpritesFrom(carriage,street);
 }
 
 void Presentation::Impl::launch(const Game& g) {
@@ -3030,6 +3169,13 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float filmLeft=(frame.x-originX)/zoom,filmTop=(frame.y-originY)/zoom;
     const float filmWidth=frame.width/zoom,filmHeight=frame.height/zoom;
     const bool rainGlass=atmosphere(g,background,frame);
+    if(!rainGlass) {
+        rect(filmLeft,filmTop,filmWidth,filmHeight,0x112732);
+        cover(artImages[background].texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
+              .52f+.46f*std::cos(t*.085f),1.13f);
+        rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
+    }
+    escortCar(g,rainGlass && artImages[ViaductFloor].texture.IsValid());
     if(rainGlass) {
         // Rain is attached to the flight deck. Expanding the sides exposes
         // neighbouring streaks without reseeding those in front of the pilot.
@@ -3043,10 +3189,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
     } else {
-        rect(filmLeft,filmTop,filmWidth,filmHeight,0x112732);
-        cover(artImages[background].texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
-              .52f+.46f*std::cos(t*.085f),1.13f);
-        rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
         rain(0,0,width,FieldHeight,68,(t+cinematicRainTime)*1.65f,.24f);
         if(g.finale>0.f) {
             const float age=BossFinale-g.finale-BossCoreBurstTime;
@@ -3437,7 +3579,7 @@ void Presentation::Impl::districtCard(const Game& g) {
     const int sector=std::clamp(g.sector,1,FinalSector);
     const auto& brief=districts[sector-1];
     const float width=g.fieldWidth, middle=width*.5f;
-    const float y=FieldHeight*(width<370?.47f:.34f);
+    const float y=districtCardY(width);
     shape(art::FadeX,middle-width*.25f,y-3,width*.5f,94,Ink,.69f*a,Pi);
     shape(art::FadeX,middle+width*.25f,y-3,width*.5f,94,Ink,.69f*a);
     const float reach=std::min(260.f,width*.42f)*(.35f+.65f*ease(t/.55f));
@@ -3676,6 +3818,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         if(dialogueScene!=game.scene()) {
             dialogueScene=game.scene();
             dialogueEnteredAt=clock;
+            if(game.screen==Screen::Prologue) stationReversedAt=-1.f;
             lastDialogueLine=-1;
         }
         const float age=clock-dialogueEnteredAt;

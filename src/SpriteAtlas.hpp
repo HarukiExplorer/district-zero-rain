@@ -16,7 +16,7 @@ constexpr int SignaturePalettes = static_cast<int>(BossSignature::WickFlame) + 1
 constexpr int CrossfirePalette = SignaturePalettes + 2; // Two relay bands follow the signature colours.
 constexpr int ProjectilePalettes = CrossfirePalette + 1;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
-            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim,
+            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp,
             FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
@@ -200,6 +200,14 @@ inline std::vector<std::uint8_t> pixels() {
             case Ring: alpha = edge(.94f - r) * edge(r - .80f); break;
             case Rim: alpha = edge(.013f - std::abs(r-RimRadius)); break;
             case Halo: alpha = std::pow(std::max(0.f, 1.f - r*r), 3.4f); break;
+            case Headlamp: {
+                // The lower edge is the lens on the cab. Its footprint widens in front of it.
+                const float ahead=(1.f-y)*.5f;
+                const float across=x/(.09f+.91f*ahead);
+                const float soft=std::max(0.f,1.f-across*across);
+                alpha=soft*soft*(1.f-ahead)*(1.f-ahead);
+                break;
+            }
             case FadeX: alpha = (1.f - x)*.5f; break;
             case FadeY: alpha = (1.f - y)*.5f; break;
             case Needle: alpha = edge(1.f - std::sqrt(x*x + y*y)); break;

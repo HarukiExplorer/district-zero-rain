@@ -1814,7 +1814,7 @@ void checkFullClear(float width) {
     Game game;
     game.setFieldWidth(width);
     start(game);
-    int sectors = 1;
+    int sectors = 1, carriageRelights = 0;
     bool gate = false, crossingFan = false, victoryEvent = false;
     bool sawWithdrawal = false;
     int decoded = 0;
@@ -1924,10 +1924,17 @@ void checkFullClear(float width) {
                     require(music::selectedTrack(game) == BossThemes.at(stage), "A district's victory explosions cut off its boss theme");
             }
             if (event.kind == EventKind::PhaseDecoded) ++decoded;
+            if (event.kind == EventKind::ViaductPowerRestored) {
+                const float age = BossFinale - game.finale;
+                require(game.sector == 2 && defeats[stage] == 1 && ++carriageRelights == 1 &&
+                        age >= ViaductRelightTime - .00001f && age < ViaductRelightTime + Tick + .00001f,
+                        "The carriage contactor missed its first bank of lights");
+            }
             if (event.kind == EventKind::Victory) victoryEvent = true;
         }
     }
     require(sawWithdrawal, "No district waited for threats to withdraw");
+    require(carriageRelights == 1, "The viaduct closed without restoring power to the carriage");
     require(game.epilogue, "The campaign clear skipped its closing conversation");
     require(game.screen == Screen::Victory && victoryEvent && sectors == FinalSector,
             "Pilot could not clear the campaign and finish the epilogue");
