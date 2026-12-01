@@ -177,6 +177,10 @@ CUES = (
     cue("phase-decoded", .615, -22, -8,
         Take(400840, .106, .069, -2, band=(720, 5900)),
         Take(900676, .015, .485, at=.046, band=(390, 6500), release=.139)),
+    # The two contacts close inside the passing car. Keep them off the wing wreck's low end.
+    cue("carriage-contactor", .255, -22, -7,
+        Take(740593, .144, .112, speed=.92, pan=-.23, band=(660, 5200), release=.030),
+        Take(400840, .106, .065, -3, at=.105, pan=-.20, band=(1100, 6500), release=.023)),
     cue("power-coupler", .430, -19, -6,
         Take(900674, .001, .424, band=(320, 8300), release=.098),
         Take(400840, .106, .053, -7, band=(820, 6800))),

@@ -38,7 +38,7 @@ enum EffectClip : Clip {
     CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
     CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
     RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
-    CrownRupture, CrownCore, SlacklineSnap, ClipCount
+    CrownRupture, CrownCore, SlacklineSnap, CarriageContactor, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -67,7 +67,7 @@ constexpr std::array<const char*, ClipCount> Files{
     "valve-unlock.wav", "valve-strike.wav",
     "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
     "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
-    "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav"
+    "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -253,6 +253,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
     case EventKind::MidbossDown: return {Disengage, Finale, .82f, .24f, .14f};
     case EventKind::BossDown: return {ReactorTrip, Finale, .89f, .20f, .26f};
+    case EventKind::ViaductPowerRestored: return {CarriageContactor, Notice, .80f, .20f};
     case EventKind::BossRupture:
     case EventKind::BossCoreBurst: {
         const auto rig = event.value>=1 && event.value<=FinalSector ? WreckSounds[event.value-1] : WreckSound{HullRupture,Overload};
@@ -480,8 +481,8 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
 #endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
         auto path = directory / Files[i];
-        if (i == SlacklineSnap && !Tsukino::IO::FileSystem::Exists(path)) {
-            impl_->clips[i] = impl_->clips[WireTension];
+        if ((i == SlacklineSnap || i == CarriageContactor) && !Tsukino::IO::FileSystem::Exists(path)) {
+            impl_->clips[i] = impl_->clips[i == SlacklineSnap ? WireTension : MenuBack];
             continue;
         }
         if (i >= music::OldQuarter && i <= music::FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) {

@@ -952,6 +952,7 @@ void Game::advance(float dt, const Input& input) {
         finale = std::max(0.0f, finale - dt);
         const auto crossed = [&](float beat) { return previous > BossFinale - beat && finale <= BossFinale - beat; };
         if (crossed(BossRuptureTime)) events.push_back({EventKind::BossRupture, wreck, sector});
+        if (sector == 2 && crossed(ViaductRelightTime)) events.push_back({EventKind::ViaductPowerRestored, {}, sector});
         if (crossed(BossCoreBurstTime)) events.push_back({EventKind::BossCoreBurst, wreck, sector});
         if (finale == 0.0f) {
             departure = DepartureDuration;

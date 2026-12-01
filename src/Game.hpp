@@ -41,6 +41,7 @@ inline constexpr float ArrivalDuration = .85f;
 inline constexpr float BossPhaseBreak = 1.65f; // Shield time between two health bars.
 inline constexpr float BossRuptureTime = .64f;   // Elapsed time from the fatal hit.
 inline constexpr float BossCoreBurstTime = 2.16f;
+inline constexpr float ViaductRelightTime = 1.38f; // First bank of carriage lights after the viaduct guardian falls.
 // Score for bringing down a district guardian on the way to the cathedral.
 inline constexpr int districtClearBonus(int sector) { return 1200 * sector; }
 inline constexpr float BossIntroDuration = 1.30f; // From closing the radio to restoring control.
@@ -159,7 +160,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
-                       TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected };
+                       TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored };
 
 struct MenuInput {
     bool openPractice{}, back{};
