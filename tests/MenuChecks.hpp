@@ -137,6 +137,8 @@ inline void checkMenuGeometry() {
             if (x < 0 || x >= w || y < 0 || y >= h) throw std::runtime_error("Menu button outside the screen");
             return menuAt(screen, x, y, w, h, practice);
         };
+        if (hit(Screen::SectorClear, select, sectorContinueButton(select.compact)) != Command::Launch)
+            throw std::runtime_error("District clear confirmation is unreachable at this window size");
         if (hit(Screen::Title, select, LaunchButton) != Command::Launch ||
             hit(Screen::Title, select, PracticeButton) != Command::OpenPractice ||
             hit(Screen::Title, select, {69, 606, 509, 43}) != Command::None ||

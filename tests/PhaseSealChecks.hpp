@@ -91,7 +91,8 @@ inline void check() {
                     game.player.score == before + phaseChange + (clean ? award : 0),
                     "Bonus was missing, duplicated, or carried over from the previous bar");
         }
-        for (int i = 0; i < 200 && game.screen == Screen::Playing; ++i) game.update(tick,{});
+        for (int i = 0; i < (BossFinale+DepartureDuration+.1f)/tick && game.screen == Screen::Playing; ++i)
+            game.update(tick,{});
         require(game.screen == Screen::PracticeClear && game.phaseSeal.attempted == phases &&
                 !game.phaseSeal.eligible && game.recordScore() == 0, "Practice results escaped into campaign scores");
         game.update(tick,confirm);

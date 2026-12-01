@@ -141,7 +141,7 @@ inline BarragePath raven(const SignaturePlan& p,int beat,int ray) {
             {slew/time,0.f},time,t>.72f ? BulletKind::Diamond : BulletKind::Needle};
 }
 
-inline BarragePath punch(const SignaturePlan& p,int beat,int ray) {
+inline BarragePath punch(const SignaturePlan& p,int beat,float ray) {
     const auto mark=refuge(p,beat);
     const float opening=std::atan2(mark.y-p.focus.y,mark.x-p.focus.x), half=.39f;
     const float theta=opening+half+(2.f*pi-2.f*half)*ray/(p.count(beat)-1);
@@ -199,17 +199,21 @@ inline BarragePath prongs(const SignaturePlan& p,int beat,int ray) {
             (ray/2+beat)%3 ? BulletKind::Needle : BulletKind::Orb};
 }
 
-inline BarragePath overtone(const SignaturePlan& p,int beat,int ray) {
+inline BarragePath overtoneRing(const SignaturePlan& p,int beat,int ring,float note) {
     const auto hub=source(p,beat), gap=refuge(p,beat);
-    const int notes=p.count(beat)/2, ring=ray%2;
+    const int notes=p.count(beat)/2;
     const float facing=std::atan2(gap.y-hub.y,gap.x-hub.x);
     const float notch=std::atan2(20.f,std::hypot(gap.x-hub.x,gap.y-hub.y));
-    const float turn=notch+(2.f*pi-2.f*notch)*(ray/2)/(notes-1);
-    const float angle=ray/2==0 ? std::atan2(p.focus.y-hub.y,p.focus.x-hub.x) : facing+turn;
+    const float turn=notch+(2.f*pi-2.f*notch)*note/(notes-1);
+    const float angle=note==0.f ? std::atan2(p.focus.y-hub.y,p.focus.x-hub.x) : facing+turn;
     const auto dir=radial(angle);
     const float harmonic=.5f+.5f*std::cos((ring ? 3.f : 2.f)*angle+beat*pi);
     const float pace=(ring ? 206.f+53.f*harmonic : 131.f+44.f*harmonic)*speedScale(p);
     return {hub,{dir.x*pace,dir.y*pace},{},0.f,ring ? BulletKind::Diamond : BulletKind::Orb};
+}
+
+inline BarragePath overtone(const SignaturePlan& p,int beat,int ray) {
+    return overtoneRing(p,beat,ray%2,float(ray/2));
 }
 
 inline BarragePath signet(const SignaturePlan& p,int beat,int ray) {
@@ -248,12 +252,12 @@ inline BarragePath flame(const SignaturePlan& p,int beat,int ray) {
 
 // Punched paper, humming wires and soundings all have straight staff lines.
 // Each instrument shapes motion along or across its lines differently.
-inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray) {
+inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray,float between=0.f) {
     using enum BossSignature;
     const bool vertical=p.kind!=Slackline && p.kind!=BeatNote;
     const Staff staff(p,beat,vertical);
     const int row=ray/2, echo=ray%2;
-    const float line=staff.at(row), scale=speedScale(p);
+    const float line=staff.at(row)+between*staff.pitch, scale=speedScale(p);
     const float direction=vertical ? forward(p) : (beat ? -p.side : p.side);
     const float length=vertical ? p.height : p.width;
     const auto point=[&](float along,float cross) {return vertical ? Vec2{cross,along} : Vec2{along,cross};};
@@ -286,13 +290,13 @@ inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray) {
                 {0.f,2.f*side*sag/(bend*bend)},bend*1.47f,echo ? BulletKind::Orb : BulletKind::Diamond};
     }
     case BeatNote: {
-        const float compression=.5f+.5f*std::cos(row*.87f+beat*pi);
+        const float compression=.5f+.5f*std::cos((row+between)*.87f+beat*pi);
         const float depth=9.f+(echo ? 0.f : 50.f)*compression;
         const float pace=std::clamp(p.width*.60f,215.f,960.f)*(echo ? 1.37f : .86f)*scale;
         return {point(rim(depth),line),point(direction*pace,0.f),{},0.f,echo ? BulletKind::Needle : BulletKind::Orb};
     }
     case Bobline: {
-        const float crest=p.focus.y-direction*((echo ? -1.f : 1.f)*(64.f+33.f*std::sin(row*.9f+beat)));
+        const float crest=p.focus.y-direction*((echo ? -1.f : 1.f)*(64.f+33.f*std::sin((row+between)*.9f+beat)));
         const float bend=(.62f+.11f*echo)/scale, speed=2.f*(p.focus.y-crest)/bend;
         return {point(crest,line),point(speed,0.f),point(-speed/bend,0.f),bend*1.6f,
                 echo ? BulletKind::Needle : BulletKind::Orb};
@@ -303,9 +307,9 @@ inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray) {
                 point(direction*gain,0.f),.88f/scale,echo ? BulletKind::Needle : BulletKind::Diamond};
     }
     default: { // Waxy heads fall slowly, then stretch into fine, faster tails.
-        const float depth=8.f+44.f*std::abs(std::sin(row*.59f+beat))+echo*12.f;
+        const float depth=8.f+44.f*std::abs(std::sin((row+between)*.59f+beat))+echo*12.f;
         const float away=line<refuge(p,beat).x ? -1.f : 1.f;
-        const float wax=std::min(away>0.f ? p.width-line-2.f : line-2.f,(echo ? 13.f : 46.f)*(.5f+.5f*std::cos(float(row))));
+        const float wax=std::min(away>0.f ? p.width-line-2.f : line-2.f,(echo ? 13.f : 46.f)*(.5f+.5f*std::cos(row+between)));
         const float bend=(echo ? .85f : .68f)/scale;
         const float vx=-2.f*away*wax/bend;
         return {point(rim(depth),line+away*wax),{vx,direction*(echo ? 192.f : 78.f)*scale},

@@ -185,6 +185,15 @@ void checkStoryBranches() {
     for (std::size_t i = 0; i < routes.size(); ++i) {
         const auto ending = endingFor(routes[i]);
         require(!ending.title.empty() && !ending.first.empty() && !ending.second.empty(), "A route lost part of its ending");
+        for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
+            const auto lines = dialogueFor(EpilogueScene, routes[i]);
+            for (int n = 0; n < static_cast<int>(lines.size()); ++n) {
+                const auto voice = pilotDialogueLine(EpilogueScene, routes[i], pilot, n).speaker;
+                const auto cast = dialogueCast(EpilogueScene, routes[i], pilot, n);
+                require(!cast.opponent && speakerName(cast.protagonist) == pilotInfo(pilot).name &&
+                        (voice == cast.protagonist || voice == cast.ally), "Closing call put crew on the enemy channel");
+            }
+        }
         for (int sector = 1; sector <= FinalSector; ++sector) {
             for (const auto scene : {midbossScene(sector), sector}) {
                 const bool mid = scene != sector;
@@ -204,6 +213,10 @@ void checkStoryBranches() {
                             "The pilot at the controls did not answer the opposing pilot");
                     for (int n = 0; n < static_cast<int>(lines.size()); ++n) {
                         const auto actual = pilotDialogueLine(scene, routes[i], pilot, n);
+                        const auto cast = dialogueCast(scene, routes[i], pilot, n);
+                        require(speakerName(cast.protagonist) == pilotInfo(pilot).name && cast.opponent == first.speaker &&
+                                (actual.speaker == cast.protagonist || actual.speaker == cast.ally || actual.speaker == cast.opponent),
+                                "A caller displaced the selected pilot or the opposing craft's pilot");
                         require(!actual.text.empty() && !speakerName(actual.speaker).empty(), "Blank radio channel");
                         if (bossSpeakerSector(actual.speaker) || midbossSpeakerSector(actual.speaker))
                             require(actual.speaker == first.speaker, "Radio connected a different enemy pilot");
@@ -480,8 +493,16 @@ void checkFinale() {
         bomb.moveX = 1.f;
         const int bombs = game.player.bombs;
         const float hitX=game.player.pos.x;
-        for (int tick = 0; tick < (BossFinale + 1) / Tick && game.screen == Screen::Playing; ++tick) {
+        float lastExitStep=0.f;
+        bomb.start = true; // A held confirm must not skip the tally.
+        for (int tick = 0; tick < (BossFinale + DepartureDuration + .1f) / Tick && game.screen == Screen::Playing; ++tick) {
+            const float previousY=game.player.pos.y, previousDeparture=game.departure;
             game.update(Tick, bomb);
+            if(previousDeparture>0.f && game.departure>0.f) {
+                const float step=previousY-game.player.pos.y;
+                require(step>lastExitStep && !game.player.firing, "Departing fighter did not accelerate up the field");
+                lastExitStep=step;
+            }
             if(tick==0) require(game.player.pos.x>hitX && !game.player.firing,
                                "Defeating the boss should keep steering while the guns fall silent");
             for (const Event& event : game.events) {
@@ -495,11 +516,18 @@ void checkFinale() {
             }
             require(game.enemies.empty() && game.bullets.empty() && game.player.lives > 0, "Threats returned during the finale");
         }
-        require(ruptures == 1 && bursts == 1 && game.player.bombs == bombs && game.player.score == score,
+        require(lastExitStep>5.f && ruptures == 1 && bursts == 1 && game.player.bombs == bombs && game.player.score == score,
                 "The finale lost its chain of explosions or spent a bomb");
         if (run.practice) {
             require(game.screen == Screen::PracticeClear && !game.epilogue, "A practice flight played the campaign ending");
         } else {
+            require(game.screen == Screen::SectorClear && game.player.pos.y < -50.f && game.sectorScore() == score,
+                    "Final result appeared before the ship left or lost the stage score");
+            for (int tick=0; tick<120; ++tick) game.update(Tick,bomb);
+            require(game.screen == Screen::SectorClear && music::selectedTrack(game)==run.finaleTheme,
+                    "Held confirm skipped the last result or interrupted its music");
+            game.update(Tick,{});
+            game.update(Tick,{.start=true});
             require(game.screen == Screen::Dialogue && game.epilogue && game.scene() == EpilogueScene &&
                     game.sector == FinalSector, "The campaign did not close with its epilogue");
             require(music::selectedTrack(game) == run.finaleTheme, "The last explosion interrupted the ending theme");
@@ -615,7 +643,7 @@ void placeNearMiss(Game& game) {
     game.bullets.push_back({{game.player.pos.x + 14.0f, game.player.pos.y}, {}, BulletKind::Orb, 3.0f});
 }
 
-void checkPowerDrops() {
+void checkItemDrops() {
     Game game = collisionFixture();
     const Vec2 origin{100.f, 100.f};
     auto target = [&](EnemyKind kind) {
@@ -627,52 +655,72 @@ void checkPowerDrops() {
         enemy.shotTimer = 5.f;
         game.enemies.push_back(enemy);
     };
+    const auto dropped = [&](PickupKind kind) {
+        return std::count_if(game.pickups.begin(), game.pickups.end(), [=](const Pickup& p) { return p.kind == kind; });
+    };
     for (int kill = 1; kill <= 5; ++kill) {
         target(EnemyKind::Scout);
         game.shots.push_back({origin, {}});
         game.update(Tick, {});
-        require(game.enemies.empty() && game.powerItems.size() == (kill < 5 ? 1u : 2u),
-                "Scout drop cadence changed or a kill produced duplicate cores");
+        require(game.enemies.empty() && dropped(PickupKind::Power) == (kill < 5 ? 1 : 2) &&
+                dropped(PickupKind::Score) == kill / 2, "Scout dropped the wrong type or number of items");
     }
     target(EnemyKind::Relay);
     game.player.pos.x = origin.x;
     Input bomb{};
     bomb.bomb = true;
     game.update(Tick, bomb);
-    require(game.powerItems.size() == 3 && game.enemies.empty(), "A relay destroyed by a bomb lost its guaranteed core");
-    const auto item = game.powerItems.front();
+    require(dropped(PickupKind::Power) == 3 && game.enemies.empty(), "A relay destroyed by a bomb lost its guaranteed core");
+    for (auto kind : {EnemyKind::Relay, EnemyKind::Warden}) {
+        target(kind);
+        game.shots.push_back({origin, {}});
+        game.update(Tick, {});
+    }
+    require(dropped(PickupKind::Power) == 5 && dropped(PickupKind::Bomb) == 1 &&
+            game.pickups.back().pos.x - game.pickups[game.pickups.size()-2].pos.x > 20.f,
+            "An armored supply pair was missing or stacked on the same spot");
+    const auto item = game.pickups.front();
     game.setFieldWidth(game.fieldWidth * .5f);
-    require(std::abs(game.powerItems.front().pos.x - item.pos.x * .5f) < .001f, "Resizing displaced a dropped core");
+    require(std::abs(game.pickups.front().pos.x - item.pos.x * .5f) < .001f, "Resizing displaced a dropped core");
     Input pause{}; pause.pause = true;
     game.update(Tick, pause);
     game.update(.25f, {});
-    require(game.powerItems.front().age == item.age, "A paused power core kept falling");
+    require(game.pickups.front().age == item.age, "A paused power core kept falling");
     game.update(Tick, pause);
-    game.powerItems = {{{game.player.pos.x - 65.f, game.player.pos.y}, .5f}};
+    game.pickups = {{{game.player.pos.x - 65.f, game.player.pos.y}, .5f}};
     game.update(Tick, {});
-    require(!game.powerItems.front().attracted, "A core outside the normal capture range latched early");
+    require(!game.pickups.front().attracted, "A core outside the normal capture range latched early");
     Input focus{}; focus.focus = true;
     game.update(Tick, focus);
-    require(game.powerItems.front().attracted, "Focus failed to attract a nearby core");
-    for (int i = 0; i < 40 && !game.powerItems.empty(); ++i) game.update(Tick, {});
-    require(game.player.power == 2 && game.powerItems.empty() && countEvent(game, EventKind::PowerCollected) == 1 &&
+    require(game.pickups.front().attracted, "Focus failed to attract a nearby core");
+    for (int i = 0; i < 40 && !game.pickups.empty(); ++i) game.update(Tick, {});
+    require(game.player.power == 2 && game.pickups.empty() && countEvent(game, EventKind::PowerCollected) == 1 &&
             game.events.back().value == 2, "A homing core failed to upgrade the ship exactly once");
-    game.powerItems = {{game.player.pos}, {game.player.pos}, {game.player.pos}};
+    game.pickups = {{game.player.pos}, {game.player.pos}, {game.player.pos}};
     const int score = game.player.score;
     game.update(Tick, {});
     require(game.player.power == MaxPower && countEvent(game, EventKind::PowerCollected) == 2 &&
             countEvent(game, EventKind::PowerMaxBonus) == 1 && game.player.score == score + MaxPowerBonus,
             "Simultaneous pickups exceeded the cap or rewarded the wrong number of bonus cores");
-    game.powerItems = {{{20.f, FieldHeight + 16.f}, 1.f}};
+    game.pickups = {{{20.f, FieldHeight + 16.f}, 1.f}};
     game.update(Tick, {});
-    require(game.powerItems.empty() && game.player.score == score + MaxPowerBonus, "An escaped core awarded a bonus");
-    game.powerItems.push_back({origin});
+    require(game.pickups.empty() && game.player.score == score + MaxPowerBonus, "An escaped core awarded a bonus");
+    game.player.bombs = MaxBombs - 1;
+    game.pickups = {{.pos=game.player.pos, .kind=PickupKind::Bomb}, {.pos=game.player.pos, .kind=PickupKind::Bomb},
+                    {.pos=game.player.pos, .kind=PickupKind::Score}};
+    game.update(Tick, {});
+    require(game.pickups.empty() && game.player.bombs == MaxBombs && countEvent(game, EventKind::BombCollected) == 1 &&
+            countEvent(game, EventKind::ScoreCollected) == 2 &&
+            game.player.score == score + MaxPowerBonus + FullBombBonus + ScorePickupValue,
+            "A mixed collection overfilled the bomb rack or failed to credit a score token");
+    for (auto kind : {PickupKind::Power, PickupKind::Bomb, PickupKind::Score})
+        game.pickups.push_back({.pos=origin, .kind=kind});
     game.sectorTime = SectorDuration - Tick * .5f;
     game.update(Tick, {});
-    require(game.screen == Screen::Dialogue && game.player.power == MaxPower && game.powerItems.empty(),
+    require(game.screen == Screen::Dialogue && game.player.power == MaxPower && game.pickups.empty(),
             "Entering the boss conversation carried a loose core or lost the equipped weapon");
     game.startPractice(3);
-    require(game.player.power == 1 && game.powerItems.empty() && game.player.score == 0,
+    require(game.player.power == 1 && game.pickups.empty() && game.player.score == 0,
             "A separate drill inherited campaign power or score");
 }
 
@@ -1289,13 +1337,16 @@ void checkBossTell(Game game) {
         require((locked.echo.count > 0) == layered &&
                 int(game.bullets.size()) == locked.count + locked.echo.count, "Volley layers or shape disagreed with its warning");
         int shot = 0;
-        for (const auto& rays : {locked.primary(), locked.echo}) {
+        for (bool echo : {false,true}) {
+            const auto rays=echo ? locked.echo : locked.primary();
             for (int i = 0; i < rays.count; ++i) {
                 const auto& bullet = game.bullets[shot++];
-                const float angle = rays.angleAt(i);
-                require(bullet.kind == rays.kind &&
-                        std::abs(bullet.velocity.x - std::cos(angle) * rays.speed) < 0.01f &&
-                        std::abs(bullet.velocity.y - std::sin(angle) * rays.speed) < 0.01f, "Projectile did not follow its telegraphed ray");
+                const auto path=locked.rayPath(game.enemies.front().pos,echo,i);
+                const auto position=path.pointAt(Tick), velocity=path.velocityAt(Tick);
+                require(bullet.kind==rays.kind &&
+                        std::hypot(bullet.velocity.x-velocity.x,bullet.velocity.y-velocity.y)<.015f &&
+                        std::hypot(bullet.pos.x-position.x,bullet.pos.y-position.y)<.015f,
+                        "Projectile did not follow its telegraphed mount and first flight step");
             }
         }
         if (phase == 1 && game.sector == FinalSector) {
@@ -1308,7 +1359,7 @@ void checkBossTell(Game game) {
 
 // A player that reads the same ships and projectiles the renderer sees. It selects among
 // nine keyboard directions and can switch to cruise speed to reach a warned opening.
-Input pilot(const Game& game) {
+Input pilot(const Game& game, bool skirtSignal=false) {
     Input input{};
     input.fire = input.focus = true;
     float targetX = game.fieldWidth / 2.0f;
@@ -1353,6 +1404,19 @@ Input pilot(const Game& game) {
             targetY = score.gateY(beat);
         }
     }
+    // On the road, steer towards a falling bomb case when the rack needs a refill.
+    // The normal threat checks still decide whether the approach is safe.
+    if (!fighting && game.player.bombs<MaxBombs) {
+        const Pickup* supply=nullptr;
+        for (const auto& item:game.pickups) {
+            if (item.kind==PickupKind::Bomb && item.pos.y>215.f &&
+                (!supply || item.pos.y>supply->pos.y)) supply=&item;
+        }
+        if (supply) {
+            targetX=supply->pos.x;
+            targetY=std::max(390.f,supply->pos.y);
+        }
+    }
     // Cross the street at cruise speed to intercept a distant formation. Engage
     // focus when bullets approach, so the pilot can steer between them.
     const auto nearby = [&](const EnemyBullet& b) {
@@ -1389,6 +1453,10 @@ Input pilot(const Game& game) {
                     const float y = std::clamp(player.y + dy / magnitude * steerSpeed * t, 14.0f, FieldHeight - 15.0f);
                     const float tracking = fighting ? .020f : .012f;
                     cost += (std::abs(x-targetX) + std::abs(y-targetY)) * tracking;
+                    if (skirtSignal) {
+                        const float separation=std::hypot(x-game.signal.pos.x,y-game.signal.pos.y);
+                        cost+=.30f*std::max(0.f,game.signal.radius+16.f-separation);
+                    }
                     if (gate) cost += std::max(0.f, std::abs(x - gate->gateX) - gate->gateHalfWidth + 14.f) * .20f;
                     for (const auto& b : threats[i]) {
                         const float gap = std::hypot(x-b.pos.x, y-b.pos.y) - b.radius;
@@ -1414,11 +1482,11 @@ Input pilot(const Game& game) {
 }
 
 Input flyStoryRoute(const Game& game, StoryState route) {
-    auto input = pilot(game);
     const auto& signal = game.signal;
-    if (game.midbossActive()) return input;
-    if (signal.kind == SignalKind::None || signal.confirmed > 0 || signal.expired > 0) return input;
     const bool collect = signal.kind == SignalKind::Carriage ? route.carriageVoice : route.gateLink;
+    const bool receiving = !game.midbossActive() && signal.kind != SignalKind::None && signal.confirmed==0.f && signal.expired==0.f;
+    auto input = pilot(game, receiving && !collect);
+    if (!receiving) return input;
     const float dx = signal.pos.x - game.player.pos.x, dy = signal.pos.y - game.player.pos.y;
     const float distance = std::hypot(dx, dy);
     if (!collect) {
@@ -1467,6 +1535,7 @@ void checkSignalRoute(float width, StoryState route) {
     struct Reception { bool appeared{}, expired{}, checkedPartial{}; int ticks{}, acquisitions{}; };
     std::array<Reception, FinalSector> receptions{};
     for (int i = 0; i < CampaignTickLimit && game.screen != Screen::Victory; ++i) {
+        if (game.screen == Screen::SectorClear) game.update(Tick,{.start=true});
         if (game.screen == Screen::Dialogue) {
             if (!game.midbossActive())
                 require(game.story.carriageVoice == (game.sector >= 2 && route.carriageVoice) &&
@@ -1703,9 +1772,15 @@ void checkFullClear(float width) {
     std::array<bool, FinalSector> roadWaves{};
     std::array<std::vector<std::size_t>, FinalSector> roadCounts, bossCounts;
     std::array<std::vector<std::size_t>, bossFor(FinalSector).phases> sentinelCounts;
+    int lastTotal=0;
     for (int tick = 0; tick < CampaignTickLimit && game.screen != Screen::Victory; ++tick) {
         const auto before = game.player;
-        if (game.screen == Screen::Dialogue) {
+        if (game.screen == Screen::SectorClear) {
+            require(game.sectorScore()==game.player.score-lastTotal && game.sectorScore()>0,
+                    "District tally displayed a cumulative or empty score");
+            lastTotal=game.player.score;
+            game.update(Tick,{.start=true});
+        } else if (game.screen == Screen::Dialogue) {
             if (game.midbossActive()) {
                 require(++midContacts[game.sector-1] == 1 && conversations[game.sector-1] == 0,
                         "Midboss called twice or after the guardian");
@@ -1738,7 +1813,7 @@ void checkFullClear(float width) {
             require(game.enemies.empty() && game.bullets.empty() && game.bossPhase == 0,
                     "Hostiles or a boss phase appeared during a sector's safe radio window");
         } else if (game.screen == Screen::Playing && game.bossPhase > 0 && game.finale == 0.0f && !game.midbossActive() &&
-                   !game.withdrawing && !game.bossIntro.active()) {
+                   game.departure==0.f && !game.withdrawing && !game.bossIntro.active()) {
             bossCounts[stage].push_back(game.bullets.size());
             if (game.sector == FinalSector && game.phaseBreak == 0.f && !game.enemies.front().techniqueActive)
                 sentinelCounts.at(game.bossPhase - 1).push_back(game.bullets.size());
@@ -1766,13 +1841,20 @@ void checkFullClear(float width) {
                         !game.bossIntro.active() && game.bossIntro.flightDistance() == 0.f &&
                         game.bossIntro.cameraBlend() == 0.f && game.bossIntro.flightSpeed() == 0.f &&
                         game.player.power == before.power && game.player.lives == before.lives &&
-                        game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score + 1000,
+                        game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score &&
+                        game.sectorScore()==0 && game.player.pos.y>FieldHeight,
                         "Stage transition paused flight, carried the old clock or lost the player's equipment");
                 Game nextStage = game;
                 Input fly{}; fly.fire = true; fly.moveX = (game.player.pos.x < width * .5f ? 1.f : -1.f);
-                nextStage.update(Tick, fly);
-                require(nextStage.sectorTime > 0.f && nextStage.player.pos.x != game.player.pos.x && !nextStage.shots.empty(),
-                        "Next stage ignored controls during its opening title");
+                while(nextStage.arrival>0.f) {
+                    const float y=nextStage.player.pos.y;
+                    nextStage.update(Tick,fly);
+                    require(nextStage.player.pos.y<=y && nextStage.shots.empty() && nextStage.enemies.empty(),
+                            "Arrival skipped the fly-in or enabled combat before settling");
+                }
+                nextStage.update(Tick,fly);
+                require(nextStage.sectorTime>0.f && nextStage.player.pos.x!=game.player.pos.x && !nextStage.shots.empty(),
+                        "Next district failed to hand steering and weapons back after entry");
             }
             if (event.kind == EventKind::BossPhase && event.impactTarget!=EnemyKind::Midboss) {
                 require(music::selectedTrack(game) == BossThemes.at(stage), "A new attack phase switched out the boss theme");
@@ -1955,7 +2037,7 @@ int main() {
         checkMenuGeometry();
         checkMenuFeedback();
         checkControlsAndDamage();
-        checkPowerDrops();
+        checkItemDrops();
         checkPowerWeapons();
         checkPilotWeapons();
         checkPilotPreview();

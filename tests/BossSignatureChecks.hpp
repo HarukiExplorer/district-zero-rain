@@ -109,7 +109,8 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
                 started=frame;
                 require(std::abs(frame*tick-duration)<2*tick,"Opening lock was truncated");
             }
-            require(event.value==sector && g.bossDischarge.beat==beat && near(event.pos,plan.anchor(beat)) &&
+            require(event.value==sector && g.bossDischarge.beat==beat && g.bossDischarge.attack.progress==1.f &&
+                    near(event.pos,plan.anchor(beat)) &&
                     std::abs((frame-started)*tick-plan.delay(beat)) < 1.1f*tick, "Signature fired off its announced beat");
             const auto curtain=plan.fieldCurtain(sector,beat);
             const auto crossfire=signatureCrossfire(plan,sector,beat);

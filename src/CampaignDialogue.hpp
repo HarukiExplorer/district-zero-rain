@@ -6,6 +6,7 @@
 #include "DistrictMidbosses.hpp"
 
 #include <span>
+#include <optional>
 #include <string_view>
 
 namespace neon {
@@ -370,6 +371,26 @@ inline constexpr DialogueLine pilotDialogueLine(int scene, StoryState story, Pil
     if (pilot == Pilot::Kohaku && !original.kohaku.empty()) return {Speaker::Kohaku, original.kohaku};
     if (pilot == Pilot::Shion && !original.shion.empty()) return {Speaker::Shion, original.shion};
     return original;
+}
+
+struct DialogueCast {
+    Speaker protagonist;
+    std::optional<Speaker> ally, opponent;
+};
+
+inline constexpr DialogueCast dialogueCast(int scene, StoryState story, Pilot pilot, int index) {
+    const auto protagonist = pilot == Pilot::Kohaku ? Speaker::Kohaku :
+                             pilot == Pilot::Shion ? Speaker::Shion : Speaker::Nagi;
+    DialogueCast cast{protagonist, {}, {}};
+    const auto lines = dialogueFor(scene, story);
+    if (lines.empty()) return cast;
+    // The craft on an encounter channel stays connected when a friendly voice cuts in.
+    if (scene != EpilogueScene) cast.opponent = lines.front().speaker;
+    for (int i = 0; i <= index && i < static_cast<int>(lines.size()); ++i) {
+        const auto voice = pilotDialogueLine(scene, story, pilot, i).speaker;
+        if (voice != cast.protagonist && voice != cast.opponent) cast.ally = voice;
+    }
+    return cast;
 }
 
 // Text appears one character at a time. A press while it is still appearing shows the whole line.

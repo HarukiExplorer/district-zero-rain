@@ -222,6 +222,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ValveHit: return {ValveStrike, Contact, .89f, .14f};
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
+    case EventKind::BombCollected: return {PracticeLock, Notice, .77f, .18f, .08f};
+    case EventKind::ScoreCollected: return {PowerOverflow, Graze, .56f, .14f};
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
@@ -399,7 +401,7 @@ struct Sound::Impl {
     void advanceFlyby(const Game& game, float dt) {
         const auto& flight=game.bossIntro;
         const float depth=flight.cameraBlend();
-        const float airspeed=flight.thrust();
+        const float airspeed=std::max(flight.thrust(), game.transitThrust());
         const bool inFlight=game.screen==Screen::Playing || (game.screen==Screen::Dialogue && !game.epilogue);
         const bool audible = inFlight && !muted && effectsLevel > 0;
         if (airspeed==0.f && depth==0.f && previousDepth==0.f && engineLevel==0.f && wakeLevel==0.f) {

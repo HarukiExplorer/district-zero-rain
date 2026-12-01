@@ -163,6 +163,14 @@ struct SignaturePlan {
         default: return 0.f;
         }
     }
+    // Later beats start their sweep at the preceding release. Rendering and firing
+    // read this same score clock, including the small fixed-tick roundoff at its end.
+    float beatProgress(int beat,float age) const {
+        const float end=delay(beat);
+        if(age+.00001f>=end) return 1.f;
+        const float start=delay(beat-1);
+        return std::clamp((age-start)/(end-start),0.f,1.f);
+    }
     float trainHalfWidth() const { return std::min(width * .09f, 23.f + 2.f * int(difficulty)); }
     float gateHalfHeight() const { return 48.f * difficultyTuning(difficulty).gateWidth; }
     float gateY(int beat) const {

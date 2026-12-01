@@ -78,23 +78,30 @@ EnemyBullet movingRound(const BarragePath& path,float radius) {
     return bullet;
 }
 
-// Exact intersections of a straight older volley with the pilot's transfer
-// strip at its announced altitude, up to the passing of the last sounding shot.
-bool crossesTransfer(Vec2 pos,Vec2 velocity,float left,float right,float y,float seconds,float clearance=15.f) {
+struct MarkedRoute {
+    float left,right,top,bottom;
+    explicit MarkedRoute(Vec2 pilot) : left(pilot.x),right(pilot.x),top(pilot.y),bottom(pilot.y) {}
+    void include(Vec2 mark) {
+        left=std::min(left,mark.x); right=std::max(right,mark.x);
+        top=std::min(top,mark.y); bottom=std::max(bottom,mark.y);
+    }
+};
+
+bool crossesTransfer(Vec2 pos,Vec2 velocity,const MarkedRoute& route,float seconds,float clearance=15.f) {
     float from=0.f,to=seconds;
     if(std::abs(velocity.y)<.001f) {
-        if(std::abs(pos.y-y)>clearance) return false;
+        if(pos.y<route.top-clearance || pos.y>route.bottom+clearance) return false;
     } else {
-        const float a=(y-clearance-pos.y)/velocity.y, c=(y+clearance-pos.y)/velocity.y;
+        const float a=(route.top-clearance-pos.y)/velocity.y, c=(route.bottom+clearance-pos.y)/velocity.y;
         from=std::max(0.f,std::min(a,c));
         to=std::min(seconds,std::max(a,c));
         if(from>to) return false;
     }
     const float first=pos.x+velocity.x*from,last=pos.x+velocity.x*to;
-    return std::min(first,last)<=right+clearance && std::max(first,last)>=left-clearance;
+    return std::min(first,last)<=route.right+clearance && std::max(first,last)>=route.left-clearance;
 }
 
-bool crossfireEntersGate(const EnemyBullet& b,float left,float right,float y,float window) {
+bool crossesGate(const EnemyBullet& b,const MarkedRoute& route,float window) {
     const float active=window-b.holdTime;
     if(active<=0.f) return false;
     const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime};
@@ -103,9 +110,27 @@ bool crossfireEntersGate(const EnemyBullet& b,float left,float right,float y,flo
         const Vec2 average{b.velocity.x+.5f*b.acceleration.x*bend,b.velocity.y+.5f*b.acceleration.y*bend};
         // A constant-acceleration arc deviates from its chord by at most |a| t²/8 on each axis.
         const float slack=std::max(std::abs(b.acceleration.x),std::abs(b.acceleration.y))*bend*bend*.125f;
-        if(crossesTransfer(b.pos,average,left,right,y,bend,15.f+slack)) return true;
+        if(crossesTransfer(b.pos,average,route,bend,15.f+slack)) return true;
     }
-    return active>bend && crossesTransfer(path.pointAt(bend),path.velocityAt(bend),left,right,y,active-bend);
+    return active>bend && crossesTransfer(path.pointAt(bend),path.velocityAt(bend),route,active-bend);
+}
+
+bool routeOccupied(const AttackTell& next,Vec2 pilot,const std::vector<EnemyBullet>& bullets) {
+    const bool shift=next.curtain.lockX>=0.f;
+    if(bullets.empty() || (!shift && next.pattern!=AttackPattern::Signature)) return false;
+    MarkedRoute route{pilot};
+    if(shift) {
+        route.left=std::min(pilot.x-9.f,next.curtain.safeLeft);
+        route.right=std::max(pilot.x+9.f,next.curtain.safeRight);
+    } else {
+        for(int beat=0;beat<next.signature.beats;++beat)
+            route.include(next.signature.kind==BossSignature::RelayEcho ?
+                          next.signature.echoTarget(beat) : next.signature.refugePoint(beat));
+    }
+    return std::any_of(bullets.begin(),bullets.end(),[&](const EnemyBullet& b) {
+        const bool preceding=shift ? b.guardianRound : b.fieldRound || b.crossfireRound;
+        return preceding && crossesGate(b,route,next.duration+next.interval);
+    });
 }
 
 float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley, bool techniqueActive = false) {
@@ -144,20 +169,23 @@ void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focus
         shot.aimVelocityX = shot.velocity.x;
         float best = std::numeric_limits<float>::max();
         for (const Enemy& enemy : enemies) {
+            if (enemy.hp <= 0 || enemy.pos.y < 0.f) continue;
+            const auto consider=[&](Vec2 target,float radius) {
+                const float ahead=shot.pos.y-target.y, dx=target.x-shot.pos.x, offset=std::abs(dx);
+                if (ahead<=0.f || offset>radius+ahead*(focused ? .48f : 1.4f)) return;
+                const float rank=ahead+offset*(focused ? 3.f : .7f);
+                if (rank>=best) return;
+                best=rank;
+                shot.aimVelocityX=std::clamp(dx*-shot.velocity.y/std::max(24.f,ahead),-455.f,455.f);
+            };
             Vec2 target = enemy.pos;
             if (enemy.tideValve.open()) {
                 const auto valve = enemy.tideValve.position(enemy.pos);
                 if (std::abs(valve.x-shot.pos.x)<std::abs(target.x-shot.pos.x)) target=valve;
             }
-            const float ahead = shot.pos.y - target.y;
-            const float dx = target.x - shot.pos.x;
-            const float offset = std::abs(dx);
-            if (enemy.hp <= 0 || enemy.pos.y < 0.f || ahead <= 0.f ||
-                offset > enemy.radius + ahead * (focused ? .48f : 1.4f)) continue;
-            const float rank = ahead + offset * (focused ? 3.f : .7f);
-            if (rank >= best) continue;
-            best = rank;
-            shot.aimVelocityX = std::clamp(dx * -shot.velocity.y / std::max(24.f, ahead), -455.f, 455.f);
+            consider(target,enemy.radius);
+            for (const auto& funnel:enemy.funnels)
+                if (funnel.exposed()) consider(funnel.pos,RelayFunnel::Radius);
         }
     }
     const float turn = 1750.f * dt;
@@ -407,11 +435,16 @@ void Game::setFieldWidth(float width) {
             bomb.strikes[i].to.x *= ratio;
         }
     }
-    for (auto& item : powerItems) item.pos.x = clampPlayerX(item.pos.x * ratio, width);
+    for (auto& item : pickups) item.pos.x = clampPlayerX(item.pos.x * ratio, width);
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
         enemy.tell.refitWidth(ratio);
+        enemy.releasedCurtain={}; // A resized field has a different firing grid.
+        for (auto& funnel:enemy.funnels) {
+            funnel.pos.x*=ratio;
+            funnel.target.x*=ratio;
+        }
         if (enemy.sequence.kind != BossSignature::None) enemy.sequence.refitWidth(ratio);
     }
     // A shot aimed at the player should still point at the refitted target, at the
@@ -431,7 +464,8 @@ void Game::setFieldWidth(float width) {
         shot.nextScan = 0.f;
     }
     for (auto& bullet : bullets) {
-        if (bullet.signature == BossSignature::None && !bullet.fieldRound && !bullet.crossfireRound) refitShot(bullet);
+        if (bullet.signature == BossSignature::None && !bullet.fieldRound && !bullet.crossfireRound && bullet.curveTime==0.f)
+            refitShot(bullet);
         else {
             bullet.pos.x *= ratio;
             bullet.velocity.x *= ratio;
@@ -539,6 +573,8 @@ void Game::enterSector(int number) {
     liveTakes_.clear();
     firingTake_=-1;
     sector = number;
+    sectorStartScore_ = player.score;
+    departure = arrival = 0.f;
     screen = Screen::Playing;
     dialogueLine = 0;
     dialogueAge = 0.0f;
@@ -568,14 +604,15 @@ void Game::enterSector(int number) {
     enemies.clear();
     bullets.clear();
     shots.clear();
-    powerItems.clear();
+    pickups.clear();
     bombFlash = 0.0f;
     bombsInFlight.clear();
     player.resetGrazeChain();
     player.firing = player.focused = false;
     if (sector > 1 && !practice) {
-        player.score += 1000;
-        player.bombs = std::min(player.bombs + 1, 3);
+        arrival = ArrivalDuration;
+        player.pos = {fieldWidth * .5f, FieldHeight + 64.f};
+        player.bombs = std::min(player.bombs + 1, MaxBombs);
         events.push_back({EventKind::SectorChange, player.pos});
     }
 }
@@ -593,10 +630,8 @@ void Game::beginBossDialogue() {
     enemies.push_back(makeEnemy(kind, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector, difficulty));
     bullets.clear();
     shots.clear();
-    if (!midbossActive()) {
-        powerItems.clear();
-        signal = {};
-    }
+    pickups.clear();
+    if (!midbossActive()) signal = {};
     bombFlash = 0.0f;
     bombsInFlight.clear();
     player.resetGrazeChain();
@@ -627,6 +662,21 @@ void Game::update(float dt, const Input& input) {
     startHeld_ = input.start;
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
+    if (screen == Screen::SectorClear) {
+        if (launchPressed) {
+            events.push_back({EventKind::MenuConfirm});
+            if (sector < FinalSector) {
+                enterSector(sector + 1);
+            } else {
+                epilogue = true;
+                bossIntro = {};
+                screen = Screen::Dialogue;
+                dialogueLine = 0;
+                dialogueAge = 0.f;
+            }
+        }
+        return;
+    }
     const bool result = screen == Screen::GameOver || screen == Screen::Victory || screen == Screen::PracticeClear;
     if(input.menu.techniques && ((drillIndex>=0 && (screen==Screen::Playing || screen==Screen::Paused)) ||
        (canRevisitHit() && (result || (practice && screen==Screen::Paused))))) {
@@ -802,7 +852,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
-    if (bombPressed && player.bombs > 0 && finale == 0.0f) useBomb();
+    if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f) useBomb();
     for (auto& e : enemies) e.impactSent = false;
     // A slow render frame still runs small collision steps. Ignore time lost to a suspended window.
     float remaining = std::clamp(dt, 0.0f, 0.25f);
@@ -829,32 +879,41 @@ void Game::finishPractice() {
     enemies.clear();
     bullets.clear();
     shots.clear();
-    powerItems.clear();
+    pickups.clear();
     player.resetGrazeChain();
     player.firing = player.focused = false;
     screen = Screen::PracticeClear;
     events.push_back({EventKind::PracticeClear, player.pos});
 }
 
-void Game::finishFinale() {
-    shots.clear();
-    player.firing = player.focused = false;
-    if (practice) {
-        finishPractice();
+float Game::transitThrust() const {
+    if (departure > 0.f) return 1.f - departure / DepartureDuration;
+    return arrival / ArrivalDuration;
+}
+
+void Game::advanceTransit(float dt) {
+    elapsed += dt;
+    sectorTime += dt;
+    if (arrival > 0.f) {
+        arrival = std::max(0.f, arrival - dt);
+        const float remaining = arrival / ArrivalDuration;
+        player.pos.y = std::lerp(Player{}.pos.y, FieldHeight + 64.f, remaining * remaining);
         return;
     }
-    if (sector < FinalSector) {
-        enterSector(sector + 1);
-        return;
+    departure = std::max(0.f, departure - dt);
+    const float travel = 1.f - departure / DepartureDuration;
+    player.pos.y = std::lerp(departureStartY_, -105.f, travel * travel);
+    if (departure == 0.f) {
+        if (practice) finishPractice();
+        else screen = Screen::SectorClear;
     }
-    epilogue = true;
-    bossIntro = {};
-    screen = Screen::Dialogue;
-    dialogueLine = 0;
-    dialogueAge = 0.0f;
 }
 
 void Game::advance(float dt, const Input& input) {
+    if (departure > 0.f || arrival > 0.f) {
+        advanceTransit(dt);
+        return;
+    }
     bossIntro.updateCombat(dt);
     if (player.deathbombTime > 0.0f) {
         // Resolve contact before ships, stage boundaries or boss health can advance.
@@ -882,7 +941,11 @@ void Game::advance(float dt, const Input& input) {
         if (crossed(BossRuptureTime)) events.push_back({EventKind::BossRupture, wreck, sector});
         if (crossed(BossCoreBurstTime)) events.push_back({EventKind::BossCoreBurst, wreck, sector});
         if (finale == 0.0f) {
-            finishFinale();
+            departure = DepartureDuration;
+            departureStartY_ = player.pos.y;
+            player.firing = player.focused = false;
+            shots.clear();
+            pickups.clear();
             return;
         }
     }
@@ -935,7 +998,7 @@ void Game::advance(float dt, const Input& input) {
     if (screen == Screen::Playing) updateThreats(dt, playerStart);
     if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
         if (!midbossActive() && midbossState_ != MidbossState::Clearing) updateSignal(dt);
-        updatePowerItems(dt);
+        updatePickups(dt);
     }
 }
 
@@ -981,16 +1044,24 @@ void Game::firePlayerVolley() {
     events.push_back({EventKind::PlayerShot, player.pos});
 }
 
-void Game::dropPower(Vec2 position) {
+void Game::dropPickup(Vec2 position, PickupKind kind) {
     if (position.y < 0.f || position.y > FieldHeight) return;
     position.x = clampPlayerX(position.x, fieldWidth);
-    powerItems.push_back({position});
+    pickups.push_back({.pos=position, .kind=kind});
 }
 
-void Game::updatePowerItems(float dt) {
+void Game::dropSupplyPair(Vec2 position) {
+    const float edge = clampPlayerX(0.f, fieldWidth);
+    const float spread = std::min(15.f, fieldWidth * .5f - edge);
+    const float left = std::clamp(position.x - spread, edge, fieldWidth - edge - 2.f * spread);
+    dropPickup({left, position.y}, PickupKind::Power);
+    dropPickup({left + 2.f * spread, position.y}, PickupKind::Bomb);
+}
+
+void Game::updatePickups(float dt) {
     constexpr float collectionRadius = 14.f;
     const float attractionRadius = player.focused ? 84.f : 46.f;
-    std::erase_if(powerItems, [&](PowerItem& item) {
+    std::erase_if(pickups, [&](Pickup& item) {
         item.age += dt;
         if (!item.attracted) {
             item.pos.y += std::min(138.f, -50.f + 215.f * item.age) * dt;
@@ -1005,13 +1076,30 @@ void Game::updatePowerItems(float dt) {
             item.pos.y += delta.y * travel / distance;
             return false;
         }
-        if (player.power < MaxPower) {
-            ++player.power;
-            volleysUntilSupport_ = 0;
-            events.push_back({EventKind::PowerCollected, player.pos, player.power});
-        } else {
-            player.score += MaxPowerBonus;
-            events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
+        switch (item.kind) {
+        case PickupKind::Power:
+            if (player.power < MaxPower) {
+                ++player.power;
+                volleysUntilSupport_ = 0;
+                events.push_back({EventKind::PowerCollected, player.pos, player.power});
+            } else {
+                player.score += MaxPowerBonus;
+                events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
+            }
+            break;
+        case PickupKind::Bomb:
+            if (player.bombs < MaxBombs) {
+                ++player.bombs;
+                events.push_back({EventKind::BombCollected, player.pos, player.bombs});
+            } else {
+                player.score += FullBombBonus;
+                events.push_back({EventKind::ScoreCollected, player.pos, FullBombBonus});
+            }
+            break;
+        case PickupKind::Score:
+            player.score += ScorePickupValue;
+            events.push_back({EventKind::ScoreCollected, player.pos, ScorePickupValue});
+            break;
         }
         return true;
     });
@@ -1225,6 +1313,8 @@ void Game::updateTidePrimer(float previous,float dt) {
     }
 }
 
+#include "BossNormalFlight.inl"
+
 void Game::moveEnemies(float dt) {
     for (Enemy& e : enemies) {
         const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
@@ -1289,10 +1379,12 @@ void Game::moveEnemies(float dt) {
             e.sequence = {};
             continue;
         }
+        if (e.kind==EnemyKind::Boss && sector==3 && !e.techniqueActive && e.hp>0 &&
+            e.pos.y>=BossHoverY-10.f && drillIndex<0) moveFunnels(e,dt);
         e.shotTimer -= dt;
         if (e.sequence.kind != BossSignature::None) {
             e.sequenceAge += dt;
-            if (e.sequenceAge + .00001f >= e.sequence.delay(e.nextBeat)) {
+            if (e.sequence.beatProgress(e.nextBeat,e.sequenceAge)>=1.f) {
                 fireSignatureBeat(e.sequence, e.nextBeat++);
                 if (e.nextBeat == e.sequence.beats) e.sequence = {};
             }
@@ -1309,7 +1401,16 @@ void Game::moveEnemies(float dt) {
                     e.tell.pattern=AttackPattern::Signature;
                     e.tell.duration=duration;
                     e.tell.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
-                } else e.tell = planVolley(e, duration);
+                } else {
+                    auto next=planVolley(e,duration);
+                    // A new move can bring the pilot back across the preceding volley.
+                    // Open the full warning after its live banks clear the promised marks.
+                    if(routeOccupied(next,player.pos,bullets)) {
+                        e.shotTimer=duration+.10f;
+                        continue;
+                    }
+                    e.tell=next;
+                }
                 if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
                     events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f},
@@ -1325,9 +1426,9 @@ void Game::moveEnemies(float dt) {
                                       .value=sector, .impactTarget=e.kind, .signature=e.tell.signature.kind, .bossPhase=phase});
                 }
             }
-            e.tell.progress = std::clamp(1.0f - e.shotTimer / duration, 0.0f, 1.0f);
+            e.tell.progress=std::clamp(1.f-e.shotTimer/duration,0.f,1.f);
+            if(e.tell.progress>=1.f) fireVolley(e);
         }
-        if (e.shotTimer <= 0.0f) fireVolley(e);
     }
     std::erase_if(enemies, [&](const Enemy& e) {
         return e.pos.y > FieldHeight + 40.f || (e.retreat && outside(e.pos, 64.f, fieldWidth));
@@ -1406,8 +1507,10 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             tuneRayBank(count, spacing, speed, group, pattern, tuning, spentBars>0);
             tuneRayBank(echo.count, echo.spacing, echo.speed, echo.group, pattern, tuning, spentBars>0);
         }
-        return AttackTell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed,
-                          interval * tuning.volleyInterval, echo, 1, group};
+        AttackTell tell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed,
+                        interval * tuning.volleyInterval, echo, 1, group};
+        if (e.kind==EnemyKind::Boss) { tell.mountSector=sector; tell.mountBeat=n; }
+        return tell;
     };
     switch (e.kind) {
     case EnemyKind::Warden: {
@@ -1635,19 +1738,20 @@ void Game::fireVolley(Enemy& e) {
             }
         }
     } else if (!overlaps(player.pos, e.pos, 70.0f)) {
-        auto emitRays = [&](const VolleyRays& rays) {
+        auto emitRays = [&](const VolleyRays& rays,bool echoBank) {
             const float radius = rays.kind == BulletKind::Orb ? 4.2f : 3.5f;
             for (int i = 0; i < rays.count; ++i) {
-                const float angle = rays.angleAt(i);
-                bullets.push_back({e.pos, {std::cos(angle) * rays.speed, std::sin(angle) * rays.speed}, rays.kind, radius});
+                bullets.push_back(movingRound(attack.rayPath(e.pos,echoBank,i),radius));
             }
         };
-        emitRays(attack.primary());
-        emitRays(attack.echo);
+        emitRays(attack.primary(),false);
+        emitRays(attack.echo,true);
     }
     fireFieldCurtain(attack.curtain);
     fireCrossfire(attack.crossfire);
     if (bullets.size() != before) {
+        if(attack.pattern==AttackPattern::Curtain)
+            e.releasedCurtain={elapsed,attack.gateX,attack.gateHalfWidth};
         const bool boss = phase>0;
         for (auto index = before; index < bullets.size(); ++index) {
             bullets[index].guardianRound = boss;
@@ -1675,20 +1779,6 @@ void Game::lockEncounter(Enemy& enemy) {
         return;
     }
     if(tell.pattern==AttackPattern::Signature) tell.crossfire=signatureCrossfire(tell.signature,sector,0);
-    // On the new warning, withdraw old columns that would cross the marked route.
-    left=std::min(tell.curtain.safeLeft,player.pos.x-9.f);
-    right=std::max(tell.curtain.safeRight,player.pos.x+9.f);
-    std::erase_if(bullets,[&](const EnemyBullet& b) {
-        if(b.crossfireRound) {
-            if(tell.pattern==AttackPattern::Signature) return true;
-            return crossfireEntersGate(b,left,right,player.pos.y,tell.duration+tell.interval);
-        }
-        if(shift && b.guardianRound && !b.fieldRound && b.signature==BossSignature::None)
-            return crossesTransfer(b.pos,b.velocity,left,right,player.pos.y,tell.duration+tell.interval);
-        if(!b.fieldRound) return false;
-        const float end=b.pos.x+b.velocity.x*b.curveTime+.5f*b.acceleration.x*b.curveTime*b.curveTime;
-        return std::max(b.pos.x,end)>=left && std::min(b.pos.x,end)<=right;
-    });
 }
 
 void Game::fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature) {
@@ -1737,6 +1827,7 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
     fireFieldCurtain(plan.fieldCurtain(sector,beat),plan.kind);
     AttackTell attack;
     attack.pattern = AttackPattern::Signature;
+    attack.progress=1.f;
     attack.signature = plan;
     attack.crossfire=signatureCrossfire(plan,sector,beat);
     fireCrossfire(attack.crossfire,plan.kind);
@@ -1778,6 +1869,7 @@ void Game::cutRelay(const Enemy& relay) {
 
 void Game::beginTechnique(Enemy& e) {
     const int phase=phaseOf(e.kind);
+    e.releasedCurtain={};
     e.techniqueActive = true;
     e.volley = 0;
     e.tell = {};
@@ -1807,8 +1899,10 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     e.hp -= damage;
     e.flash = 0.07f;
     if (e.hp > 0) {
-        if (phase>0 && !e.techniqueActive && e.hp <= e.maxHp/2)
+        if (phase>0 && !e.techniqueActive && e.hp <= e.maxHp/2) {
+            e.funnels.clear();
             beginTechnique(e);
+        }
         return;
     }
     // Enemies choose their tells before player shots resolve. Withdraw only this
@@ -1836,6 +1930,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     }
     if (phase>0) {
         e.tideValve={};
+        e.funnels.clear();
         pendingTake_.reset();
         const int bonus = phaseSeal.finish(sector, phase, difficulty);
         if (bonus > 0) {
@@ -1862,7 +1957,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         bullets.clear();
         if (!interceptor) {
             player.score += 1500;
-            dropPower(e.pos);
+            dropPickup(e.pos, PickupKind::Power);
         }
         events.push_back({.kind=EventKind::BossPhase, .pos=e.pos, .impactTarget=e.kind, .bossPhase=nextPhase});
         return;
@@ -1877,10 +1972,15 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         }
     }
     if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {
-        dropPower(e.pos);
-    } else if ((e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) && --killsUntilPower_ == 0) {
-        dropPower(e.pos);
-        killsUntilPower_ = 4;
+        if (--armoredKillsUntilBomb_ == 0) {
+            dropSupplyPair(e.pos);
+            armoredKillsUntilBomb_ = 3;
+        } else dropPickup(e.pos, PickupKind::Power);
+    } else if (e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) {
+        if (--killsUntilPower_ == 0) {
+            dropPickup(e.pos, PickupKind::Power);
+            killsUntilPower_ = 4;
+        } else if (killsUntilPower_ % 2 == 1) dropPickup(e.pos, PickupKind::Score);
     }
     switch (e.kind) {
     case EnemyKind::Scout: player.score += 120; break;
@@ -1899,16 +1999,16 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         nextFormation_ = std::max(nextFormation_, sectorTime + (sector==4 ? 2.6f : 1.f));
         bullets.clear();
         player.score += 700 * sector;
-        dropPower(e.pos);
+        dropSupplyPair(e.pos);
         events.push_back({EventKind::MidbossDown, e.pos});
         break;
     case EnemyKind::Boss:
         bullets.clear();
         bossDischarge = {};
-        powerItems.clear();
+        pickups.clear();
         player.resetGrazeChain();
         if (!practice)
-            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector);
+            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000;
         finale = BossFinale;
         wreck = e.pos;
         player.firing = false;
@@ -1926,6 +2026,19 @@ void Game::updateShots(float dt) {
         shot.pos.y += shot.velocity.y * dt;
         if (outside(shot.pos, 16.0f, fieldWidth)) return true;
         for (Enemy& e : enemies) {
+            if (!e.funnels.empty()) {
+                const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
+                const float length2=step.x*step.x+step.y*step.y;
+                for (auto& f:e.funnels) {
+                    if (!f.exposed()) continue;
+                    const float t=length2==0.f ? 0.f :
+                        std::clamp(((f.pos.x-start.x)*step.x+(f.pos.y-start.y)*step.y)/length2,0.f,1.f);
+                    if (overlaps({start.x+step.x*t,start.y+step.y*t},f.pos,RelayFunnel::Radius+3.f)) {
+                        damageFunnel(f,1);
+                        return true;
+                    }
+                }
+            }
             if (e.hp>0 && e.tideValve.open()) {
                 const auto valve=e.tideValve.position(e.pos);
                 const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
@@ -1975,7 +2088,11 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     };
     const bool vulnerable = player.invulnerable == 0.f;
     bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
-        return e.hp > 0 && overlaps(e.pos, player.pos, e.radius + PlayerHitRadius);
+        if (e.hp<=0) return false;
+        if (overlaps(e.pos,player.pos,e.radius+PlayerHitRadius)) return true;
+        return std::any_of(e.funnels.begin(),e.funnels.end(),[&](const auto& f) {
+            return f.exposed() && overlaps(f.pos,player.pos,RelayFunnel::Radius+PlayerHitRadius);
+        });
     });
     if(hit && drillIndex<0) { hitTechnique=-1; hitTake_.reset(); }
     bool releasedInk = false;
@@ -2050,7 +2167,7 @@ void Game::hurtPlayer() {
     bullets.clear();
     if (--player.lives == 0) {
         player.firing = false;
-        powerItems.clear();
+        pickups.clear();
         screen = Screen::GameOver;
         events.push_back({EventKind::GameOver, player.pos});
         return;
@@ -2092,6 +2209,8 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
             events.push_back({EventKind::BombStrike, strike.to, wave});
         }
         for (Enemy& enemy : enemies) {
+            for (auto& f:enemy.funnels)
+                if (f.exposed() && strike.contains(f.pos,RelayFunnel::Radius)) damageFunnel(f,f.hp);
             if (enemy.hp <= 0 || enemy.pos.y < 0.f || !strike.contains(enemy.pos, enemy.radius)) continue;
             if (enemy.kind != EnemyKind::Boss && enemy.kind != EnemyKind::Midboss) {
                 damageEnemy(enemy, enemy.maxHp, DamageSource::Bomb,strike.to);

@@ -142,6 +142,10 @@ inline void check() {
                     return ev.kind==EventKind::TechniqueShift;
                 }),"another hit restarted the technique");
                 float warnedAt = 0.f, lead = 0.f;
+                auto old=game.bullets.front();
+                old.guardianRound=old.crossfireRound=true;
+                old.relayId=901;
+                game.bullets.push_back(old);
                 for (int frame=0; frame<240 && enemy.volley==0; ++frame) {
                     game.update(tick,{});
                     for (const auto& ev : game.events) {
@@ -157,6 +161,8 @@ inline void check() {
                 }
                 require(enemy.volley==1 && game.journal.size()==1 && game.journal.front().kind==first,
                         "the opening technique never fired or was lost from practice");
+                require(std::any_of(game.bullets.begin(),game.bullets.end(),[](const auto& b){return b.relayId==901;}),
+                        "The first signature beat erased old normal fire");
             }
         }
     }

@@ -32,7 +32,12 @@ inline constexpr float GrazeWindow = 2.0f;
 inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
+inline constexpr int MaxBombs = 3;
+inline constexpr int ScorePickupValue = 200;
+inline constexpr int FullBombBonus = 600;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
+inline constexpr float DepartureDuration = 1.05f;
+inline constexpr float ArrivalDuration = .85f;
 inline constexpr float BossPhaseBreak = 1.65f; // Shield time between two health bars.
 inline constexpr float BossRuptureTime = .64f;   // Elapsed time from the fatal hit.
 inline constexpr float BossCoreBurstTime = 2.16f;
@@ -96,7 +101,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect, SectorClear };
 enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
 enum class AttackPattern { None, Fan, Ring, Curtain, Signature };
 enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo, Signature };
@@ -133,6 +138,8 @@ struct AttackTell {
     EncounterCurtain curtain{};
     UltimateCrossfire crossfire{};
     VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
+    int mountSector{}, mountBeat{};
+    BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
     bool curtainFiresAt(float x) const {
@@ -152,7 +159,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
-                       TechniqueShift, DialogueAdvance };
+                       TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -196,7 +203,7 @@ struct SignalLink {
 
 struct Player {
     Vec2 pos{FieldWidth * 0.5f, 550.0f};
-    int lives{3}, bombs{3}, score{}, grazes{};
+    int lives{3}, bombs{MaxBombs}, score{}, grazes{};
     int power{1};
     float invulnerable{};
     bool focused{}, firing{};
@@ -227,6 +234,19 @@ struct WreckImpact {
     TideValve valve{};
 };
 
+enum class FunnelMode { Launching, Patrolling, Charging, Rebuilding };
+struct RelayFunnel {
+    static constexpr float Radius = 13.f;
+    Vec2 pos{}, target{};
+    FunnelMode mode{FunnelMode::Launching};
+    int hp{}, maxHp{}, rays{};
+    float timer{}, duration{}, flash{};
+    bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
+    float rayAngle(int ray) const {
+        return std::atan2(target.y-pos.y,target.x-pos.x)+(ray-(rays-1)*.5f)*.16f;
+    }
+};
+
 struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
@@ -241,6 +261,9 @@ struct Enemy {
     std::uint32_t relayId{};  // Only road relays tag their fire. Zero belongs to ordinary rounds.
     TideValve tideValve{};
     bool techniqueActive{};   // Latched from half HP until this bar breaks.
+    std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
+    struct CurtainContact { float at{-1.f}, gateX{}, halfWidth{}; };
+    CurtainContact releasedCurtain{};
 };
 
 struct EnemyBullet {
@@ -256,7 +279,7 @@ struct EnemyBullet {
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
     int trainingVolley{-1};
     bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
-    bool fieldRound{};    // Outer column that yields when the next marked route opens.
+    bool fieldRound{};    // Projectile emitted by the outer field curtain.
     bool crossfireRound{};
 };
 
@@ -266,10 +289,12 @@ struct PlayerShot {
     ShotKind kind{ShotKind::Lance};
     float nextScan{}, aimVelocityX{}; // Only seekers receive course updates.
 };
-struct PowerItem {
+enum class PickupKind { Power, Bomb, Score };
+struct Pickup {
     Vec2 pos{};
     float age{};
     bool attracted{};
+    PickupKind kind{PickupKind::Power};
 };
 struct Event {
     EventKind kind{};
@@ -291,6 +316,8 @@ public:
     // Start the selected 1-based stage with a fresh ship and local practice score.
     void startPractice(int number);
     int recordScore() const { return practice ? 0 : player.score; }
+    int sectorScore() const { return player.score - sectorStartScore_; }
+    float transitThrust() const;
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     Pilot pilot{Pilot::Nagi};
@@ -316,6 +343,7 @@ public:
     BossDischarge bossDischarge{}; // Last volley that actually produced hostile bullets.
     AttackTell tidePrimer{}; // A single sluice opens along the road after the fourth midboss.
     float finale{};            // Counts down after a sector boss is defeated.
+    float departure{}, arrival{}; // Remaining flight time off/on screen between districts.
     Vec2 wreck{};
     WreckImpact wreckImpact{};
     int scene() const;         // Conversation shown on the dialogue screen.
@@ -331,18 +359,21 @@ public:
     std::vector<Enemy> enemies;
     std::vector<EnemyBullet> bullets;
     std::vector<PlayerShot> shots;
-    std::vector<PowerItem> powerItems;
+    std::vector<Pickup> pickups;
     std::vector<Event> events;
 
 private:
     enum class MidbossState { Ahead, Clearing, Engaged, Cleared };
     MidbossState midbossState_{MidbossState::Ahead};
     float midbossFlightTime_{};
+    int sectorStartScore_{};
+    float departureStartY_{};
     std::uint32_t seed_{};
     std::uint32_t nextRelayId_{1};
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     int killsUntilPower_{1};
+    int armoredKillsUntilBomb_{3};
     int volleysUntilSupport_{};
     float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
@@ -360,12 +391,14 @@ private:
     void enterSector(int number);
     void beginBossDialogue();
     void launchBoss();
-    void finishFinale();
+    void advanceTransit(float dt);
     void finishPractice();
     void advance(float dt, const Input& input);
     void spawnFormation();
     void updateTidePrimer(float previous, float dt);
     void moveEnemies(float dt);
+    void moveFunnels(Enemy& guardian, float dt);
+    void damageFunnel(RelayFunnel& funnel, int damage);
     AttackTell planVolley(const Enemy& enemy, float duration);
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
@@ -375,8 +408,9 @@ private:
     void fireCrossfire(const UltimateCrossfire& crossfire,BossSignature signature=BossSignature::None);
     void updateShots(float dt);
     void firePlayerVolley();
-    void dropPower(Vec2 position);
-    void updatePowerItems(float dt);
+    void dropPickup(Vec2 position, PickupKind kind);
+    void dropSupplyPair(Vec2 position);
+    void updatePickups(float dt);
     void updateThreats(float dt, Vec2 playerStart);
     void updateSignal(float dt);
     void hurtPlayer();

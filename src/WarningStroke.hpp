@@ -1,0 +1,92 @@
+#pragma once
+
+#include "BossBarrage.hpp"
+
+namespace neon {
+
+// Subpixel chord error in the final field viewport. Each seeded interval is
+// bounded independently, so rare extreme window sizes cannot flood the sprite queue.
+inline constexpr float WarningCurveErrorPixels=.28f;
+template<class Evaluate,class Emit>
+void sampleWarningCurve(float from,float to,int seeds,float scale,const Evaluate& point,const Emit& emit) {
+    const float error=WarningCurveErrorPixels/std::max(.01f,scale);
+    const auto split=[&](auto&& self,float lo,float hi,Vec2 a,Vec2 b,int depth)->void {
+        const float mid=std::midpoint(lo,hi);
+        const auto m=point(mid);
+        const float dx=m.x-std::midpoint(a.x,b.x),dy=m.y-std::midpoint(a.y,b.y);
+        if(depth>0 && dx*dx+dy*dy>error*error) {
+            self(self,lo,mid,a,m,depth-1);
+            self(self,mid,hi,m,b,depth-1);
+        } else emit(a,b);
+    };
+    float lo=from;
+    auto a=point(lo);
+    for(int i=1;i<=seeds;++i) {
+        const float hi=std::lerp(from,to,float(i)/seeds);
+        const auto b=point(hi);
+        split(split,lo,hi,a,b,6);
+        lo=hi; a=b;
+    }
+}
+
+// The dashed rail and its moving head share one interval of the live bullet's path.
+struct WarningStroke {
+    float begin{}, end{};
+
+    float timeAt(float progress) const {
+        return std::lerp(begin,end,std::clamp(progress,0.f,1.f));
+    }
+
+    template<class Emit>
+    void trace(const BarragePath& path,float scale,const Emit& emit) const {
+        const float start=std::max(begin,path.hold);
+        if(end<=start) return;
+        const auto point=[&](float t){return path.pointAt(t);};
+        const float bendEnd=std::clamp(path.hold+path.curveTime,start,end);
+        if(start<bendEnd) {
+            const auto v=path.velocity,a=path.acceleration;
+            if(path.turnRate==0.f && std::abs(v.x*a.y-v.y*a.x)<.0001f) {
+                // An on-axis return doubles back on its spoke. Keep the exact tip.
+                const float acc2=a.x*a.x+a.y*a.y;
+                const float tip=acc2>0.f ? path.hold-(v.x*a.x+v.y*a.y)/acc2 : start;
+                if(tip>start && tip<bendEnd) {
+                    emit(point(start),point(tip));
+                    emit(point(tip),point(bendEnd));
+                } else emit(point(start),point(bendEnd));
+            } else {
+                // Seed rotations at least once per quadrant so a whole turn
+                // never aliases to a straight line at the midpoint.
+                const int seeds=std::clamp(int(std::ceil(std::abs(path.turnRate)*(bendEnd-start)/1.5707963f)),1,8);
+                sampleWarningCurve(start,bendEnd,seeds,scale,point,emit);
+            }
+        }
+        if(bendEnd<end) emit(point(bendEnd),point(end));
+    }
+
+    WarningStroke visible(const BarragePath& path,float width,float height,int segments) const {
+        const auto inside=[&](float t) {
+            const auto p=path.pointAt(t);
+            return p.x>=6.f && p.x<=width-6.f && p.y>=6.f && p.y<=height-6.f;
+        };
+        const auto trim=[&](float outside,float toward) {
+            if(inside(outside)) return outside;
+            float previous=outside;
+            for(int i=1;i<=segments;++i) {
+                float sample=std::lerp(outside,toward,float(i)/segments);
+                if(inside(sample)) {
+                    for(int j=0;j<8;++j) {
+                        const float mid=std::midpoint(previous,sample);
+                        if(inside(mid)) sample=mid;
+                        else previous=mid;
+                    }
+                    return sample;
+                }
+                previous=sample;
+            }
+            return toward;
+        };
+        return {trim(begin,end),trim(end,begin)};
+    }
+};
+
+} // namespace neon
