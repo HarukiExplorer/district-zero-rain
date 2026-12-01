@@ -5,7 +5,8 @@ $input v_texcoord0
 SAMPLER2D(s_albedo, 0);
 SAMPLER2D(s_metallicRoughness, 2);
 SAMPLER2D(s_emissiveMap, 3);
-uniform vec4 u_user0[22];
+SAMPLER2D(s_aoMap, 4); // Dedicated rail-bed painting for the Old Quarter approach.
+uniform vec4 u_user0[24];
 
 float randomCell(vec2 cell)
 {
@@ -62,6 +63,42 @@ vec3 yardSurface(vec2 ground,float sector,float t)
         surface+=vec3(.036,.019,.008)*brass*wetness;
     }
     return surface;
+}
+
+vec3 runningLine(vec3 ground,vec2 p)
+{
+    vec4 track=u_user0[22], turn=u_user0[23];
+    float radius=turn.z, angle=turn.w;
+    vec2 normal=vec2(cos(angle),sin(angle));
+    vec2 tangent=vec2(-normal.y,normal.x);
+    vec2 centre=vec2(track.y-radius,turn.y);
+    vec2 fromCentre=p-centre;
+    float onExit=dot(fromCentre-radius*normal,tangent);
+    float distance=p.y;
+    float offset=p.x-track.y;
+    if (p.y>turn.y) {
+        if (onExit<0.0) {
+            offset=length(fromCentre)-radius;
+            distance=turn.y+radius*atan2(fromCentre.y,fromCentre.x);
+        } else {
+            offset=dot(fromCentre,normal)-radius;
+            distance=turn.y+radius*angle+onExit;
+        }
+    }
+    // At the turnout the elevated bed lowers into the road. Its two rails meet the
+    // photographed railheads at the same tangent and their measured 44.4-unit gauge.
+    float width=mix(track.z,79.2,smoothstep(turn.y,turn.y+radius*angle,distance));
+    float u=offset/width+0.5;
+    if (u<=0.0 || u>=1.0 || distance>=turn.y+radius*angle+66.0) return ground;
+    float v=fract((turn.x-distance)/track.w);
+    vec3 paint=texture2D(s_aoMap,vec2(u,v)).rgb;
+    float head=1.0-smoothstep(.015,.043,abs(abs(u-.5)-.28));
+    float endDistance=distance-turn.y-radius*angle;
+    float inRoad=smoothstep(-124.0,14.0,endDistance);
+    float merge=1.0-smoothstep(-8.0,62.0,endDistance);
+    float edge=smoothstep(0.0,.036,min(u,1.0-u));
+    vec3 steel=paint*vec3(.35,.43,.47)+vec3(.004,.007,.009);
+    return mix(ground,steel,edge*merge*mix(1.0,head,inRoad));
 }
 
 void main()
@@ -165,6 +202,11 @@ void main()
         // before the first foundation. The yard stays in view after combat resumes.
         float yard=max(smoothstep(-580.0,-442.0,groundXZ.y),smoothstep(-140.0,-40.0,u_user0[8].y));
         wet=mix(wet,yardSurface(groundXZ,u_user0[8].x,t),yard);
+    }
+    if (u_user0[22].z>0.0) {
+        vec2 railGround=atYard ? groundXZ : vec2((screenUv.x-.5)*aspect*640.0,
+                                                 (.5-screenUv.y)*640.0+u_user0[22].x);
+        wet=runningLine(wet,railGround);
     }
     // Keep rain in lens space. The flight field and the full-width cinematic
     // share their optical centre even while instruments develop at the edges.

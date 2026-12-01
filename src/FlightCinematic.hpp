@@ -345,7 +345,10 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
             }
             if (sector==2 && (lot==0 || lot==5)) {
                 districtFrontage(sector,side,side*247.f,z,box,beam,surface);
-            } else if (sector!=2 && (lot==1 || lot==4)) {
+            } else if (sector==1 && side<0 && row==2) {
+                // The covered market occupies the west shoulder before the turnout.
+                districtFrontage(sector,side,-204.f,z+22.f,box,beam,surface);
+            } else if (sector!=2 && (lot==1 || lot==4) && !(sector==1 && side<0 && row==3)) {
                 districtFrontage(sector,side,side*(147.f+float((seed>>8)%16)),z,box,beam,surface);
             }
             if (sector!=2 && towerLot) continue;
@@ -477,10 +480,13 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                 }
             } else {
                 const float height=25.f+float(seed%39);
-                foundation(x,towerZ,52,71);
-                box(1,x,curbHeight,towerZ,52,height-curbHeight,71); box(3,x,height,towerZ,60,3,77);
-                box(1,x+side*8,height+3,towerZ+5,16,10,17);
-                box(4,x-side*28,height*.47f,towerZ-13,3,12,15);
+                // Leave the opposite exit of the diagonal crossing clear as far as the kerb.
+                if (side<0 || row!=2) {
+                    foundation(x,towerZ,52,71);
+                    box(1,x,curbHeight,towerZ,52,height-curbHeight,71); box(3,x,height,towerZ,60,3,77);
+                    box(1,x+side*8,height+3,towerZ+5,16,10,17);
+                    box(4,x-side*28,height*.47f,towerZ-13,3,12,15);
+                }
                 if (lot!=2) {
                     // A narrow market crossing: the upright gate and signal
                     // gantry live on the kerb and never span the flight lane.
