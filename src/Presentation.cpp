@@ -65,7 +65,7 @@ constexpr std::array<DifficultyCaption,allDifficulties.size()> difficultyCaption
     {"予兆を読み、弾の間に進路を見つける", ArcBlue},
     {"増援を撃ち、速くなる弾を先読みする", Gold},
     {"増援の側面射撃と、幾重もの弾列を抜ける", Red},
-    {"封鎖巡機を突破し、弾幕の切れ目を追う", Pink}
+    {"封鎖巡機を突破し、交差する弾筋を読む", Pink}
 }};
 
 Tsukino::Renderer::ClipRect clipRect(const FlightRect& area) {
@@ -505,6 +505,7 @@ struct Presentation::Impl {
     void signatureFlash(const SignaturePlan& plan,int beat,float light);
     void openWave(Vec2 origin,float angle,float halfGap,float radius,int tint,float opacity);
     void fieldCurtainGuide(const EncounterCurtain& curtain,float charge);
+    void crossfireGuide(const UltimateCrossfire& volley,float charge,float width);
     void warning(const Enemy& enemy,float width,int sector);
     void syncLamp(const Game& game);
     void interceptor(const Game& game);
@@ -760,7 +761,8 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.fullField && !take.legacy) part+=part.empty()?"旧記録":"  /  旧記録";
+            if(!take.legacy && (!take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
+                part+=part.empty()?"旧記録":"  /  旧記録";
             return part;
         };
         const int count=g.techniqueCount(), page=g.techniqueCursor/5;
@@ -2227,17 +2229,40 @@ void Presentation::Impl::fieldCurtainGuide(const EncounterCurtain& curtain,float
     }
 }
 
+void Presentation::Impl::crossfireGuide(const UltimateCrossfire& volley,float charge,float width) {
+    if(volley.count()==0) return;
+    const float light=.40f+.54f*ease(charge);
+    for(int bank=0;bank<2;++bank) {
+        const auto path=volley.path(volley.guideRay(bank));
+        const int ink=art::crossfireInk(path.kind);
+        float lead=path.hold;
+        // Side emitters can sit beyond the glass. Show the first visible length
+        // of their actual trajectory, including its bend.
+        for(int step=0;step<12;++step) {
+            const auto p=path.pointAt(lead);
+            if(p.x>=6.f && p.x<=width-6.f && p.y>=40.f && p.y<=FieldHeight-5.f) break;
+            lead+=.06f;
+        }
+        const auto entry=path.pointAt(lead);
+        shape(art::Rim,entry.x,entry.y,12.f,12.f,ink,light*.88f);
+        guideTrace(path,lead,lead+.24f,4,ink,light);
+        guideArrow(path,lead+.24f,ink,light);
+    }
+}
+
 void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     if (e.sequence.kind!=BossSignature::None && e.nextBeat>0 && e.nextBeat<e.sequence.beats) {
         const float previous=e.sequence.delay(e.nextBeat-1);
         const float duration=e.sequence.delay(e.nextBeat)-previous;
         const float progress=std::clamp((e.sequenceAge-previous)/duration,0.f,1.f);
         fieldCurtainGuide(e.sequence.fieldCurtain(sector,e.nextBeat),progress);
+        crossfireGuide(signatureCrossfire(e.sequence,sector,e.nextBeat),progress,width);
         signatureGuide(e.sequence,e.nextBeat,progress);
     }
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
     fieldCurtainGuide(tell.curtain,tell.progress);
+    crossfireGuide(tell.crossfire,tell.progress,width);
     if(tell.pattern==AttackPattern::Signature) {
         signatureGuide(tell.signature,0,tell.progress);
         return;
@@ -2680,11 +2705,13 @@ void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
 void Presentation::Impl::enemyBullets(const Game& game) {
     // Draw all soft wakes first. A later round's wake must never paint over the
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
-    bool hasCurtain=false;
+    bool hasCurtain=false, hasCrossfire=false;
     for(const auto& b:game.bullets) {
         if(b.fieldRound) {hasCurtain=true; continue;}
+        hasCrossfire|=b.crossfireRound;
         const bool orb=b.kind==BulletKind::Orb;
-        const int ink=b.relayId?art::relayBody(b.relayId):art::projectileInk(b.kind,b.signature);
+        const int ink=b.crossfireRound?art::crossfireInk(b.kind):
+                      b.relayId?art::relayBody(b.relayId):art::projectileInk(b.kind,b.signature);
         const float r=b.radius, x=b.pos.x, y=b.pos.y;
         const float px=x-game.player.pos.x, py=y-game.player.pos.y;
         const float room=.46f+.54f*ease((px*px+py*py-400.f)/6000.f);
@@ -2702,7 +2729,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
                 shape(art::Needle,x,y,r*.8f,r*2.3f,Paper,ready*.79f,angle-Pi*.5f);
             continue;
         }
-        if(!orb || b.signature==BossSignature::Counterflow || b.signature==BossSignature::Spillway) {
+        if(!orb || b.crossfireRound || b.signature==BossSignature::Counterflow || b.signature==BossSignature::Spillway) {
             const float vx=b.velocity.x,vy=b.velocity.y;
             const float speed=std::hypot(vx,vy);
             if(speed<=.001f) continue;
@@ -2710,7 +2737,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
             const float tail=std::clamp(speed/33.f,5.f,51.f);
             shape(art::Trail,x-vx/speed*tail*.49f,y-vy/speed*tail*.49f,
                   r*1.65f,tail+2.f,ink,.46f*room,angle);
-            if(b.signature==BossSignature::WingDive)
+            if(!b.crossfireRound && b.signature==BossSignature::WingDive)
                 shape(art::Chev,x-vx/speed*r*1.5f,y-vy/speed*r*1.5f,r*3.2f,r*2.2f,ink,.76f*room,angle);
         } else if(b.signature==BossSignature::RelayEcho || b.signature==BossSignature::Backscatter) {
             shape(art::Rim,x,y,r*4.05f,r*4.05f,ink,.62f*room);
@@ -2721,13 +2748,15 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         const float angle=orb?0.f:std::atan2(b.velocity.y,b.velocity.x)-Pi*.5f;
         const float w=b.radius*(orb?3.35f:gem?3.65f:2.94f);
         const float h=b.radius*(orb?3.35f:gem?4.25f:4.45f);
-        shape(art::projectileTile(b.kind,b.signature,b.relayId),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
+        shape(art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
     };
-    // Keep the signature's silhouette on top when it crosses the slower outer curtain.
+    // A signature keeps its silhouette as it cuts across the supporting volleys.
     if(hasCurtain) for(const auto& b:game.bullets)
         if(b.fieldRound) shell(b,0xc9d8e1);
+    if(hasCrossfire) for(const auto& b:game.bullets)
+        if(b.crossfireRound && b.holdTime<=0.f) shell(b,0xffffff);
     for(const auto& b:game.bullets)
-        if(!b.fieldRound && b.holdTime<=0.f) shell(b,0xffffff);
+        if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f) shell(b,0xffffff);
 }
 
 void Presentation::Impl::field(const Game& g,int best,float instruments) {
