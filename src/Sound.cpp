@@ -34,7 +34,7 @@ enum EffectClip : Clip {
     RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
     RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
     ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack,
-    CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, ClipCount
+    CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -57,7 +57,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "reactor-trip.wav", "hull-rupture.wav", "disengage.wav",
     "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav",
     "menu-step.wav", "menu-confirm.wav", "menu-back.wav",
-    "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav"
+    "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav",
+    "relay-cutoff.wav", "phase-decoded.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -159,6 +160,14 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
     case EventKind::Destroy: return {Shatter, Destroy, .86f, .11f};
+    case EventKind::LinkStep:
+        if (event.value == 3 || event.value == 6 || event.value == 9)
+            return {EchoLink1 + Clip(event.value / 3 - 1), Destroy, .58f, .16f};
+        return {};
+    case EventKind::LinkBridge:
+    case EventKind::RelaySpark: return {}; // The graze and cut already have a voice.
+    case EventKind::RelayCut: return {RelayCutoff, Notice, .80f, .11f};
+    case EventKind::PhaseDecoded: return {Decoded, Notice, .86f, .20f};
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
@@ -253,7 +262,8 @@ struct Sound::Impl {
             // Keep the alarm and its music duck for actual changes of attack.
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             // A shot later in this tick can break the bar and cancel the announced attack.
-            if (event.kind == EventKind::SignatureWarning && (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
+            if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::CurtainWarning) &&
+                (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
             // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
@@ -286,7 +296,8 @@ struct Sound::Impl {
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
             const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
             const bool rescueLayer = effect.clip == PressureReversal && first.clip == bombLaunch(game.pilot);
-            if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer) continue;
+            const bool phaseChord = effect.clip == Decoded && (first.clip == Redline || first.clip == ReactorTrip);
+            if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer && !phaseChord) continue;
             const bool backgroundHit = effect.priority == Priority::Contact && first.priority >= Priority::EnemyVolley;
             play(effect, finalImpact ? .72f : backgroundHit ? .62f : 1.f);
         }
