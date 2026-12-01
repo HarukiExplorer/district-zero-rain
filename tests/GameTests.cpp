@@ -480,9 +480,16 @@ void checkFinale() {
         bomb.moveX = 1.f;
         const int bombs = game.player.bombs;
         const float hitX=game.player.pos.x;
+        float lastExitStep=0.f;
         bomb.start = true; // A held confirm must not skip the tally.
         for (int tick = 0; tick < (BossFinale + DepartureDuration + .1f) / Tick && game.screen == Screen::Playing; ++tick) {
+            const float previousY=game.player.pos.y, previousDeparture=game.departure;
             game.update(Tick, bomb);
+            if(previousDeparture>0.f && game.departure>0.f) {
+                const float step=previousY-game.player.pos.y;
+                require(step>lastExitStep && !game.player.firing, "Departing fighter did not accelerate up the field");
+                lastExitStep=step;
+            }
             if(tick==0) require(game.player.pos.x>hitX && !game.player.firing,
                                "Defeating the boss should keep steering while the guns fall silent");
             for (const Event& event : game.events) {
@@ -496,7 +503,7 @@ void checkFinale() {
             }
             require(game.enemies.empty() && game.bullets.empty() && game.player.lives > 0, "Threats returned during the finale");
         }
-        require(ruptures == 1 && bursts == 1 && game.player.bombs == bombs && game.player.score == score,
+        require(lastExitStep>5.f && ruptures == 1 && bursts == 1 && game.player.bombs == bombs && game.player.score == score,
                 "The finale lost its chain of explosions or spent a bomb");
         if (run.practice) {
             require(game.screen == Screen::PracticeClear && !game.epilogue, "A practice flight played the campaign ending");
