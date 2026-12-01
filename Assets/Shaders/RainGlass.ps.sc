@@ -5,7 +5,7 @@ $input v_texcoord0
 SAMPLER2D(s_albedo, 0);
 SAMPLER2D(s_metallicRoughness, 2);
 SAMPLER2D(s_emissiveMap, 3);
-uniform vec4 u_user0[20];
+uniform vec4 u_user0[22];
 
 float randomCell(vec2 cell)
 {
@@ -185,6 +185,23 @@ void main()
                + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
     wet += u_user0[9].rgb*discharge*(0.13+0.13*shimmer) + vec3(0.30,0.035,0.12)*boss*sweep*0.09;
+    if (u_user0[20].w>0.5) {
+        // Reflected light belongs to the street. The travelling crest catches bright
+        // roof edges and streaks of standing water without bleaching ships or instruments.
+        vec2 delta=(screenUv-u_user0[20].xy)*vec2(aspect,1.0);
+        float age=u_user0[20].z;
+        float radius=length(delta);
+        float surface=smoothstep(0.025,0.37,dot(wet,vec3(.24,.62,.14)));
+        float charge=smoothstep(-.76,-.14,age)*(1.0-smoothstep(-.06,.04,age));
+        wet*=1.0-charge*.26;
+        if(age>=0.0) {
+            float front=abs(radius-age*1.34);
+            float crest=(1.0-smoothstep(.008,.062,front))*(1.0-smoothstep(.22,.8,age));
+            float pool=exp(-dot(delta*vec2(3.6,2.3),delta*vec2(3.6,2.3))-age*5.8);
+            vec3 light=mix(u_user0[21].rgb,vec3(1.0,.94,.85),.36);
+            wet+=light*(crest*(.09+.56*surface)+pool*(.08+.52*surface));
+        }
+    }
     wet=mix(wet,yardMistColor(),distanceFog);
     if (skyCoverage>0.0)
     {

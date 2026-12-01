@@ -12,6 +12,9 @@ set(optional_cues
     boss-salvo raven-wingbanks boss-spiral curtain-release reverb-transmit tide-pressure
     bomb-rail bomb-fan-rack bomb-fan-center bomb-echo-query
     reactor-trip hull-rupture disengage
+    wreck-rail-rupture wreck-rail-core wreck-wing-rupture wreck-wing-core
+    wreck-relay-rupture wreck-relay-core wreck-sluice-rupture wreck-sluice-core
+    wreck-crown-rupture wreck-crown-core
     armor-rivet armor-seam armor-plate armor-boss shield-deflect
     pulse pulse-focused fan-discharge fan-focused
     bomb-fan-wings bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3

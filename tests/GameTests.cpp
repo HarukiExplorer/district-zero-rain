@@ -476,10 +476,16 @@ void checkFinale() {
         int ruptures = 0, bursts = 0;
         Input bomb{};
         bomb.bomb = true;
+        bomb.fire = true;
+        bomb.moveX = 1.f;
         const int bombs = game.player.bombs;
+        const float hitX=game.player.pos.x;
         for (int tick = 0; tick < (BossFinale + 1) / Tick && game.screen == Screen::Playing; ++tick) {
             game.update(Tick, bomb);
+            if(tick==0) require(game.player.pos.x>hitX && !game.player.firing,
+                               "Defeating the boss should keep steering while the guns fall silent");
             for (const Event& event : game.events) {
+                require(event.kind!=EventKind::PlayerShot,"New player fire masked the wreck sequence");
                 if (event.kind == EventKind::BossRupture)
                     require(event.value == FinalSector && ++ruptures == 1 && bursts == 0,
                             "Hull rupture was missing its district or arrived out of order");

@@ -36,7 +36,9 @@ enum EffectClip : Clip {
     RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
     ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack,
     CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
-    CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike, ClipCount
+    CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
+    RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
+    CrownRupture, CrownCore, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -62,7 +64,10 @@ constexpr std::array<const char*, ClipCount> Files{
     "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav",
     "relay-cutoff.wav", "phase-decoded.wav",
     "carrier-beat.wav", "return-scan.wav", "spring-head.wav", "vortex-intake.wav", "rose-glass.wav", "type-register.wav",
-    "valve-unlock.wav", "valve-strike.wav"
+    "valve-unlock.wav", "valve-strike.wav",
+    "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
+    "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
+    "wreck-crown-rupture.wav", "wreck-crown-core.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -101,6 +106,12 @@ struct GuardianSound {
 constexpr std::array<GuardianSound, FinalSector> GuardianSounds{{
     {CrossingBell, BossSalvo}, {WireTension, RavenWingbanks}, {RelayTriplet, RelayTransmit},
     {ValveIntake, TidePressure}, {RegisterSeal, BossSpiral}
+}};
+
+struct WreckSound { Clip rupture, core; };
+constexpr std::array<WreckSound, FinalSector> WreckSounds{{
+    {RailRupture,RailCore}, {WingRupture,WingCore}, {RelayRupture,RelayCore},
+    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}
 }};
 
 GuardianSound guardianSound(const Event& event) {
@@ -239,9 +250,13 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
     case EventKind::MidbossDown: return {Disengage, Finale, .82f, .24f, .14f};
-    case EventKind::BossDown: return {ReactorTrip, Finale, .87f, .20f, .19f};
-    case EventKind::BossRupture: return {HullRupture, Finale, .88f, .26f, .17f};
-    case EventKind::BossCoreBurst: return {Overload, Finale, .96f, .28f, .32f};
+    case EventKind::BossDown: return {ReactorTrip, Finale, .89f, .20f, .26f};
+    case EventKind::BossRupture:
+    case EventKind::BossCoreBurst: {
+        const auto rig = event.value>=1 && event.value<=FinalSector ? WreckSounds[event.value-1] : WreckSound{HullRupture,Overload};
+        if(event.kind==EventKind::BossRupture) return {rig.rupture, Finale, .90f, .26f, .23f};
+        return {rig.core, Finale, .96f, .28f, .42f};
+    }
     case EventKind::BossPhase:
         if(event.impactTarget==EnemyKind::Midboss) return {ArmorPlate, Warning, .83f, .18f, .14f};
         return {Redline, Warning, .93f, .22f, .25f};

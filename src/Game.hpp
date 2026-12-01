@@ -75,6 +75,7 @@ inline constexpr float BombAfterglow = .36f;
 struct BombStrike {
     Vec2 from{}, to{};
     float delay{}, trailRadius{}, radius{}; // Firing time, corridor half-width, and impact radius.
+    Vec2 nearestPoint(Vec2 position) const;
     bool contains(Vec2 position, float hitRadius) const;
 };
 struct BombAttack {
@@ -220,6 +221,12 @@ struct TideValve {
     Vec2 position(Vec2 hull) const { return port(hull,side); }
 };
 
+struct WreckImpact {
+    Vec2 contact{};
+    float hullAge{}, dischargeAge{1.f};
+    TideValve valve{};
+};
+
 struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
@@ -310,6 +317,7 @@ public:
     AttackTell tidePrimer{}; // A single sluice opens along the road after the fourth midboss.
     float finale{};            // Counts down after a sector boss is defeated.
     Vec2 wreck{};
+    WreckImpact wreckImpact{};
     int scene() const;         // Conversation shown on the dialogue screen.
     bool midbossActive() const { return midbossState_ == MidbossState::Engaged; }
     bool midbossCleared() const { return midbossState_ == MidbossState::Cleared; }
@@ -375,7 +383,7 @@ private:
     void useBomb();
     void advanceBomb(BombAttack& bomb, float dt);
     enum class DamageSource { Shot, Bomb };
-    void damageEnemy(Enemy& enemy, int damage, DamageSource source);
+    void damageEnemy(Enemy& enemy, int damage, DamageSource source, Vec2 contact);
     void beginTechnique(Enemy& enemy);
     int phaseOf(EnemyKind kind) const {
         if (kind == EnemyKind::Midboss) return midbossPhase;

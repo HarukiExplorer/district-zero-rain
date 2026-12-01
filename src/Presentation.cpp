@@ -51,10 +51,11 @@ using Tsukino::Renderer::TexelRect;
 using Tsukino::Renderer::TextureHandle;
 constexpr float Pi = 3.14159265f;
 constexpr float RadioFadeEnd = .20f;  // Fraction of the camera return used to clear the portraits.
-// Nine vec4s for the street, one for the ignition colour, and two per strike.
+// Street projection, bomb ignition and strikes, then the wreck's light on the pavement.
 constexpr std::size_t StreetConstants = 9 * 4;
-constexpr std::size_t RainConstants = StreetConstants + 4 + 8 * std::tuple_size_v<decltype(BombAttack::strikes)>;
-static_assert(RainConstants==80); // RainGlass.vs.sc and RainGlass.ps.sc
+constexpr std::size_t RainWreckOffset = StreetConstants + 4 + 8 * std::tuple_size_v<decltype(BombAttack::strikes)>;
+constexpr std::size_t RainConstants = RainWreckOffset+8;
+static_assert(RainConstants==88); // RainGlass.vs.sc and RainGlass.ps.sc
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
@@ -554,6 +555,8 @@ struct Presentation::Impl {
     void techniqueWarning(const Game& game,const Enemy& enemy);
     void bossCutIn(const Game& game,float x,float y,float width);
     void wreck(const Game& game);
+    void rupturePlume(int sector,Vec2 port,int side,float age);
+    void wreckBurst(int sector,Vec2 core,float age);
     void event(const Event& e);
     void render(const Game& game,float dt,int best,bool muted);
 };
@@ -1375,9 +1378,9 @@ void Presentation::Impl::event(const Event& e) {
         if(e.impactTarget==EnemyKind::Midboss) kick(.17f,2.3f); else kick(.55f,7.f);
         withdrawRounds(e.pos,false);
         break;
-    case EventKind::BossDown: kick(.13f,3.f); withdrawRounds(e.pos,false); return;
-    case EventKind::BossRupture: kick(.22f,4.f); return;
-    case EventKind::BossCoreBurst: kick(.52f,9.f); return;
+    case EventKind::BossDown: gunFlare=0.f; withdrawRounds(e.pos,false); return;
+    case EventKind::BossRupture:
+    case EventKind::BossCoreBurst: return; // The wreck camera follows the pausable finale clock.
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
     default: return;
     }
@@ -2532,6 +2535,13 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         }
     }
     const bool atYard = g.sectorTime >= MidbossTime-YardApproachSeconds;
+    if(g.finale>0.f) {
+        const auto glow=color(bossFor(g.sector).accent,1.f);
+        float* light=values.data()+RainWreckOffset;
+        light[0]=g.wreck.x/g.fieldWidth; light[1]=g.wreck.y/FieldHeight;
+        light[2]=BossFinale-g.finale-BossCoreBurstTime; light[3]=1.f;
+        light[4]=glow.x; light[5]=glow.y; light[6]=glow.z;
+    }
     if (atYard) {
         camera.pack(values.data()+16);
         values[32]=static_cast<float>(g.sector);
@@ -2859,7 +2869,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const Art background=backgrounds[sector-1];
     const float filmLeft=(frame.x-originX)/zoom,filmTop=(frame.y-originY)/zoom;
     const float filmWidth=frame.width/zoom,filmHeight=frame.height/zoom;
-    if(atmosphere(g,background,frame)) {
+    const bool rainGlass=atmosphere(g,background,frame);
+    if(rainGlass) {
         // Rain is attached to the flight deck. Expanding the sides exposes
         // neighbouring streaks without reseeding those in front of the pilot.
         const float rainTime=(t+cinematicRainTime)*1.65f;
@@ -2877,13 +2888,31 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
               .52f+.46f*std::cos(t*.085f),1.13f);
         rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
         rain(0,0,width,FieldHeight,68,(t+cinematicRainTime)*1.65f,.24f);
+        if(g.finale>0.f) {
+            const float age=BossFinale-g.finale-BossCoreBurstTime;
+            rect(0,0,width,FieldHeight,Ink,.24f*ease((age+.76f)/.62f)*(1.f-ease((age+.06f)/.10f)));
+            if(age>=0.f)
+                shape(art::Halo,g.wreck.x,g.wreck.y+22.f,540.f+age*440.f,410.f+age*340.f,
+                      guardian.accent,.55f*(1.f-ease(age/.68f)));
+        }
     }
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+32,filmWidth,64,Ink,.65f-.35f*camera.blend);
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
     // Shake the world, not the instruments: HUD, radio and captions stay still.
     const float tremor=g.screen==Screen::Paused || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
-    const float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
-    const float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
+    float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
+    float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
+    if(g.finale>0.f) {
+        // The hull first kicks away from the hit, then bucks sideways, then
+        // down at the core burst. Each settles before the next beat.
+        const float age=BossFinale-g.finale;
+        const auto recoil=[](float seconds,float decay) {
+            return seconds>0.f ? std::sin(seconds*34.f)*std::exp(-seconds*decay) : 0.f;
+        };
+        const float side=g.wreckImpact.contact.x<g.wreck.x ? 1.f : -1.f;
+        shakeX=zoom*side*(2.4f*recoil(age,14.f)-4.4f*recoil(age-BossRuptureTime,10.f));
+        shakeY=zoom*(2.2f*recoil(age,14.f)+(sector==FinalSector?7.6f:5.2f)*recoil(age-BossCoreBurstTime,8.f));
+    }
     originX+=shakeX; originY+=shakeY;
     launch(g);
     syncLamp(g);
@@ -3088,16 +3117,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     if(g.finale>0) {
         const float u=1.f-g.finale/BossFinale;
-        const float blast=BossFinale-g.finale-BossCoreBurstTime;
-        if(blast>=0.f && blast<.36f) {
-            const float flash=ease(blast/.045f)*(1.f-ease(blast/.36f));
-            rect(0,0,width,FieldHeight,Paper,(sector==FinalSector?.66f:.34f)*flash);
-        }
         if(sector!=FinalSector) {
             // The name arrives with the rupture and holds through the core burst: time enough
             // to read it and the district's clear bonus before the next approach begins.
             const float a=ease((BossFinale-g.finale-BossRuptureTime-.06f)/.20f)*ease((1.f-u)/.09f);
-            const float y=FieldHeight*.46f;
+            const float y=FieldHeight*.58f;
             const bool bonus=!g.practice;
             const float band=bonus?70.f:50.f, centre=bonus?y+12.f:y;
             shape(art::FadeX,width*.25f,centre,width*.5f,band,Ink,.68f*a,Pi);
@@ -3329,82 +3353,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
     wrapped(firstCharacters(bark.text,shown),x+12,y+42,w-28,16,20,a);
 }
 
-void Presentation::Impl::wreck(const Game& g) {
-    if(g.finale<=0) return;
-    // Outer armor, swept wings, relay dishes, pump nacelles and the Sentinel's crown.
-    struct Breakup { float seam, portX, portY, lateralSpeed, lift, spin; };
-    static constexpr std::array<Breakup,FinalSector> rigs{{
-        {.335f,.32f, .04f, 42.f, 10.f, .57f}, {.315f,.35f,-.02f, 78.f,-33.f,1.18f},
-        {.330f,.33f,-.04f, 48.f,-17.f,1.46f}, {.340f,.28f, .07f, 35.f, 16.f, .48f},
-        {.355f,.31f,-.08f, 86.f,-24.f, .88f}
-    }};
-    const auto& rig=rigs[g.sector-1];
-    const float t=BossFinale-g.finale;
-    const bool sentinel=g.sector==FinalSector;
-    const int accent=bossFor(g.sector).accent;
-    const float drift=std::max(0.f,t-.28f);
-    const float x=g.wreck.x,y=g.wreck.y+5.f*drift*drift;
-    const Image hull=bossArtwork(EnemyKind::Boss,g.sector);
-    const int sourceW=hull.area.right-hull.area.left,sourceH=hull.area.bottom-hull.area.top;
-    const float hullW=sentinel?163.f:143.f+g.sector*5.f;
-    const float scale=std::min(hullW/sourceW,(sentinel?115.f:hullW)/sourceH);
-    const float w=scale*sourceW,h=scale*sourceH;
-    const float coreTime=t-BossCoreBurstTime;
-    // The first frame is the same intact silhouette. Break along the craft's actual hull seams.
-    const int cut=static_cast<int>(sourceW*rig.seam);
-    const std::array<int,4> edges{0,cut,sourceW-cut,sourceW};
-    for(int i=0;i<3;++i) {
-        const int side=i-1;
-        const float age=std::max(0.f,side==0?coreTime:t-BossRuptureTime-(side>0?.44f:0.f));
-        Image part=hull;
-        part.area.left=hull.area.left+edges[i];
-        part.area.right=hull.area.left+edges[i+1];
-        const float centre=(edges[i]+edges[i+1]-sourceW)*.5f*scale;
-        const float px=x+centre+side*age*rig.lateralSpeed;
-        const float py=y+age*(rig.lift+27.f*age);
-        const float fade=side==0?1.f-ease(age/.19f):1.f-ease((age-.34f)/1.24f);
-        image(part,px,py,(edges[i+1]-edges[i])*scale,h,0xc2c8cb,fade,side*rig.spin*age);
-    }
-
-    const float trip=1.f-ease(t/.17f);
-    shape(art::Needle,x,y,58.f,2.6f,Paper,trip);
-    const float charge=ease((t-1.44f)/.72f)*(1.f-ease(coreTime/.12f));
-    shape(art::Halo,x,y,23.f+65.f*charge,17.f+50.f*charge,accent,.78f*charge);
-
-    // Ruptures walk from the outer modules into the core; sparks inherit each mounting position.
-    for(int i=0;i<3;++i) {
-        const float age=t-BossRuptureTime-i*.44f;
-        if(age<0.f || age>=.72f) continue;
-        const int side=i==0?-1:i==1?1:0;
-        const float px=x+side*rig.portX*w,py=y+(side?rig.portY:-.14f)*h;
-        const float fade=1.f-ease(age/.72f);
-        const float flare=1.f-ease(age/.21f);
-        shape(art::Halo,px,py,29.f+80.f*age,24.f+58.f*age,accent,fade*.83f);
-        shape(art::Needle,px,py,36.f*flare,3.f,Paper,flare);
-        for(int j=0;j<9;++j) {
-            const float a=j*2.39996f+i+g.sector*.41f, speed=33.f+(j%4)*19.f;
-            const float dx=std::cos(a),dy=std::sin(a);
-            const float sx=px+dx*speed*age,sy=py+dy*speed*age+age*age*35.f;
-            line(sx,sy,sx-dx*(2.f+6.f*fade),sy-dy*(2.f+6.f*fade),1.5f,j%3?accent:Paper,fade);
-        }
-    }
-    if(coreTime>=0.f) {
-        const float u=std::clamp(coreTime/(BossFinale-BossCoreBurstTime),0.f,1.f);
-        const float fade=1.f-ease(u);
-        const float shock=(sentinel?530.f:370.f)*std::sin(u*Pi*.5f);
-        const float core=1.f-ease(coreTime/.31f);
-        shape(art::Halo,x,y,97.f+shock*.78f,72.f+shock*.55f,accent,fade*.86f);
-        shape(art::Halo,x,y,89.f*core,63.f*core,Paper,core);
-        shape(art::Ring,x,y,12.f+shock,8.f+shock*.67f,accent,fade*.84f);
-        shape(art::Ring,x,y,7.f+shock*.72f,5.f+shock*.46f,Paper,fade*fade*.63f);
-        for(int i=0;i<(sentinel?21:14);++i) {
-            const float a=i*2.39996f+g.sector*.51f, dx=std::cos(a),dy=std::sin(a);
-            const float r=(68.f+19.f*(i%6))*u;
-            const float px=x+dx*r, py=y+dy*r*.75f+38.f*u*u;
-            shape(art::Gem,px,py,2.f+3.f*fade,5.f+7.f*fade,i%4?accent:Paper,fade,a+u*4.f);
-        }
-    }
-}
+#include "GuardianWreckVisuals.inl"
 
 void Presentation::Impl::modal(const Game& g,int best) {
     const bool victory=g.screen==Screen::Victory;
