@@ -14,10 +14,12 @@ void main()
 {
     vec2 uv = u_user0[1].xy + v_texcoord0 * u_user0[1].zw;
     vec3 paint = texture2D(s_albedo, uv).rgb;
+    float feather = u_user0[2].w;
+    float opacity = u_user0[2].z * clamp((1.0 - v_texcoord0.y) / max(0.00001, feather), 0.0, 1.0);
     // Positions are on the original plate, including when a different resolution is cooked.
     vec2 p = uv * vec2(1672.0, 941.0);
     if (p.x < 820.0 || p.x > 1130.0 || p.y < 385.0 || p.y > 775.0) {
-        gl_FragColor = vec4(paint, u_user0[2].z);
+        gl_FragColor = vec4(paint, opacity);
         return;
     }
     float red = u_user0[2].x;
@@ -38,5 +40,5 @@ void main()
     vec3 glass = paint * 0.022 + vec3(0.009, 0.013, 0.015);
     vec3 tail = light * vec3(0.86, 0.016, 0.009) + light*light*vec3(0.12, 0.042, 0.018);
     vec3 head = light * vec3(1.0, 0.97, 0.91);
-    gl_FragColor = vec4(mix(paint, glass + tail*red + head*white, strength), u_user0[2].z);
+    gl_FragColor = vec4(mix(paint, glass + tail*red + head*white, strength), opacity);
 }

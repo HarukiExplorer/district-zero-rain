@@ -998,7 +998,12 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
     const float age=clock-dialogueEnteredAt;
     const Art backdrop=artwork(LeveeStation).texture.IsValid()?LeveeStation:RainQuarter;
     const auto sheet=artImages[backdrop];
-    const auto crop=coverCrop(sheet,w,h,.57f,.42f,1.f+.04f*ease(age/20.f));
+    // Frame the whole carriage and wet rails above the dialogue panel on tall screens.
+    // The bottom of the shot falls into shadow behind the text.
+    const float portrait=1.f-ease((w/h-.70f)/.55f);
+    const float shotHeight=1.f-.17f*portrait;
+    const float feather=.12f*portrait;
+    const auto crop=coverCrop(sheet,w,h*shotHeight,.57f,.42f,1.f+.04f*ease(age/20.f));
     const float pictureOpacity=.95f*ease(age/.48f)*opacity;
     rect(x,y,w,h,Ink,opacity);
     if(backdrop==LeveeStation && stationPipeline && stationConstants.IsValid() && rainQuad && pictureOpacity>0.f) {
@@ -1009,9 +1014,9 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
         const float red=1.f-ease((change-.38f)/.29f);
         const float white=ease((change-.83f)/.45f);
         std::array<float,RainConstants> values{
-            -1.f,1.f,2.f,-2.f,
+            -1.f,1.f,2.f,-2.f*shotHeight,
             crop.area.left/sw,crop.area.top/sh,(crop.area.right-crop.area.left)/sw,(crop.area.bottom-crop.area.top)/sh,
-            red,white,pictureOpacity
+            red,white,pictureOpacity,feather
         };
         resources->UpdateUserConstantBuffer(stationConstants,values.data(),sizeof(values));
         auto& queue=context->renderer->GetDrawQueue();
@@ -1028,7 +1033,11 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
         cmd.userConstantBuffer=stationConstants;
         queue.Push(cmd);
     } else {
-        image(crop,x+w*.5f,y+h*.5f,w,h,0xffffff,pictureOpacity);
+        image(crop,x+w*.5f,y+h*shotHeight*.5f,w,h*shotHeight,0xffffff,pictureOpacity);
+        if(feather>0.f) {
+            const float depth=h*shotHeight*feather;
+            shape(art::FadeY,x+w*.5f,y+h*shotHeight-depth*.5f,w,depth,Ink,opacity,Pi);
+        }
     }
     rain(x,y,w,h,32,clock,.11f*opacity);
 }
