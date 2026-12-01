@@ -1,0 +1,129 @@
+#pragma once
+
+#include "Game.hpp"
+#include "DistrictBosses.hpp"
+#include "GuardianScore.hpp"
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+
+namespace neon::half_bar_tests {
+
+inline void check() {
+    constexpr float tick = 1.f/60.f;
+    struct Field { float width; Difficulty rank; };
+    for (const auto [width,rank] : {Field{320.f,Difficulty::Hard},Field{360.f,Difficulty::Hard},
+                                   Field{480.f,Difficulty::Normal},Field{FieldWidth,Difficulty::Normal},
+                                   Field{FieldWidth,Difficulty::Ultimate}}) {
+        for (int sector=1; sector<=FinalSector; ++sector) {
+            const auto& guardian = bossFor(sector);
+            double previousRate = 0;
+            for (int phase=1; phase<=guardian.phases; ++phase) {
+                Game game;
+                game.startPractice(sector);
+                game.setFieldWidth(width);
+                game.difficulty=rank;
+                game.bossPhase = phase;
+                game.player.invulnerable = 60.f;
+                Enemy boss;
+                boss.kind = EnemyKind::Boss;
+                boss.pos = {width*.5f,98.f};
+                boss.radius = 41.f;
+                boss.hp = boss.maxHp = guardian.phaseHp(phase);
+                game.enemies.push_back(boss);
+                auto& enemy = game.enemies.front();
+                const auto require = [&](bool ok, const char* reason) {
+                    if (!ok) throw std::runtime_error("District "+std::to_string(sector)+" bar "+
+                                                      std::to_string(phase)+": "+reason);
+                };
+
+                int rounds = 0;
+                float firstShot = 0.f;
+                while (enemy.volley<9 && game.elapsed<30.f) {
+                    game.update(tick,{});
+                    require(!enemy.techniqueActive && enemy.tell.pattern!=AttackPattern::Signature,
+                            "a full bar started a technique");
+                    for (const auto& event : game.events) {
+                        if (event.kind!=EventKind::EnemyShot) continue;
+                        require(event.enemyAttack!=EnemyAttack::Signature,"a full bar fired a technique");
+                        if (enemy.volley==1) { firstShot=game.elapsed; continue; }
+                        const auto& attack = game.bossDischarge.attack;
+                        if (attack.pattern==AttackPattern::Curtain) {
+                            for (int row=0; row<attack.curtainRows; ++row)
+                                for (float x=AttackTell::curtainFirstX(row); x<width; x+=AttackTell::CurtainPitch)
+                                    rounds+=attack.curtainFiresAt(x);
+                        } else rounds+=attack.count+attack.echo.count;
+                    }
+                }
+                require(enemy.volley==9 && firstShot>0.f,"ordinary fire stalled");
+                const double rate=rounds/(game.elapsed-firstShot);
+                require(rate>previousRate,"ordinary rounds per second did not rise after a bar break");
+                previousRate=rate;
+                require(game.journal.empty(),"ordinary fire entered the technique journal");
+
+                if (phase==1 && width==480.f) {
+                    // A bomb may jump over the mark in a single damage call. An odd HP
+                    // capacity must enter on the first whole HP below the midpoint.
+                    Game bombing=game;
+                    auto& hull=bombing.enemies.front();
+                    hull.maxHp=guardian.phaseHp(phase)+1;
+                    hull.hp=hull.maxHp/2+2;
+                    bombing.player.pos.x=hull.pos.x;
+                    const int before=hull.hp;
+                    Input pulse;
+                    pulse.bomb=true;
+                    bombing.update(tick,pulse);
+                    require(hull.techniqueActive && hull.hp==before-34 && !bombing.phaseSeal.eligible,
+                            "a bomb lost damage or skipped the technique at half health");
+                }
+
+                const auto hit = [&] {
+                    game.shots.push_back({enemy.pos,{}});
+                    game.update(tick,{});
+                };
+                enemy.hp = enemy.maxHp/2+2;
+                hit();
+                require(!enemy.techniqueActive && enemy.hp==enemy.maxHp/2+1,"changed one hit too early");
+                // A road bullet and a boss bullet can share the playfield. Only the
+                // outgoing normal pattern should dissolve as the warning opens.
+                game.bullets.push_back({{30.f,200.f},{},BulletKind::Orb,4.f});
+                enemy.shotTimer = 0.f; // Fire a regular volley on the exact tick the player crosses half.
+                hit();
+                const auto first = guardianTechnique(sector,phase,0);
+                require(enemy.hp==enemy.maxHp/2 && enemy.techniqueActive && enemy.volley==0,
+                        "did not switch on the hit that reached half");
+                require(std::count_if(game.events.begin(),game.events.end(),[&](const Event& ev){
+                    return ev.kind==EventKind::TechniqueShift && ev.signature==first && ev.bossPhase==phase;
+                })==1,"missing or duplicate technique change");
+                require(game.bullets.size()==1 && !game.bullets.front().guardianRound &&
+                        game.bossDischarge.attack.pattern==AttackPattern::None,
+                        "the outgoing fire survived or unrelated bullets disappeared");
+                require(std::none_of(game.events.begin(),game.events.end(),[](const Event& ev){
+                    return ev.kind==EventKind::EnemyShot || ev.kind==EventKind::CurtainWarning;
+                }),"a cancelled regular volley still sounded");
+                hit();
+                require(std::none_of(game.events.begin(),game.events.end(),[](const Event& ev){
+                    return ev.kind==EventKind::TechniqueShift;
+                }),"another hit restarted the technique");
+                float warnedAt = 0.f, lead = 0.f;
+                for (int frame=0; frame<240 && enemy.volley==0; ++frame) {
+                    game.update(tick,{});
+                    for (const auto& ev : game.events) {
+                        if (ev.kind==EventKind::SignatureWarning) {
+                            require(ev.signature==first,"wrong opening technique");
+                            warnedAt=game.elapsed;
+                            lead=enemy.tell.duration;
+                        } else if (ev.kind==EventKind::EnemyShot) {
+                            require(ev.signature==first && warnedAt>0.f && game.elapsed-warnedAt+tick>=lead-.001f,
+                                    "first technique fired before its announced lead");
+                        }
+                    }
+                }
+                require(enemy.volley==1 && game.journal.size()==1 && game.journal.front().kind==first,
+                        "the opening technique never fired or was lost from practice");
+            }
+        }
+    }
+}
+
+} // namespace neon::half_bar_tests

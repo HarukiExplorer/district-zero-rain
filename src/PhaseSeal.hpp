@@ -6,10 +6,9 @@
 
 namespace neon {
 
-inline std::string_view phaseTitle(int sector, int phase) {
+inline constexpr std::string_view phaseTitle(int sector, int phase) {
     if (sector < 1 || sector > int(districtBosses.size()) || phase < 1 || phase > bossFor(sector).phases)
         return {};
-    if (sector == 1) return "閉鎖踏切";
     return techniqueName(guardianTechnique(sector,phase,0),phase == 1 ? 1 : 2);
 }
 

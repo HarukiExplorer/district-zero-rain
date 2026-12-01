@@ -1399,7 +1399,7 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             const RayGrouping outer = n % 8 == 0 ? RayGrouping{} : RayGrouping{4, .052f};
             const RayGrouping inner = n % 8 == 0 ? RayGrouping{} : RayGrouping{3, .074f};
             return radial(AttackPattern::Ring, BulletKind::Diamond, 32, twist, Tau / 32.f, 199.f,
-                          n % 8 == 7 ? 1.48f : 1.28f,
+                          n % 8 == 7 ? 1.58f : 1.40f,
                           {21, BulletKind::Orb, -twist + .19f, Tau / 21.f, 128.f, inner}, outer);
         }
         if (n % 2 != 0) {
