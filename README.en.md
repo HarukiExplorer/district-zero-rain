@@ -78,6 +78,8 @@ Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends smaller form
 
 On Ultimate, two Blockade Wardens patrol each district. Watch for white armor with red bands. When the twin guns light up, slip through the middle of the pincer and get ready for a fan of shots from the flank. Destroying a Warden earns 650 points and a power-up.
 
+In the Old Quarter and at the Tide Gate, a dashed gold line can lock onto your position on Savage and Ultimate. A shot will drop straight down that line. When the teal marks open beside it, slide across in focus to slip through the following rows.
+
 Each district's midboss carries three short HP bars. In the Old Quarter, Anzu calls first from her ticket-inspection craft, Clipper. Fly through her three techniques to force her to withdraw, then catch up with the train. You can revisit each technique in training once you have seen it fire. Hasegawa guards the crossing at the edge of the district.
 
 ![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)
