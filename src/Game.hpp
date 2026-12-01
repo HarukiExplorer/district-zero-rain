@@ -259,6 +259,8 @@ struct Enemy {
     TideValve tideValve{};
     bool techniqueActive{};   // Latched from half HP until this bar breaks.
     std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
+    struct CurtainContact { float at{-1.f}, gateX{}, halfWidth{}; };
+    CurtainContact releasedCurtain{};
 };
 
 struct EnemyBullet {
@@ -274,7 +276,7 @@ struct EnemyBullet {
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
     int trainingVolley{-1};
     bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
-    bool fieldRound{};    // Outer column that yields when the next marked route opens.
+    bool fieldRound{};    // Projectile emitted by the outer field curtain.
     bool crossfireRound{};
 };
 

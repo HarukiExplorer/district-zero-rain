@@ -94,7 +94,7 @@ bool crossesTransfer(Vec2 pos,Vec2 velocity,float left,float right,float y,float
     return std::min(first,last)<=right+clearance && std::max(first,last)>=left-clearance;
 }
 
-bool crossfireEntersGate(const EnemyBullet& b,float left,float right,float y,float window) {
+bool crossesGate(const EnemyBullet& b,float left,float right,float y,float window) {
     const float active=window-b.holdTime;
     if(active<=0.f) return false;
     const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime};
@@ -415,6 +415,7 @@ void Game::setFieldWidth(float width) {
         enemy.pos.x *= ratio;
         enemy.origin.x *= ratio;
         enemy.tell.refitWidth(ratio);
+        enemy.releasedCurtain={}; // A resized field has a different firing grid.
         for (auto& funnel:enemy.funnels) {
             funnel.pos.x*=ratio;
             funnel.target.x*=ratio;
@@ -1335,7 +1336,7 @@ void Game::moveEnemies(float dt) {
         e.shotTimer -= dt;
         if (e.sequence.kind != BossSignature::None) {
             e.sequenceAge += dt;
-            if (e.sequenceAge + .00001f >= e.sequence.delay(e.nextBeat)) {
+            if (e.sequence.beatProgress(e.nextBeat,e.sequenceAge)>=1.f) {
                 fireSignatureBeat(e.sequence, e.nextBeat++);
                 if (e.nextBeat == e.sequence.beats) e.sequence = {};
             }
@@ -1352,7 +1353,22 @@ void Game::moveEnemies(float dt) {
                     e.tell.pattern=AttackPattern::Signature;
                     e.tell.duration=duration;
                     e.tell.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
-                } else e.tell = planVolley(e, duration);
+                } else {
+                    auto next=planVolley(e,duration);
+                    // A shifting gate promises a focused transfer from the locked position.
+                    // Let the preceding searchlight pass before announcing a blocked transfer.
+                    if(next.curtain.lockX>=0.f) {
+                        const float left=std::min(next.curtain.safeLeft,player.pos.x-9.f);
+                        const float right=std::max(next.curtain.safeRight,player.pos.x+9.f);
+                        if(std::any_of(bullets.begin(),bullets.end(),[&](const EnemyBullet& b) {
+                            return b.guardianRound && crossesGate(b,left,right,player.pos.y,duration+next.interval);
+                        })) {
+                            e.shotTimer=duration+.10f;
+                            continue;
+                        }
+                    }
+                    e.tell=next;
+                }
                 if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
                     events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f},
@@ -1368,9 +1384,9 @@ void Game::moveEnemies(float dt) {
                                       .value=sector, .impactTarget=e.kind, .signature=e.tell.signature.kind, .bossPhase=phase});
                 }
             }
-            e.tell.progress = std::clamp(1.0f - e.shotTimer / duration, 0.0f, 1.0f);
+            e.tell.progress=std::clamp(1.f-e.shotTimer/duration,0.f,1.f);
+            if(e.tell.progress>=1.f) fireVolley(e);
         }
-        if (e.shotTimer <= 0.0f) fireVolley(e);
     }
     std::erase_if(enemies, [&](const Enemy& e) {
         return e.pos.y > FieldHeight + 40.f || (e.retreat && outside(e.pos, 64.f, fieldWidth));
@@ -1692,6 +1708,8 @@ void Game::fireVolley(Enemy& e) {
     fireFieldCurtain(attack.curtain);
     fireCrossfire(attack.crossfire);
     if (bullets.size() != before) {
+        if(attack.pattern==AttackPattern::Curtain)
+            e.releasedCurtain={elapsed,attack.gateX,attack.gateHalfWidth};
         const bool boss = phase>0;
         for (auto index = before; index < bullets.size(); ++index) {
             bullets[index].guardianRound = boss;
@@ -1719,20 +1737,6 @@ void Game::lockEncounter(Enemy& enemy) {
         return;
     }
     if(tell.pattern==AttackPattern::Signature) tell.crossfire=signatureCrossfire(tell.signature,sector,0);
-    // On the new warning, withdraw old columns that would cross the marked route.
-    left=std::min(tell.curtain.safeLeft,player.pos.x-9.f);
-    right=std::max(tell.curtain.safeRight,player.pos.x+9.f);
-    std::erase_if(bullets,[&](const EnemyBullet& b) {
-        if(b.crossfireRound) {
-            if(tell.pattern==AttackPattern::Signature) return true;
-            return crossfireEntersGate(b,left,right,player.pos.y,tell.duration+tell.interval);
-        }
-        if(shift && b.guardianRound && !b.fieldRound && b.signature==BossSignature::None)
-            return crossesTransfer(b.pos,b.velocity,left,right,player.pos.y,tell.duration+tell.interval);
-        if(!b.fieldRound) return false;
-        const float end=b.pos.x+b.velocity.x*b.curveTime+.5f*b.acceleration.x*b.curveTime*b.curveTime;
-        return std::max(b.pos.x,end)>=left && std::min(b.pos.x,end)<=right;
-    });
 }
 
 void Game::fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature) {
@@ -1781,6 +1785,7 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
     fireFieldCurtain(plan.fieldCurtain(sector,beat),plan.kind);
     AttackTell attack;
     attack.pattern = AttackPattern::Signature;
+    attack.progress=1.f;
     attack.signature = plan;
     attack.crossfire=signatureCrossfire(plan,sector,beat);
     fireCrossfire(attack.crossfire,plan.kind);
@@ -1822,6 +1827,7 @@ void Game::cutRelay(const Enemy& relay) {
 
 void Game::beginTechnique(Enemy& e) {
     const int phase=phaseOf(e.kind);
+    e.releasedCurtain={};
     e.techniqueActive = true;
     e.volley = 0;
     e.tell = {};

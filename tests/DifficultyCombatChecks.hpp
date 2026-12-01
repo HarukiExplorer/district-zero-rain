@@ -2,6 +2,7 @@
 
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
+#include "WarningStroke.hpp"
 
 #include <algorithm>
 #include <array>
@@ -79,10 +80,11 @@ inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
 }
 
 inline void checkShiftingGate() {
-    // The Sentinel's next fast gate should clear crossing fire on the route,
-    // while the other bank remains visibly in flight above the pilot.
+    // Track already-fired rounds through both warning and release, including a
+    // crossed route, an older field column and a crossfire held at its emitter.
     auto finalGate=encounter(Difficulty::Ultimate,EnemyKind::Boss,5,8,4,480.f);
     finalGate.enemies.front().shotTimer=.3f;
+    finalGate.player.invulnerable=20.f;
     for(float y:{220.f,finalGate.player.pos.y}) {
         auto& shot=finalGate.bullets.emplace_back();
         shot.pos={finalGate.player.pos.x,y};
@@ -91,11 +93,35 @@ inline void checkShiftingGate() {
         shot.curveTime=.4f;
         shot.holdTime=.12f;
         shot.guardianRound=shot.crossfireRound=true;
+        shot.relayId=900;
     }
+    auto column=finalGate.bullets.back();
+    column.crossfireRound=false;
+    column.fieldRound=true;
+    finalGate.bullets.push_back(column);
     finalGate.update(tick,{});
     const auto& gate=finalGate.enemies.front().tell;
-    require(gate.pattern==AttackPattern::Curtain && gate.crossfire.count()==0 && finalGate.bullets.size()==1 &&
-            finalGate.bullets.front().pos.y==220.f,"The fast gate erased the second bank or blocked the transfer route");
+    require(gate.pattern==AttackPattern::Curtain && gate.crossfire.count()==0 && finalGate.bullets.size()==3,
+            "The fast gate erased a live round when it locked");
+    float previousProgress=gate.progress;
+    for(int i=0;i<24 && finalGate.bossDischarge.attack.pattern==AttackPattern::None;++i) {
+        finalGate.update(tick,{});
+        if(finalGate.bossDischarge.attack.pattern!=AttackPattern::None) break;
+        require(gate.progress>previousProgress && gate.progress<1.f && finalGate.bullets.size()==3,
+                "A curtain fired before its arrow reached the end");
+        previousProgress=gate.progress;
+    }
+    require(finalGate.bossDischarge.attack.pattern==AttackPattern::Curtain && finalGate.bossDischarge.attack.progress==1.f &&
+            finalGate.enemies.front().releasedCurtain.at==finalGate.elapsed &&
+            std::count_if(finalGate.bullets.begin(),finalGate.bullets.end(),[](const auto& b){return b.relayId==900;})==3,
+            "Releasing the fast gate erased earlier rounds");
+
+    const BarragePath crossing{{-100.f,150.f},{600.f,0.f}};
+    const auto rail=WarningStroke{0.f,1.20f}.visible(crossing,480.f,FieldHeight,12);
+    require(std::abs(crossing.pointAt(rail.timeAt(0.f)).x-6.f)<.3f &&
+            std::abs(crossing.pointAt(rail.timeAt(.5f)).x-240.f)<.3f &&
+            std::abs(crossing.pointAt(rail.timeAt(1.f)).x-474.f)<.3f,
+            "The arrow did not sweep all the way between visible ends of a warning rail");
 
     for(int sector:{1,4}) for(auto kind:{EnemyKind::Boss,EnemyKind::Midboss}) {
         if(sector==4 && kind==EnemyKind::Boss) continue;
