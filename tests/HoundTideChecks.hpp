@@ -109,10 +109,10 @@ inline void checkAimedShots(const Game& open) {
     require(defeated.finale>0.f && impact.valve.open() && impact.hullAge>0.f &&
             std::abs(impact.contact.x-port.x)<.01f && std::abs(impact.contact.y-port.y)<.01f,
             "A fatal valve shot broke the hull at the wrong mounting");
-    const auto contact=impact.contact;
     defeated.setFieldWidth(defeated.fieldWidth*1.25f);
-    require(std::abs(impact.contact.x-1.25f*contact.x)<.01f && impact.contact.y==contact.y,
-            "The fatal contact stayed behind when the flight field was resized");
+    const auto movedPort=impact.valve.position(defeated.wreck);
+    require(std::abs(impact.contact.x-movedPort.x)<.01f && impact.contact.y==movedPort.y,
+            "The fatal contact detached from its valve when the flight field was resized");
 }
 
 inline void checkValve(Difficulty difficulty,float width) {

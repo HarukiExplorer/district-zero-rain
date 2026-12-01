@@ -396,8 +396,10 @@ void Game::setFieldWidth(float width) {
     signal.pos.x *= ratio;
     bossDischarge.attack.refitWidth(ratio);
     tidePrimer.refitWidth(ratio);
+    // The hull moves with the field, but its ports stay the same distance from its centre.
+    const float impactOffset = wreckImpact.contact.x - wreck.x;
     wreck.x *= ratio;
-    wreckImpact.contact.x *= ratio;
+    wreckImpact.contact.x = wreck.x + impactOffset;
     for (auto& bomb : bombsInFlight) {
         bomb.origin.x *= ratio;
         for (int i = 0; i < bomb.count; ++i) {
