@@ -280,14 +280,18 @@ Enemy makeEnemy(EnemyKind kind, Vec2 origin, int variant, int sector, Difficulty
 }
 }  // namespace
 
-bool BombStrike::contains(Vec2 position, float hitRadius) const {
-    if (radius > 0.f && overlaps(to, position, radius + hitRadius)) return true;
-    if (trailRadius <= 0.f) return false;
+Vec2 BombStrike::nearestPoint(Vec2 position) const {
+    if (trailRadius <= 0.f) return to;
     const Vec2 d{to.x - from.x, to.y - from.y};
     const float lengthSquared = d.x * d.x + d.y * d.y;
     const float dot = (position.x - from.x) * d.x + (position.y - from.y) * d.y;
     const float t = lengthSquared > 0.f ? std::clamp(dot / lengthSquared, 0.f, 1.f) : 0.f;
-    return overlaps({from.x + t * d.x, from.y + t * d.y}, position, trailRadius + hitRadius);
+    return {from.x + t * d.x, from.y + t * d.y};
+}
+
+bool BombStrike::contains(Vec2 position, float hitRadius) const {
+    return (radius > 0.f && overlaps(to, position, radius + hitRadius)) ||
+           (trailRadius > 0.f && overlaps(nearestPoint(position), position, trailRadius + hitRadius));
 }
 
 void BossIntro::begin() {
@@ -393,6 +397,7 @@ void Game::setFieldWidth(float width) {
     bossDischarge.attack.refitWidth(ratio);
     tidePrimer.refitWidth(ratio);
     wreck.x *= ratio;
+    wreckImpact.contact.x *= ratio;
     for (auto& bomb : bombsInFlight) {
         bomb.origin.x *= ratio;
         for (int i = 0; i < bomb.count; ++i) {
@@ -549,6 +554,7 @@ void Game::enterSector(int number) {
     bossDischarge = {};
     tidePrimer = {};
     wreck = {};
+    wreckImpact = {};
     signal = {};
     signalGrace_ = 0.0f;
     signalReceived_ = false;
@@ -908,14 +914,14 @@ void Game::advance(float dt, const Input& input) {
         if (player.link.remaining <= .00001f) player.link.clear();
     }
     player.focused = input.focus;
-    player.firing = input.fire;
+    player.firing = input.fire && finale == 0.f;
     const float length = std::max(1.0f, std::hypot(input.moveX, input.moveY));
     const float travel = dt * (input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed);
     const Vec2 playerStart = player.pos;
     player.pos.x = clampPlayerX(player.pos.x + input.moveX / length * travel, fieldWidth);
     player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel, 14.0f, FieldHeight - 15.0f);
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
-    if (input.fire && fireTimer_ <= 0.0f) {
+    if (player.firing && fireTimer_ <= 0.0f) {
         firePlayerVolley();
     }
     moveEnemies(dt);
@@ -1786,7 +1792,7 @@ void Game::beginTechnique(Enemy& e) {
                       .signature=encounterTechnique(sector,phase,0,e.kind==EnemyKind::Midboss), .bossPhase=phase});
 }
 
-void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
+void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) {
     if (e.hp <= 0 || hasPhaseShield(e)) return;
     const bool interceptor = e.kind==EnemyKind::Midboss;
     const int phase = phaseOf(e.kind);
@@ -1814,6 +1820,18 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
             return event.kind == EventKind::SignatureWarning && event.value == sector;
         });
     }
+    const auto& opponent=interceptor ? midbossFor(sector) : bossFor(sector);
+    if (e.kind==EnemyKind::Boss && phase==opponent.phases) {
+        // A blast can reach the hull from outside its radius. Anchor its mark
+        // on the near skin; a direct hit on an exposed valve keeps that port.
+        if (source==DamageSource::Bomb) {
+            const Vec2 d{contact.x-e.pos.x,contact.y-e.pos.y};
+            const float distance=std::hypot(d.x,d.y);
+            if (distance>e.radius && distance>0.f)
+                contact={e.pos.x+d.x*(e.radius/distance),e.pos.y+d.y*(e.radius/distance)};
+        }
+        wreckImpact={contact,e.age,bossDischarge.attack.pattern==AttackPattern::None ? 1.f : elapsed-bossDischarge.firedAt,e.tideValve};
+    }
     if (phase>0) {
         e.tideValve={};
         pendingTake_.reset();
@@ -1823,7 +1841,6 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
             events.push_back({.kind=EventKind::PhaseDecoded, .pos=e.pos, .value=bonus, .impactTarget=e.kind, .bossPhase=phase});
         }
     }
-    const auto& opponent=interceptor ? midbossFor(sector) : bossFor(sector);
     if (phase>0 && phase < opponent.phases) {
         // Excess damage belongs to the broken bar, including simultaneous shots and delayed bomb strikes.
         const int nextPhase=phase+1;
@@ -1892,6 +1909,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
             player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector);
         finale = BossFinale;
         wreck = e.pos;
+        player.firing = false;
         player.invulnerable = std::max(player.invulnerable, BossFinale);
         events.push_back({EventKind::BossDown, e.pos, sector});
         break;
@@ -1917,15 +1935,15 @@ void Game::updateShots(float dt) {
                         e.tideValve.hitFlash=.10f;
                         events.push_back({EventKind::ValveHit,valve,sector});
                     }
-                    damageEnemy(e,3,DamageSource::Shot);
+                    damageEnemy(e,3,DamageSource::Shot,valve);
                     return true;
                 }
             }
             if (e.hp > 0 && e.pos.y >= 0.0f && overlaps(shot.pos, e.pos, e.radius + 3.0f)) {
                 const bool shielded = hasPhaseShield(e);
-                damageEnemy(e, 1, DamageSource::Shot);
+                const auto contact = impactPosition(start, shot.pos, e.pos, e.radius + 3.0f);
+                damageEnemy(e, 1, DamageSource::Shot,contact);
                 if (!e.impactSent && (shielded || (e.hp > 0 && !hasPhaseShield(e)))) {
-                    const auto contact = impactPosition(start, shot.pos, e.pos, e.radius + 3.0f);
                     events.push_back({.kind = shielded ? EventKind::ShieldDeflect : EventKind::ShotImpact,
                                       .pos = contact, .impactTarget = e.kind});
                 }
@@ -2074,10 +2092,10 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
         for (Enemy& enemy : enemies) {
             if (enemy.hp <= 0 || enemy.pos.y < 0.f || !strike.contains(enemy.pos, enemy.radius)) continue;
             if (enemy.kind != EnemyKind::Boss && enemy.kind != EnemyKind::Midboss) {
-                damageEnemy(enemy, enemy.maxHp, DamageSource::Bomb);
+                damageEnemy(enemy, enemy.maxHp, DamageSource::Bomb,strike.to);
             } else if (bomb.bossDamageLeft > 0 && phaseBreak == 0.f) {
                 const int damage = bomb.pilot == Pilot::Kohaku ? std::min(13, bomb.bossDamageLeft) : bomb.bossDamageLeft;
-                damageEnemy(enemy, damage, DamageSource::Bomb);
+                damageEnemy(enemy, damage, DamageSource::Bomb,strike.nearestPoint(enemy.pos));
                 bomb.bossDamageLeft -= damage;
             }
         }

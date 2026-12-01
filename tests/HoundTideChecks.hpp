@@ -97,6 +97,22 @@ inline void checkAimedShots(const Game& open) {
     interrupted.update(tick,{});
     require(interrupted.bossPhase==open.bossPhase+1 && !e.tideValve.open() && e.tideValve.side==0 &&
             interrupted.bullets.empty(),"A broken bar left a live pressure valve");
+
+    Game defeated=open;
+    auto& last=defeated.enemies.front();
+    defeated.bossPhase=bossFor(4).phases;
+    last.hp=1;
+    defeated.shots.push_back({last.tideValve.position(last.pos),{}});
+    defeated.update(tick,{});
+    const auto& impact=defeated.wreckImpact;
+    const Vec2 port=impact.valve.position(defeated.wreck);
+    require(defeated.finale>0.f && impact.valve.open() && impact.hullAge>0.f &&
+            std::abs(impact.contact.x-port.x)<.01f && std::abs(impact.contact.y-port.y)<.01f,
+            "A fatal valve shot broke the hull at the wrong mounting");
+    const auto contact=impact.contact;
+    defeated.setFieldWidth(defeated.fieldWidth*1.25f);
+    require(std::abs(impact.contact.x-1.25f*contact.x)<.01f && impact.contact.y==contact.y,
+            "The fatal contact stayed behind when the flight field was resized");
 }
 
 inline void checkValve(Difficulty difficulty,float width) {
