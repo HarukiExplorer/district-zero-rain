@@ -9,7 +9,8 @@ enum class MenuCommand {
     Practice1, Practice2, Practice3, Practice4, Practice5,
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
-    PracticeApproach, PracticeGuardian
+    PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
+    TechniquePrevious, TechniqueNext
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -67,6 +68,15 @@ inline constexpr MenuButton ResultReturnButton{68, 657, 182, 40};
 inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
 inline constexpr MenuButton ApproachButton{74, 531, 216, 45};
 inline constexpr MenuButton GuardianButton{302, 531, 227, 45};
+inline constexpr MenuButton JournalButton{277,603,252,46};
+inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
+inline constexpr MenuButton HitPracticeButton{350,587,260,51};
+inline constexpr MenuButton PauseTechniqueButton{495,609,264,38};
+
+inline constexpr int techniqueRowFor(MenuCommand command) {
+    return command>=MenuCommand::Technique1 && command<=MenuCommand::Technique5 ?
+        static_cast<int>(command)-static_cast<int>(MenuCommand::Technique1) : -1;
+}
 inline constexpr MenuButton MusicDownButton{622, 473, 45, 32};
 inline constexpr MenuButton MusicUpButton{731, 473, 45, 32};
 inline constexpr MenuButton EffectsDownButton{622, 511, 45, 32};
@@ -145,10 +155,11 @@ inline MenuViewport pauseViewport(int width, int height) {
     return view;
 }
 
-inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false) {
+inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false,
+                          bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
         (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
@@ -173,6 +184,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (pilotBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PracticeSelect:
+        if (techniqueAction && JournalButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ApproachButton.contains(x, y)) return MenuCommand::PracticeApproach;
         if (GuardianButton.contains(x, y)) return MenuCommand::PracticeGuardian;
         for (int sector = 1; sector <= FinalSector; ++sector) {
@@ -181,7 +193,15 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         }
         if (PracticeBackButton.contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
+    case Screen::TechniqueSelect:
+        for(int row=0;row<visibleRows;++row)
+            if(practiceRow(row+1).contains(x,y)) return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Technique1)+row);
+        if(previousPage && TechniquePreviousButton.contains(x,y)) return MenuCommand::TechniquePrevious;
+        if(nextPage && TechniqueNextButton.contains(x,y)) return MenuCommand::TechniqueNext;
+        if(PracticeBackButton.contains(x,y)) return MenuCommand::ReturnToTitle;
+        break;
     case Screen::Paused:
+        if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ResumeButton.contains(x, y)) return MenuCommand::Resume;
         if (PauseReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
         if (MusicDownButton.contains(x, y)) return MenuCommand::MusicDown;
@@ -192,6 +212,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::PracticeClear:
     case Screen::GameOver:
     case Screen::Victory:
+        if(techniqueAction && HitPracticeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (RetryButton.contains(x, y)) return MenuCommand::Launch;
         if (ResultReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
         break;

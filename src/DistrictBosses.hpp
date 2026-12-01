@@ -17,11 +17,11 @@ struct DistrictBoss {
 };
 
 inline constexpr std::array<DistrictBoss, 5> districtBosses{{
-    {"番犬", "HOUND", "長谷川", 145, 1, 0xffa569},
-    {"渡り鴉", "RAVEN", "燕", 185, 1, 0xffcf76},
-    {"反響", "REVERB", "朔", 480, 2, 0xc6a1ff},
-    {"逆潮", "UNDERTOW", "巴", 560, 2, 0x78e2cf},
-    {"センチネル", "SENTINEL", "榛名", 930, 3, 0xff7ac2}
+    {"番犬", "HOUND", "長谷川", 600, 1, 0xffa569},
+    {"渡り鴉", "RAVEN", "燕", 850, 2, 0xffcf76},
+    {"反響", "REVERB", "朔", 1160, 2, 0xc6a1ff},
+    {"逆潮", "UNDERTOW", "巴", 1320, 2, 0x78e2cf},
+    {"センチネル", "SENTINEL", "榛名", 2010, 3, 0xff7ac2}
 }};
 
 inline constexpr const DistrictBoss& bossFor(int sector) {

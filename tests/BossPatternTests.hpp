@@ -31,7 +31,7 @@ inline void check() {
         return game;
     };
     struct Example { int sector, phase, volley, primaryGroup, echoGroup; };
-    for (const Example example : {Example{1,1,2,3,1}, {2,1,2,2,2}, {3,1,2,3,1}, {3,2,2,3,3},
+    for (const Example example : {Example{1,1,2,3,1}, {2,1,2,2,1}, {2,2,2,2,2}, {3,1,2,3,1}, {3,2,2,3,3},
                                    {4,1,3,3,1}, {4,2,3,3,1}, {5,1,3,3,2}, {5,2,2,4,3}, {5,3,3,4,4}}) {
         Game game = encounter(example.sector, example.phase, example.volley, 240.f, 480.f);
         AttackTell tell;

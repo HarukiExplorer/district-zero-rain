@@ -24,8 +24,9 @@ inline Game encounter(int sector, int phase, Difficulty difficulty, float width,
     auto& boss=g.enemies.emplace_back();
     boss.kind=EnemyKind::Boss; boss.pos=boss.origin={width*.5f,98.f};
     boss.hp=boss.maxHp=bossFor(sector).phaseHp(phase); boss.radius=41.f;
-    // The returning bar answers with its new technique before reprising the original.
-    boss.volley=sector>=3 && phase==2 ? 5 : 1;
+    // Select the district's original score even when it is a reprise on this bar.
+    boss.volley=(sector>=3 && phase==2) || (sector==5 && phase==3) ? 5 : 1;
+    if (sector==1) boss.volley=4; // The second crossing adds the adjacent track.
     boss.shotTimer=1.65f;
     return g;
 }
@@ -44,7 +45,9 @@ inline SignaturePlan lock(Game& g) {
 inline void reachFirstBeat(Game& g) {
     for(int i=0;i<110;++i) {
         g.update(tick,{});
-        if (g.enemies.front().sequence.kind!=BossSignature::None) return;
+        if (std::any_of(g.events.begin(),g.events.end(),[](const Event& e){
+            return e.kind==EventKind::EnemyShot && e.enemyAttack==EnemyAttack::Signature;
+        })) return;
     }
     throw std::runtime_error("Opening signature note never fired");
 }
@@ -54,8 +57,9 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
     g.player.invulnerable=30.f;
     const auto plan=lock(g);
     const int followingVolley=g.enemies.front().volley+2;
+    const int expectedBeats=sector==5 ? phase+1 : sector==3 ? 3 : sector==2 ? phase : 2;
     require(plan.phase==phase && plan.kind==static_cast<BossSignature>(sector) &&
-            plan.beats==(sector==5 ? phase+1 : sector==3 ? 3 : 2), "Wrong district or phase score");
+            plan.beats==expectedBeats, "Wrong district or phase score");
     int beat=0, started=-1, nextWarning=0;
     const float duration=g.enemies.front().tell.duration;
     for (int frame=1; frame<=300; ++frame) {
@@ -115,7 +119,7 @@ inline void checkLateRepertoire() {
     constexpr std::array alternate{Interference,Backscatter,Spillway,Maelstrom,RoseWindow,Palimpsest};
     for (std::size_t i=0;i<alternate.size();++i) for (auto rank:allDifficulties) {
         const int sector=3+int(i)/2;
-        const int phase=i%2==0 ? 1 : 2;
+        const int phase=sector==5 ? (i%2==0 ? 2 : 3) : (i%2==0 ? 1 : 2);
         auto g=encounter(sector,phase,rank,480.f,{240.f,555.f});
         g.enemies.front().volley=phase==1 ? 4 : 1;
         g.player.invulnerable=20.f;
@@ -169,7 +173,30 @@ inline void checkLateRepertoire() {
     }
 }
 
+inline void checkBarOpenings() {
+    using enum BossSignature;
+    struct Opening { int sector, phase; BossSignature kind; int beats; };
+    for (const Opening bar : {Opening{2,1,WingDive,1}, {2,2,WingDive,2},
+                              {3,1,RelayEcho,3}, {3,2,Backscatter,2},
+                              {5,1,Seal,2}, {5,2,RoseWindow,2}, {5,3,Palimpsest,3}}) {
+        auto game=encounter(bar.sector,bar.phase,Difficulty::Normal,480.f,{240.f,550.f});
+        game.enemies.front().volley=0;
+        game.player.invulnerable=12.f;
+        SignaturePlan opening{};
+        for (int frame=0;frame<300 && opening.kind==None;++frame) {
+            game.update(tick,{});
+            const auto& tell=game.enemies.front().tell;
+            if (tell.pattern==AttackPattern::Signature) opening=tell.signature;
+        }
+        require(opening.kind==bar.kind && opening.beats==bar.beats,"Boss opened its bar with the wrong attack");
+        if (opening.kind==WingDive && bar.phase==2)
+            require(opening.anchor(0).x<opening.width*.5f ? opening.anchor(1).x>opening.width*.5f :
+                    opening.anchor(1).x<opening.width*.5f,"The answering wing fired from the same bank");
+    }
+}
+
 inline void check() {
+    checkBarOpenings();
     checkLateRepertoire();
     for (int sector=1;sector<=FinalSector;++sector)
         for (int phase=1;phase<=bossFor(sector).phases;++phase)

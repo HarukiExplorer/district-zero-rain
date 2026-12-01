@@ -27,9 +27,9 @@ inline void checkRepertoireAtFullPower() {
         for (const Input& command : {open, district, confirm, Input{}, confirm})
             game.update(tick, command);
         game.player.power = MaxPower;
-        game.player.invulnerable = 60.f;
+        game.player.invulnerable = 90.f;
         std::array<bool, 2> fired{};
-        for (int frame = 0; frame < 60 * 60 && game.screen == Screen::Playing; ++frame) {
+        for (int frame = 0; frame < 90 * 60 && game.screen == Screen::Playing; ++frame) {
             // Give the focused lance a direct line on every shot, even as the guardian drifts.
             if (!game.bossIntro.active() && !game.enemies.empty())
                 game.player.pos = {game.enemies.front().pos.x, 135.f};

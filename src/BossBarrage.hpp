@@ -65,7 +65,7 @@ struct SignaturePlan {
         if (kind >= BossSignature::Interference) return scoreDelay(beat);
         switch (kind) {
         case BossSignature::Crossing: return beat * .53f;
-        case BossSignature::WingDive: return beat * .49f;
+        case BossSignature::WingDive: return beat * .68f;
         case BossSignature::RelayEcho: return phase == 1 ? beat * .43f : beat == 1 ? .28f : beat * .46f;
         case BossSignature::Counterflow: return beat * (phase == 1 ? .56f : .73f);
         case BossSignature::Seal: return beat < 2 ? beat * .39f : .94f + (beat - 2) * .49f;

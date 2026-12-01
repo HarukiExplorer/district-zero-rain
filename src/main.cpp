@@ -164,8 +164,14 @@ private:
         game_.setFieldWidth(fieldWidth);
         Tsukino::i32 mouseX{}, mouseY{};
         input.GetMousePosition(&mouseX, &mouseY);
+        const bool techniqueSelect=game_.screen==Screen::TechniqueSelect;
+        const int takeCount=(techniqueSelect || game_.screen==Screen::PracticeSelect) ? game_.techniqueCount() : 0;
+        const bool quickDrill=game_.screen==Screen::PracticeSelect ? takeCount>0 :
+            game_.drillIndex>=0 || (game_.canRevisitHit() && (game_.screen!=Screen::Paused || game_.practice));
+        const int firstTake=game_.techniqueCursor/5*5;
         const auto target = neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
-                                         context_.window->GetHeight(), game_.practice);
+                                         context_.window->GetHeight(), game_.practice,quickDrill,
+                                         std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount);
         const auto hover = neon::canAdjust(target, record_.musicLevel, record_.effectsLevel) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -186,7 +192,7 @@ private:
         const bool stageSelect = game_.screen == Screen::PracticeSelect;
         const bool pilotSelect = game_.screen == Screen::PilotSelect;
         const bool difficultySelect = game_.screen == Screen::DifficultySelect;
-        const bool selector = stageSelect || pilotSelect || difficultySelect;
+        const bool selector = stageSelect || techniqueSelect || pilotSelect || difficultySelect;
         const auto pressed = [&](Action action) { return focused && menuArmed_ && actions_.IsPressed(input, action); };
         const bool escape = focused && menuArmed_ && input.IsKeyPressed(Key::Escape);
         bool changedMenu = false;
@@ -207,8 +213,8 @@ private:
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
             pending_.menu.openPractice = true;
         } else if (selector) {
-            const int direction = int(pressed(Down) || (!stageSelect && pressed(Right))) -
-                                  int(pressed(Up) || (!stageSelect && pressed(Left)));
+            const int direction = int(pressed(Down) || (!stageSelect && !techniqueSelect && pressed(Right))) -
+                                  int(pressed(Up) || (!stageSelect && !techniqueSelect && pressed(Left)));
             if (direction) {
                 pending_.menu.direction = direction;
                 pointerActive_ = false;
@@ -223,6 +229,11 @@ private:
             }
             if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;
             if (const auto difficulty = neon::difficultyForCommand(clicked)) pending_.menu.difficulty = difficulty;
+            if(techniqueSelect) {
+                pending_.menu.techniqueRow=neon::techniqueRowFor(clicked);
+                pending_.menu.techniquePage=int(pressed(Right) || clicked==neon::MenuCommand::TechniqueNext)-
+                                              int(pressed(Left) || clicked==neon::MenuCommand::TechniquePrevious);
+            }
         } else if (game_.screen == Screen::Paused) {
             using Command = neon::MenuCommand;
             const int musicDelta = int(pressed(Right) || clicked == Command::MusicUp) -
@@ -244,6 +255,9 @@ private:
         }
 
         const auto axis = Tsukino::Input::ReadAxis(input, movement_);
+        if(quickDrill && (stageSelect || result || game_.screen==Screen::Paused ||
+           (game_.screen==Screen::Playing && game_.drillIndex>=0)))
+            pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::OpenTechniques;
         pending_.moveX = static_cast<float>(axis.x);
         pending_.moveY = -static_cast<float>(axis.y);
         pending_.fire = actions_.IsDown(input, Fire);
@@ -267,12 +281,13 @@ private:
                                 pending_.menu.openPractice || pending_.menu.back || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
+            const auto knownTechniques=game_.journal.size();
             const auto previousPilot = game_.pilot;
             const auto previousDifficulty = game_.difficulty;
             if (pending_.start && (game_.screen == Screen::GameOver || game_.screen == Screen::Victory))
                 saveRecord();
             game_.update(static_cast<float>(Tick), pending_);
-            if (game_.pilot != previousPilot || game_.difficulty != previousDifficulty) saveRecord();
+            if (game_.pilot != previousPilot || game_.difficulty != previousDifficulty || game_.journal.size()!=knownTechniques) saveRecord();
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
             for (const auto& event : game_.events) {

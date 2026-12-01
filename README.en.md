@@ -50,8 +50,8 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 | Pilot | What to watch for |
 | --- | --- |
-| Hasegawa · Hound | The crossing bell sounds and striped barriers mark two tracks. Move sideways off the first track and watch where the second one falls. |
-| Tsubame · Raven | One wing fires, then the other. The feathers sweep in from the side and bend into a dive. Follow the lit curve to see where they will descend. |
+| Hasegawa · Hound | The first crossing bell marks a single track. Step off it sideways. On the next call, a second barrier drops on the neighboring track a beat after the first. |
+| Tsubame · Raven | On the first bar, one wing sends feathers down a lit curve. On the second bar the opposite wing answers a beat later. Watch that wing as you slip past the first dive. |
 | Saku · Reverb | Three relay stations answer in turn. Each ring has a break you can fly through. In phase two the return signal shifts the next opening a little farther across the field. |
 | Tomoe · Undertow | Watermarks light up on the bank. Move up or down between the marks as shots sweep across the screen, then read the height of the returning surge on the opposite bank. |
 | Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. From phase two onward, look for the opening in the seal that blooms there afterward. |
@@ -59,8 +59,10 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 From Spire Network onward, each guardian can change the shape of the fight mid-bar.
 
 - **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
-- **Tomoe** opens fountains beneath you. Watch for the falling shots after the jets crest. When the whirlpool forms, move toward the missing arm before its spinning tips release shots in straight lines.
+- On the approach to **Tomoe**, a single outlet lights and sends a jet up, over its crest and back down. Watch for that same arc in her fight. When the last drop lands, a valve on one side of her hull opens and glows gold for about two seconds. Shots into it deal triple hull damage. You can also stay wide and line up for the whirlpool that follows.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch remains open. Her printing attack lays down dormant type, then lights and releases it in rows. On the last bar she adds a vertical stroke.
+
+![Nagi lining up a shot on the glowing valve on Tomoe's right-hand side of the screen](media/Tideworks-Valve.jpg)
 
 Each full HP bar belongs to one phase. Empty it and the next bar fills before the guardian resumes firing. At P3/3, emptying the bar defeats the guardian.
 
@@ -88,6 +90,8 @@ Watch the boss's weapon lights and wear down its hull. After it breaks apart, yo
 
 In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the two on-screen buttons to choose your starting point before confirming a district. 「道中から」 starts on the approach. 「ボス直行」 takes you straight to the guardian’s first bar with three lives, three bombs and level-three guns. Choose a difficulty and pilot next. Retry starts at the same point. Campaign flights set a separate high score for each difficulty.
 
+Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Pick an attack to start just before its warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen jumps back to that exact volley.
+
 <details>
 <summary>Show controls</summary>
 
@@ -97,6 +101,7 @@ In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the t
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Open Stage Practice | T on the title screen | Y on the title screen |
+| Open Barrage Practice from the district list / Restart the current drill | T | Y |
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
 | Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |

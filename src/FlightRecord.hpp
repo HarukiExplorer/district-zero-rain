@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <array>
 #include <istream>
+#include <iomanip>
 #include <limits>
 #include <ostream>
+#include <sstream>
 #include <string>
 
 namespace neon {
@@ -17,6 +19,7 @@ struct FlightRecord {
     int musicLevel{10}, effectsLevel{10};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
+    TechniqueJournal journal;
 
     bool operator==(const FlightRecord&) const = default;
 
@@ -36,8 +39,11 @@ struct FlightRecord {
 
     void capture(const Game& game, bool silence, int music, int effects) {
         bestScores[difficultyIndex(game.difficulty)] = displayedBest(game);
-        difficulty = game.difficulty;
-        pilot = game.pilot;
+        if (game.drillIndex<0) {
+            difficulty = game.difficulty;
+            pilot = game.pilot;
+        }
+        journal=game.journal;
         muted = silence;
         musicLevel = std::clamp(music, 0, 10);
         effectsLevel = std::clamp(effects, 0, 10);
@@ -46,6 +52,7 @@ struct FlightRecord {
     void restoreSelections(Game& game) const {
         game.pilot = pilot;
         game.difficulty = difficulty;
+        game.journal = journal;
     }
 
     static FlightRecord read(std::istream& file) {
@@ -72,6 +79,21 @@ struct FlightRecord {
             if (!(file >> score)) break;
             best = std::max(best, scoreValue(score));
         }
+        int count=0;
+        if(!(file>>format>>count) || format!="techniques-v1" || count<0 || count>2048) return result;
+        std::string line;
+        std::getline(file,line);
+        for(int i=0;i<count && std::getline(file,line);++i) {
+            std::istringstream row(line);
+            TechniqueTake t{};
+            int kind{},rank{},pilot{};
+            if(!(row>>kind>>rank>>pilot>>t.sector>>t.phase>>t.beats>>t.side>>t.volley>>t.power
+                    >>t.focusX>>t.focusY>>t.playerX>>t.playerY>>t.bossY>>t.drift>>t.warning)) continue;
+            t.kind=static_cast<BossSignature>(kind);
+            t.difficulty=static_cast<Difficulty>(rank);
+            t.pilot=static_cast<Pilot>(pilot);
+            if(t.valid()) recordTechnique(result.journal,t);
+        }
         return result;
     }
 
@@ -82,6 +104,11 @@ struct FlightRecord {
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
+        file << "techniques-v1 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
+        for(const auto& t:journal)
+            file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
+                <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
+                <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<'\n';
     }
 };
 

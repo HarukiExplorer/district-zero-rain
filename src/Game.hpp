@@ -4,6 +4,7 @@
 #include "PhaseSeal.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
+#include "TechniqueJournal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -92,7 +93,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect };
 enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
 enum class AttackPattern { None, Fan, Ring, Curtain, Signature };
 enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo, Signature };
@@ -145,7 +146,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
-                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease };
+                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -153,6 +154,8 @@ struct MenuInput {
     std::optional<bool> practiceFromBoss{};
     std::optional<Pilot> pilot{};
     std::optional<Difficulty> difficulty{};
+    bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
+    int techniqueRow{-1}, techniquePage{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -202,6 +205,16 @@ struct Player {
     void resetGrazeChain() { grazeChain = 0; chainTime = 0.0f; }
 };
 
+struct TideValve {
+    static constexpr float Window = 2.10f;
+    static constexpr float Radius = 14.f;
+    int side{};
+    float remaining{}, hitFlash{};
+    bool open() const { return remaining>0.f && remaining<=Window; }
+    static Vec2 port(Vec2 hull,int bank) { return {hull.x+bank*51.f,hull.y+21.f}; }
+    Vec2 position(Vec2 hull) const { return port(hull,side); }
+};
+
 struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
@@ -214,6 +227,7 @@ struct Enemy {
     float sequenceAge{};
     int nextBeat{};
     std::uint32_t relayId{};  // Only road relays tag their fire. Zero belongs to ordinary rounds.
+    TideValve tideValve{};
 };
 
 struct EnemyBullet {
@@ -227,6 +241,7 @@ struct EnemyBullet {
     std::uint32_t relayId{};
     float turnRate{}, holdTime{}, turnAspect{1.f};
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
+    int trainingVolley{-1};
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -266,6 +281,12 @@ public:
     bool practice{};
     int practiceSector{1};
     bool practiceBossOnly{};
+    TechniqueJournal journal;
+    int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
+    float drillResetIn{};
+    int techniqueCount() const;
+    int techniqueAt(int row) const;
+    bool canRevisitHit() const { return hitTechnique>=0 && static_cast<std::size_t>(hitTechnique)<journal.size(); }
     Player player{};
     StoryState story{};
     SignalObjective signal{};
@@ -276,6 +297,7 @@ public:
     bool epilogue{};           // The closing conversation after the Sentinel falls.
     BossIntro bossIntro{};
     BossDischarge bossDischarge{}; // Last volley that actually produced hostile bullets.
+    AttackTell tidePrimer{}; // A single sluice opens along the road after the fourth midboss.
     float finale{};            // Counts down after a sector boss is defeated.
     Vec2 wreck{};
     int scene() const;         // Conversation shown on the dialogue screen.
@@ -305,6 +327,14 @@ private:
     int volleysUntilSupport_{};
     float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
+    std::optional<TechniqueTake> pendingTake_;
+    struct RecordedVolley { int id, journalEntry; TechniqueTake take; };
+    std::vector<RecordedVolley> liveTakes_;
+    std::optional<TechniqueTake> hitTake_;
+    int firingTake_{-1};
+    Pilot drillReturnPilot_{};
+    Difficulty drillReturnDifficulty_{};
+    void startDrill(int index);
 
     void resetFlight();
     void startRun(int number, bool isPractice, bool fromBoss = false);
@@ -315,6 +345,7 @@ private:
     void finishPractice();
     void advance(float dt, const Input& input);
     void spawnFormation();
+    void updateTidePrimer(float previous, float dt);
     void moveEnemies(float dt);
     AttackTell planVolley(const Enemy& enemy, float duration);
     void fireVolley(Enemy& enemy);
