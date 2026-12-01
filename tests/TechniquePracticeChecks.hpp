@@ -198,7 +198,7 @@ inline void check() {
         pages.update(tick,pause); pages.update(tick,back);
         require(pages.techniqueCursor==ordinal && pages.screen==Screen::TechniqueSelect,"Retry exit lost pagination");
     }
-    for(const auto size:{std::pair{1280,720},std::pair{540,720}}) {
+    for(const auto& size:{std::pair{1280,720},std::pair{540,720}}) {
         const auto view=practiceViewport(size.first,size.second);
         const auto hit=[&](MenuButton b,Screen s,int rows) {
             return menuAt(s,int(view.x+view.scale*(b.x+b.width/2)),int(view.y+view.scale*(b.y+b.height/2)),
