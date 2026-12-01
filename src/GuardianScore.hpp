@@ -15,17 +15,14 @@ inline constexpr BossSignature guardianTechnique(int sector, int phase, int voll
     if (phase < 1) return None;
     switch (sector) {
     case 1: return phase == 1 ? Crossing : None;
-    case 2: return phase <= 2 ? WingDive : None;
+    case 2: return phase == 1 ? WingDive : phase == 2 ? ScissorDive : None;
     case 3:
-        if (phase == 3 && volley % 2 == 1) return RelayEcho;
         if (phase == 4 && volley % 2 == 1) return PhaseKey;
         return phase <= static_cast<int>(spire.size()) ? spire[phase-1] : None;
     case 4:
-        if (phase == 2 && volley % 2 == 1) return Maelstrom;
-        if (phase == 3 && volley % 2 == 1) return Counterflow;
+        if (phase == 2 && volley % 2 == 1) return ValveWake;
         return phase <= static_cast<int>(tide.size()) ? tide[phase-1] : None;
     case 5:
-        if (phase == 4 && volley % 2 == 1) return Seal;
         return phase <= static_cast<int>(core.size()) ? core[phase-1] : None;
     default: return None;
     }

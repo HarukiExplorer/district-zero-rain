@@ -12,7 +12,8 @@ struct Vec2 { float x{}, y{}; };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal,
                            Interference, Backscatter, Spillway, Maelstrom, RoseWindow, Palimpsest,
-                           Doppler, PhaseKey, Siphon, Breakwater, Quire, Pendulum, Oculus, Rubric, Coda };
+                           Doppler, PhaseKey, Siphon, Breakwater, Quire, Pendulum, Oculus, Rubric, Coda,
+                           ScissorDive, ValveWake };
 
 // Acceleration ends at the bend. A warning can therefore sample the entire
 // flight, including the straight descent after a Raven feather has turned.
@@ -53,11 +54,20 @@ struct SignaturePlan {
     float width{}, height{};
     Vec2 focus{};
     Difficulty difficulty{Difficulty::Normal};
+    bool reprise{};
+    bool legacyRecording{}; // Recorded trajectories predate the inner vortex's faster release.
+
+    void setReprise(int volley) {
+        reprise = phase==1 && volley>0 && (kind==BossSignature::RelayEcho ||
+                    kind==BossSignature::Counterflow || kind==BossSignature::Seal);
+    }
+    bool advancedResponse() const { return phase>1 || reprise; }
 
     // The original scores were orchestrated for three bars. Reprising one on
     // a later bar must preserve its timing and its physical openings.
     int scoreLevel() const { return std::clamp(phase,1,3); }
     int authoredBeats() const;
+    float recoveryAfterLastBeat() const;
     Vec2 readPoint(int beat) const;
     Vec2 refugePoint(int beat) const;
     float scoreDelay(int beat) const;
@@ -70,8 +80,8 @@ struct SignaturePlan {
         switch (kind) {
         case BossSignature::Crossing: return beat * .53f;
         case BossSignature::WingDive: return beat * .68f;
-        case BossSignature::RelayEcho: return phase == 1 ? beat * .43f : beat == 1 ? .28f : beat * .46f;
-        case BossSignature::Counterflow: return beat * (phase == 1 ? .56f : .73f);
+        case BossSignature::RelayEcho: return !advancedResponse() ? beat * .43f : beat == 1 ? .28f : beat * .46f;
+        case BossSignature::Counterflow: return beat * (advancedResponse() ? .73f : .56f);
         case BossSignature::Seal: return beat < 2 ? beat * .39f : .94f + (beat - 2) * .49f;
         default: return 0.f;
         }
@@ -79,7 +89,7 @@ struct SignaturePlan {
     float trainHalfWidth() const { return std::min(width * .09f, 23.f + 2.f * int(difficulty)); }
     float gateHalfHeight() const { return 48.f * difficultyTuning(difficulty).gateWidth; }
     float gateY(int beat) const {
-        const float shift = phase == 1 || beat == 0 ? 0.f : 55.f * side;
+        const float shift = !advancedResponse() || beat == 0 ? 0.f : 55.f * side;
         const float gap = gateHalfHeight();
         return std::clamp(focus.y + shift, gap + 6.f, height - gap - 6.f);
     }
@@ -103,7 +113,7 @@ struct SignaturePlan {
         }
     }
     Vec2 echoTarget(int beat) const {
-        if (phase == 1) return focus;
+        if (!advancedResponse()) return focus;
         // The returning signal steps towards the open half of the street in two
         // walkable hops. Don't keep aiming at the pilot once the call is shown.
         const float inward = focus.x < width*.5f ? 1.f : -1.f;
@@ -127,7 +137,7 @@ struct SignaturePlan {
         const float distance = std::hypot(a.x-p.x, a.y-p.y);
         // Give a nearby receiver physical clearance from both gap edges.
         const float nearGap = std::asin(std::min(.97f, 18.f/std::max(1.f,distance)));
-        return std::max(nearGap, phase == 1 ? .42f*scale : std::atan2(45.f*scale,std::max(1.f,distance)));
+        return std::max(nearGap, !advancedResponse() ? .42f*scale : std::atan2(45.f*scale,std::max(1.f,distance)));
     }
     float waterPitch() const { return 21.f / difficultyTuning(difficulty).rayCount; }
     int upperRows(int beat) const { return 1 + int((gateY(beat) - gateHalfHeight() - 6.f) / waterPitch()); }
@@ -169,7 +179,7 @@ struct SignaturePlan {
             const float gap = openHalfAngle(beat);
             const float angle = openAngle(beat) + gap + ray*(tau-2.f*gap)/(total-1);
             float pace = kind == BossSignature::Seal ? 183.f + 34.f*(beat-2) : 168.f + 18.f*beat;
-            if (kind == BossSignature::RelayEcho && phase >= 2) {
+            if (kind == BossSignature::RelayEcho && advancedResponse()) {
                 const auto target = echoTarget(beat);
                 // Return to the listening point on the announced rhythm even if
                 // one transmitter is much further away on a wide playfield.

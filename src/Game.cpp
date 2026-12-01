@@ -1319,6 +1319,7 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             auto& plan = tell.signature;
             plan.kind = guardianTechnique(sector, bossPhase, n);
             plan.phase = bossPhase;
+            plan.setReprise(n);
             plan.beats = plan.authoredBeats();
             plan.width = fieldWidth;
             plan.height = FieldHeight;
@@ -1329,8 +1330,8 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                 if (n==0) plan.beats=1;
                 if (player.pos.x < fieldWidth*.23f) plan.side = 1;
                 if (player.pos.x > fieldWidth*.77f) plan.side = -1;
-            } else if (plan.kind==BossSignature::Maelstrom && e.tideValve.side!=0) {
-                // The opened valve feeds the first vortex on this side of the receiver.
+            } else if (plan.kind==BossSignature::ValveWake && e.tideValve.side!=0) {
+                // The valve drives this bar's return stroke from the bank which just closed.
                 plan.side=-e.tideValve.side;
             } else if (plan.kind == BossSignature::Counterflow) {
                 // Put the first relief channel within a short vertical sidestep.
@@ -1438,7 +1439,8 @@ void Game::fireVolley(Enemy& e) {
         e.sequence = attack.signature;
         // Finish the accent before the next warning lights up. In particular,
         // the double stamp must not share its last sound with the upper gate.
-        e.shotTimer = std::max(e.shotTimer, e.sequence.delay(e.sequence.beats-1) + .16f + nextWarning);
+        e.shotTimer = std::max(e.shotTimer, e.sequence.delay(e.sequence.beats-1) +
+                               e.sequence.recoveryAfterLastBeat() + nextWarning);
         e.sequenceAge = 0.f;
         e.nextBeat = 1;
         fireSignatureBeat(e.sequence, 0);
@@ -1452,7 +1454,7 @@ void Game::fireVolley(Enemy& e) {
             // Let the closing shutter settle before the first vortex warning.
             e.shotTimer=std::max(e.shotTimer,e.tideValve.remaining+.08f+nextWarning);
         }
-        if (e.sequence.kind==BossSignature::Maelstrom) e.tideValve={};
+        if (e.sequence.kind==BossSignature::ValveWake) e.tideValve={};
         if (e.nextBeat>=e.sequence.beats) e.sequence={};
         return;
     }
@@ -1600,7 +1602,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source) {
         const int bonus = phaseSeal.finish(sector, bossPhase, difficulty);
         if (bonus > 0) {
             player.score += bonus;
-            events.push_back({EventKind::PhaseDecoded, e.pos, bonus});
+            events.push_back({.kind=EventKind::PhaseDecoded, .pos=e.pos, .value=bonus, .bossPhase=bossPhase});
         }
     }
     if (e.kind == EnemyKind::Boss && bossPhase < bossFor(sector).phases) {
