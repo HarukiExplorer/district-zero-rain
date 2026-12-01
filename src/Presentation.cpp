@@ -559,7 +559,8 @@ struct Presentation::Impl {
     void field(const Game& game,int best,float instruments=1.f);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
     void launch(const Game& game);
-    void escortCar(const Game& game,bool paintedViaduct);
+    void fallbackQuarterTrack(const Game& game,float cameraZ);
+    void escortCar(const Game& game,bool rainGlass);
     Image bossArtwork(EnemyKind kind,int sector);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
     void wardenCraft(const Enemy& enemy);
@@ -1614,28 +1615,92 @@ void Presentation::Impl::syncLamp(const Game& g) {
     }
 }
 
-void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
-    if(camera.blend>0.f || g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return;
-    const bool opening=g.sector==1 && !g.practiceBossOnly && g.sectorTime<8.f;
+void Presentation::Impl::fallbackQuarterTrack(const Game& g,float cameraZ) {
+    using namespace oldQuarterRail;
+    // On the fallback city plate, carry the sleepers along the same turnout and off its western edge.
+    const bool tilted=camera.blend>0.f;
+    const float arcEnd=StartZ+Radius*TurnAngle;
+    const float rear=tilted?1250.f:FieldHeight*.5f+DeckWidth;
+    const float exit=arcEnd+(EndX+g.fieldWidth*.5f+(tilted?FieldHeight*2.f:DeckWidth))/std::sin(TurnAngle);
+    if(cameraZ-rear>point(exit).y) return;
+    const auto distanceAtZ=[&](float z) {
+        if(z<=StartZ) return z;
+        if(z<EndZ) return StartZ+Radius*std::asin((z-StartZ)/Radius);
+        return arcEnd+(z-EndZ)/std::cos(TurnAngle);
+    };
+    const float near=distanceAtZ(cameraZ-rear);
+    const float far=std::min(exit,distanceAtZ(cameraZ+(tilted?2100.f:FieldHeight*.5f+DeckWidth)));
+    const Image track=artwork(EscortTrack);
+    if(!track.texture.IsValid()) return;
+    const auto screenPoint=[&](Vec2 ground,Vec2& result) {
+        result={g.fieldWidth*.5f+ground.x,FieldHeight*.5f+cameraZ-ground.y};
+        if(camera.blend==0.f) return true;
+        Vec2 pixel;
+        float scale;
+        if(!camera.project(result,0.f,pixel,scale)) return false;
+        result={(pixel.x-originX)/zoom,(pixel.y-originY)/zoom};
+        return true;
+    };
+    const int first=static_cast<int>(std::floor((near-TileOriginZ)/TileLength));
+    const int last=static_cast<int>(std::ceil((far-TileOriginZ)/TileLength));
+    for(int i=first;i<last;++i) {
+        const float tileStart=TileOriginZ+TileLength*i;
+        const bool containsTurn=tileStart+TileLength>StartZ && tileStart<arcEnd;
+        const int slices=(tilted || containsTurn)?16:1;
+        const float step=TileLength/slices;
+        for(int j=0;j<slices;++j) {
+            const float s=tileStart+j*step;
+            const Vec2 a=point(s), b=point(s+step);
+            const Vec2 mid{(a.x+b.x)*.5f,(a.y+b.y)*.5f};
+            Vec2 front,back,centre;
+            if(!screenPoint(b,front) || !screenPoint(a,back) || !screenPoint(mid,centre)) continue;
+            const float vx=back.x-front.x,vy=back.y-front.y,depth=std::hypot(vx,vy);
+            if(depth<.02f) continue;
+            float width=DeckWidth;
+            if(tilted) {
+                const float dx=b.x-a.x,dz=b.y-a.y,length=std::hypot(dx,dz);
+                Vec2 edge;
+                if(!screenPoint({mid.x+dz/length*DeckWidth*.5f,mid.y-dx/length*DeckWidth*.5f},edge)) continue;
+                width=2.f*std::abs(vy*(edge.x-centre.x)-vx*(edge.y-centre.y))/depth;
+            }
+            const float seam=(s+step>StartZ && s<arcEnd)?width*step/(2.f*Radius):.3f;
+            const int texHeight=track.area.bottom-track.area.top;
+            Image strip=track;
+            strip.area.top=track.area.top+(slices-j-1)*texHeight/slices;
+            strip.area.bottom=track.area.top+(slices-j)*texHeight/slices;
+            image(strip,centre.x,centre.y,width,depth+seam,0x87999f,1.f,std::atan2(-vx,vy));
+        }
+    }
+}
+
+void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
+    if(g.sector==1 && !rainGlass) fallbackQuarterTrack(g,static_cast<float>(oldQuarterRailCameraZ(g)));
+    const bool opening=g.sector==1 && !g.practiceBossOnly && !g.midbossActive() && !g.midbossCleared();
     const bool restored=g.sector==2 && (g.finale>0.f || g.departure>0.f);
     if(!opening && !restored) return;
+    if(camera.blend>0.f || g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return;
 
-    // The viaduct painting's straight rails are centred 85 world units west of the street.
-    // Keep the wheel gauge and the track in world space even when the cockpit is resized.
-    const float x=g.fieldWidth*.5f-85.f;
+    const float x=g.fieldWidth*.5f+oldQuarterRail::CentreX;
     if(x+45.f<0.f) return;
-    constexpr float span=204.f;
-    // Match the Old Quarter street shader's travel, including the initial thrust.
-    const float travel=opening ? FieldHeight/.94f*(.115f*g.sceneryTime()+.10f*(1.f-std::exp(-2.f*g.sectorTime))) : 0.f;
-    const float street=opening ? 1.f-ease((g.sectorTime-6.7f)/1.3f) : 1.f;
-    if(opening || !paintedViaduct) {
+    constexpr float span=oldQuarterRail::TileLength;
+    if(restored && !(rainGlass && artImages[ViaductFloor].texture.IsValid())) {
         const Image track=artwork(EscortTrack);
-        constexpr float deck=87.f;
-        rect(x-deck*.5f+4.f,0,deck+3.f,FieldHeight,Ink,.37f*street);
-        for(float top=std::fmod(travel,span)-span;top<FieldHeight;top+=span)
-            image(track,x,top+span*.5f,deck,span,opening?0x87999f:0xa3b9be,street);
+        constexpr float deck=oldQuarterRail::DeckWidth;
+        rect(x-deck*.5f+4.f,0,deck+3.f,FieldHeight,Ink,.37f);
+        for(float top=0.f;top<FieldHeight;top+=span)
+            image(track,x,top+span*.5f,deck,span,0xa3b9be);
     }
 
+    // The cab stays in formation through the first wave. As it brakes for the crossing,
+    // the pilot overtakes it; its light leaves the bottom edge last.
+    float cameraZ=0.f,openingNose=0.f;
+    if(opening) {
+        cameraZ=static_cast<float>(oldQuarterRailCameraZ(g));
+        const float advance=cameraZ-oldQuarterRail::StartCameraZ;
+        const float braking=std::max(advance-1200.f,0.f);
+        openingNose=districtCardY(g.fieldWidth)+54.f+.255f*advance+.00076f*braking*braking;
+        if(openingNose>FieldHeight+116.f) return;
+    }
     const Image body=artwork(SeventhCar);
     if(!body.texture.IsValid()) return;
     constexpr float w=58.f;
@@ -1643,15 +1708,13 @@ void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
     const float t=opening ? g.sectorTime : g.departure>0.f ? BossFinale+DepartureDuration-g.departure : BossFinale-g.finale;
     float y;
     if(opening) {
-        // Hold the cab below the title while the fighter draws alongside, then pull ahead.
-        y=districtCardY(g.fieldWidth)+54.f+h*.5f+77.f*t*t/(t+4.f);
+        y=openingNose+h*.5f;
     } else {
         const float climb=std::max(0.f,t-1.70f);
         y=FieldHeight+h*.53f-303.f*(1.f-std::exp(-1.55f*t))-8.f*t-130.f*climb*climb;
     }
     const float nose=y-h*.5f;
-    if(nose>FieldHeight+78.f || nose+h<0.f) return;
-    const auto carriage=quads.size();
+    if(restored && (nose>FieldHeight+78.f || nose+h<0.f)) return;
     const float headlights=opening ? 1.f : ease((t-ViaductRelightTime+.03f)/.18f);
     for(float side:{-1.f,1.f}) {
         const float lamp=x+side*.25f*w;
@@ -1659,7 +1722,7 @@ void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
             shape(art::Headlamp,lamp+side*5.f,nose-52.f,64.f,112.f,0xe1ead4,.54f,side*.09f);
             // Each lacquered sleeper catches the headlights at its painted position under the cab.
             for(float tie : {24.f,66.f,108.f,156.f,198.f,240.f,288.f,330.f}) {
-                const float tileOffset=(nose-travel)/span-tie/352.f;
+                const float tileOffset=(nose-FieldHeight*.5f-cameraZ+oldQuarterRail::TileOriginZ)/span-tie/352.f;
                 const float distance=(tileOffset-std::floor(tileOffset))*span;
                 if(distance>=100.f) continue;
                 const float strength=1.f-distance/100.f;
@@ -1693,7 +1756,6 @@ void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
             rect(windowX-w*.0235f,windowY-h*.0305f,w*.047f,h*.061f,0xf4bd79,.91f*lit);
         }
     }
-    fadeSpritesFrom(carriage,street);
 }
 
 void Presentation::Impl::launch(const Game& g) {
@@ -3192,7 +3254,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
               .52f+.46f*std::cos(t*.085f),1.13f);
         rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
     }
-    escortCar(g,rainGlass && artImages[ViaductFloor].texture.IsValid());
+    escortCar(g,rainGlass);
     if(rainGlass) {
         // Rain is attached to the flight deck. Expanding the sides exposes
         // neighbouring streaks without reseeding those in front of the pilot.
