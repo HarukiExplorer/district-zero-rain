@@ -310,6 +310,7 @@ public:
     // Scenery keeps moving while the mid-stage interception suspends the formation clock.
     float sceneryTime() const { return sectorTime + midbossFlightTime_; }
     int bossPhase{};           // 0 during the approach and pre-boss dialogue.
+    int midbossPhase{};        // Kept separate so the interception can resume the same road and music.
     PhaseSeal phaseSeal{};
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<BombAttack> bombsInFlight;
@@ -352,6 +353,7 @@ private:
     void updateTidePrimer(float previous, float dt);
     void moveEnemies(float dt);
     AttackTell planVolley(const Enemy& enemy, float duration);
+    AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
     void fireSignatureBeat(const SignaturePlan& plan, int beat);
     void updateShots(float dt);
@@ -366,6 +368,10 @@ private:
     enum class DamageSource { Shot, Bomb };
     void damageEnemy(Enemy& enemy, int damage, DamageSource source);
     void beginTechnique(Enemy& enemy);
+    int phaseOf(EnemyKind kind) const {
+        if (kind == EnemyKind::Midboss) return midbossPhase;
+        return kind == EnemyKind::Boss ? bossPhase : 0;
+    }
     void cutRelay(const Enemy& relay);
     bool hasPhaseShield(const Enemy& enemy) const;
     float jitter();

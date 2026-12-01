@@ -168,6 +168,7 @@ inline BarragePath palimpsest(const SignaturePlan& p, int beat, int ray) {
 
 #include "GuardianFinalBarrage.inl"
 #include "GuardianDuets.inl"
+#include "DistrictSignalBarrage.inl"
 
 namespace neon {
 
@@ -182,6 +183,8 @@ inline int SignaturePlan::authoredBeats() const {
     case BossSignature::PhaseKey:
     case BossSignature::Breakwater:
     case BossSignature::Pendulum:
+    case BossSignature::RouteSwitch:
+    case BossSignature::RavenSlip:
     case BossSignature::Rubric: return 3;
     case BossSignature::Coda: return 4;
     case BossSignature::Seal: return scoreLevel() + 1 + int(reprise);
@@ -191,6 +194,7 @@ inline int SignaturePlan::authoredBeats() const {
 }
 
 inline float SignaturePlan::scoreDelay(int beat) const {
+    if (kind>=BossSignature::GateLatch) return districtSignal::spacing(kind)*beat;
     switch (kind) {
     case BossSignature::Interference: return beat * .68f;
     case BossSignature::Backscatter: return beat * .85f;
@@ -214,6 +218,7 @@ inline float SignaturePlan::scoreDelay(int beat) const {
 }
 
 inline Vec2 SignaturePlan::readPoint(int beat) const {
+    if (kind>=BossSignature::GateLatch) return districtSignal::refuge(*this,beat);
     using namespace scoreGeometry;
     const float dir = readingSide(*this);
     const float vertical = focus.y > height*.5f ? -1.f : 1.f;
@@ -284,6 +289,7 @@ inline float SignaturePlan::recoveryAfterLastBeat() const {
 }
 
 inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
+    if (kind>=BossSignature::GateLatch) return districtSignal::source(*this,beat);
     using namespace scoreGeometry;
     const float forward = focus.y >= height*.5f ? 1.f : -1.f;
     switch (kind) {
@@ -316,6 +322,7 @@ inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
 }
 
 inline int SignaturePlan::scoreCount(int beat) const {
+    if (kind>=BossSignature::GateLatch) return districtSignal::rayCount(*this,beat);
     const int rank = int(difficulty);
     switch (kind) {
     case BossSignature::Interference: return 2*scoreGeometry::Comb(*this,beat).teeth();
@@ -340,6 +347,7 @@ inline int SignaturePlan::scoreCount(int beat) const {
 }
 
 inline BarragePath SignaturePlan::scorePath(int beat,int ray) const {
+    if (kind>=BossSignature::GateLatch) return districtSignal::projectile(*this,beat,ray);
     using namespace scoreGeometry;
     switch (kind) {
     case BossSignature::Interference: return interference(*this,beat,ray);
