@@ -14,9 +14,13 @@ In-game menus and dialogue are in Japanese.
 
 ## Story
 
-On the night District Zero's evacuation is declared complete, the pilot Nagi hears a train whistle above the Old Quarter. The last train is still running along the elevated line, pulling a seventh car with fogged-white windows. According to the evacuation roll, that car should be empty.
+“District Zero evacuation complete. The last train has arrived at Levee Station.”
 
-“Can you see the window of the seventh car?” Anzu, the ticket collector, calls over the radio. A child is pressing a return ticket against the glass. The crossing signal is red. Ritsu, the security captain who signed the roll, orders Nagi to turn back. Nagi banks alongside the train for another look at that ticket.
+As the announcement ends, the red lights on the last car go dark. Two white headlamps come on. The seventh car sets off alone, back into the rain.
+
+“Kai, is someone still on board?” Nagi asks. “Everyone got off. I'm going back for the ones who haven't boarded yet.”
+
+The night crew stayed at the substation to keep the hospital's drainage pumps running. Their ride never came. Nagi pulls alongside the train. They have one round trip to make before the tide closes the floodgate across the tracks.
 
 ![Kohaku answers Hasegawa, the pilot of Hound, above a railway crossing in the rainy Old Quarter.](media/OldQuarter-Dialogue.png)
 
@@ -36,13 +40,13 @@ When the wings light up, watch the short streaks around the muzzle. Each points 
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
 
-A blue diamond chip is worth 200 points. A gold B case restores one bomb. Collect it with three bombs in stock to earn 600 points.
+Regular enemies drop blue diamond chips worth 200 points each. Every third Relay or Warden you take down drops a green P core and a gold B case together. Midbosses also drop the pair. A B case restores one bomb, or awards 600 points if you already have three.
 
 On the approach, destroy another enemy with your guns within 2.25 seconds to build a **SIGNAL LINK**. If the next target is a little too far away, graze a bullet to buy another 0.8 seconds. You get one extension per kill.
 
 To open an escape route, watch the bands on a relay’s wings. Its rounds carry matching bands. Shoot down the relay and its rounds disappear together, while shots from the rest of the formation keep flying.
 
-You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. Listen for calls over the radio as you fly. The voices Nagi picks up can change the conversations ahead and the morning that follows.
+You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. When a trackside receiver lights up, hold focus inside its white ring for a moment to hear the caller. The voices Nagi picks up can change the conversations ahead and the morning that follows.
 
 | Cutting a relay over the Spire Network | Sentinel of the Central Cathedral |
 | --- | --- |
@@ -85,7 +89,7 @@ On Ultimate, two Blockade Wardens patrol each district. Watch for white armor wi
 
 In the Old Quarter and at the Tide Gate, a dashed gold line can lock onto your position on Savage and Ultimate. A shot will drop straight down that line. When the teal marks open beside it, slide across in focus to slip through the following rows.
 
-Each district's midboss carries three short HP bars. In the Old Quarter, Anzu calls first from her ticket-inspection craft, Clipper. Fly through her three techniques to force her to withdraw, then catch up with the train. You can revisit each technique in training once you have seen it fire. Hasegawa guards the crossing at the edge of the district.
+Each district's midboss carries three short HP bars. In the Old Quarter, Anzu calls first from her ticket-inspection craft, Clipper. Three patterns of crossing fire unfold over the last pedestrians at the tracks. You can revisit each technique in training once you have seen it fire. Hasegawa guards the crossing at the edge of the district.
 
 ![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)
 

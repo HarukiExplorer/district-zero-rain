@@ -181,6 +181,14 @@ void approachBoss(Game& game) {
 }
 
 void checkStoryBranches() {
+    static_assert(std::size(dialogue::reports)==FinalSector);
+    for (int sector=1; sector<=FinalSector; ++sector) {
+        const auto& report=dialogue::reports[sector-1];
+        require(midbossSpeakerSector(report.afterMidboss.speaker)==sector && !report.afterMidboss.text.empty(),
+                "The returning transmission must come from the midboss just encountered");
+        for (const auto& reply:report.afterBoss)
+            require(!reply.name.empty() && !reply.text.empty(), "A stage result lost a speaker or their reply");
+    }
     constexpr std::array<StoryState, 4> routes{{{}, {true, false}, {false, true}, {true, true}}};
     for (std::size_t i = 0; i < routes.size(); ++i) {
         const auto ending = endingFor(routes[i]);
