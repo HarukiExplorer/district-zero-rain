@@ -204,7 +204,7 @@ struct Presentation::Impl {
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, LeveeStation, BlockadeWarden, YardPavement,
+        MidbossAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
@@ -418,7 +418,8 @@ struct Presentation::Impl {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
-                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","levee-station","blockade-warden"};
+                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","levee-station",
+                "seventh-car","escort-track","blockade-warden"};
             static_assert(names.size()==BlockadeWarden-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
@@ -553,6 +554,7 @@ struct Presentation::Impl {
     void field(const Game& game,int best,float instruments=1.f);
     void arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity);
     void launch(const Game& game);
+    void escortCar(const Game& game,bool paintedViaduct);
     Image bossArtwork(EnemyKind kind,int sector);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
     void wardenCraft(const Enemy& enemy);
@@ -1595,6 +1597,67 @@ void Presentation::Impl::syncLamp(const Game& g) {
         line(x-8,tabY-4,x+8,tabY-4,1.5f,station,alpha);
         for (int post=-1;post<=1;++post)
             line(x+post*6,tabY-3,x+post*6,tabY+4,1.4f,station,alpha);
+    }
+}
+
+void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
+    if(camera.blend>0.f || g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return;
+    const bool opening=g.sector==1 && !g.practiceBossOnly && g.sectorTime<8.f;
+    const bool restored=g.sector==2 && (g.finale>0.f || g.departure>0.f);
+    if(!opening && !restored) return;
+
+    // The viaduct painting's straight rails are centred 85 world units west of the street.
+    // Keep the wheel gauge and the track in world space even when the cockpit is resized.
+    const float x=g.fieldWidth*.5f-85.f;
+    if(x+45.f<0.f) return;
+    if(opening || !paintedViaduct) {
+        const Image track=artwork(EscortTrack);
+        constexpr float span=204.f, deck=87.f;
+        // Match the Old Quarter street shader's travel, including the initial thrust.
+        const float travel=opening ? FieldHeight/.94f*(.115f*g.sceneryTime()+.10f*(1.f-std::exp(-2.f*g.sectorTime))) : 0.f;
+        const float opacity=opening ? 1.f-ease((g.sectorTime-6.7f)/1.3f) : 1.f;
+        rect(x-deck*.5f+4.f,0,deck+3.f,FieldHeight,Ink,.37f*opacity);
+        for(float top=std::fmod(travel,span)-span;top<FieldHeight;top+=span)
+            image(track,x,top+span*.5f,deck,span,0xa3b9be,opacity);
+    }
+
+    const Image body=artwork(SeventhCar);
+    if(!body.texture.IsValid()) return;
+    constexpr float w=58.f;
+    const float h=w*(body.area.bottom-body.area.top)/(body.area.right-body.area.left);
+    const float t=opening ? g.sectorTime : g.departure>0.f ? BossFinale+DepartureDuration-g.departure : BossFinale-g.finale;
+    float y;
+    if(opening) {
+        // The fighter holds formation, then gradually pulls ahead. The sleepers pass faster than the roof.
+        y=307.f+77.f*t-76.f*(1.f-std::exp(-t/1.3f));
+    } else {
+        const float climb=std::max(0.f,t-1.70f);
+        y=FieldHeight+h*.53f-303.f*(1.f-std::exp(-1.55f*t))-8.f*t-130.f*climb*climb;
+    }
+    const float nose=y-h*.5f;
+    if(nose>FieldHeight+78.f || nose+h<0.f) return;
+    const float headlights=opening ? 1.f : ease((t-ViaductRelightTime+.03f)/.18f);
+    for(float side:{-1.f,1.f}) {
+        const float lamp=x+side*.25f*w;
+        shape(art::Halo,lamp+side*2.f,nose-20.f,17.f,73.f,0xb6d6df,.38f*headlights);
+    }
+    image(body,x+2.5f,y+3.5f,w,h,Ink,.72f);
+    image(body,x,y,w,h,0xdce4e4);
+    for(float side:{-1.f,1.f}) {
+        const float lamp=x+side*.25f*w, aperture=nose+.014f*h;
+        shape(art::Halo,lamp,aperture,11.f,10.f,0xbce5f1,.65f*headlights);
+        shape(art::Disc,lamp,aperture,2.8f,2.5f,0xfff7d8,headlights);
+    }
+    // Restore the eleven actual coach compartments from cab to tail. Each stays on.
+    for(int bay=0;bay<11;++bay) {
+        const float lit=opening ? .16f : ease((t-ViaductRelightTime-.085f*bay)/.13f);
+        if(lit<=0.f) break;
+        const float windowY=nose+h*(.159f+.0775f*bay);
+        for(float side:{-1.f,1.f}) {
+            const float windowX=x+side*w*.39f;
+            shape(art::Halo,windowX+side*2.f,windowY,15.f,h*.09f,0xf9a14f,.37f*lit);
+            rect(windowX-w*.0235f,windowY-h*.0305f,w*.047f,h*.061f,0xf4bd79,.91f*lit);
+        }
     }
 }
 
@@ -3073,6 +3136,13 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float filmLeft=(frame.x-originX)/zoom,filmTop=(frame.y-originY)/zoom;
     const float filmWidth=frame.width/zoom,filmHeight=frame.height/zoom;
     const bool rainGlass=atmosphere(g,background,frame);
+    if(!rainGlass) {
+        rect(filmLeft,filmTop,filmWidth,filmHeight,0x112732);
+        cover(artImages[background].texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
+              .52f+.46f*std::cos(t*.085f),1.13f);
+        rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
+    }
+    escortCar(g,rainGlass && artImages[ViaductFloor].texture.IsValid());
     if(rainGlass) {
         // Rain is attached to the flight deck. Expanding the sides exposes
         // neighbouring streaks without reseeding those in front of the pilot.
@@ -3086,10 +3156,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
     } else {
-        rect(filmLeft,filmTop,filmWidth,filmHeight,0x112732);
-        cover(artImages[background].texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
-              .52f+.46f*std::cos(t*.085f),1.13f);
-        rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
         rain(0,0,width,FieldHeight,68,(t+cinematicRainTime)*1.65f,.24f);
         if(g.finale>0.f) {
             const float age=BossFinale-g.finale-BossCoreBurstTime;
