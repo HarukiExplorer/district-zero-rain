@@ -91,6 +91,9 @@ float ease(float t) {
     t = std::clamp(t, 0.f, 1.f);
     return t*t*(3.f-2.f*t);
 }
+float districtCardY(float width) {
+    return FieldHeight*std::lerp(.47f,.34f,ease((width-346.f)/48.f));
+}
 int bulletInk(BulletKind kind) {
     return kind==BulletKind::Orb ? Pink : kind==BulletKind::Diamond ? Gold : 0xeaa3ff;
 }
@@ -1619,15 +1622,16 @@ void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
     // Keep the wheel gauge and the track in world space even when the cockpit is resized.
     const float x=g.fieldWidth*.5f-85.f;
     if(x+45.f<0.f) return;
+    constexpr float span=204.f;
+    // Match the Old Quarter street shader's travel, including the initial thrust.
+    const float travel=opening ? FieldHeight/.94f*(.115f*g.sceneryTime()+.10f*(1.f-std::exp(-2.f*g.sectorTime))) : 0.f;
+    const float street=opening ? 1.f-ease((g.sectorTime-6.7f)/1.3f) : 1.f;
     if(opening || !paintedViaduct) {
         const Image track=artwork(EscortTrack);
-        constexpr float span=204.f, deck=87.f;
-        // Match the Old Quarter street shader's travel, including the initial thrust.
-        const float travel=opening ? FieldHeight/.94f*(.115f*g.sceneryTime()+.10f*(1.f-std::exp(-2.f*g.sectorTime))) : 0.f;
-        const float opacity=opening ? 1.f-ease((g.sectorTime-6.7f)/1.3f) : 1.f;
-        rect(x-deck*.5f+4.f,0,deck+3.f,FieldHeight,Ink,.37f*opacity);
+        constexpr float deck=87.f;
+        rect(x-deck*.5f+4.f,0,deck+3.f,FieldHeight,Ink,.37f*street);
         for(float top=std::fmod(travel,span)-span;top<FieldHeight;top+=span)
-            image(track,x,top+span*.5f,deck,span,0xa3b9be,opacity);
+            image(track,x,top+span*.5f,deck,span,opening?0x87999f:0xa3b9be,street);
     }
 
     const Image body=artwork(SeventhCar);
@@ -1637,25 +1641,44 @@ void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
     const float t=opening ? g.sectorTime : g.departure>0.f ? BossFinale+DepartureDuration-g.departure : BossFinale-g.finale;
     float y;
     if(opening) {
-        // The fighter holds formation, then gradually pulls ahead. The sleepers pass faster than the roof.
-        y=307.f+77.f*t-76.f*(1.f-std::exp(-t/1.3f));
+        // Hold the cab below the title while the fighter draws alongside, then pull ahead.
+        y=districtCardY(g.fieldWidth)+54.f+h*.5f+77.f*t*t/(t+4.f);
     } else {
         const float climb=std::max(0.f,t-1.70f);
         y=FieldHeight+h*.53f-303.f*(1.f-std::exp(-1.55f*t))-8.f*t-130.f*climb*climb;
     }
     const float nose=y-h*.5f;
     if(nose>FieldHeight+78.f || nose+h<0.f) return;
+    const auto carriage=quads.size();
     const float headlights=opening ? 1.f : ease((t-ViaductRelightTime+.03f)/.18f);
     for(float side:{-1.f,1.f}) {
         const float lamp=x+side*.25f*w;
-        shape(art::Halo,lamp+side*2.f,nose-20.f,17.f,73.f,0xb6d6df,.38f*headlights);
+        if(opening) {
+            shape(art::Headlamp,lamp+side*5.f,nose-52.f,64.f,112.f,0xe1ead4,.54f,side*.09f);
+            // Each lacquered sleeper catches the headlights at its painted position under the cab.
+            for(float tie : {24.f,66.f,108.f,156.f,198.f,240.f,288.f,330.f}) {
+                const float tileOffset=(nose-travel)/span-tie/352.f;
+                const float distance=(tileOffset-std::floor(tileOffset))*span;
+                if(distance>=100.f) continue;
+                const float strength=1.f-distance/100.f;
+                shape(art::Halo,lamp+side*distance*.085f,nose-distance,10.f+distance*.23f,3.5f,
+                      0xe1deba,.59f*strength*strength);
+            }
+        } else shape(art::Halo,lamp+side*2.f,nose-20.f,17.f,73.f,0xb6d6df,.38f*headlights);
     }
-    image(body,x+2.5f,y+3.5f,w,h,Ink,.72f);
-    image(body,x,y,w,h,0xdce4e4);
+    const float shadow=opening?5.f:2.5f;
+    image(body,x+shadow,y+3.5f,w,h,Ink,.72f);
+    image(body,x,y,w,h,opening?0xffffff:0xdce4e4);
+    if(opening) {
+        // Grazing light follows the metal brow above the windscreen and the outer roof seam.
+        arc(x,nose+h*.054f,w*.475f,h*.051f,Pi*1.13f,Pi*.53f,1.35f,0xa3c6c9,.53f);
+        line(x-w*.451f,nose+h*.104f,x-w*.451f,nose+h*.52f,1.4f,0x82a6ad,.34f);
+    }
     for(float side:{-1.f,1.f}) {
         const float lamp=x+side*.25f*w, aperture=nose+.014f*h;
-        shape(art::Halo,lamp,aperture,11.f,10.f,0xbce5f1,.65f*headlights);
-        shape(art::Disc,lamp,aperture,2.8f,2.5f,0xfff7d8,headlights);
+        const float glow=opening?15.f:11.f;
+        shape(art::Halo,lamp,aperture,glow,glow*.9f,0xbce5f1,.65f*headlights);
+        shape(art::Disc,lamp,aperture,opening?3.7f:2.8f,opening?3.2f:2.5f,0xfff7d8,headlights);
     }
     // Restore the eleven actual coach compartments from cab to tail. Each stays on.
     for(int bay=0;bay<11;++bay) {
@@ -1668,6 +1691,7 @@ void Presentation::Impl::escortCar(const Game& g,bool paintedViaduct) {
             rect(windowX-w*.0235f,windowY-h*.0305f,w*.047f,h*.061f,0xf4bd79,.91f*lit);
         }
     }
+    fadeSpritesFrom(carriage,street);
 }
 
 void Presentation::Impl::launch(const Game& g) {
@@ -3555,7 +3579,7 @@ void Presentation::Impl::districtCard(const Game& g) {
     const int sector=std::clamp(g.sector,1,FinalSector);
     const auto& brief=districts[sector-1];
     const float width=g.fieldWidth, middle=width*.5f;
-    const float y=FieldHeight*(width<370?.47f:.34f);
+    const float y=districtCardY(width);
     shape(art::FadeX,middle-width*.25f,y-3,width*.5f,94,Ink,.69f*a,Pi);
     shape(art::FadeX,middle+width*.25f,y-3,width*.5f,94,Ink,.69f*a);
     const float reach=std::min(260.f,width*.42f)*(.35f+.65f*ease(t/.55f));
