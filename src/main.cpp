@@ -133,13 +133,12 @@ private:
         saveRecord();
         const bool selectPractice = game_.practice && game_.screen != Screen::PracticeSelect;
         const int sector = game_.practiceSector;
-        const int chosen = game_.startSector;
         game_ = {};
         game_.pilot = record_.pilot;
-        game_.chooseStartSector(chosen);
         game_.setFieldWidth(fieldWidth);
         if (selectPractice) {
             game_.screen = Screen::PracticeSelect;
+            game_.practice = true;
             game_.practiceSector = sector;
         }
         pending_ = {};
@@ -196,15 +195,18 @@ private:
         previousMouseX_ = mouseX;
         previousMouseY_ = mouseY;
         const bool focused = context_.window->IsFocused() && !suspended(*context_.window);
-        const auto clicked = focused && input.IsKeyPressed(Key::LButton) ? hover : neon::MenuCommand::None;
         // A pad held through Alt-Tab is reported as a new press when polling restarts.
         if (!focused) menuArmed_ = false;
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) &&
-                 !input.IsButtonDown(Pad::Back)) menuArmed_ = true;
+                 !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
+        const auto clicked = focused && menuArmed_ && input.IsKeyPressed(Key::LButton) ? hover : neon::MenuCommand::None;
+        const auto screenAtInput = game_.screen;
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver ||
                             game_.screen == Screen::PracticeClear;
-        const bool selector = game_.screen == Screen::PracticeSelect;
+        const bool stageSelect = game_.screen == Screen::PracticeSelect;
+        const bool pilotSelect = game_.screen == Screen::PilotSelect;
+        const bool selector = stageSelect || pilotSelect;
         const auto pressed = [&](Action action) { return focused && menuArmed_ && actions_.IsPressed(input, action); };
         const bool escape = focused && menuArmed_ && input.IsKeyPressed(Key::Escape);
         bool changedMenu = false;
@@ -212,32 +214,25 @@ private:
             running_ = false;
             return;
         }
-        const bool backOnPad = focused && menuArmed_ && input.IsButtonPressed(Pad::Back) &&
-                               (result || selector || game_.screen == Screen::Paused);
-        if (((result || selector) && escape) || (focused && game_.screen == Screen::Paused && input.IsKeyPressed(Key::Q)) ||
-            backOnPad || clicked == neon::MenuCommand::ReturnToTitle) {
+        const bool backOnPad = focused && menuArmed_ && input.IsButtonPressed(Pad::Back);
+        const bool back = clicked == neon::MenuCommand::ReturnToTitle || backOnPad || escape;
+        if (selector && (back || (focused && menuArmed_ && input.IsButtonPressed(Pad::B)))) {
+            pending_.menu.back = true;
+        } else if ((result && back) || (game_.screen == Screen::Paused && (backOnPad ||
+                   clicked == neon::MenuCommand::ReturnToTitle || (focused && input.IsKeyPressed(Key::Q))))) {
             leaveFlight(fieldWidth);
             changedMenu = true;
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
-            game_.screen = Screen::PracticeSelect;
-            pending_ = {};
-            changedMenu = true;
-        } else if (game_.screen == Screen::Title) {
-            const int step = int(pressed(Down) || clicked == neon::MenuCommand::NextPilot) - int(pressed(Up));
-            if (step) {
-                game_.pilot = neon::cyclePilot(game_.pilot, step);
-                saveRecord();
-            }
+            pending_.menu.openPractice = true;
         } else if (selector) {
-            const int direction = int(pressed(Down)) - int(pressed(Up));
+            const int direction = int(pressed(Down) || (pilotSelect && pressed(Right))) -
+                                  int(pressed(Up) || (pilotSelect && pressed(Left)));
             if (direction) {
-                game_.practiceSector = std::clamp(game_.practiceSector + direction, 1, neon::FinalSector);
+                pending_.menu.direction = direction;
                 pointerActive_ = false;
             }
-            if (const int sector = neon::practiceStageFor(clicked)) {
-                game_.practiceSector = sector;
-                pending_.start = true;
-            }
+            if (const int sector = neon::practiceStageFor(clicked)) pending_.menu.practiceStage = sector;
+            if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;
         } else if (game_.screen == Screen::Paused) {
             using Command = neon::MenuCommand;
             const int musicDelta = int(pressed(Right) || clicked == Command::MusicUp) -
@@ -246,7 +241,6 @@ private:
                                      int(pressed(Down) || clicked == Command::EffectsDown);
             if (musicDelta || effectsDelta) setLevels(record_.musicLevel + musicDelta, record_.effectsLevel + effectsDelta);
         }
-        presentation_.setHover(pointerActive_ && !changedMenu ? hover : neon::MenuCommand::None);
         if (focused && actions_.IsPressed(input, Mute)) {
             sound_.toggleMute();
             record_.save(record_.best, sound_.muted(), record_.musicLevel, record_.effectsLevel, game_.pilot);
@@ -265,11 +259,6 @@ private:
         if (focused && !changedMenu) {
             if (game_.screen == Screen::Title || selector || result)
                 pending_.start |= pressed(Launch) || clicked == neon::MenuCommand::Launch;
-            if (game_.screen == Screen::Title && !pending_.chooseSector) {
-                const bool next = pressed(Right) || clicked == neon::MenuCommand::NextSector;
-                const bool previous = pressed(Left) || clicked == neon::MenuCommand::PreviousSector;
-                pending_.chooseSector = int(next) - int(previous);
-            }
             if (game_.screen == Screen::Dialogue)
                 pending_.advance |= menuArmed_ && actions_.IsPressed(input, AdvanceDialogue);
             if (game_.screen == Screen::Playing || game_.screen == Screen::Paused)
@@ -277,15 +266,17 @@ private:
                                   (game_.screen == Screen::Paused && menuArmed_ && input.IsKeyPressed(Key::Enter));
         } else if (!focused) {
             pending_.advance = pending_.start = pending_.bomb = false;
-            pending_.chooseSector = 0;
+            pending_.menu = {};
             if (game_.screen == Screen::Playing) pending_.pause = true;
         }
 
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
+            const auto previousPilot = game_.pilot;
             game_.update(static_cast<float>(Tick), pending_);
+            if (game_.pilot != previousPilot) saveRecord();
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
-            pending_.chooseSector = 0;
+            pending_.menu = {};
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
                 if (event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
@@ -294,6 +285,7 @@ private:
             sound_.update(game_, static_cast<float>(Tick));
             accumulated_ -= Tick;
         }
+        presentation_.setHover(pointerActive_ && screenAtInput == game_.screen ? hover : neon::MenuCommand::None);
         if (!suspended(*context_.window))
             presentation_.draw(game_, dt, std::max(game_.recordScore(), record_.best), sound_.muted());
     }

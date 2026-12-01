@@ -16,11 +16,13 @@ On the night District Zero's evacuation is declared complete, the pilot Nagi hea
 
 Ritsu, the security captain who signed the roll, orders Nagi to turn back. Only one power line remains on the elevated track, and at its end lies the Tide Gate, where the water is rising. Nagi flies alongside the train, straining to hear a radio voice that is fading into the rain.
 
-![In the rainy Old Quarter, Nagi lets security captain Ritsu hear the train whistle](media/OldQuarter-Dialogue.png)
+![Kohaku and Ritsu discuss the train whistle over the rainy Old Quarter](media/OldQuarter-Dialogue.png)
 
 ## Flying Through the Rain
 
-Click the pilot strip on the title screen or press Up / Down to choose who flies in the campaign or in practice. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
+Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. Watch how the spread and targeting change. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
+
+![Shion on the pilot selection screen, with normal and focused seeker fire shown side by side](media/PilotSelect.png)
 
 | Pilot | Shot |
 | --- | --- |
@@ -40,22 +42,24 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ## How to Play
 
-Extract the Windows ZIP, run `DistrictZeroRain.exe`, and choose 「出撃する」 (Sortie) on the title screen. You can steer and fire as the district name appears. At the end of each route, the local boss opens a channel. Flight pauses during the conversation. Click to reveal the current line, then click again to advance.
+Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, then pick a pilot and confirm to take off. You can steer and fire as the first district's name appears.
+
+When the enemy formation clears the sky, the local boss opens a channel. Flight pauses as the speakers and their words fade in over the stretch of city you just crossed. Click to advance one line at a time. Clicking while a line is appearing reveals the rest of it.
 
 When the channel closes, the boss attacks. Watch its weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
 
-Choose 「ステージ練習」 (Stage Practice) to fly any one district with three lives and three bombs. Defeat that district's boss to clear practice. The result screen lets you retry the same stage. Campaign flights set your high score.
+Choose 「ステージ練習」 (Stage Practice), pick a district, then select your pilot. Back out of pilot selection to choose another district. Practice starts with three lives and three bombs and ends when you defeat the boss. Retry from the result screen to fly the same stage with the same pilot. Campaign flights set your high score.
 
 <details>
 <summary>Show controls</summary>
 
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
-| Sortie / Retry | Enter | Start / A |
-| Change pilot | Up / Down or W / S on the title screen, or click the pilot strip | D-pad or left stick up / down on the title screen |
-| Cycle starting district (01 for campaign, 02–05 for practice) | Left / Right or A / D on the title screen | D-pad left / right on the title screen |
+| Choose campaign / Confirm takeoff / Retry | Enter | Start / A |
+| Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
+| Go back from pilot or district selection | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
 | Move | Arrow keys / WASD | Left stick / D-pad |
 | Shoot | Hold Z / Space | Hold A |

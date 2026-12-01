@@ -130,10 +130,6 @@ float Game::jitter() {
     return static_cast<float>(seed_ >> 8) / 16777216.0f - 0.5f;
 }
 
-void Game::chooseStartSector(int number) {
-    if (screen == Screen::Title) startSector = std::clamp(number, 1, FinalSector);
-}
-
 int Game::scene() const { return epilogue ? EpilogueScene : sector; }
 
 void Game::startPractice(int number) {
@@ -142,14 +138,12 @@ void Game::startPractice(int number) {
 
 void Game::startRun(int number, bool isPractice) {
     const float width = fieldWidth;
-    const int first = startSector;
     const Pilot selected = pilot;
     *this = Game{};
     pilot = selected;
     setFieldWidth(width);
     practice = isPractice;
     practiceSector = number;
-    startSector = first;
     seed_ = 0x7453554bu;
     player.invulnerable = 2.0f;
     enterSector(number);
@@ -216,20 +210,46 @@ void Game::launchBoss() {
 
 void Game::update(float dt, const Input& input) {
     events.clear();
+    const bool launchPressed = input.start && !startHeld_;
     const bool advanceLine = input.advance && !advanceHeld_;
     const bool bombPressed = input.bomb && !bombHeld_;
+    startHeld_ = input.start;
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
-    if (screen == Screen::Title || screen == Screen::PracticeSelect || screen == Screen::GameOver ||
+    if (screen == Screen::Title) {
+        if (input.menu.openPractice || launchPressed) {
+            practice = input.menu.openPractice;
+            screen = practice ? Screen::PracticeSelect : Screen::PilotSelect;
+        }
+        return;
+    }
+    if (screen == Screen::PracticeSelect) {
+        if (input.menu.back) {
+            screen = Screen::Title;
+            practice = false;
+            return;
+        }
+        const int choice = input.menu.practiceStage ? input.menu.practiceStage : practiceSector + input.menu.direction;
+        practiceSector = std::clamp(choice, 1, FinalSector);
+        if (input.menu.practiceStage || launchPressed) {
+            practice = true;
+            screen = Screen::PilotSelect;
+        }
+        return;
+    }
+    if (screen == Screen::PilotSelect) {
+        if (input.menu.back) {
+            screen = practice ? Screen::PracticeSelect : Screen::Title;
+            return;
+        }
+        if (input.menu.pilot) pilot = *input.menu.pilot;
+        else if (input.menu.direction) pilot = cyclePilot(pilot, input.menu.direction);
+    }
+    if (screen == Screen::PilotSelect || screen == Screen::GameOver ||
         screen == Screen::Victory || screen == Screen::PracticeClear) {
-        if (input.chooseSector != 0) chooseStartSector(startSector + (input.chooseSector < 0 ? -1 : 1));
-        if (input.start) {
-            if (screen == Screen::PracticeSelect || (practice && screen != Screen::Title))
-                startPractice(practiceSector);
-            else if (screen == Screen::Title && startSector > 1)
-                startPractice(startSector);
-            else
-                startRun(1, false);
+        if (launchPressed) {
+            startRun(practice ? practiceSector : 1, practice);
+            startHeld_ = input.start;
             advanceHeld_ = input.advance;
             bombHeld_ = input.bomb;
         }

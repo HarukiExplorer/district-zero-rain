@@ -7,7 +7,7 @@ namespace neon {
 enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5,
-    MusicDown, MusicUp, EffectsDown, EffectsUp, PreviousSector, NextSector, NextPilot
+    MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion
 };
 
 struct MenuButton {
@@ -19,9 +19,6 @@ struct MenuButton {
 
 inline constexpr MenuButton LaunchButton{69, 540, 310, 57};
 inline constexpr MenuButton PracticeButton{398, 540, 180, 57};
-inline constexpr MenuButton PilotButton{69, 606, 509, 43};
-inline constexpr MenuButton PreviousSectorButton{69, 475, 38, 40};
-inline constexpr MenuButton NextSectorButton{327, 475, 38, 40};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
@@ -34,6 +31,28 @@ inline constexpr MenuButton EffectsUpButton{731, 511, 45, 32};
 
 inline constexpr MenuButton practiceRow(int sector) {
     return {74, 190.f + 68.f * (sector - 1), 455, 52};
+}
+
+inline constexpr MenuButton pilotCard(Pilot pilot, bool compact) {
+    const int index = static_cast<int>(pilot);
+    return {compact ? 24.f + 202.f * index : 64.f + 392.f * index, 545.f, compact ? 188.f : 368.f, 54.f};
+}
+
+inline constexpr MenuButton pilotBackButton(bool compact) {
+    return {compact ? 24.f : 64.f, 622.f, 180.f, 54.f};
+}
+
+inline constexpr MenuButton pilotLaunchButton(bool compact) {
+    return {compact ? 380.f : 956.f, 622.f, compact ? 236.f : 260.f, 54.f};
+}
+
+inline constexpr MenuCommand pilotCommand(Pilot pilot) {
+    return static_cast<MenuCommand>(static_cast<int>(MenuCommand::PilotNagi) + static_cast<int>(pilot));
+}
+
+inline constexpr std::optional<Pilot> pilotForCommand(MenuCommand command) {
+    if (command < MenuCommand::PilotNagi || command > MenuCommand::PilotShion) return {};
+    return static_cast<Pilot>(static_cast<int>(command) - static_cast<int>(MenuCommand::PilotNagi));
 }
 
 inline constexpr int practiceStageFor(MenuCommand command) {
@@ -65,7 +84,7 @@ inline MenuViewport pauseViewport(int width, int height) {
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::Title || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
         (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
@@ -74,9 +93,14 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::Title:
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
-        if (PilotButton.contains(x, y)) return MenuCommand::NextPilot;
-        if (PreviousSectorButton.contains(x, y)) return MenuCommand::PreviousSector;
-        if (NextSectorButton.contains(x, y)) return MenuCommand::NextSector;
+        break;
+    case Screen::PilotSelect:
+        for (std::size_t i = 0; i < pilots.size(); ++i) {
+            const auto pilot = static_cast<Pilot>(i);
+            if (pilotCard(pilot, view.compact).contains(x, y)) return pilotCommand(pilot);
+        }
+        if (pilotLaunchButton(view.compact).contains(x, y)) return MenuCommand::Launch;
+        if (pilotBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PracticeSelect:
         for (int sector = 1; sector <= FinalSector; ++sector) {
