@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "DistrictBosses.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -208,8 +209,8 @@ inline void checkInterruptedWarnings() {
             surviving->relayId == road.enemies[0].relayId,
             "Destroying one of two relays announced the cancelled gate or muted its neighbor");
 
-    for (int phase : {1, 2}) {
-        for (int volley : {0, 1}) {
+    for (int phase : {1, bossFor(4).phases}) {
+        for (bool technique : {false, true}) {
             Game fight;
             fight.setFieldWidth(480.f);
             fight.startPractice(4);
@@ -220,13 +221,19 @@ inline void checkInterruptedWarnings() {
             boss.pos = boss.origin = {240.f,98.f};
             boss.hp = boss.maxHp = 1;
             boss.radius = 41.f;
-            boss.volley = volley;
-            boss.shotTimer = .6f;
+            boss.maxHp = technique ? 2 : 1;
+            boss.techniqueActive = technique;
+            boss.shotTimer = 1.7f;
             auto intact = fight;
-            const auto cue = volley == 0 ? EventKind::CurtainWarning : EventKind::SignatureWarning;
-            intact.update(tick, {});
+            const auto cue = technique ? EventKind::SignatureWarning : EventKind::CurtainWarning;
+            // Use the last quiet frame so the lethal hit cancels a warning on its first frame.
+            for (int i=0;i<120;++i) {
+                fight=intact;
+                intact.update(tick, {});
+                if(events(intact,cue)) break;
+            }
             require(events(intact, cue) == 1, "Intact guardian failed to announce its attack");
-            fight.shots.push_back({boss.pos});
+            fight.shots.push_back({fight.enemies.front().pos});
             fight.update(tick, {});
             require(events(fight, cue) == 0 && events(fight, EventKind::PhaseDecoded) == 1 &&
                     events(fight, phase == 1 ? EventKind::BossPhase : EventKind::BossDown) == 1,

@@ -2,6 +2,7 @@
 
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
+#include "GuardianScore.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,12 +24,37 @@ inline Game encounter(int sector, int phase, Difficulty difficulty, float width,
     g.player.pos=player;
     auto& boss=g.enemies.emplace_back();
     boss.kind=EnemyKind::Boss; boss.pos=boss.origin={width*.5f,98.f};
-    boss.hp=boss.maxHp=bossFor(sector).phaseHp(phase); boss.radius=41.f;
-    // Select the district's original score even when it is a reprise on this bar.
-    boss.volley=(sector>=3 && phase==2) || (sector==5 && phase==3) ? 5 : 1;
-    if (sector==1) boss.volley=4; // The second crossing adds the adjacent track.
+    boss.maxHp=bossFor(sector).phaseHp(phase); boss.hp=boss.maxHp/2; boss.radius=41.f;
+    boss.techniqueActive=true;
+    boss.volley=sector==1 ? 1 : 0; // Use the second crossing to exercise both tracks.
     boss.shotTimer=1.65f;
     return g;
+}
+
+// Journals from earlier releases keep the precise phase, focus, and side of
+// their original crossing, even after that bar receives a new authored attack.
+inline Game replaySecondBar(BossSignature kind,int sector,Difficulty rank,float width,Vec2 player) {
+    const bool sideWall=kind==BossSignature::Counterflow;
+    const int side=sideWall && player.y>FieldHeight*.5f ? -1 : 1;
+    const float focusY=sideWall ? std::clamp(player.y+50.f*side,60.f,FieldHeight-60.f) : player.y;
+    TechniqueTake saved{kind,rank,Pilot::Nagi,sector,2,kind==BossSignature::RelayEcho?3:2,side,5,
+                        3,player.x/width,focusY,player.x/width,player.y,98.f,0.f,
+                        (sideWall ? 1.15f : 1.02f)*difficultyTuning(rank).warningTime,true};
+    require(saved.valid(),"A previously recorded second-bar technique became unreadable");
+    Game game;
+    game.setFieldWidth(width);
+    game.journal.push_back(saved);
+    Input open,library,select;
+    open.menu.openPractice=true; library.menu.techniques=true; select.menu.techniqueRow=0;
+    for(const auto& input:{open,library,select}) game.update(tick,input);
+    require(game.drillIndex==0 && game.bossPhase==2,"Technique library did not launch the recorded bar");
+    return game;
+}
+inline Game returningScore(bool archived,BossSignature kind,int sector,Difficulty rank,float width,Vec2 player) {
+    if (archived) return replaySecondBar(kind,sector,rank,width,player);
+    auto game=encounter(sector,1,rank,width,player);
+    game.enemies.front().volley=1;
+    return game;
 }
 inline SignaturePlan lock(Game& g) {
     for (int i=0; i<110; ++i) {
@@ -56,19 +82,28 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
     auto g=encounter(sector,phase,difficulty,width,{width*.48f,530.f});
     g.player.invulnerable=30.f;
     const auto plan=lock(g);
-    const int followingVolley=g.enemies.front().volley+2;
-    const int expectedBeats=sector==5 ? phase+1 : sector==3 ? 3 : sector==2 ? phase : 2;
-    require(plan.phase==phase && plan.kind==static_cast<BossSignature>(sector) &&
-            plan.beats==expectedBeats, "Wrong district or phase score");
-    int beat=0, started=-1, nextWarning=0;
+    require(plan.phase==phase && plan.kind==guardianTechnique(sector,phase,g.enemies.front().volley) &&
+            plan.beats==plan.authoredBeats(), "Wrong district or phase score");
+    int beat=0, started=-1;
     const float duration=g.enemies.front().tell.duration;
-    for (int frame=1; frame<=300; ++frame) {
+    const int last=plan.beats-1;
+    float recovery=plan.recoveryAfterLastBeat();
+    if (plan.kind==BossSignature::Spillway)
+        recovery=std::max(recovery,plan.path(last,plan.count(last)-1).curveTime+TideValve::Window);
+    const int deadline=static_cast<int>((duration+plan.delay(plan.beats-1)+recovery+2.f)/tick);
+    for (int frame=1; frame<=deadline; ++frame) {
         Input move;
         move.moveX=frame<70 ? 1.f : -.25f;
         g.bullets.clear();  // Compare only the newly emitted beat with its original, frozen score.
         g.update(tick,move);
         for (const auto& event:g.events) {
-            require(event.kind!=EventKind::SignatureWarning,"A repeating note announced a second wind-up");
+            if (event.kind==EventKind::SignatureWarning) {
+                const auto& next=g.enemies.front().tell;
+                require(beat==plan.beats && next.progress<.025f && next.pattern==AttackPattern::Signature &&
+                        (frame-started)*tick-plan.delay(beat-1)>=recovery-2.f*tick,
+                        "The next signature interrupted the previous score or truncated its warning");
+                return;
+            }
             if (event.kind!=EventKind::EnemyShot || event.enemyAttack!=EnemyAttack::Signature) continue;
             if (!beat) {
                 started=frame;
@@ -94,24 +129,10 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
             ++beat;
             break;
         }
-        if (beat==plan.beats) {
+        if (beat==plan.beats)
             require(g.enemies.front().sequence.kind==BossSignature::None,"Finished signature still active");
-            const auto& tell=g.enemies.front().tell;
-            if (tell.pattern!=AttackPattern::None) {
-                if (!nextWarning) {
-                    require(tell.progress<.05f,"Following volley entered with a truncated warning");
-                    require((frame-started)*tick-plan.delay(plan.beats-1)>=.14f,
-                            "Last signature accent collided with the following warning");
-                    nextWarning=frame;
-                }
-            } else if (nextWarning && g.enemies.front().volley==followingVolley) {
-                if (sector==5 && phase==3)
-                    require((frame-nextWarning)*tick>.77f,"Final upper gate lost reaction time after the double seal");
-                return;
-            }
-        }
     }
-    throw std::runtime_error("Signature did not complete or did not return to ordinary fire");
+    throw std::runtime_error("Signature did not complete and rearm");
 }
 
 inline void checkLateRepertoire() {
@@ -119,9 +140,8 @@ inline void checkLateRepertoire() {
     constexpr std::array alternate{Interference,Backscatter,Spillway,Maelstrom,RoseWindow,Palimpsest};
     for (std::size_t i=0;i<alternate.size();++i) for (auto rank:allDifficulties) {
         const int sector=3+int(i)/2;
-        const int phase=sector==5 ? (i%2==0 ? 2 : 3) : (i%2==0 ? 1 : 2);
+        const int phase=i%2==0 ? 2 : 3;
         auto g=encounter(sector,phase,rank,480.f,{240.f,555.f});
-        g.enemies.front().volley=phase==1 ? 4 : 1;
         g.player.invulnerable=20.f;
         const auto plan=lock(g);
         require(plan.kind==alternate[i] && g.events.front().signature==plan.kind &&
@@ -157,8 +177,7 @@ inline void checkLateRepertoire() {
     require(ink.player.deathbombTime>0.f && std::count_if(ink.events.begin(),ink.events.end(),
             [](const Event& e){return e.kind==EventKind::InkRelease;})==1,"Released ink lost its hit or audible accent");
 
-    auto flight=encounter(4,2,Difficulty::Normal,480.f,{240.f,550.f});
-    flight.enemies.front().volley=1;
+    auto flight=encounter(4,3,Difficulty::Normal,480.f,{240.f,550.f});
     const auto vortex=lock(flight);
     reachFirstBeat(flight);
     const auto path=vortex.path(0,3);
@@ -176,8 +195,8 @@ inline void checkLateRepertoire() {
 inline void checkBarOpenings() {
     using enum BossSignature;
     struct Opening { int sector, phase; BossSignature kind; int beats; };
-    for (const Opening bar : {Opening{2,1,WingDive,1}, {2,2,WingDive,2},
-                              {3,1,RelayEcho,3}, {3,2,Backscatter,2},
+    for (const Opening bar : {Opening{2,1,WingDive,1}, {2,2,ScissorDive,2},
+                              {3,1,RelayEcho,3}, {3,3,Backscatter,2},
                               {5,1,Seal,2}, {5,2,RoseWindow,2}, {5,3,Palimpsest,3}}) {
         auto game=encounter(bar.sector,bar.phase,Difficulty::Normal,480.f,{240.f,550.f});
         game.enemies.front().volley=0;
@@ -188,11 +207,12 @@ inline void checkBarOpenings() {
             const auto& tell=game.enemies.front().tell;
             if (tell.pattern==AttackPattern::Signature) opening=tell.signature;
         }
-        require(opening.kind==bar.kind && opening.beats==bar.beats,"Boss opened its bar with the wrong attack");
-        if (opening.kind==WingDive && bar.phase==2)
-            require(opening.anchor(0).x<opening.width*.5f ? opening.anchor(1).x>opening.width*.5f :
-                    opening.anchor(1).x<opening.width*.5f,"The answering wing fired from the same bank");
+        require(opening.kind==bar.kind && opening.beats==bar.beats,"Boss opened its technique half with the wrong attack");
     }
+    auto raven=replaySecondBar(WingDive,2,Difficulty::Normal,480.f,{222.f,550.f});
+    const auto wings=lock(raven);
+    require(wings.kind==WingDive && wings.beats==2 && (wings.anchor(0).x<240.f)!=(wings.anchor(1).x<240.f),
+            "The recorded answering wing did not fire from the opposite bank");
 }
 
 inline void check() {
@@ -248,8 +268,9 @@ inline void check() {
 
     // At the firing bank a fast side-wall arrives within one tick. Wait a
     // quarter-second after the warning, then reach both channels in focus.
-    for(float width:{360.f,795.f,1680.f}) for(auto rank:allDifficulties) for(float y:{29.f,325.f,618.f}) {
-        auto g=encounter(4,2,rank,width,{width-12.f,y});
+    for(bool archived:{false,true}) for(float width:{360.f,795.f,1680.f})
+        for(auto rank:allDifficulties) for(float y:{29.f,325.f,618.f}) {
+        auto g=returningScore(archived,BossSignature::Counterflow,4,rank,width,{width-12.f,y});
         const auto plan=lock(g);
         require(plan.anchor(0).x!=plan.anchor(1).x && std::abs(plan.gateY(0)-plan.gateY(1))>=45.f,
                 "The return tide omitted its second, displaced relief channel");
@@ -266,8 +287,9 @@ inline void check() {
         }
     }
 
-    for(float width:{360.f,795.f,1680.f}) for(auto rank:allDifficulties) for(float x:{11.f,width*.5f,width-11.f}) {
-        auto g=encounter(3,2,rank,width,{x,545.f});
+    for(bool archived:{false,true}) for(float width:{360.f,795.f,1680.f})
+        for(auto rank:allDifficulties) for(float x:{11.f,width*.5f,width-11.f}) {
+        auto g=returningScore(archived,BossSignature::RelayEcho,3,rank,width,{x,545.f});
         const auto plan=lock(g);
         require(plan.echoTarget(2).x>=11.f && plan.echoTarget(2).x<=width-11.f &&
                 std::abs(plan.echoTarget(2).x-x)>75.f, "Returning echoes lost their reachable moving receiver");

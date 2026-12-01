@@ -3,14 +3,46 @@
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
 #include "GuardianScore.hpp"
+#include "TechniqueNames.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <string>
+#include <set>
 
 namespace neon::half_bar_tests {
 
 inline void check() {
     constexpr float tick = 1.f/60.f;
+    // A move may have a second movement, but no movement or title can be
+    // borrowed by another bar. Save-file IDs must retain that ownership.
+    std::set<std::string_view> names;
+    std::set<BossSignature> owners;
+    for (int district=1; district<=FinalSector; ++district) {
+        for (int phase=1; phase<=bossFor(district).phases; ++phase) {
+            const auto title=phaseTitle(district,phase);
+            if (title.empty() || !names.insert(title).second)
+                throw std::runtime_error("Two bars share a technique name");
+            std::set<BossSignature> movements;
+            for (int volley=0; volley<12; ++volley)
+                movements.insert(guardianTechnique(district,phase,volley));
+            for (const auto movement:movements)
+                if (movement==BossSignature::None || !owners.insert(movement).second)
+                    throw std::runtime_error("Two bars share a signature movement");
+        }
+    }
+    if (names.size()!=20)
+        throw std::runtime_error("The guardian score lost a named bar");
+    TechniqueTake whirl{};
+    whirl.kind=BossSignature::Maelstrom;
+    whirl.difficulty=Difficulty::Normal;
+    whirl.phase=2; whirl.beats=3; whirl.side=1; whirl.focusX=.5f; whirl.focusY=510.f;
+    whirl.legacy=true;
+    const auto oldSpoke=whirl.plan(480.f,FieldHeight).path(0,0);
+    whirl.legacy=false;
+    whirl.phase=3;
+    const auto newSpoke=whirl.plan(480.f,FieldHeight).path(0,0);
+    if (std::abs(oldSpoke.turnRate-2.52f)>.001f || newSpoke.turnRate<=oldSpoke.turnRate)
+        throw std::runtime_error("An older recorded whirlpool lost its original tangent speed");
     struct Field { float width; Difficulty rank; };
     for (const auto [width,rank] : {Field{320.f,Difficulty::Hard},Field{360.f,Difficulty::Hard},
                                    Field{480.f,Difficulty::Normal},Field{FieldWidth,Difficulty::Normal},
