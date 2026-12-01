@@ -254,6 +254,20 @@ inline Vec2 SignaturePlan::refugePoint(int beat) const {
     return {std::midpoint(first.x,second.x),first.y};
 }
 
+inline EncounterCurtain SignaturePlan::fieldCurtain(int sector,int beat) const {
+    if(!fullField || legacyRecording || kind==BossSignature::None) return {};
+    float left=focus.x,right=focus.x;
+    for(int i=0;i<beats;++i) {
+        const float mark=kind==BossSignature::RelayEcho ? echoTarget(i).x : refugePoint(i).x;
+        left=std::min(left,mark);
+        right=std::max(right,mark);
+    }
+    // The crossing and the diving wing advertise an obstacle to leave,
+    // whereas the receiver attacks advertise a position to enter.
+    if(kind==BossSignature::Crossing || kind==BossSignature::WingDive) {left-=61.f; right+=61.f;}
+    return encounterCurtain(difficulty,sector,beat,width,left,right,true);
+}
+
 inline float SignaturePlan::recoveryAfterLastBeat() const {
     if (kind<BossSignature::Interference || beats<1) return .16f;
     // A new mark can send a pilot back across the previous mark. Only wait for

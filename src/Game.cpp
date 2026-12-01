@@ -62,8 +62,35 @@ void tuneRayBank(int& count, float& spacing, float& speed, RayGrouping& group,
     speed *= tuning.bulletSpeed;
 }
 
+bool shiftsFieldGate(Difficulty difficulty,EnemyKind kind,int sector,int volley) {
+    if(difficulty<Difficulty::Savage) return false;
+    if(sector==1 && (kind==EnemyKind::Midboss || kind==EnemyKind::Boss)) return volley%4==2;
+    return sector==4 && kind==EnemyKind::Midboss && volley%5==3;
+}
+
+// Exact intersections of a straight older volley with the pilot's transfer
+// strip at its announced altitude, up to the passing of the last sounding shot.
+bool crossesTransfer(const EnemyBullet& b,float left,float right,float y,float seconds) {
+    float from=0.f,to=seconds;
+    constexpr float clearance=15.f;
+    if(std::abs(b.velocity.y)<.001f) {
+        if(std::abs(b.pos.y-y)>clearance) return false;
+    } else {
+        const float a=(y-clearance-b.pos.y)/b.velocity.y, c=(y+clearance-b.pos.y)/b.velocity.y;
+        from=std::max(0.f,std::min(a,c));
+        to=std::min(seconds,std::max(a,c));
+        if(from>to) return false;
+    }
+    const float first=b.pos.x+b.velocity.x*from,last=b.pos.x+b.velocity.x*to;
+    return std::min(first,last)<=right+clearance && std::max(first,last)>=left-clearance;
+}
+
 float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley, bool techniqueActive = false) {
-    const auto tuning = difficultyTuning(difficulty);
+    auto tuning = difficultyTuning(difficulty);
+    if(difficulty==Difficulty::Easy && (kind==EnemyKind::Boss || kind==EnemyKind::Midboss)) {
+        tuning.warningTime*=1.12f;
+        tuning.gateWarningTime*=1.12f;
+    }
     const auto technique = techniqueActive ? encounterTechnique(sector,phase,volley,kind==EnemyKind::Midboss) : BossSignature::None;
     if (technique != BossSignature::None) {
         constexpr std::array lead{.98f, 1.10f, 1.02f, 1.15f, 1.08f};
@@ -72,6 +99,7 @@ float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, 
         const float seconds = technique > BossSignature::Seal ? 1.28f : lead[sector-1];
         return seconds * tuning.warningTime;
     }
+    if(shiftsFieldGate(difficulty,kind,sector,volley)) return difficulty==Difficulty::Ultimate ? .84f : .94f;
     if (kind == EnemyKind::Warden) return (volley % 2 == 0 ? .82f : .66f) * tuning.warningTime;
     const bool relayGate = kind == EnemyKind::Relay && sector == 4;
     const bool bossGate = kind == EnemyKind::Boss && (sector == 4 || (sector == FinalSector && phase >= 3));
@@ -318,6 +346,7 @@ float BossIntro::shotProgress() const {
 }
 
 void AttackTell::refitWidth(float ratio) {
+    curtain.refitWidth(ratio);
     if (pattern == AttackPattern::Signature) {
         signature.refitWidth(ratio);
     } else if (pattern == AttackPattern::Curtain) {
@@ -368,7 +397,7 @@ void Game::setFieldWidth(float width) {
         shot.nextScan = 0.f;
     }
     for (auto& bullet : bullets) {
-        if (bullet.signature == BossSignature::None) refitShot(bullet);
+        if (bullet.signature == BossSignature::None && !bullet.fieldRound) refitShot(bullet);
         else {
             bullet.pos.x *= ratio;
             bullet.velocity.x *= ratio;
@@ -831,7 +860,9 @@ void Game::advance(float dt, const Input& input) {
             beginBossDialogue();
             return;
         }
-        if (sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f) spawnFormation();
+        // Let the last wave enter the field before the interception orders everyone offscreen.
+        const bool roadOpen = midbossCleared() || sectorTime < MidbossTime - .8f;
+        if (roadOpen && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f) spawnFormation();
     }
 
     phaseBreak = std::max(0.0f, phaseBreak - dt);
@@ -997,6 +1028,11 @@ void Game::spawnFormation() {
     const int wave = formation_++;
     const auto waveStart = enemies.size();
     const int side = wave % 2 == 0 ? 1 : -1;
+    constexpr std::array districtBeats{3.f, 2.8f, 2.55f, 3.15f, 2.9f};
+    constexpr std::array rankCadence{1.14f, 1.f, .92f, .80f, .69f};
+    const float interval = districtBeats[sector - 1] * rankCadence[difficultyIndex(difficulty)];
+    const float scheduled = nextFormation_;
+    nextFormation_ += interval;
     // Formation slots are authored on a 480-unit grid and distributed across the arena.
     auto spawn = [&](EnemyKind kind, float slotX, float y, int index) {
         auto& enemy = enemies.emplace_back(makeEnemy(kind, {fieldWidth * (slotX / 480.0f), y}, wave + index, sector, difficulty));
@@ -1016,7 +1052,6 @@ void Game::spawnFormation() {
         case 2: wedge(175.0f, 4); break;
         case 3: spawn(EnemyKind::Relay, 275.0f, -27.0f, 0); break;
         }
-        nextFormation_ += 3.0f;
     } else if (sector == 2) {
         // Flanking wings approach from alternate sides, followed by a relay under escort.
         switch (wave % 3) {
@@ -1036,7 +1071,6 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Scout, 335.0f, -52.0f, 2);
             break;
         }
-        nextFormation_ += 2.8f;
     } else if (sector == 3) {
         // Paired relay crossfire and wide lancer screens leave different lanes open each wave.
         switch (wave % 4) {
@@ -1054,7 +1088,6 @@ void Game::spawnFormation() {
             wedge(240.0f - 85.0f * side, 4);
             break;
         }
-        nextFormation_ += 2.55f;
     } else if (sector == 4) {
         // A switching relay closes the floodgate. Learn its single clear lane
         // before crossing the flanking guns and the cathedral's double gates.
@@ -1076,7 +1109,6 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Lancer, 357.0f, -46.0f, 4);
             break;
         }
-        nextFormation_ += 3.15f;
     } else {
         // Cathedral escorts rotate in shifts: a relay holds one side while
         // the next formation leaves a lane through the other half of the nave.
@@ -1091,24 +1123,41 @@ void Game::spawnFormation() {
             break;
         case 2: wedge(240.0f, 7); break;
         }
-        nextFormation_ += 2.9f;
     }
 
-    const int reinforcementRank = static_cast<int>(difficulty) - static_cast<int>(Difficulty::Normal);
-    if (reinforcementRank < 0) {
-        // Keep the leader and the district's switching relays. An unescorted wave still flies.
+    if (difficulty == Difficulty::Easy) {
         if (enemies.size() > waveStart + 1) enemies.pop_back();
-    } else {
-        const int escorts = (reinforcementRank + wave % 2) / 2;
-        const bool dispatchWarden = difficulty == Difficulty::Ultimate && wave % 4 == 1 &&
-            std::none_of(enemies.begin(), enemies.end(), [](const Enemy& enemy) { return enemy.kind == EnemyKind::Warden; });
-        const int leadFlank = dispatchWarden ? (wave / 4 % 2 == 0 ? -1 : 1) : side;
-        for (int i = 0; i < escorts; ++i) {
-            // A delayed pair enters from opposing flanks, behind the original formation.
-            const int flank = i == 0 ? leadFlank : -leadFlank;
-            const auto kind = dispatchWarden && i == 0 ? EnemyKind::Warden : EnemyKind::Scout;
-            spawn(kind, 240.f + flank * 164.f, -164.f - 64.f * i, 8 + i);
-        }
+        return;
+    }
+
+    int escorts;
+    switch (difficulty) {
+    case Difficulty::Normal:
+        // Give sparse patrols an escort, after the district's opening formation.
+        escorts = wave > 0 && enemies.size() - waveStart <= 3 ? (sector == 4 ? 2 : 1) : 0;
+        break;
+    case Difficulty::Hard:   escorts = 1 + wave % 2; break;
+    case Difficulty::Savage: escorts = 2 + wave % 2; break;
+    case Difficulty::Ultimate: escorts = 4 + wave % 2 + (midbossCleared() ? 1 : 0); break;
+    default: return;
+    }
+
+    // The first patrol comes from the left. The first wave due after the
+    // post-interception marker brings its counterpart from the right.
+    constexpr float secondPatrolTime = MidbossTime + 3.f;
+    const bool secondPatrol = scheduled >= secondPatrolTime && scheduled - interval < secondPatrolTime;
+    const bool warden = difficulty == Difficulty::Ultimate && (wave == 1 || secondPatrol);
+    const int leadFlank = warden ? (wave == 1 ? -1 : 1) : side;
+    for (int i = 0; i < escorts; ++i) {
+        // Pairs enter from the shoulders in sequence, moving inward on each row.
+        const int row = i / 2;
+        const int flank = i % 2 == 0 ? leadFlank : -leadFlank;
+        const float slot = 240.f + flank * (178.f - 43.f * row);
+        const float height = -83.f - 42.f * row - 24.f * (i % 2);
+        EnemyKind kind = EnemyKind::Scout;
+        if (i == 0 && warden) kind = EnemyKind::Warden;
+        if (i == 2 && (wave + sector) % 2 == 0) kind = EnemyKind::Lancer;
+        spawn(kind, slot, height, 8 + i);
     }
 }
 
@@ -1120,6 +1169,7 @@ void Game::updateTidePrimer(float previous,float dt) {
         tidePrimer.duration=1.28f*difficultyTuning(difficulty).warningTime;
         auto& plan=tidePrimer.signature;
         plan.kind=BossSignature::Spillway;
+        plan.fullField=false; // The district pump demonstrates its own nozzles during the approach.
         plan.phase=plan.beats=1;
         plan.side=player.pos.x<fieldWidth*.5f ? 1 : -1;
         plan.width=fieldWidth; plan.height=FieldHeight;
@@ -1221,6 +1271,7 @@ void Game::moveEnemies(float dt) {
                     e.tell.duration=duration;
                     e.tell.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
                 } else e.tell = planVolley(e, duration);
+                if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockFieldCurtain(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
                     events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f},
                                       .impactTarget=e.kind, .relayId=e.relayId, .bossPhase=phase});
@@ -1283,7 +1334,29 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
     auto tuning = difficultyTuning(difficulty);
     const int phase=phaseOf(e.kind);
     if (e.techniqueActive) return planTechnique(e,phase,duration);
+    if(fieldWidth>=180.f && shiftsFieldGate(difficulty,e.kind,sector,n)) {
+        const float step=sector==1 ? 70.f : 76.f;
+        const int cycle=sector==1 ? n/4 : n/5;
+        const float side=player.pos.x<step+18.f ? 1.f : player.pos.x>fieldWidth-step-18.f ? -1.f :
+            (cycle%2 ? -1.f : 1.f);
+        const float mark=std::clamp(player.pos.x+side*step,11.f,fieldWidth-11.f);
+        const auto field=encounterCurtain(difficulty,sector,n,fieldWidth,mark,mark,false);
+        AttackTell gate;
+        gate.pattern=AttackPattern::Curtain; gate.kind=BulletKind::Diamond;
+        gate.angle=Pi*.5f; gate.duration=duration;
+        gate.gateX=std::midpoint(field.safeLeft,field.safeRight);
+        gate.gateHalfWidth=(field.safeRight-field.safeLeft)*.5f;
+        gate.speed=sector==1 ? 548.f : 438.f; gate.curtainRows=sector==1 ? 1 : 2;
+        gate.curtain=field; gate.curtain.lockX=player.pos.x;
+        // The next aimed fan is allowed back after the last round in the old
+        // track has crossed the altitude where this transfer was announced.
+        const auto tail=gate.curtain.path(gate.curtain.count()-1);
+        gate.interval=std::max(1.15f,(player.pos.y-tail.origin.y+24.f)/tail.velocity.y+.18f);
+        return gate;
+    }
     const int spentBars = std::max(0,phase-1);
+    if(difficulty==Difficulty::Easy && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss))
+        tuning.volleyInterval*=1.09f;
     // Keep each fan's angular coverage and the full gate warning as the score accelerates.
     tuning.rayCount *= 1.f + .09f * spentBars;
     tuning.bulletSpeed *= 1.f + .027f * spentBars;
@@ -1510,6 +1583,7 @@ void Game::fireVolley(Enemy& e) {
         emitRays(attack.primary());
         emitRays(attack.echo);
     }
+    fireFieldCurtain(attack.curtain);
     if (bullets.size() != before) {
         const bool boss = phase>0;
         for (auto index = before; index < bullets.size(); ++index) {
@@ -1519,6 +1593,40 @@ void Game::fireVolley(Enemy& e) {
         if (boss) bossDischarge = {attack, elapsed};
         events.push_back({.kind=EventKind::EnemyShot, .pos=e.pos, .value=boss ? sector : 0,
                           .enemyAttack=volleyKind(e.kind,attack.pattern), .impactTarget=e.kind, .bossPhase=phase});
+    }
+}
+
+void Game::lockFieldCurtain(Enemy& enemy) {
+    auto& tell=enemy.tell;
+    float left=player.pos.x,right=player.pos.x;
+    const bool shift=tell.curtain.lockX>=0.f;
+    if(!shift && tell.pattern==AttackPattern::Curtain) {
+        left=std::min(left,tell.gateX-tell.gateHalfWidth);
+        right=std::max(right,tell.gateX+tell.gateHalfWidth);
+    }
+    if(!shift) tell.curtain=tell.pattern==AttackPattern::Signature ? tell.signature.fieldCurtain(sector,0)
+            : encounterCurtain(difficulty,sector,enemy.volley,fieldWidth,left,right,false);
+    if(tell.pattern!=AttackPattern::Signature && tell.pattern!=AttackPattern::Curtain) return;
+    // On the new warning, withdraw old columns that would cross the marked route.
+    left=std::min(tell.curtain.safeLeft,player.pos.x-9.f);
+    right=std::max(tell.curtain.safeRight,player.pos.x+9.f);
+    std::erase_if(bullets,[&](const EnemyBullet& b) {
+        if(shift && b.guardianRound && !b.fieldRound && b.signature==BossSignature::None)
+            return crossesTransfer(b,left,right,player.pos.y,tell.duration+tell.interval);
+        if(!b.fieldRound) return false;
+        const float end=b.pos.x+b.velocity.x*b.curveTime+.5f*b.acceleration.x*b.curveTime*b.curveTime;
+        return std::max(b.pos.x,end)>=left && std::min(b.pos.x,end)<=right;
+    });
+}
+
+void Game::fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature) {
+    for(int i=0;i<curtain.count();++i) {
+        const auto path=curtain.path(i);
+        EnemyBullet b{path.origin,path.velocity,path.kind,3.f};
+        b.acceleration=path.acceleration; b.curveTime=path.curveTime;
+        b.guardianRound=true; b.fieldRound=true; b.signature=signature;
+        if(signature!=BossSignature::None && drillIndex<0) b.trainingVolley=firingTake_;
+        bullets.push_back(b);
     }
 }
 
@@ -1548,6 +1656,7 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
         bullet.turnAspect = path.turnAspect;
         bullets.push_back(bullet);
     }
+    fireFieldCurtain(plan.fieldCurtain(sector,beat),plan.kind);
     AttackTell attack;
     attack.pattern = AttackPattern::Signature;
     attack.signature = plan;

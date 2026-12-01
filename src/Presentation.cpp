@@ -64,8 +64,8 @@ constexpr std::array<DifficultyCaption,allDifficulties.size()> difficultyCaption
     {"ゆっくりした弾。広い隙間で回避に慣れる", Teal},
     {"予兆を読み、弾の間に進路を見つける", ArcBlue},
     {"増援を撃ち、速くなる弾を先読みする", Gold},
-    {"各編隊に増援。重なる弾列をすり抜ける", Red},
-    {"封鎖巡機の挟撃を読み、最速の弾幕へ", Pink}
+    {"増援の側面射撃と、幾重もの弾列を抜ける", Red},
+    {"封鎖巡機を突破し、弾幕の切れ目を追う", Pink}
 }};
 
 Tsukino::Renderer::ClipRect clipRect(const FlightRect& area) {
@@ -504,7 +504,8 @@ struct Presentation::Impl {
     void guideArrow(const BarragePath& path,float time,int ink,float alpha);
     void signatureFlash(const SignaturePlan& plan,int beat,float light);
     void openWave(Vec2 origin,float angle,float halfGap,float radius,int tint,float opacity);
-    void warning(const Enemy& enemy,float width);
+    void fieldCurtainGuide(const EncounterCurtain& curtain,float charge);
+    void warning(const Enemy& enemy,float width,int sector);
     void syncLamp(const Game& game);
     void interceptor(const Game& game);
     void drawAirframe(const Game& game,float alpha,float squeeze,int nozzle);
@@ -515,6 +516,8 @@ struct Presentation::Impl {
     void modal(const Game& game,int best);
     void districtCard(const Game& game);
     void bossWarning(const Game& game);
+    void warningBand(float width,float y,float halfHeight,float reveal,int accent,float alpha);
+    void techniqueWarning(const Game& game,const Enemy& enemy);
     void bossCutIn(const Game& game,float x,float y,float width);
     void wreck(const Game& game);
     void event(const Event& e);
@@ -755,6 +758,11 @@ void Presentation::Impl::practiceSelect(const Game& g) {
     code("DISTRICT ZERO  /  TRAINING",111,72,15,Ice);
     if(g.screen==Screen::TechniqueSelect) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
+        const auto recordingPart=[](const TechniqueTake& take) {
+            std::string part(take.part());
+            if(!take.fullField && !take.legacy) part+=part.empty()?"旧記録":"  /  旧記録";
+            return part;
+        };
         const int count=g.techniqueCount(), page=g.techniqueCursor/5;
         int previewRow=g.techniqueCursor;
         for(int row=0;row<5 && page*5+row<count;++row) {
@@ -767,7 +775,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
             rect(b.x,b.y,b.width,b.height,hot||selected?0x19333b:Ink,.94f);
             stroke(b.x,b.y,b.width,b.height,hot||selected?district.accent:Ice,hot||selected?.83f:.3f);
             if(selected) rect(b.x,b.y,4,b.height,district.accent);
-            const auto part=take.part();
+            const auto part=recordingPart(take);
             text(take.name(),b.x+17,b.y+(part.empty()?32.f:25.f),22,Paper);
             if(!part.empty()) text(part,b.x+18,b.y+43,13,Ice);
             text(std::string(district.name)+(take.midboss()?"  中ボス P":"  P")+digits(take.phase),b.x+b.width-14,b.y+21,15,Ice,Type::Japanese,1);
@@ -778,7 +786,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
             const auto& take=g.journal[g.techniqueAt(previewRow)];
             cover(backgrounds[take.sector-1],600,190,607,324,.5f,.5f);
             text(take.name(),600,573,40,Paper,Type::Display);
-            if(!take.part().empty()) text(take.part(),601,602,18,Ice);
+            text(recordingPart(take),601,602,18,Ice);
         }
         const auto pageButton=[&](MenuButton b,MenuCommand command,std::string_view label) {
             rect(b.x,b.y,b.width,b.height,Ink,.9f);
@@ -2194,14 +2202,42 @@ void Presentation::Impl::signatureFlash(const SignaturePlan& plan,int beat,float
     }
 }
 
-void Presentation::Impl::warning(const Enemy& e,float width) {
+void Presentation::Impl::fieldCurtainGuide(const EncounterCurtain& curtain,float charge) {
+    if(curtain.count()==0) return;
+    const float alpha=.38f+.48f*ease(charge);
+    if(curtain.lockX>=0.f) {
+        const float x=curtain.lockX;
+        for(float y=62.f;y<FieldHeight-12.f;y+=36.f)
+            line(x,y,x,y+8.f,1.1f,Gold,alpha*.52f);
+        for(int side:{-1,1})
+            line(x+side*6.f,52.f,x,60.f,2.f,Gold,alpha);
+        return; // The fast curtain draws the opening's two rails.
+    }
+    for(int side:{-1,1}) {
+        const float edge=side<0 ? curtain.safeLeft : curtain.safeRight;
+        if(edge<=0.f || edge>=curtain.width) continue;
+        // Only the lip of each incoming bank lights up. The centre stays clear
+        // for the guardian's own tell, which can still cross this opening.
+        const float reach=std::min(23.f,side<0?edge:curtain.width-edge);
+        const float end=edge+side*reach;
+        line(end,51.f,edge,51.f,1.7f,Teal,alpha);
+        line(edge,51.f,edge,63.f,1.7f,Teal,alpha);
+        for(int row=1;row<curtain.rows;++row)
+            line(edge,51.f+row*4.f,edge+side*reach*.56f,51.f+row*4.f,1.f,Teal,alpha*.70f);
+    }
+}
+
+void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     if (e.sequence.kind!=BossSignature::None && e.nextBeat>0 && e.nextBeat<e.sequence.beats) {
         const float previous=e.sequence.delay(e.nextBeat-1);
         const float duration=e.sequence.delay(e.nextBeat)-previous;
-        signatureGuide(e.sequence,e.nextBeat,std::clamp((e.sequenceAge-previous)/duration,0.f,1.f));
+        const float progress=std::clamp((e.sequenceAge-previous)/duration,0.f,1.f);
+        fieldCurtainGuide(e.sequence.fieldCurtain(sector,e.nextBeat),progress);
+        signatureGuide(e.sequence,e.nextBeat,progress);
     }
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
+    fieldCurtainGuide(tell.curtain,tell.progress);
     if(tell.pattern==AttackPattern::Signature) {
         signatureGuide(tell.signature,0,tell.progress);
         return;
@@ -2644,7 +2680,9 @@ void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
 void Presentation::Impl::enemyBullets(const Game& game) {
     // Draw all soft wakes first. A later round's wake must never paint over the
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
+    bool hasCurtain=false;
     for(const auto& b:game.bullets) {
+        if(b.fieldRound) {hasCurtain=true; continue;}
         const bool orb=b.kind==BulletKind::Orb;
         const int ink=b.relayId?art::relayBody(b.relayId):art::projectileInk(b.kind,b.signature);
         const float r=b.radius, x=b.pos.x, y=b.pos.y;
@@ -2678,14 +2716,18 @@ void Presentation::Impl::enemyBullets(const Game& game) {
             shape(art::Rim,x,y,r*4.05f,r*4.05f,ink,.62f*room);
         }
     }
-    for(const auto& b:game.bullets) {
-        if (b.holdTime>0.f) continue;
+    const auto shell=[&](const EnemyBullet& b,int tint) {
         const bool orb=b.kind==BulletKind::Orb, gem=b.kind==BulletKind::Diamond;
         const float angle=orb?0.f:std::atan2(b.velocity.y,b.velocity.x)-Pi*.5f;
         const float w=b.radius*(orb?3.35f:gem?3.65f:2.94f);
         const float h=b.radius*(orb?3.35f:gem?4.25f:4.45f);
-        shape(art::projectileTile(b.kind,b.signature,b.relayId),b.pos.x,b.pos.y,w,h,0xffffff,1.f,angle);
-    }
+        shape(art::projectileTile(b.kind,b.signature,b.relayId),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
+    };
+    // Keep the signature's silhouette on top when it crosses the slower outer curtain.
+    if(hasCurtain) for(const auto& b:game.bullets)
+        if(b.fieldRound) shell(b,0xc9d8e1);
+    for(const auto& b:game.bullets)
+        if(!b.fieldRound && b.holdTime<=0.f) shell(b,0xffffff);
 }
 
 void Presentation::Impl::field(const Game& g,int best,float instruments) {
@@ -2789,7 +2831,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         projectActor(aircraft,e.pos,77.f);
         if (discharge>0.f && fired.attack.pattern==AttackPattern::Signature)
             signatureFlash(fired.attack.signature,fired.beat,discharge);
-        warning(e,width);
+        warning(e,width,sector);
         fadeSpritesFrom(entranceStart,arrival);
     }
     wreck(g);
@@ -2969,10 +3011,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     });
     if(g.drillIndex>=0) {
         const auto& take=g.journal[g.drillIndex];
+        const auto& contact=take.midboss()?midbossFor(sector):guardian;
         const float bar=std::min(396.f,width-24.f),left=middle-bar*.5f;
         rect(left,9,bar,27,Ink,.84f);
-        text(take.name(),left+9,28,17,Paper);
-        if(!take.part().empty() && bar>=300.f) text(take.part(),left+bar*.53f,27,13,Ice,Type::Japanese,.5f);
+        text(contact.name,left+9,28,17,Paper);
         if(g.drillResetIn>0.f)
             text(g.player.lives<3?"再挑戦":g.player.bombs<3?"通過":"回避成功",left+bar-8,27,16,g.player.lives<3?Red:Teal,Type::Japanese,1);
         else code("P"+digits(take.phase)+"   LOOP",left+bar-8,27,13,Teal,1);
@@ -2998,20 +3040,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                 if(midboss) text(std::string(contact.name)+"・"+std::string(contact.pilotName),left+7,24,13,Paper);
                 else text(contact.name,left+7,24,14,Paper);
             }
-            const bool technique=gauge.phase!=currentPhase || ending>0.f || (boss!=g.enemies.end() && boss->techniqueActive);
-            if(bar>=146.f && award==effects.rend()) {
-                std::string label=technique?"技":"通常弾幕";
-                if(technique) { label+="　"; label+=phaseTitle(sector,gauge.phase,midboss); }
-                const auto shift=std::find_if(effects.rbegin(),effects.rend(),[&](const FlightEffect& e){
-                    return e.type==EventKind::TechniqueShift && e.bossPhase==gauge.phase && (e.target==EnemyKind::Midboss)==midboss;
-                });
-                const float onset=technique && shift!=effects.rend() ? 1.f-shift->age/shift->duration : 0.f;
-                if(onset>0.f) {
-                    const float span=std::min(54.f,(bar-62.f)*.42f)*ease((1.f-onset)*6.f);
-                    rect(cx-span,25,span*2,1.4f,contact.accent,onset);
-                }
-                text(label,cx,23,13,onset>.45f?Paper:technique?contact.accent:Ice,Type::Japanese,.5f);
-            }
             const bool whole=gauge.phase==currentPhase && ending<=0.f ? g.phaseSeal.eligible : award!=effects.rend();
             sealMark(left+bar-51,18.5f,5.2f,whole,ArcBlue);
             code("P"+digits(gauge.phase)+"/"+digits(contact.phases),left+bar-7,23,12,contact.accent,1);
@@ -3036,14 +3064,16 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if(award!=effects.rend()) {
             const float alpha=ease(award->age/.10f)*ease((award->duration-award->age)/.22f);
             if(gauge.opacity<1.f || boss==g.enemies.end()) rect(cx-70,9,140,18,Ink,.75f*alpha);
-            const std::string result=std::string(phaseTitle(sector,award->bossPhase,midboss))+"  +"+digits(award->value);
-            text(result,cx,23,12,ArcBlue,Type::Japanese,.5f,alpha);
+            text("+"+digits(award->value),cx,23,13,ArcBlue,Type::Mono,.5f,alpha);
         }
     }
     if(visibility>0.f) {
         radio(g);
         districtCard(g);
-        if(g.drillIndex<0) bossWarning(g);
+        if(boss!=g.enemies.end() && boss->tell.pattern==AttackPattern::Signature)
+            techniqueWarning(g,*boss);
+        else if(g.drillIndex<0 && boss!=g.enemies.end() && boss->kind==EnemyKind::Boss &&
+                boss->volley==0 && !boss->techniqueActive) bossWarning(g);
     }
     if(!view.sidePanels && visibility>0.f && g.drillIndex<0) {
         const float w=std::min(430.f,width-28);
@@ -3125,6 +3155,38 @@ void Presentation::Impl::districtCard(const Game& g) {
     text(brief.name,middle,y+20,typeSize,Paper,Type::Display,.5f,a);
 }
 
+void Presentation::Impl::warningBand(float width,float y,float halfHeight,float reveal,int accent,float alpha) {
+    const float half=width*.5f*reveal;
+    rect(width*.5f-half,y-halfHeight,half*2,halfHeight*2,Ink,.78f*alpha);
+    const float left=width*.5f-half, right=width*.5f+half;
+    const float slide=std::fmod(clock*70.f,22.f);
+    for(float x=slide-22.f;x<right-9.f;x+=22.f) {
+        if(x<left) continue;
+        line(x,y-halfHeight+7.f,x+8.f,y-halfHeight,3,accent,.74f*alpha);
+        line(x,y+halfHeight,x+8.f,y+halfHeight-7.f,3,accent,.74f*alpha);
+    }
+}
+
+void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
+    const bool training=g.drillIndex>=0;
+    if(!enemy.techniqueActive || (!training && enemy.volley!=0)) return;
+    const auto& tell=enemy.tell;
+    const float age=tell.progress*tell.duration;
+    const float left=tell.duration-age;
+    const float alpha=ease(age/.10f)*ease((left-.17f)/.16f);
+    if(alpha<=0.f) return;
+    const bool interceptor=enemy.kind==EnemyKind::Midboss;
+    const auto& contact=interceptor?midbossFor(g.sector):bossFor(g.sector);
+    const auto name=training?g.journal[g.drillIndex].name():phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor);
+    auto* face=display?display.get():japanese.get();
+    if(!face || name.empty()) return;
+    const float width=g.fieldWidth, y=FieldHeight*.34f;
+    const float textWidth=std::max(1.f,float(face->MeasureString(name).x));
+    const float size=std::min(36.f, std::max(1.f,width-48.f)*32.f/textWidth);
+    warningBand(width,y,34.f,ease(age/.14f),contact.accent,alpha);
+    text(name,width*.5f,y+size*.34f,size,Paper,Type::Display,.5f,alpha);
+}
+
 void Presentation::Impl::bossWarning(const Game& g) {
     const float span=g.sector==FinalSector?2.4f:1.65f;
     if(g.bossPhase!=1 || g.finale>0 || bossClock>=span) return;
@@ -3133,13 +3195,7 @@ void Presentation::Impl::bossWarning(const Game& g) {
     const float width=g.fieldWidth, middle=width*.5f, y=FieldHeight*.42f;
     const auto& guardian=bossFor(g.sector);
     const int accent=g.sector==FinalSector?Red:guardian.accent;
-    const float reveal=ease(bossClock/.32f);
-    rect(middle-width*.5f*reveal,y-45,width*reveal,90,0x2a0710,.74f*a);
-    const float slide=std::fmod(clock*70.f,22.f);
-    for(float px=-22+slide;px<width+22;px+=22) {
-        line(px,y-37,px+9,y-46,4,accent,.75f*a);
-        line(px,y+46,px+9,y+37,4,accent,.75f*a);
-    }
+    warningBand(width,y,45.f,ease(bossClock/.32f),accent,a);
     const float blink=.62f+.38f*wave(clock*14.f);
     text("WARNING",middle,y+4,34,accent,Type::Mono,.5f,a*blink);
     text(std::string(guardian.name)+"  接近",middle,y+29,16,Paper,Type::Japanese,.5f,a);

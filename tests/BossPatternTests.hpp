@@ -43,7 +43,7 @@ inline void check() {
         }
         require(tell.group.size == example.primaryGroup && tell.echo.group.size == example.echoGroup,
                 "Boss lost its district's grouped barrage");
-        require(game.bullets.size() == static_cast<std::size_t>(tell.count + tell.echo.count),
+        require(game.bullets.size() == static_cast<std::size_t>(tell.count + tell.echo.count + tell.curtain.count()),
                 "The grouped attack produced a different number of shots than its tell");
         std::size_t index = 0;
         for (const auto& bank : {tell.primary(), tell.echo}) {

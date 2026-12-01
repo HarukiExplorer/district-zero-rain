@@ -50,6 +50,78 @@ struct BarragePath {
     }
 };
 
+// The outer columns run alongside an encounter's own attack. The brief
+// lateral stroke must finish on the same side of the advertised route.
+struct EncounterCurtain {
+    int sector{}, pulse{}, rows{}, columns{}, beforeGap{}, throughGap{};
+    float width{}, safeLeft{}, safeRight{}, pace{};
+    bool bends{};
+    float lockX{-1.f};
+
+    int count() const { return rows * (beforeGap + columns - throughGap + int(lockX>=0.f)); }
+    void refitWidth(float ratio) {
+        width*=ratio; safeLeft*=ratio; safeRight*=ratio;
+        if(lockX>=0.f) lockX*=ratio;
+    }
+    BarragePath path(int ray) const {
+        const int active=beforeGap+columns-throughGap;
+        const int stride=active+int(lockX>=0.f);
+        const int row=ray/stride, lane=ray%stride;
+        if(lane==active) {
+            // The crossing shuts the old track; the buoy drops its sounding line.
+            return {{lockX,-3.f-row*6.f},{0.f,(sector==1 ? 332.f : 294.f)*(1.f-.12f*row)},{},0.f,BulletKind::Diamond};
+        }
+        const int col=lane<beforeGap ? lane : lane+throughGap-beforeGap;
+        const float u=(col+.5f)/columns;
+        const float side=pulse%2 ? u : 1.f-u;
+        float crest=0.f, drift=0.f;
+        switch(sector) {
+        case 1: crest=((col/3+pulse)%3)*.5f; break; // Stepped signal blocks.
+        case 2: // Outside feathers flare on the leading wing.
+            crest=std::abs(2.f*side-1.f); drift=(2.f*u-1.f)*(15.f+33.f*side); break;
+        case 3: // Carrier waves leave alternating bands in opposite directions.
+            crest=.5f+.5f*std::sin(12.56637f*u+pulse*1.2f); drift=27.f*(2.f*crest-1.f); break;
+        case 4: // Each tide pushes broadside and eases into a straight fall.
+            crest=side; drift=(pulse%2 ? -1.f : 1.f)*(22.f+17.f*side); break;
+        default: // Paired leaves curl in opposite directions.
+            crest=std::abs(std::sin(9.42478f*u+pulse*.37f)); drift=((row+col/4)%2 ? -1.f : 1.f)*23.f*crest; break;
+        }
+        const float speed=pace*(.86f+.41f*crest)*(1.f-.15f*row);
+        const BulletKind kind=row==0 && (sector==2 || sector==5) ? BulletKind::Needle : BulletKind::Orb;
+        const float x=width*u;
+        if(!bends) return {{x,-3.f-row*6.f},{0.f,speed},{},0.f,kind};
+        const float edge=std::min(5.f,x<safeLeft ? safeLeft*.5f : (width-safeRight)*.5f);
+        const float dest=x<safeLeft ? std::clamp(x+drift,edge,safeLeft-edge)
+                                   : std::clamp(x+drift,safeRight+edge,width-edge);
+        const float bend=.94f+.19f*row;
+        const float vx=2.f*(dest-x)/bend;
+        return {{x,-3.f-row*6.f},{vx,speed},{-vx/bend,0.f},vx==0.f ? 0.f : bend,kind};
+    }
+};
+
+inline EncounterCurtain encounterCurtain(Difficulty rank,int sector,int pulse,float width,
+                                        float safeLeft,float safeRight,bool technique) {
+    struct Settings { int columns, rows, period; float clearance, pace; };
+    constexpr std::array<Settings,5> ranks{{
+        {0,0,1,0.f,0.f}, {12,1,3,66.f,156.f}, {18,1,1,54.f,164.f},
+        {25,2,1,42.f,177.f}, {34,3,1,31.f,190.f}
+    }};
+    const auto s=ranks[difficultyIndex(rank)];
+    if(s.rows==0) return {};
+    EncounterCurtain c;
+    c.sector=sector; c.pulse=pulse; c.width=width; c.pace=s.pace;
+    c.bends=rank>=Difficulty::Hard;
+    c.rows=pulse%s.period==s.period-1 ? s.rows : 0;
+    // Fixed angular density on common layouts, with an upper bound on ultrawide.
+    c.columns=std::clamp(int(std::lround(width*s.columns/480.f)),s.columns/2,s.columns*2);
+    const float margin=s.clearance+(technique ? 8.f : 0.f);
+    c.safeLeft=std::clamp(safeLeft-margin,0.f,width);
+    c.safeRight=std::clamp(safeRight+margin,0.f,width);
+    c.beforeGap=std::clamp(int(std::ceil(c.safeLeft/width*c.columns-.5f)),0,c.columns);
+    c.throughGap=std::clamp(int(std::floor(c.safeRight/width*c.columns+.5f)),0,c.columns);
+    return c;
+}
+
 struct SignaturePlan {
     BossSignature kind{};
     int beats{}, phase{}, side{1};
@@ -58,6 +130,7 @@ struct SignaturePlan {
     Difficulty difficulty{Difficulty::Normal};
     bool reprise{};
     bool legacyRecording{}; // Recorded trajectories predate the inner vortex's faster release.
+    bool fullField{true};   // Kept with the recording so older drills retain their original sky.
 
     void setReprise(int volley) {
         reprise = phase==1 && volley>0 && (kind==BossSignature::RelayEcho ||
@@ -72,6 +145,7 @@ struct SignaturePlan {
     float recoveryAfterLastBeat() const;
     Vec2 readPoint(int beat) const;
     Vec2 refugePoint(int beat) const;
+    EncounterCurtain fieldCurtain(int sector,int beat) const;
     float scoreDelay(int beat) const;
     Vec2 scoreAnchor(int beat) const;
     int scoreCount(int beat) const;
