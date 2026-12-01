@@ -2,6 +2,7 @@
 
 #include "FlightRecord.hpp"
 #include "Music.hpp"
+#include "TechniquePracticeChecks.hpp"
 
 #include <limits>
 #include <sstream>
@@ -10,6 +11,7 @@
 namespace neon::flight_record_tests {
 
 inline void check() {
+    technique_practice_tests::check();
     const auto require = [](bool ok, const char* message) {
         if (!ok) throw std::runtime_error(message);
     };

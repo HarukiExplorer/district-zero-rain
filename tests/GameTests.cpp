@@ -5,6 +5,7 @@
 #include "BossHealthChecks.hpp"
 #include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
+#include "HoundTideChecks.hpp"
 #include "LateBarrageChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
@@ -26,7 +27,7 @@ namespace {
 using namespace neon;
 constexpr float Tick = 1.0f / 60.0f;
 // Includes all five approaches, radio handoffs and the longer late guardian duels.
-constexpr int CampaignTickLimit = 450 * 60;
+constexpr int CampaignTickLimit = 900 * 60;
 constexpr std::array<music::Track, FinalSector> RoadThemes{
     music::OldQuarter, music::Viaduct, music::RelayDistrict, music::Tideworks, music::Cathedral
 };
@@ -774,11 +775,11 @@ void checkPilotBossDamage() {
         approachBoss(game);
         readBriefing(game);
         // Isolate the weapon and boss health gates. All damage comes from actual shots.
-        game.player.invulnerable = 60.f;
+        game.player.invulnerable = 120.f;
         int phases = countEvent(game, EventKind::BossPhase);
         Input input{};
         input.fire = input.focus = true;
-        for (int i = 0; i < 3600 && game.screen == Screen::Playing; ++i) {
+        for (int i = 0; i < 120 * 60 && game.screen == Screen::Playing; ++i) {
             if (!game.enemies.empty()) {
                 const float dx = game.enemies.front().pos.x - game.player.pos.x;
                 input.moveX = std::clamp(dx / (Tick * PlayerFocusSpeed), -1.f, 1.f);
@@ -1258,7 +1259,7 @@ void checkBossTell(Game game) {
         }
         require(shot == game.bullets.size(), "Unexpected projectile inside the safe opening");
     } else {
-        const bool layered = game.sector == 2 || (game.sector == 3 && phase == 2) || game.sector == FinalSector;
+        const bool layered = ((game.sector == 2 || game.sector == 3) && phase == 2) || game.sector == FinalSector;
         require((locked.echo.count > 0) == layered &&
                 int(game.bullets.size()) == locked.count + locked.echo.count, "Volley layers or shape disagreed with its warning");
         int shot = 0;
@@ -1281,11 +1282,12 @@ void checkBossTell(Game game) {
 }
 
 // A player that reads the same ships and projectiles the renderer sees. It selects among
-// nine keyboard directions, checking short look-ahead positions at the selected speed.
+// nine keyboard directions and can switch to cruise speed to reach a warned opening.
 Input pilot(const Game& game) {
     Input input{};
     input.fire = input.focus = true;
     float targetX = game.fieldWidth / 2.0f;
+    float targetY = 505.f;
     auto targetCost = [&](const Enemy& enemy) {
         const bool reachable = enemy.pos.y >= 0.0f && enemy.pos.y <= 450.0f;
         return std::abs(enemy.pos.x - game.player.pos.x) * 0.5f -
@@ -1311,6 +1313,20 @@ Input pilot(const Game& game) {
         if (e.kind == EnemyKind::Boss && e.tell.pattern == AttackPattern::Curtain) gate = &e.tell;
     }
     if (gate) targetX = gate->gateX;
+    const bool fighting = game.bossPhase > 0 && !game.enemies.empty();
+    if (fighting) {
+        const auto& boss = game.enemies.front();
+        const bool winding = boss.tell.pattern == AttackPattern::Signature;
+        const auto& score = winding ? boss.tell.signature : boss.sequence;
+        const int beat = winding ? 0 : std::clamp(boss.nextBeat, 0, std::max(0, score.beats - 1));
+        if (score.kind >= BossSignature::Interference) {
+            const auto mark = score.refugePoint(beat);
+            targetX = mark.x;
+            targetY = mark.y;
+        } else if (score.kind == BossSignature::Counterflow) {
+            targetY = score.gateY(beat);
+        }
+    }
     // Cross the street at cruise speed to intercept a distant formation. Engage
     // focus when bullets approach, so the pilot can steer between them.
     const auto nearby = [&](const EnemyBullet& b) {
@@ -1318,40 +1334,54 @@ Input pilot(const Game& game) {
     };
     if (game.bossPhase == 0 && std::abs(targetX - player.x) > 100.f)
         input.focus = std::any_of(game.bullets.begin(), game.bullets.end(), nearby);
-    const float steerSpeed = input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed;
+    constexpr std::array leads{.04f,.11f,.23f,.38f,.56f};
+    struct Threat { Vec2 pos; float radius; };
+    std::array<std::vector<Threat>, leads.size()> threats;
+    for (const auto& b : game.bullets) {
+        const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime,b.kind,b.turnRate,b.holdTime,b.turnAspect};
+        for (std::size_t i = 0; i < leads.size(); ++i) {
+            if (leads[i] <= b.holdTime) continue;
+            const auto pos = path.pointAt(leads[i]);
+            const float reach = PlayerCruiseSpeed * leads[i] + b.radius + 20.f;
+            if (std::abs(pos.x-player.x) <= reach && std::abs(pos.y-player.y) <= reach)
+                threats[i].push_back({pos,b.radius});
+        }
+    }
+    const bool roadFocus = input.focus;
     float bestCost = 1.0e9f;
-    for (int dx = -1; dx <= 1; ++dx) {
-        for (int dy = -1; dy <= 1; ++dy) {
-            const float magnitude = std::max(1.0f, std::hypot(float(dx), float(dy)));
-            float cost = 0.0f;
-            for (float t : {0.04f, 0.12f, 0.25f, 0.4f}) {
-                const float x = std::clamp(player.x + dx / magnitude * steerSpeed * t, 11.0f, game.fieldWidth - 11.0f);
-                const float y = std::clamp(player.y + dy / magnitude * steerSpeed * t, 14.0f, FieldHeight - 15.0f);
-                cost += std::abs(x - targetX) * .012f + std::abs(y - 540.f) * .008f;
-                if (gate) cost += std::max(0.f, std::abs(x - gate->gateX) - gate->gateHalfWidth + 14.f) * .20f;
-                for (const auto& b : game.bullets) {
-                    const float gap = std::hypot(x - b.pos.x - b.velocity.x * t, y - b.pos.y - b.velocity.y * t) - b.radius;
-                    cost += std::max(0.0f, 20.0f - gap) * (0.75f - t);
+    for (bool focused : {false,true}) {
+        if (!fighting && focused != roadFocus) continue;
+        const float steerSpeed = focused ? PlayerFocusSpeed : PlayerCruiseSpeed;
+        for (int dx = -1; dx <= 1; ++dx) {
+            for (int dy = -1; dy <= 1; ++dy) {
+                const float magnitude = std::max(1.0f, std::hypot(float(dx), float(dy)));
+                float cost = focused ? 0.f : 1.7f;
+                for (std::size_t i = 0; i < leads.size(); ++i) {
+                    const float t = leads[i];
+                    const float x = std::clamp(player.x + dx / magnitude * steerSpeed * t, 11.0f, game.fieldWidth - 11.0f);
+                    const float y = std::clamp(player.y + dy / magnitude * steerSpeed * t, 14.0f, FieldHeight - 15.0f);
+                    cost += std::abs(x - targetX) * .012f + std::abs(y - targetY) * .012f;
+                    if (gate) cost += std::max(0.f, std::abs(x - gate->gateX) - gate->gateHalfWidth + 14.f) * .20f;
+                    for (const auto& b : threats[i]) {
+                        const float gap = std::hypot(x-b.pos.x, y-b.pos.y) - b.radius;
+                        cost += (std::max(0.f,20.f-gap) + 7.f*std::max(0.f,7.f-gap)) * (.8f-t);
+                    }
+                    for (const auto& e : game.enemies) {
+                        const float speed = e.kind == EnemyKind::Scout ? 88.0f : (e.retreat ? 135.0f : 0.0f);
+                        const float gap = std::hypot(x - e.pos.x, y - e.pos.y - speed * t) - e.radius;
+                        cost += std::max(0.0f, 26.0f - gap) * (0.75f - t);
+                    }
                 }
-                for (const auto& e : game.enemies) {
-                    const float speed = e.kind == EnemyKind::Scout ? 88.0f : (e.retreat ? 135.0f : 0.0f);
-                    const float gap = std::hypot(x - e.pos.x, y - e.pos.y - speed * t) - e.radius;
-                    cost += std::max(0.0f, 26.0f - gap) * (0.75f - t);
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    input.focus = focused;
+                    input.moveX = float(dx);
+                    input.moveY = float(dy);
                 }
-            }
-            if (cost < bestCost) {
-                bestCost = cost;
-                input.moveX = float(dx);
-                input.moveY = float(dy);
             }
         }
     }
-    auto close = [&](const auto& object) {
-        return std::hypot(object.pos.x - player.x, object.pos.y - player.y) < object.radius + 8.0f;
-    };
-    input.bomb = game.player.invulnerable <= 0.0f && game.player.bombs > 0 &&
-                 (game.player.deathbombTime > 0.f || std::any_of(game.bullets.begin(), game.bullets.end(), close) ||
-                  std::any_of(game.enemies.begin(), game.enemies.end(), close));
+    input.bomb = game.player.deathbombTime > 0.f && game.player.bombs > 0;
     return input;
 }
 
@@ -1525,7 +1555,7 @@ void checkPractice() {
         bool signalAcquired = false;
         int phases = 0, briefings = 0, defeats = 0, midContacts = 0, midDefeats = 0;
         float firstArrival = 0.0f;
-        for (int tick = 0; tick < 120 * 60 && game.screen != Screen::PracticeClear; ++tick) {
+        for (int tick = 0; tick < 260 * 60 && game.screen != Screen::PracticeClear; ++tick) {
             if (game.screen == Screen::Dialogue) {
                 if (game.midbossActive())
                     require(++midContacts == 1 && briefings == 0, "Practice repeated or misplaced a midboss");
@@ -1911,6 +1941,7 @@ int main() {
         neon::boss_health_tests::check();
         neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();
+        neon::hound_tide_tests::check();
         neon::late_barrage_tests::check();
         neon::midboss_tests::check();
         checkStoryBranches();
