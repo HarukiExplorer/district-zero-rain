@@ -1,7 +1,9 @@
 #include "Game.hpp"
+#include "ArcadeChecks.hpp"
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
 #include "BossHealthChecks.hpp"
+#include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
@@ -1888,6 +1890,7 @@ int main() {
         checkSeekerAcquisition();
         checkPilotBossDamage();
         checkGrazeChain();
+        neon::arcade_tests::check();
         checkDeathbomb();
         checkPilotBombs();
         checkShotImpact();
@@ -1897,6 +1900,7 @@ int main() {
         checkEnemyAttackCues();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
+        neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();
         neon::midboss_tests::check();
         checkStoryBranches();

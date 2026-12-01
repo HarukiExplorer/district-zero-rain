@@ -214,6 +214,13 @@ private:
                 pointerActive_ = false;
             }
             if (const int sector = neon::practiceStageFor(clicked)) pending_.menu.practiceStage = sector;
+            if (stageSelect) {
+                if (clicked == neon::MenuCommand::PracticeApproach || pressed(Left))
+                    pending_.menu.practiceFromBoss = false;
+                else if (clicked == neon::MenuCommand::PracticeGuardian || pressed(Right))
+                    pending_.menu.practiceFromBoss = true;
+                if (pressed(Left) || pressed(Right)) pointerActive_ = false;
+            }
             if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;
             if (const auto difficulty = neon::difficultyForCommand(clicked)) pending_.menu.difficulty = difficulty;
         } else if (game_.screen == Screen::Paused) {
