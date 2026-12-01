@@ -12,7 +12,7 @@
 namespace neon::art {
 
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
-constexpr int SignaturePalettes = static_cast<int>(BossSignature::Seal) + 1;
+constexpr int SignaturePalettes = static_cast<int>(BossSignature::Palimpsest) + 1;
 constexpr int ProjectilePalettes = SignaturePalettes + 2; // The last two columns carry the relay markings.
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim,
@@ -34,7 +34,10 @@ constexpr Tile projectileTile(BulletKind kind, BossSignature signature, std::uin
 }
 
 constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
-    constexpr std::array<unsigned,SignaturePalettes> signatures{0,0xff9257,0xffcb76,0xd0a4ff,0xffb571,0xff79b2};
+    constexpr std::array<unsigned,SignaturePalettes> signatures{
+        0,0xff9257,0xffcb76,0xd0a4ff,0xffb571,0xff79b2,
+        0xa9a1ff,0xff93dd,0x8bd2fa,0x9de6bb,0xffa759,0xff827d
+    };
     if (signature != BossSignature::None) return signatures[static_cast<int>(signature)];
     return kind == BulletKind::Orb ? 0xff5398 : kind == BulletKind::Diamond ? 0xffa144 : 0xeb89ff;
 }
@@ -55,13 +58,20 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
     const auto kind = static_cast<BulletKind>(index / ProjectilePalettes);
     const int palette = index % ProjectilePalettes;
     const int relay = std::max(0,palette-SignaturePalettes+1);
-    const unsigned ink = relay ? relayBody(relay) : projectileInk(kind,static_cast<BossSignature>(palette));
+    const auto signature = relay ? BossSignature::None : static_cast<BossSignature>(palette);
+    const unsigned ink = relay ? relayBody(relay) : projectileInk(kind,signature);
     const bool orb = kind == BulletKind::Orb, facet = kind == BulletKind::Diamond;
     const float ax = std::abs(x), ay = std::abs(y);
     // The orb is a round lens, the diamond has flat cut faces, and the dart
     // tapers toward its nose (positive local Y follows its flight direction).
-    const float edge = orb ? std::sqrt(x*x + y*y) :
+    float edge = orb ? std::sqrt(x*x + y*y) :
                        facet ? (ax + ay)*.94f : std::sqrt(x*x*(1.f+.65f*y) + y*y);
+    // Glass beads end in six flat faces. Type slugs carry legible squared
+    // shoulders even at the sprite's small on-screen size.
+    if (signature == BossSignature::RoseWindow)
+        edge = std::max(ay, .87f*ax + .50f*ay);
+    else if (signature == BossSignature::Palimpsest)
+        edge = std::max({ax,ay,.73f*(ax+ay)});
     const float alpha = std::clamp((.94f-edge)*Cell*.5f+.5f,0.f,1.f);
     if (alpha == 0.f) return 0;
     const unsigned shell = mixRgb(0x080d1c,ink,.17f);
@@ -75,7 +85,11 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
         const float core = facet ? std::abs(dx)+std::abs(dy) : std::sqrt(dx*dx + dy*dy);
         const float hot = std::clamp((.54f-core)*4.4f,0.f,1.f);
         paint = mixRgb(paint,0xfff8f1,hot);
-        if (relay) {
+        if (signature == BossSignature::RoseWindow && core>.42f && x>.19f)
+            paint = mixRgb(paint,0xe74968,.56f);
+        else if (signature == BossSignature::Palimpsest && y > .42f)
+            paint = mixRgb(paint,0x571f41,.58f);
+        else if (relay) {
             const float rib = y - .26f*ax;
             const bool marked = twinBand(relay) ? std::abs(rib+.44f)<.105f || std::abs(rib-.24f)<.105f :
                                                   std::abs(y+.36f)<.14f;
