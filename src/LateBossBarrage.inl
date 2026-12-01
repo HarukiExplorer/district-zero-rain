@@ -239,7 +239,16 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
     case BossSignature::Pendulum: return {inset(focus.x+dir*67.f,width,11.f),focus.y};
     case BossSignature::Oculus: return {inset(focus.x+dir*61.f,width,11.f),inset(focus.y+vertical*26.f,height,11.f)};
     case BossSignature::Rubric: return {inset(focus.x+dir*47.f,width,11.f),inset(focus.y+vertical*47.f,height,11.f)};
-    case BossSignature::Coda: return {inset(focus.x+dir*50.f,width,11.f),inset(focus.y+vertical*48.f,height,11.f)};
+    case BossSignature::Coda: {
+        if(difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording) {
+            // Read across the first staff, then take the margin down the page
+            // (up from the lower half). Each step keeps the previous staff open.
+            constexpr Vec2 steps[]{{18,42},{45,42},{45,58},{60,58}};
+            const Vec2 step=steps[std::clamp(beat,0,3)];
+            return {inset(focus.x+dir*step.x,width,11.f),inset(focus.y+vertical*step.y,height,11.f)};
+        }
+        return {inset(focus.x+dir*50.f,width,11.f),inset(focus.y+vertical*48.f,height,11.f)};
+    }
     case BossSignature::ScissorDive: return {inset(focus.x+dir*62.f,width,32.f),focus.y};
     case BossSignature::ValveWake: return {focus.x,inset(focus.y+vertical*59.f,height,32.f)};
     default: return focus;
