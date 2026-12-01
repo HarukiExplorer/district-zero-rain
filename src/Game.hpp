@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BossBarrage.hpp"
+#include "UltimateCrossfire.hpp"
 #include "PhaseSeal.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
@@ -128,6 +128,7 @@ struct AttackTell {
     RayGrouping group{};
     SignaturePlan signature{};
     EncounterCurtain curtain{};
+    UltimateCrossfire crossfire{};
     VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
@@ -247,6 +248,7 @@ struct EnemyBullet {
     int trainingVolley{-1};
     bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
     bool fieldRound{};    // Outer column that yields when the next marked route opens.
+    bool crossfireRound{};
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -358,8 +360,9 @@ private:
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
     void fireSignatureBeat(const SignaturePlan& plan, int beat);
-    void lockFieldCurtain(Enemy& enemy);
+    void lockEncounter(Enemy& enemy);
     void fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature=BossSignature::None);
+    void fireCrossfire(const UltimateCrossfire& crossfire,BossSignature signature=BossSignature::None);
     void updateShots(float dt);
     void firePlayerVolley();
     void dropPower(Vec2 position);

@@ -239,7 +239,16 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
     case BossSignature::Pendulum: return {inset(focus.x+dir*67.f,width,11.f),focus.y};
     case BossSignature::Oculus: return {inset(focus.x+dir*61.f,width,11.f),inset(focus.y+vertical*26.f,height,11.f)};
     case BossSignature::Rubric: return {inset(focus.x+dir*47.f,width,11.f),inset(focus.y+vertical*47.f,height,11.f)};
-    case BossSignature::Coda: return {inset(focus.x+dir*50.f,width,11.f),inset(focus.y+vertical*48.f,height,11.f)};
+    case BossSignature::Coda: {
+        if(difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording) {
+            // Read across the first staff, then take the margin down the page
+            // (up from the lower half). Each step keeps the previous staff open.
+            constexpr Vec2 steps[]{{18,42},{45,42},{45,58},{60,58}};
+            const Vec2 step=steps[std::clamp(beat,0,3)];
+            return {inset(focus.x+dir*step.x,width,11.f),inset(focus.y+vertical*step.y,height,11.f)};
+        }
+        return {inset(focus.x+dir*50.f,width,11.f),inset(focus.y+vertical*48.f,height,11.f)};
+    }
     case BossSignature::ScissorDive: return {inset(focus.x+dir*62.f,width,32.f),focus.y};
     case BossSignature::ValveWake: return {focus.x,inset(focus.y+vertical*59.f,height,32.f)};
     default: return focus;
@@ -247,6 +256,16 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
 }
 
 inline Vec2 SignaturePlan::refugePoint(int beat) const {
+    if(kind==BossSignature::Crossing && difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording && width>=180.f) {
+        const float first=anchor(0).x, last=anchor(beats-1).x, clearance=trainHalfWidth()+11.f;
+        float best=focus.x, cost=width+1.f;
+        for(float edge:{first-clearance,first+clearance,last-clearance,last+clearance}) {
+            if(edge<11.f || edge>width-11.f || std::min(std::abs(edge-first),std::abs(edge-last))<clearance-.01f) continue;
+            const float walk=std::abs(edge-focus.x);
+            if(walk<cost) {best=edge; cost=walk;}
+        }
+        return {best,focus.y};
+    }
     if (kind != BossSignature::Interference) return readPoint(beat);
     // Both carriers are still in flight when the second warning appears.
     // Their open lanes overlap here for the full passage of both combs.
@@ -269,6 +288,8 @@ inline EncounterCurtain SignaturePlan::fieldCurtain(int sector,int beat) const {
 }
 
 inline float SignaturePlan::recoveryAfterLastBeat() const {
+    if(kind==BossSignature::WingDive && phase==1 && difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording)
+        return .74f; // The returning feather must reach the old aim before the next dive turns it off.
     if (kind<BossSignature::Interference || beats<1) return .16f;
     // A new mark can send a pilot back across the previous mark. Only wait for
     // strokes that can still enter the local step, even on an ultrawide field.

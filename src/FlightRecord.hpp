@@ -80,7 +80,8 @@ struct FlightRecord {
             best = std::max(best, scoreValue(score));
         }
         int count=0;
-        if(!(file>>format>>count) || (format!="techniques-v1" && format!="techniques-v2" && format!="techniques-v3") || count<0 || count>2048) return result;
+        if(!(file>>format>>count) || (format!="techniques-v1" && format!="techniques-v2" &&
+            format!="techniques-v3" && format!="techniques-v4") || count<0 || count>2048) return result;
         std::string line;
         std::getline(file,line);
         for(int i=0;i<count && std::getline(file,line);++i) {
@@ -89,11 +90,13 @@ struct FlightRecord {
             int kind{},rank{},pilot{};
             if(!(row>>kind>>rank>>pilot>>t.sector>>t.phase>>t.beats>>t.side>>t.volley>>t.power
                     >>t.focusX>>t.focusY>>t.playerX>>t.playerY>>t.bossY>>t.drift>>t.warning)) continue;
-            int legacy=1, fullField=0;
+            int legacy=1, fullField=0, crossfire=0;
             if(format!="techniques-v1" && (!(row>>legacy) || (legacy!=0 && legacy!=1))) continue;
-            if(format=="techniques-v3" && (!(row>>fullField) || (fullField!=0 && fullField!=1))) continue;
+            if((format=="techniques-v3" || format=="techniques-v4") && (!(row>>fullField) || (fullField!=0 && fullField!=1))) continue;
+            if(format=="techniques-v4" && (!(row>>crossfire) || (crossfire!=0 && crossfire!=1))) continue;
             t.legacy=legacy==1;
             t.fullField=fullField==1;
+            t.crossfireEnabled=crossfire==1;
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
             t.pilot=static_cast<Pilot>(pilot);
@@ -109,11 +112,12 @@ struct FlightRecord {
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
-        file << "techniques-v3 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
+        file << "techniques-v4 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
         for(const auto& t:journal)
             file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
-                <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '<<int(t.fullField)<<'\n';
+                <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
+                <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<'\n';
     }
 };
 

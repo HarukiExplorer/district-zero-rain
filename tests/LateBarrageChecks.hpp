@@ -29,6 +29,48 @@ inline void require(bool ok,const char* why) {
 
 inline float distance(Vec2 a,Vec2 b) { return std::hypot(a.x-b.x,a.y-b.y); }
 
+inline void checkCrossfireRoutes() {
+    for(float width:{240.f,480.f,1680.f}) for(int side:{-1,1}) {
+        SignaturePlan s;
+        s.phase=3; s.difficulty=Difficulty::Ultimate; s.width=width; s.height=640.f; s.side=side;
+        s.focus={side>0 ? width-12.f : width*.5f,side>0 ? 570.f : 320.f};
+        for(auto kind:{BossSignature::Crossing,BossSignature::RelayEcho,BossSignature::Counterflow,BossSignature::Coda}) {
+            s.kind=kind; s.beats=s.authoredBeats();
+            for(int beat=0;beat<s.beats;++beat) {
+                const auto pair=signatureCrossfire(s,signatureEntries[static_cast<unsigned>(kind)].sector,beat);
+                require(pair.count()>=20 && pair.count()<=36,"Crossfire pair absent or over budget");
+                if(kind==BossSignature::Crossing) for(int i=0;i<s.beats;++i)
+                    require(std::abs(pair.gap.x-s.anchor(i).x)>s.trainHalfWidth()+7.f,"Crossfire marked an occupied track");
+                for(int ray=0;ray<pair.count();++ray) {
+                    const auto path=pair.path(ray);
+                    for(int tick=0;tick<160;++tick) {
+                        const auto bullet=path.pointAt(tick/32.f);
+                        // Later banks are already in flight while the pilot walks to the next notch.
+                        for(int i=1;i<pair.markCount;++i) {
+                            const Vec2 a=pair.marks[i-1],b=pair.marks[i];
+                            const float dx=b.x-a.x,dy=b.y-a.y;
+                            const float along=std::clamp(((bullet.x-a.x)*dx+(bullet.y-a.y)*dy)/std::max(.001f,dx*dx+dy*dy),0.f,1.f);
+                            require(distance(bullet,{a.x+along*dx,a.y+along*dy})>7.7f,"Crossfire clipped the walk between two announced marks");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for(int sector:{2,3}) {
+        SignaturePlan s;
+        s.kind=sector==2 ? BossSignature::WingDive : BossSignature::RelayEcho;
+        s.phase=1; s.difficulty=Difficulty::Ultimate; s.focus={11,619}; s.width=480; s.height=640; s.beats=s.authoredBeats();
+        auto p=signatureCrossfire(s,sector,0);
+        const auto needle=p.path(p.guideRay(1));
+        require(distance(needle.pointAt(.58f),s.focus)<.1f && distance(p.gap,s.focus)>20.f,
+                "The opening wing or carrier allowed a stationary pilot to ignore the lock");
+        s.crossfireEnabled=false;
+        require(s.echoTarget(0).x==s.focus.x && signatureCrossfire(s,sector,0).count()==0,
+                "An old recording acquired the revised receiver or its pin");
+    }
+}
+
 inline void checkMotion() {
     SignaturePlan plan{};
     plan.width=480.f; plan.height=FieldHeight; plan.focus={240.f,540.f};
@@ -224,6 +266,7 @@ inline void checkRepeatedWarnings() {
 }
 
 inline void check() {
+    checkCrossfireRoutes();
     checkMotion();
     for (float width : {360.f,795.f,1680.f}) for (auto rank : allDifficulties) {
         for (Vec2 start : {Vec2{11.f,619.f},Vec2{width*.5f,FieldHeight*.5f},Vec2{width-11.f,19.f}}) {

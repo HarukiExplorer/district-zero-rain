@@ -30,6 +30,18 @@ inline void check() {
         boss.shotTimer = .8f;
         return game;
     };
+    for(int volley:{0,2,4,6}) {
+        auto game=encounter(5,8,volley,240.f,480.f);
+        game.difficulty=Difficulty::Ultimate;
+        for(int frame=0;frame<70 && game.enemies.front().tell.pattern==AttackPattern::None;++frame) game.update(tick,{});
+        const auto& tell=game.enemies.front().tell;
+        if(volley%4==0)
+            require(tell.pattern==AttackPattern::Curtain && (volley==0 ? tell.gateX>240.f : tell.gateX<240.f),
+                    "The two final shutters no longer alternate across the pilot");
+        else require(tell.pattern==AttackPattern::Fan && tell.echo.count && tell.crossfire.count() &&
+                     tell.kind!=tell.echo.kind && tell.speed>tell.echo.speed,
+                     "The fast nib and slower countersignature were replaced by another shutter");
+    }
     struct Example { int sector, phase, volley, primaryGroup, echoGroup; };
     for (const Example example : {Example{1,1,2,3,1}, {2,1,2,2,1}, {2,2,2,2,2}, {3,1,2,3,1}, {3,2,2,3,3},
                                    {4,1,3,3,1}, {4,2,3,3,1}, {5,1,3,3,2}, {5,2,2,4,3}, {5,3,3,4,4},
@@ -43,7 +55,7 @@ inline void check() {
         }
         require(tell.group.size == example.primaryGroup && tell.echo.group.size == example.echoGroup,
                 "Boss lost its district's grouped barrage");
-        require(game.bullets.size() == static_cast<std::size_t>(tell.count + tell.echo.count + tell.curtain.count()),
+        require(game.bullets.size() == static_cast<std::size_t>(tell.count + tell.echo.count + tell.curtain.count()+tell.crossfire.count()),
                 "The grouped attack produced a different number of shots than its tell");
         std::size_t index = 0;
         for (const auto& bank : {tell.primary(), tell.echo}) {

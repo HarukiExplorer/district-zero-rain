@@ -79,6 +79,24 @@ inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
 }
 
 inline void checkShiftingGate() {
+    // The Sentinel's next fast gate should clear crossing fire on the route,
+    // while the other bank remains visibly in flight above the pilot.
+    auto finalGate=encounter(Difficulty::Ultimate,EnemyKind::Boss,5,8,4,480.f);
+    finalGate.enemies.front().shotTimer=.3f;
+    for(float y:{220.f,finalGate.player.pos.y}) {
+        auto& shot=finalGate.bullets.emplace_back();
+        shot.pos={finalGate.player.pos.x,y};
+        shot.velocity={80.f,0.f};
+        shot.acceleration={-30.f,8.f};
+        shot.curveTime=.4f;
+        shot.holdTime=.12f;
+        shot.guardianRound=shot.crossfireRound=true;
+    }
+    finalGate.update(tick,{});
+    const auto& gate=finalGate.enemies.front().tell;
+    require(gate.pattern==AttackPattern::Curtain && gate.crossfire.count()==0 && finalGate.bullets.size()==1 &&
+            finalGate.bullets.front().pos.y==220.f,"The fast gate erased the second bank or blocked the transfer route");
+
     for(int sector:{1,4}) for(auto kind:{EnemyKind::Boss,EnemyKind::Midboss}) {
         if(sector==4 && kind==EnemyKind::Boss) continue;
         for(float x:{11.f,240.f,469.f}) {
@@ -227,6 +245,11 @@ inline void check() {
         float previousSpeed = 0.f, previousInterval = 100.f, previousWarning = 100.f;
         for (Difficulty difficulty : allDifficulties) {
             Game game = encounter(difficulty, kind, kind == EnemyKind::Boss ? 5 : 3, 2, 0, 480.f);
+            if(kind==EnemyKind::Midboss) {
+                game.bossPhase=0;
+                game.midbossPhase=2;
+                game.sectorTime=MidbossTime+1.f;
+            }
             AttackTell tell;
             for (int frame = 0; frame < 110 && game.bullets.empty(); ++frame) {
                 game.update(tick, {});
@@ -236,7 +259,11 @@ inline void check() {
             require(tell.pattern == AttackPattern::Ring && count > previousCount &&
                     tell.speed > previousSpeed && tell.interval < previousInterval && tell.duration < previousWarning,
                     "Road, midboss or guardian barrage lost its density, speed, cadence or warning progression");
-            require(game.bullets.size() == static_cast<std::size_t>(count+tell.curtain.count()), "Displayed density differs from live fire");
+            require(game.bullets.size() == static_cast<std::size_t>(count+tell.curtain.count()+tell.crossfire.count()), "Displayed density differs from live fire");
+            const bool extraBanks=difficulty==Difficulty::Ultimate && kind!=EnemyKind::Relay;
+            require((tell.crossfire.count()>0)==extraBanks &&
+                    std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){ return b.crossfireRound && b.guardianRound; })==tell.crossfire.count(),
+                    "Intersecting banks appeared at the wrong rank or failed to follow their warning");
             int index = 0;
             for (const auto bank : {tell.primary(), tell.echo}) {
                 for (int i = 0; i < bank.count; ++i) {

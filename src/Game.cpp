@@ -68,21 +68,44 @@ bool shiftsFieldGate(Difficulty difficulty,EnemyKind kind,int sector,int volley)
     return sector==4 && kind==EnemyKind::Midboss && volley%5==3;
 }
 
+EnemyBullet movingRound(const BarragePath& path,float radius) {
+    EnemyBullet bullet{path.origin,path.velocity,path.kind,radius};
+    bullet.acceleration=path.acceleration;
+    bullet.curveTime=path.curveTime;
+    bullet.turnRate=path.turnRate;
+    bullet.holdTime=path.hold;
+    bullet.turnAspect=path.turnAspect;
+    return bullet;
+}
+
 // Exact intersections of a straight older volley with the pilot's transfer
 // strip at its announced altitude, up to the passing of the last sounding shot.
-bool crossesTransfer(const EnemyBullet& b,float left,float right,float y,float seconds) {
+bool crossesTransfer(Vec2 pos,Vec2 velocity,float left,float right,float y,float seconds,float clearance=15.f) {
     float from=0.f,to=seconds;
-    constexpr float clearance=15.f;
-    if(std::abs(b.velocity.y)<.001f) {
-        if(std::abs(b.pos.y-y)>clearance) return false;
+    if(std::abs(velocity.y)<.001f) {
+        if(std::abs(pos.y-y)>clearance) return false;
     } else {
-        const float a=(y-clearance-b.pos.y)/b.velocity.y, c=(y+clearance-b.pos.y)/b.velocity.y;
+        const float a=(y-clearance-pos.y)/velocity.y, c=(y+clearance-pos.y)/velocity.y;
         from=std::max(0.f,std::min(a,c));
         to=std::min(seconds,std::max(a,c));
         if(from>to) return false;
     }
-    const float first=b.pos.x+b.velocity.x*from,last=b.pos.x+b.velocity.x*to;
+    const float first=pos.x+velocity.x*from,last=pos.x+velocity.x*to;
     return std::min(first,last)<=right+clearance && std::max(first,last)>=left-clearance;
+}
+
+bool crossfireEntersGate(const EnemyBullet& b,float left,float right,float y,float window) {
+    const float active=window-b.holdTime;
+    if(active<=0.f) return false;
+    const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime};
+    const float bend=std::min(active,b.curveTime);
+    if(bend>0.f) {
+        const Vec2 average{b.velocity.x+.5f*b.acceleration.x*bend,b.velocity.y+.5f*b.acceleration.y*bend};
+        // A constant-acceleration arc deviates from its chord by at most |a| t²/8 on each axis.
+        const float slack=std::max(std::abs(b.acceleration.x),std::abs(b.acceleration.y))*bend*bend*.125f;
+        if(crossesTransfer(b.pos,average,left,right,y,bend,15.f+slack)) return true;
+    }
+    return active>bend && crossesTransfer(path.pointAt(bend),path.velocityAt(bend),left,right,y,active-bend);
 }
 
 float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley, bool techniqueActive = false) {
@@ -349,7 +372,11 @@ void AttackTell::refitWidth(float ratio) {
     curtain.refitWidth(ratio);
     if (pattern == AttackPattern::Signature) {
         signature.refitWidth(ratio);
-    } else if (pattern == AttackPattern::Curtain) {
+        if(crossfire.count()) crossfire=signatureCrossfire(signature,crossfire.sector,crossfire.pulse);
+        return;
+    }
+    crossfire.refitWidth(ratio);
+    if (pattern == AttackPattern::Curtain) {
         gateX *= ratio;
     } else if (pattern == AttackPattern::Fan) {
         angle = std::atan2(std::sin(angle), std::cos(angle) * ratio);
@@ -397,7 +424,7 @@ void Game::setFieldWidth(float width) {
         shot.nextScan = 0.f;
     }
     for (auto& bullet : bullets) {
-        if (bullet.signature == BossSignature::None && !bullet.fieldRound) refitShot(bullet);
+        if (bullet.signature == BossSignature::None && !bullet.fieldRound && !bullet.crossfireRound) refitShot(bullet);
         else {
             bullet.pos.x *= ratio;
             bullet.velocity.x *= ratio;
@@ -1271,7 +1298,7 @@ void Game::moveEnemies(float dt) {
                     e.tell.duration=duration;
                     e.tell.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
                 } else e.tell = planVolley(e, duration);
-                if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockFieldCurtain(e);
+                if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
                     events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f},
                                       .impactTarget=e.kind, .relayId=e.relayId, .bossPhase=phase});
@@ -1506,6 +1533,14 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                           n % 8 == 7 ? 1.58f : 1.40f,
                           {21, BulletKind::Orb, -twist + .19f, Tau / 21.f, 128.f, inner}, outer);
         }
+        const bool lastUltimateBar=difficulty==Difficulty::Ultimate && bossPhase==8;
+        if(lastUltimateBar && n%4==2) {
+            // Between shutters the two nibs cut across the last aimed fan:
+            // a quick grouped downstroke followed by the wider diamond stroke.
+            const float hand=n/4%2 ? 1.f : -1.f;
+            return radial(AttackPattern::Fan,BulletKind::Needle,18,aim+hand*.24f,.081f,318.f,1.24f,
+                          {24,BulletKind::Diamond,aim-hand*.28f,.074f,189.f,{3,.026f}},{2,.036f});
+        }
         if (n % 2 != 0) {
             // Two curtains of raked feathers lean past one another between gates.
             // Both banks leave the centre open; the slower bank stays on screen into the next cycle.
@@ -1521,7 +1556,8 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         }
         const float halfGap = std::min(64.f * tuning.gateWidth, fieldWidth * .35f);
         // Alternate the dodge across the pilot's course. At the rim the open side always wins.
-        float shift = n % 4 == 0 ? 124.f : -124.f;
+        const int gatePeriod=lastUltimateBar ? 8 : 4;
+        float shift = n % gatePeriod == 0 ? 124.f : -124.f;
         const float aimX = player.pos.x + shift;
         if ((aimX < halfGap || aimX > fieldWidth - halfGap) &&
             std::abs(player.pos.x - shift - fieldWidth * .5f) < std::abs(aimX - fieldWidth * .5f)) shift = -shift;
@@ -1584,6 +1620,7 @@ void Game::fireVolley(Enemy& e) {
         emitRays(attack.echo);
     }
     fireFieldCurtain(attack.curtain);
+    fireCrossfire(attack.crossfire);
     if (bullets.size() != before) {
         const bool boss = phase>0;
         for (auto index = before; index < bullets.size(); ++index) {
@@ -1596,7 +1633,7 @@ void Game::fireVolley(Enemy& e) {
     }
 }
 
-void Game::lockFieldCurtain(Enemy& enemy) {
+void Game::lockEncounter(Enemy& enemy) {
     auto& tell=enemy.tell;
     float left=player.pos.x,right=player.pos.x;
     const bool shift=tell.curtain.lockX>=0.f;
@@ -1606,13 +1643,22 @@ void Game::lockFieldCurtain(Enemy& enemy) {
     }
     if(!shift) tell.curtain=tell.pattern==AttackPattern::Signature ? tell.signature.fieldCurtain(sector,0)
             : encounterCurtain(difficulty,sector,enemy.volley,fieldWidth,left,right,false);
-    if(tell.pattern!=AttackPattern::Signature && tell.pattern!=AttackPattern::Curtain) return;
+    if(tell.pattern!=AttackPattern::Signature && tell.pattern!=AttackPattern::Curtain) {
+        tell.crossfire=normalCrossfire(difficulty,sector,enemy.kind==EnemyKind::Midboss,phaseOf(enemy.kind),
+                                      enemy.volley,fieldWidth,player.pos);
+        return;
+    }
+    if(tell.pattern==AttackPattern::Signature) tell.crossfire=signatureCrossfire(tell.signature,sector,0);
     // On the new warning, withdraw old columns that would cross the marked route.
     left=std::min(tell.curtain.safeLeft,player.pos.x-9.f);
     right=std::max(tell.curtain.safeRight,player.pos.x+9.f);
     std::erase_if(bullets,[&](const EnemyBullet& b) {
+        if(b.crossfireRound) {
+            if(tell.pattern==AttackPattern::Signature) return true;
+            return crossfireEntersGate(b,left,right,player.pos.y,tell.duration+tell.interval);
+        }
         if(shift && b.guardianRound && !b.fieldRound && b.signature==BossSignature::None)
-            return crossesTransfer(b,left,right,player.pos.y,tell.duration+tell.interval);
+            return crossesTransfer(b.pos,b.velocity,left,right,player.pos.y,tell.duration+tell.interval);
         if(!b.fieldRound) return false;
         const float end=b.pos.x+b.velocity.x*b.curveTime+.5f*b.acceleration.x*b.curveTime*b.curveTime;
         return std::max(b.pos.x,end)>=left && std::min(b.pos.x,end)<=right;
@@ -1622,9 +1668,20 @@ void Game::lockFieldCurtain(Enemy& enemy) {
 void Game::fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature) {
     for(int i=0;i<curtain.count();++i) {
         const auto path=curtain.path(i);
-        EnemyBullet b{path.origin,path.velocity,path.kind,3.f};
-        b.acceleration=path.acceleration; b.curveTime=path.curveTime;
+        auto b=movingRound(path,3.f);
         b.guardianRound=true; b.fieldRound=true; b.signature=signature;
+        if(signature!=BossSignature::None && drillIndex<0) b.trainingVolley=firingTake_;
+        bullets.push_back(b);
+    }
+}
+
+void Game::fireCrossfire(const UltimateCrossfire& crossfire,BossSignature signature) {
+    for(int i=0;i<crossfire.count();++i) {
+        const auto path=crossfire.path(i);
+        auto b=movingRound(path,path.kind==BulletKind::Orb ? 3.7f : 3.f);
+        b.guardianRound=true;
+        b.crossfireRound=true;
+        b.signature=signature;
         if(signature!=BossSignature::None && drillIndex<0) b.trainingVolley=firingTake_;
         bullets.push_back(b);
     }
@@ -1645,21 +1702,18 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
     const int count = plan.count(beat);
     for (int i=0; i<count; ++i) {
         const auto path = plan.path(beat,i);
-        EnemyBullet bullet{path.origin, path.velocity, path.kind, path.kind == BulletKind::Orb ? 4.2f : 3.5f};
+        auto bullet=movingRound(path,path.kind==BulletKind::Orb ? 4.2f : 3.5f);
         bullet.signature = plan.kind;
         bullet.guardianRound = inEncounter;
         if(inEncounter && drillIndex<0) bullet.trainingVolley=firingTake_;
-        bullet.acceleration = path.acceleration;
-        bullet.curveTime = path.curveTime;
-        bullet.turnRate = path.turnRate;
-        bullet.holdTime = path.hold;
-        bullet.turnAspect = path.turnAspect;
         bullets.push_back(bullet);
     }
     fireFieldCurtain(plan.fieldCurtain(sector,beat),plan.kind);
     AttackTell attack;
     attack.pattern = AttackPattern::Signature;
     attack.signature = plan;
+    attack.crossfire=signatureCrossfire(plan,sector,beat);
+    fireCrossfire(attack.crossfire,plan.kind);
     bossDischarge = {attack, elapsed, beat};
     events.push_back({.kind=EventKind::EnemyShot, .pos=plan.anchor(beat), .value=sector,
                       .enemyAttack=EnemyAttack::Signature, .impactTarget=midbossPhase>0 ? EnemyKind::Midboss : EnemyKind::Boss,
@@ -1895,7 +1949,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             b.holdTime -= waiting;
             moving -= waiting;
             b.activeFraction = moving / dt;
-            if (b.holdTime == 0.f && !releasedInk) {
+            if (b.holdTime == 0.f && !b.crossfireRound && !releasedInk) {
                 events.push_back({EventKind::InkRelease, b.pos});
                 releasedInk = true;
             }

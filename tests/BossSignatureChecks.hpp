@@ -112,7 +112,8 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
             require(event.value==sector && g.bossDischarge.beat==beat && near(event.pos,plan.anchor(beat)) &&
                     std::abs((frame-started)*tick-plan.delay(beat)) < 1.1f*tick, "Signature fired off its announced beat");
             const auto curtain=plan.fieldCurtain(sector,beat);
-            require(int(g.bullets.size())==plan.count(beat)+curtain.count(), "Unannounced projectile or missing barrel");
+            const auto crossfire=signatureCrossfire(plan,sector,beat);
+            require(int(g.bullets.size())==plan.count(beat)+curtain.count()+crossfire.count(), "Unannounced projectile or missing barrel");
             for (int i=0; i<plan.count(beat); ++i) {
                 const auto path=plan.path(beat,i); const auto& shot=g.bullets[i];
                 require(shot.signature==plan.kind && shot.kind==path.kind && near(shot.pos,path.pointAt(tick)),
@@ -124,6 +125,13 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
                         near(shot.pos,curtain.path(i).pointAt(tick)) &&
                         (shot.pos.x<curtain.safeLeft || shot.pos.x>curtain.safeRight),
                         "A field column missed its warning, its drill, or the locked escape route");
+            }
+            for(int i=0;i<crossfire.count();++i) {
+                const auto path=crossfire.path(i);
+                const auto& shot=g.bullets[plan.count(beat)+curtain.count()+i];
+                require(shot.crossfireRound && shot.guardianRound && shot.signature==plan.kind && shot.kind==path.kind &&
+                        shot.trainingVolley==g.bullets.front().trainingVolley && near(shot.pos,path.pointAt(tick)),
+                        "The intersecting fire departed from its frozen warning or lost its recorded impact");
             }
             if (!beat) {
                 Input pause; pause.pause=true;
@@ -161,7 +169,7 @@ inline void checkLateRepertoire() {
             for (const auto& event:g.events) {
                 if (event.kind!=EventKind::EnemyShot || event.enemyAttack!=EnemyAttack::Signature) continue;
                 require(event.signature==plan.kind && event.beat==beats &&
-                        int(g.bullets.size())==plan.count(beats)+plan.fieldCurtain(sector,beats).count(),
+                        int(g.bullets.size())==plan.count(beats)+plan.fieldCurtain(sector,beats).count()+signatureCrossfire(plan,sector,beats).count(),
                         "Late guardian discharged a different pattern from its warning");
                 for (int ray=0;ray<plan.count(beats);++ray)
                     require(near(g.bullets[ray].pos,plan.path(beats,ray).pointAt(tick)),"Late barrel missed its announced origin");
@@ -201,6 +209,49 @@ inline void checkLateRepertoire() {
     }
 }
 
+inline void checkCrossfireFlight() {
+    auto game=encounter(5,8,Difficulty::Ultimate,480.f,{263.f,550.f});
+    game.player.invulnerable=30.f;
+    lock(game);
+    game.setFieldWidth(795.f);
+    const auto bank=game.enemies.front().tell.crossfire;
+    require(bank.count()>0,"The final bar lost its crossfire on resize");
+    reachFirstBeat(game);
+    const auto first=std::find_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){return b.crossfireRound;});
+    require(std::distance(first,game.bullets.end())==bank.count(),"The first volley did not release both locked banks");
+    for(int i=0;i<bank.count();++i)
+        require(near(first[i].pos,bank.path(i).pointAt(tick)),"Window resize moved a round away from its visible warning");
+    const int ray=bank.guideRay(0);
+    const auto shot=first[ray];
+    auto contact=game;
+    auto impact=shot;
+    impact.pos=contact.player.pos;
+    impact.velocity=impact.acceleration={};
+    impact.holdTime=0.f;
+    contact.bullets.assign(1,impact);
+    contact.player.invulnerable=0.f;
+    contact.update(tick,{});
+    require(contact.canRevisitHit() && contact.journal.at(contact.hitTechnique).crossfireEnabled,
+            "An impact from the crossing bank did not bookmark the new Ultimate drill");
+
+    game.enemies.clear();
+    game.bullets.assign(1,shot);
+    Input pause; pause.pause=true;
+    game.update(tick,pause);
+    game.update(.2f,{});
+    require(near(game.bullets.front().pos,shot.pos) && game.bullets.front().holdTime==shot.holdTime,
+            "Crossing fire advanced while the fight was paused");
+    game.update(tick,pause);
+    const auto path=bank.path(ray);
+    for(int frame=2;frame<=30;++frame) {
+        if(frame==13) game.setFieldWidth(480.f);
+        game.update(tick,{});
+        const auto p=path.pointAt(frame*tick);
+        require(game.bullets.size()==1 && near(game.bullets.front().pos,{p.x*(frame<13?1.f:480.f/795.f),p.y},.04f),
+                "Released crossing fire changed its timing or trajectory on resize");
+    }
+}
+
 inline void checkBarOpenings() {
     using enum BossSignature;
     struct Opening { int sector, phase; BossSignature kind; int beats; };
@@ -225,6 +276,7 @@ inline void checkBarOpenings() {
 }
 
 inline void check() {
+    checkCrossfireFlight();
     checkBarOpenings();
     checkLateRepertoire();
     for (int sector=1;sector<=FinalSector;++sector)
@@ -248,7 +300,7 @@ inline void check() {
                 "Feather diverged from the warned curve after turning");
     }
 
-    auto interrupted=encounter(5,2,Difficulty::Hard,480.f,{240.f,540.f});
+    auto interrupted=encounter(5,2,Difficulty::Ultimate,480.f,{240.f,540.f});
     lock(interrupted);
     reachFirstBeat(interrupted);
     auto& boss=interrupted.enemies.front();
