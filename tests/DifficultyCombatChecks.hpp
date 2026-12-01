@@ -81,7 +81,7 @@ inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
 inline void checkShiftingGate() {
     // The Sentinel's next fast gate should clear crossing fire on the route,
     // while the other bank remains visibly in flight above the pilot.
-    auto finalGate=encounter(Difficulty::Ultimate,EnemyKind::Boss,5,8,2,480.f);
+    auto finalGate=encounter(Difficulty::Ultimate,EnemyKind::Boss,5,8,4,480.f);
     finalGate.enemies.front().shotTimer=.3f;
     for(float y:{220.f,finalGate.player.pos.y}) {
         auto& shot=finalGate.bullets.emplace_back();
