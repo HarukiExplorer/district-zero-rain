@@ -1533,6 +1533,14 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                           n % 8 == 7 ? 1.58f : 1.40f,
                           {21, BulletKind::Orb, -twist + .19f, Tau / 21.f, 128.f, inner}, outer);
         }
+        const bool lastUltimateBar=difficulty==Difficulty::Ultimate && bossPhase==8;
+        if(lastUltimateBar && n%4==2) {
+            // Between shutters the two nibs cut across the last aimed fan:
+            // a quick grouped downstroke followed by the wider diamond stroke.
+            const float hand=n/4%2 ? 1.f : -1.f;
+            return radial(AttackPattern::Fan,BulletKind::Needle,18,aim+hand*.24f,.081f,318.f,1.24f,
+                          {24,BulletKind::Diamond,aim-hand*.28f,.074f,189.f,{3,.026f}},{2,.036f});
+        }
         if (n % 2 != 0) {
             // Two curtains of raked feathers lean past one another between gates.
             // Both banks leave the centre open; the slower bank stays on screen into the next cycle.
@@ -1548,7 +1556,8 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         }
         const float halfGap = std::min(64.f * tuning.gateWidth, fieldWidth * .35f);
         // Alternate the dodge across the pilot's course. At the rim the open side always wins.
-        float shift = n % 4 == 0 ? 124.f : -124.f;
+        const int gatePeriod=lastUltimateBar ? 8 : 4;
+        float shift = n % gatePeriod == 0 ? 124.f : -124.f;
         const float aimX = player.pos.x + shift;
         if ((aimX < halfGap || aimX > fieldWidth - halfGap) &&
             std::abs(player.pos.x - shift - fieldWidth * .5f) < std::abs(aimX - fieldWidth * .5f)) shift = -shift;
