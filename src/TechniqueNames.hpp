@@ -2,6 +2,7 @@
 
 #include "BossBarrage.hpp"
 #include "DistrictBosses.hpp"
+#include "GuardianScore.hpp"
 #include <array>
 #include <string_view>
 
@@ -38,8 +39,8 @@ inline constexpr std::string_view phaseTitle(int sector,int phase,bool midboss=f
     if(sector<1 || sector>static_cast<int>(guardianArtNames.size()) || phase<1)
         return {};
     if(midboss) {
-        const auto first=static_cast<unsigned>(BossSignature::TicketPunch);
-        return phase<=3 ? signatureEntries[first+(sector-1)*3+phase-1].name : std::string_view{};
+        const auto movement=midbossTechnique(sector,phase);
+        return signatureEntries[static_cast<unsigned>(movement)].name;
     }
     return phase<=bossFor(sector).phases ? guardianArtNames[sector-1][phase-1] : std::string_view{};
 }

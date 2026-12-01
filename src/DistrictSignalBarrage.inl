@@ -56,12 +56,24 @@ inline Vec2 source(const SignaturePlan& p,int beat) {
     const float roof=p.height-floor;
     const float edge=(beat ? -p.side : p.side)>0 ? 5.f : p.width-5.f;
     switch(p.kind) {
-    case GateLatch: case Slackline: case BeatNote: case Mooring: return {edge,gap.y};
+    case GateLatch: case BeatNote: return {edge,gap.y};
+    case Slackline: {
+        const float wind=p.focus.x<p.width*.30f ? -1.f : p.focus.x>p.width*.70f ? 1.f : (beat ? -p.side : p.side);
+        return {inset(p.focus.x-wind*std::min(p.width*.35f,159.f),p.width,4.f),gap.y};
+    }
+    case RouteSwitch: case Mooring: {
+        auto dir=p.kind==RouteSwitch ? radial(forward(p)*pi*.5f-.29f-.13f*beat) : radial(-.28f-.11f*beat);
+        if (p.kind==Mooring && beat) dir.x=-dir.x;
+        const float back=std::max(0.f,distanceToEdge(p,p.focus,{-dir.x,-dir.y})-4.f);
+        return {p.focus.x-dir.x*back,p.focus.y-dir.y*back};
+    }
+    case RavenSlip: return {p.focus.x,roof};
+    case FareFold: return {gap.x,inset(p.focus.y+(beat ? 1.f : -1.f)*forward(p)*108.f,p.height,4.f)};
     case TicketPunch: case Signet: return p.focus;
     case Overtone: return {p.focus.x,p.focus.y-forward(p)*153.f};
     case Bobline: return {gap.x,p.focus.y-forward(p)*96.f};
     case Counterweight: return {gap.x,beat ? floor : roof};
-    case WickFlame: return {gap.x,p.focus.y+forward(p)*58.f};
+    case WickFlame: return {gap.x,inset(p.focus.y+forward(p)*58.f,p.height,4.f)};
     case ForkProngs: return {gap.x,p.focus.y-forward(p)*180.f};
     default: return {gap.x,roof};
     }
@@ -121,7 +133,7 @@ inline BarragePath raven(const SignaturePlan& p,int beat,int ray) {
     const float wing=std::min(side>0.f ? p.width-mark.x : mark.x,18.f+59.f*t);
     const float y=source(p,beat).y+forward(p)*34.f*t;
     const float time=(.57f+.23f*t)/speedScale(p);
-    if(ray/2==0) return stroke(p,{0.f,forward(p)},0.f,423.f*speedScale(p),BulletKind::Needle);
+    if(ray==0) return stroke(p,{0.f,forward(p)},0.f,423.f*speedScale(p),BulletKind::Needle);
     // Feathers bank sharply outward in order from root to tip. The wingman
     // echoes the leader on the other bank before both peel away together.
     const float slew=side*(beat==2 ? 320.f : ((beat==0)==(side>0.f) ? 240.f : 95.f))*speedScale(p);
@@ -257,15 +269,19 @@ inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray) {
         const float end=sign>0.f ? 5.f : length-5.f;
         // Beads run along the two cables in opposite directions. Knots on
         // every fourth rung arrive together even though the cables counter-run.
-        const float pitch=7.f+(row%4)*12.f;
-        return {point(end+sign*pitch,line),point(sign*(195.f+41.f*echo+21.f*beat)*scale,0.f),{},0.f,
+        const float startY=end+sign*(7.f+(row%4)*12.f);
+        const float lean=((row+beat)%2 ? 1.f : -1.f)*(.16f+.035f*(row%3));
+        const float startX=inset(line+lean*(startY-p.focus.y),p.width,2.f);
+        const float slope=startY!=p.focus.y ? (startX-line)/(startY-p.focus.y) : 0.f;
+        const float pace=sign*(195.f+41.f*echo+21.f*beat)*scale;
+        return {{startX,startY},{slope*pace,pace},{},0.f,
                 row%4==0 ? BulletKind::Orb : BulletKind::Needle};
     }
     case Slackline: {
         const float slot=refuge(p,beat).y, side=line<slot ? -1.f : 1.f;
         const float sag=std::min(echo ? 38.f : 19.f,side>0.f ? p.height-line-2.f : line-2.f);
         const float bend=(.77f+.07f*(row%3))/scale;
-        const float x=p.focus.x-direction*std::min(.35f*p.width,159.f);
+        const float x=source(p,beat).x;
         return {{x,line+side*sag},{(p.focus.x-x)/bend,-side*2.f*sag/bend},
                 {0.f,2.f*side*sag/(bend*bend)},bend*1.47f,echo ? BulletKind::Orb : BulletKind::Diamond};
     }
@@ -288,8 +304,12 @@ inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray) {
     }
     default: { // Waxy heads fall slowly, then stretch into fine, faster tails.
         const float depth=8.f+44.f*std::abs(std::sin(row*.59f+beat))+echo*12.f;
-        return {point(rim(depth),line),point(direction*(echo ? 192.f : 78.f)*scale,0.f),
-                point(direction*(echo ? 127.f : 510.f)*scale*scale,0.f),(echo ? .85f : .68f)/scale,
+        const float away=line<refuge(p,beat).x ? -1.f : 1.f;
+        const float wax=std::min(away>0.f ? p.width-line-2.f : line-2.f,(echo ? 13.f : 46.f)*(.5f+.5f*std::cos(float(row))));
+        const float bend=(echo ? .85f : .68f)/scale;
+        const float vx=-2.f*away*wax/bend;
+        return {point(rim(depth),line+away*wax),{vx,direction*(echo ? 192.f : 78.f)*scale},
+                {-vx/bend,direction*(echo ? 127.f : 510.f)*scale*scale},bend,
                 echo ? BulletKind::Needle : BulletKind::Orb};
     }
     }
@@ -311,7 +331,8 @@ inline BarragePath projectile(const SignaturePlan& p,int beat,int ray) {
         const float theta=(ray%2 ? 1.f : -1.f)*(.28f+.11f*beat+.05f*t);
         auto dir=radial(theta);
         if(beat) dir.x=-dir.x;
-        return stroke(p,dir,t*12.f,(248.f+30.f*t+62.f*beat)*speedScale(p),
+        const float pace=std::clamp(p.width*.56f,248.f,960.f)+30.f*t+62.f*beat;
+        return stroke(p,dir,t*12.f,pace*speedScale(p),
                       ray%2 ? BulletKind::Diamond : BulletKind::Needle);
     }
     case Signet: return signet(p,beat,ray);
