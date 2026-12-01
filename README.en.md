@@ -36,6 +36,8 @@ When the wings light up, watch the short streaks around the muzzle. Each points 
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
 
+A blue diamond chip is worth 200 points. A gold B case restores one bomb. Collect it with three bombs in stock to earn 600 points.
+
 On the approach, destroy another enemy with your guns within 2.25 seconds to build a **SIGNAL LINK**. If the next target is a little too far away, graze a bullet to buy another 0.8 seconds. You get one extension per kill.
 
 To open an escape route, watch the bands on a relay’s wings. Its rounds carry matching bands. Shoot down the relay and its rounds disappear together, while shots from the rest of the formation keep flying.
@@ -93,7 +95,9 @@ Advance the last line and your interceptor accelerates to close the gap. The str
 
 ![Kohaku’s interceptor accelerates in pursuit of the craft guarding the Old Quarter.](media/OldQuarter-Flyby.jpg)
 
-Watch the boss's weapon lights and wear down its hull. After it breaks apart, you fly straight into the next district with the same pilot, lives and weapon power. You remain in control while the next district's name appears.
+When an arrow reaches the end of its warning line, the volley fires. In the Spire Network, detached drones can aim at you from either side. Shoot one down to silence that position until a replacement arrives.
+
+After a district boss falls, your fighter climbs out of sight and the score for that district appears. Confirm to enter the next district with the same pilot, lives and weapon power. Take control as your fighter finishes its approach from below.
 
 In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the two on-screen buttons to choose your starting point before confirming a district. 「道中から」 starts on the approach. 「ボス直行」 takes you straight to the guardian’s first bar with three lives, three bombs and level-three guns. Choose a difficulty and pilot next. Retry starts at the same point. Campaign flights set a separate high score for each difficulty.
 
