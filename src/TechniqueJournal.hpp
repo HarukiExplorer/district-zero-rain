@@ -2,6 +2,7 @@
 
 #include "BossBarrage.hpp"
 #include "DistrictBosses.hpp"
+#include "DistrictMidbosses.hpp"
 #include "GuardianScore.hpp"
 #include "Pilots.hpp"
 #include "TechniqueNames.hpp"
@@ -22,6 +23,7 @@ struct TechniqueTake {
     bool legacy{}; // A v1 take preserves its original single-pattern title and replay.
 
     bool operator==(const TechniqueTake&) const = default;
+    bool midboss() const { return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame; }
     bool sameExercise(const TechniqueTake& b) const {
         return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
                legacy==b.legacy && score().reprise==b.score().reprise;
@@ -39,16 +41,18 @@ struct TechniqueTake {
         return p;
     }
     std::string_view name() const {
-        return legacy ? techniqueName(kind,beats) : phaseTitle(sector,phase);
+        return legacy ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
     }
     std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
         return id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&
                difficultyIndex(difficulty)<allDifficulties.size() && static_cast<unsigned>(pilot)<pilots.size() &&
-               phase>=1 && phase<=bossFor(sector).phases && (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
+               phase>=1 && phase<=(midboss() ? midbossFor(sector) : bossFor(sector)).phases &&
+               (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
                (side==1 || side==-1) &&
-               volley>=0 && volley<1000000 && (legacy || guardianTechnique(sector,phase,volley)==kind) &&
+               volley>=0 && volley<1000000 &&
+               (legacy ? kind<=BossSignature::ValveWake : encounterTechnique(sector,phase,volley,midboss())==kind) &&
                power>=1 && power<=4 &&
                focusX>=0.f && focusX<=1.f && playerX>=0.f && playerX<=1.f &&
                focusY>=0.f && focusY<=640.f && playerY>=0.f && playerY<=640.f &&

@@ -12,7 +12,7 @@
 namespace neon::art {
 
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
-constexpr int SignaturePalettes = static_cast<int>(BossSignature::ValveWake) + 1;
+constexpr int SignaturePalettes = static_cast<int>(BossSignature::WickFlame) + 1;
 constexpr int ProjectilePalettes = SignaturePalettes + 2; // The last two columns carry the relay markings.
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim,
@@ -38,7 +38,10 @@ constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
         0,0xff9257,0xffcb76,0xd0a4ff,0xffb571,0xff79b2,
         0xa9a1ff,0xff93dd,0x8bd2fa,0x9de6bb,0xffa759,0xff827d,
         0xca98ff,0xffa6cf,0x83c7ff,0xffbc78,0xffce99,0xe9a9ff,0xffa8c6,0xff765d,0xffcf75,
-        0xffb966,0x9cddff
+        0xffb966,0x9cddff,
+        0xffa865,0xff8267,0xffcd75,0xffce78,0xffbc91,0xffa766,
+        0xa7dfff,0x9ac9ff,0xffbb88,0xe6adff,0xc0adff,0xfa92d4,
+        0xc0e391,0x8ed3fa,0xffcb87,0xffa582,0xfa927f,0xffbf67
     };
     if(signature==BossSignature::ScissorDive && kind==BulletKind::Needle) return 0xff776c;
     if(signature==BossSignature::ValveWake && kind==BulletKind::Diamond) return 0x91f0cd;
@@ -72,10 +75,11 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
                        facet ? (ax + ay)*.94f : std::sqrt(x*x*(1.f+.65f*y) + y*y);
     // Glass beads end in six flat faces. Type slugs carry legible squared
     // shoulders even at the sprite's small on-screen size.
-    if (signature == BossSignature::RoseWindow || signature == BossSignature::Oculus)
+    if (signature == BossSignature::RoseWindow || signature == BossSignature::Oculus || signature==BossSignature::Signet)
         edge = std::max(ay, .87f*ax + .50f*ay);
     else if (signature == BossSignature::Palimpsest || signature == BossSignature::PhaseKey ||
-             signature == BossSignature::Quire || signature == BossSignature::Rubric || signature == BossSignature::Coda)
+             signature == BossSignature::Quire || signature == BossSignature::Rubric || signature == BossSignature::Coda ||
+             (signature>=BossSignature::TicketPunch && signature<=BossSignature::FareFold))
         edge = std::max({ax,ay,.73f*(ax+ay)});
     const float alpha = std::clamp((.94f-edge)*Cell*.5f+.5f,0.f,1.f);
     if (alpha == 0.f) return 0;
@@ -103,6 +107,12 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
             paint = 0x80374d;
         else if ((signature == BossSignature::Pendulum || signature == BossSignature::Oculus) && std::abs(edge-.62f)<.075f)
             paint = 0xffe9bb;
+        else if(signature>=BossSignature::TicketPunch && signature<=BossSignature::FareFold && x>.43f && std::abs(y)<.19f)
+            paint = shell;
+        else if(signature>=BossSignature::ForkProngs && signature<=BossSignature::Overtone && std::abs(ay-.43f)<.08f)
+            paint = 0xffedff;
+        else if(signature>=BossSignature::Bobline && signature<=BossSignature::Mooring && std::abs(y-.39f)<.12f)
+            paint = 0xfff1d3;
         else if (relay) {
             const float rib = y - .26f*ax;
             const bool marked = twinBand(relay) ? std::abs(rib+.44f)<.105f || std::abs(rib-.24f)<.105f :

@@ -13,7 +13,9 @@ enum class BulletKind { Needle, Orb, Diamond };
 enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal,
                            Interference, Backscatter, Spillway, Maelstrom, RoseWindow, Palimpsest,
                            Doppler, PhaseKey, Siphon, Breakwater, Quire, Pendulum, Oculus, Rubric, Coda,
-                           ScissorDive, ValveWake };
+                           ScissorDive, ValveWake, GateLatch, RouteSwitch, RavenSlip,
+                           TicketPunch, Perforation, FareFold, Tightrope, Slackline, Counterweight,
+                           ForkProngs, BeatNote, Overtone, Bobline, Sounding, Mooring, WaxDrip, Signet, WickFlame };
 
 // Acceleration ends at the bend. A warning can therefore sample the entire
 // flight, including the straight descent after a Raven feather has turned.

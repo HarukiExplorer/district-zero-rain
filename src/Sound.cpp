@@ -123,6 +123,24 @@ GuardianSound guardianSound(const Event& event) {
     case Coda:         return {RoseGlass, event.beat == 0 ? FanRack : event.beat == 1 ? EchoLink2 : FanCenter};
     case ScissorDive:  return {WireTension, event.beat == 0 ? RavenWingbanks : FanWings};
     case ValveWake:    return {ValveIntake, event.beat == 0 ? PressureReversal : TidePressure};
+    case GateLatch:    return {GateKnocks, event.beat == 0 ? BossSalvo : CurtainRelease};
+    case RouteSwitch:  return {CrossingBell, event.beat % 2 == 0 ? FanRack : RailDischarge};
+    case RavenSlip:    return {WireTension, event.beat == 0 ? FanWings : RavenWingbanks};
+    case TicketPunch:  return {PracticeLock, event.beat == 0 ? ArmorSeam : FanCenter};
+    case Perforation:  return {TypeRegister, event.beat == 0 ? FanRack : EnemyNeedle};
+    case FareFold:     return {RegisterSeal, event.beat == 0 ? FanWings : BossSalvo};
+    case Tightrope:    return {WireTension, event.beat == 0 ? EnemyNeedle : RavenWingbanks};
+    case Slackline:    return {VortexIntake, event.beat == 0 ? CanopyWake : FanWings};
+    case Counterweight:return {GateKnocks, event.beat == 0 ? FanCenter : PressureReversal};
+    case ForkProngs:   return {RelayTriplet, event.beat == 0 ? EchoLink1 : EchoLink2};
+    case BeatNote:     return {CarrierBeat, event.beat == 0 ? EchoQuery : RelayTransmit};
+    case Overtone:     return {ReturnScan, event.beat == 0 ? EchoLink2 : EchoLink3};
+    case Bobline:      return {SpringHead, event.beat == 0 ? EnemyRing : TidePressure};
+    case Sounding:     return {ValveIntake, event.beat == 0 ? TidePressure : FanCenter};
+    case Mooring:      return {WireTension, event.beat == 0 ? PressureReversal : CurtainRelease};
+    case WaxDrip:      return {TypeRegister, event.beat == 0 ? ArmorSeam : EnemyFan};
+    case Signet:       return {RegisterSeal, event.beat == 0 ? EchoQuery : FanCenter};
+    case WickFlame:    return {VortexIntake, event.beat == 0 ? BossSpiral : FanWings};
     default:           return GuardianSounds[event.value-1];
     }
 }
@@ -222,7 +240,9 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::BossDown: return {ReactorTrip, Finale, .87f, .20f, .19f};
     case EventKind::BossRupture: return {HullRupture, Finale, .88f, .26f, .17f};
     case EventKind::BossCoreBurst: return {Overload, Finale, .96f, .28f, .32f};
-    case EventKind::BossPhase: return {Redline, Warning, .93f, .22f, .25f};
+    case EventKind::BossPhase:
+        if(event.impactTarget==EnemyKind::Midboss) return {ArmorPlate, Warning, .83f, .18f, .14f};
+        return {Redline, Warning, .93f, .22f, .25f};
     case EventKind::Pause: return {Hold, Radio, .90f, .12f, .12f};
     case EventKind::Resume: return {Resume, Radio, .90f, .12f, .12f};
     case EventKind::Victory: return {Transmission, Result, .94f, .5f, .38f};

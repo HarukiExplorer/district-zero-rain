@@ -16,7 +16,11 @@ inline constexpr std::array lateTechniques{
     BossSignature::Maelstrom,BossSignature::RoseWindow,BossSignature::Palimpsest,
     BossSignature::Doppler,BossSignature::PhaseKey,BossSignature::Siphon,BossSignature::Breakwater,
     BossSignature::Quire,BossSignature::Pendulum,BossSignature::Oculus,BossSignature::Rubric,BossSignature::Coda,
-    BossSignature::ScissorDive,BossSignature::ValveWake
+    BossSignature::ScissorDive,BossSignature::ValveWake,BossSignature::GateLatch,BossSignature::RouteSwitch,
+    BossSignature::RavenSlip,BossSignature::TicketPunch,BossSignature::Perforation,BossSignature::FareFold,
+    BossSignature::Tightrope,BossSignature::Slackline,BossSignature::Counterweight,BossSignature::ForkProngs,
+    BossSignature::BeatNote,BossSignature::Overtone,BossSignature::Bobline,BossSignature::Sounding,
+    BossSignature::Mooring,BossSignature::WaxDrip,BossSignature::Signet,BossSignature::WickFlame
 };
 
 inline void require(bool ok,const char* why) {
@@ -154,7 +158,8 @@ inline bool threatensLock(const SignaturePlan& plan) {
 // turn the pilot back towards the last volley even if both scores pass in
 // isolation. Use real focus input, collision, boss timing and projectile culling.
 inline void checkRepeatedWarnings() {
-    constexpr std::array encounters{std::pair{2,2},std::pair{3,2},std::pair{3,3},std::pair{3,4},
+    constexpr std::array encounters{std::pair{1,2},std::pair{1,3},std::pair{2,2},std::pair{2,3},
+        std::pair{3,2},std::pair{3,3},std::pair{3,4},
         std::pair{4,2},std::pair{4,3},std::pair{4,4},std::pair{4,5},std::pair{5,2},std::pair{5,3},
         std::pair{5,4},std::pair{5,5},std::pair{5,6},std::pair{5,7},std::pair{5,8}};
     constexpr float dt=1.f/60.f;

@@ -11,7 +11,7 @@ namespace neon::boss_health_tests {
 
 inline void checkRepertoireAtFullPower() {
     constexpr float tick = 1.f / 60.f;
-    for (int sector = 3; sector <= FinalSector; ++sector) {
+    for (int sector = 1; sector <= FinalSector; ++sector) {
         const int bars=bossFor(sector).phases;
         Game game;
         game.setFieldWidth(480.f);
@@ -34,7 +34,9 @@ inline void checkRepertoireAtFullPower() {
             game.update(tick, fire);
             for (const auto& e : game.events) {
                 if (e.kind != EventKind::EnemyShot || e.enemyAttack != EnemyAttack::Signature) continue;
-                if (e.signature == guardianTechnique(sector,game.bossPhase,0)) fired.at(game.bossPhase-1)=true;
+                const auto& plan=game.bossDischarge.attack.signature;
+                if (e.signature==guardianTechnique(sector,game.bossPhase,0) && e.beat+1==plan.beats)
+                    fired.at(game.bossPhase-1)=true;
             }
         }
         if (game.screen != Screen::PracticeClear || std::find(fired.begin(),fired.end(),false)!=fired.end())
