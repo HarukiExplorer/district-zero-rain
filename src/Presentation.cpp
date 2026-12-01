@@ -51,10 +51,11 @@ using Tsukino::Renderer::TexelRect;
 using Tsukino::Renderer::TextureHandle;
 constexpr float Pi = 3.14159265f;
 constexpr float RadioFadeEnd = .20f;  // Fraction of the camera return used to clear the portraits.
-// Nine vec4s for the street, one for the ignition colour, and two per strike.
+// Street projection, bomb ignition and strikes, then the wreck's light on the pavement.
 constexpr std::size_t StreetConstants = 9 * 4;
-constexpr std::size_t RainConstants = StreetConstants + 4 + 8 * std::tuple_size_v<decltype(BombAttack::strikes)>;
-static_assert(RainConstants==80); // RainGlass.vs.sc and RainGlass.ps.sc
+constexpr std::size_t RainWreckOffset = StreetConstants + 4 + 8 * std::tuple_size_v<decltype(BombAttack::strikes)>;
+constexpr std::size_t RainConstants = RainWreckOffset+8;
+static_assert(RainConstants==88); // RainGlass.vs.sc and RainGlass.ps.sc
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
@@ -1377,9 +1378,9 @@ void Presentation::Impl::event(const Event& e) {
         if(e.impactTarget==EnemyKind::Midboss) kick(.17f,2.3f); else kick(.55f,7.f);
         withdrawRounds(e.pos,false);
         break;
-    case EventKind::BossDown: kick(.13f,3.f); withdrawRounds(e.pos,false); return;
-    case EventKind::BossRupture: kick(.22f,4.f); return;
-    case EventKind::BossCoreBurst: kick(.52f,9.f); return;
+    case EventKind::BossDown: gunFlare=0.f; withdrawRounds(e.pos,false); return;
+    case EventKind::BossRupture:
+    case EventKind::BossCoreBurst: return; // The wreck camera follows the pausable finale clock.
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
     default: return;
     }
@@ -2534,6 +2535,13 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         }
     }
     const bool atYard = g.sectorTime >= MidbossTime-YardApproachSeconds;
+    if(g.finale>0.f) {
+        const auto glow=color(bossFor(g.sector).accent,1.f);
+        float* light=values.data()+RainWreckOffset;
+        light[0]=g.wreck.x/g.fieldWidth; light[1]=g.wreck.y/FieldHeight;
+        light[2]=BossFinale-g.finale-BossCoreBurstTime; light[3]=1.f;
+        light[4]=glow.x; light[5]=glow.y; light[6]=glow.z;
+    }
     if (atYard) {
         camera.pack(values.data()+16);
         values[32]=static_cast<float>(g.sector);
@@ -2861,7 +2869,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const Art background=backgrounds[sector-1];
     const float filmLeft=(frame.x-originX)/zoom,filmTop=(frame.y-originY)/zoom;
     const float filmWidth=frame.width/zoom,filmHeight=frame.height/zoom;
-    if(atmosphere(g,background,frame)) {
+    const bool rainGlass=atmosphere(g,background,frame);
+    if(rainGlass) {
         // Rain is attached to the flight deck. Expanding the sides exposes
         // neighbouring streaks without reseeding those in front of the pilot.
         const float rainTime=(t+cinematicRainTime)*1.65f;
@@ -2879,13 +2888,31 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
               .52f+.46f*std::cos(t*.085f),1.13f);
         rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
         rain(0,0,width,FieldHeight,68,(t+cinematicRainTime)*1.65f,.24f);
+        if(g.finale>0.f) {
+            const float age=BossFinale-g.finale-BossCoreBurstTime;
+            rect(0,0,width,FieldHeight,Ink,.24f*ease((age+.76f)/.62f)*(1.f-ease((age+.06f)/.10f)));
+            if(age>=0.f)
+                shape(art::Halo,g.wreck.x,g.wreck.y+22.f,540.f+age*440.f,410.f+age*340.f,
+                      guardian.accent,.55f*(1.f-ease(age/.68f)));
+        }
     }
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+32,filmWidth,64,Ink,.65f-.35f*camera.blend);
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
     // Shake the world, not the instruments: HUD, radio and captions stay still.
     const float tremor=g.screen==Screen::Paused || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
-    const float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
-    const float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
+    float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
+    float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
+    if(g.finale>0.f) {
+        // The hull first kicks away from the hit, then bucks sideways, then
+        // down at the core burst. Each settles before the next beat.
+        const float age=BossFinale-g.finale;
+        const auto recoil=[](float seconds,float decay) {
+            return seconds>0.f ? std::sin(seconds*34.f)*std::exp(-seconds*decay) : 0.f;
+        };
+        const float side=g.wreckImpact.contact.x<g.wreck.x ? 1.f : -1.f;
+        shakeX=zoom*side*(2.4f*recoil(age,14.f)-4.4f*recoil(age-BossRuptureTime,10.f));
+        shakeY=zoom*(2.2f*recoil(age,14.f)+(sector==FinalSector?7.6f:5.2f)*recoil(age-BossCoreBurstTime,8.f));
+    }
     originX+=shakeX; originY+=shakeY;
     launch(g);
     syncLamp(g);
@@ -3090,16 +3117,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     if(g.finale>0) {
         const float u=1.f-g.finale/BossFinale;
-        const float blast=BossFinale-g.finale-BossCoreBurstTime;
-        if(blast>=0.f && blast<.36f) {
-            const float flash=ease(blast/.045f)*(1.f-ease(blast/.36f));
-            rect(0,0,width,FieldHeight,Paper,(sector==FinalSector?.66f:.34f)*flash);
-        }
         if(sector!=FinalSector) {
             // The name arrives with the rupture and holds through the core burst: time enough
             // to read it and the district's clear bonus before the next approach begins.
             const float a=ease((BossFinale-g.finale-BossRuptureTime-.06f)/.20f)*ease((1.f-u)/.09f);
-            const float y=FieldHeight*.46f;
+            const float y=FieldHeight*.58f;
             const bool bonus=!g.practice;
             const float band=bonus?70.f:50.f, centre=bonus?y+12.f:y;
             shape(art::FadeX,width*.25f,centre,width*.5f,band,Ink,.68f*a,Pi);
