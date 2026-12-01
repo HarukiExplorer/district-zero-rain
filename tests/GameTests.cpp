@@ -219,11 +219,18 @@ void checkStoryBranches() {
                 });
                 const bool shared = sector == 1 || (sector <= 3 && routes[i].carriageVoice == routes[j].carriageVoice);
                 require(sameScript == shared, "Briefing lost a story branch or introduced an outcome ahead of time");
+                require((a.back().text == b.back().text) == shared,
+                        "Received evidence did not change the district guardian's own decision");
                 const auto aMid = dialogueFor(midbossScene(sector), routes[i]), bMid = dialogueFor(midbossScene(sector), routes[j]);
-                const bool sharedMid = sector == 3 ? routes[i].carriageVoice == routes[j].carriageVoice : sector != 5;
+                const bool sameVoices = routes[i].carriageVoice == routes[j].carriageVoice;
+                const bool sameGate = routes[i].gateLink == routes[j].gateLink;
+                const bool sharedMid = sector == 1 || ((sector == 2 || sector == 3) && sameVoices) ||
+                                       (sector == 4 && sameGate) || (sector == 5 && sameVoices && sameGate);
                 require(std::equal(aMid.begin(), aMid.end(), bMid.begin(), bMid.end(), [](auto x, auto y) {
                     return x.speaker == y.speaker && x.text == y.text;
                 }) == sharedMid, "Midboss conversation anticipated a signal or ignored its outcome");
+                require((aMid.back().text == bMid.back().text) == sharedMid,
+                        "The interceptor pilot's decision ignored the evidence available at the encounter");
             }
             const auto other = endingFor(routes[j]);
             require(ending.title != other.title || ending.first != other.first || ending.second != other.second,
