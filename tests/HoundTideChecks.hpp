@@ -16,7 +16,7 @@ inline void require(bool condition,const char* message) {
 inline bool received(const Game& game,EventKind kind) {
     return std::any_of(game.events.begin(),game.events.end(),[&](const Event& e){return e.kind==kind;});
 }
-inline Game practiceBoss(int sector,Difficulty difficulty,float width) {
+inline Game practiceTechnique(int sector,int phase,Difficulty difficulty,float width) {
     Game g;
     g.setFieldWidth(width);
     g.difficulty=difficulty;
@@ -27,12 +27,23 @@ inline Game practiceBoss(int sector,Difficulty difficulty,float width) {
     start.start=true;
     for (const auto& input:{menu,district,start,Input{},start}) g.update(tick,input);
     g.player.invulnerable=80.f;
+    while (g.bossIntro.active() || g.phaseBreak>0.f) g.update(tick,{});
+    while (g.bossPhase<phase) {
+        const auto& boss=g.enemies.front();
+        g.shots.assign(boss.hp,PlayerShot{boss.pos,{}});
+        g.update(tick,{});
+        while (g.phaseBreak>0.f) g.update(tick,{});
+    }
+    const auto& boss=g.enemies.front();
+    g.shots.assign(boss.hp-boss.maxHp/2,PlayerShot{boss.pos,{}});
+    g.update(tick,{});
+    require(boss.techniqueActive,"The selected guardian bar did not enter its technique");
     return g;
 }
 
 inline void checkCrossings() {
     for (auto difficulty:allDifficulties) {
-        Game g=practiceBoss(1,difficulty,480.f);
+        Game g=practiceTechnique(1,1,difficulty,480.f);
         int warnings=0,shots=0;
         for (int frame=0;frame<60*20 && shots<3;++frame) {
             g.update(tick,{});
@@ -83,12 +94,12 @@ inline void checkAimedShots(const Game& open) {
     e.hp=1;
     interrupted.shots.push_back({e.tideValve.position(e.pos),{}});
     interrupted.update(tick,{});
-    require(interrupted.bossPhase==2 && !e.tideValve.open() && e.tideValve.side==0 &&
+    require(interrupted.bossPhase==open.bossPhase+1 && !e.tideValve.open() && e.tideValve.side==0 &&
             interrupted.bullets.empty(),"A broken bar left a live pressure valve");
 }
 
 inline void checkValve(Difficulty difficulty,float width) {
-    Game g=practiceBoss(4,difficulty,width);
+    Game g=practiceTechnique(4,2,difficulty,width);
     int finalBeat=-1,opened=-1,closed=-1,bank=0;
     float fall=0.f;
     for (int frame=0;frame<60*30;++frame) {
@@ -112,13 +123,13 @@ inline void checkValve(Difficulty difficulty,float width) {
                 fall=plan.path(2,plan.count(2)-1).curveTime;
                 finalBeat=frame;
                 require(!e.tideValve.open() && e.tideValve.side!=0,"A primed valve was already vulnerable");
-            } else if (event.kind==EventKind::SignatureWarning && event.signature==BossSignature::Maelstrom) {
-                require(closed>=0 && e.tell.signature.side==-bank,"The vent failed to feed the announced vortex");
+            } else if (event.kind==EventKind::SignatureWarning && event.signature==BossSignature::ValveWake) {
+                require(closed>=0 && e.tell.signature.side==-bank,"The open valve did not feed the finishing wake");
                 return;
             }
         }
     }
-    throw std::runtime_error("The fountain never vented into the following vortex");
+    throw std::runtime_error("The fountain never vented into its closing wake");
 }
 
 inline void checkRoad() {

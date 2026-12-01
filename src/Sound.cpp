@@ -1,4 +1,5 @@
 #include "Sound.hpp"
+#include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
 #include "MusicTransition.hpp"
@@ -70,8 +71,11 @@ bool isBossMusic(Clip clip) {
 
 music::Track legacyTrack(music::Track track, const Game& game) {
     if (track >= music::RollCallMusic && track <= music::FirstTrainMusic) return music::Sunrise;
-    if (isBossMusic(track) && game.sector == FinalSector)
-        return static_cast<music::Track>(music::Core1 + std::clamp(game.bossPhase, 1, 3) - 1);
+    if (isBossMusic(track) && game.sector == FinalSector) {
+        const int bars = bossFor(game.sector).phases;
+        const int position = std::clamp(game.bossPhase, 1, bars) - 1;
+        return static_cast<music::Track>(music::Core1 + position * 3 / bars);
+    }
     if (track >= music::OldQuarter && track <= music::BossCathedral) return music::CelticDanmaku;
     return track;
 }
@@ -108,6 +112,17 @@ GuardianSound guardianSound(const Event& event) {
     case Maelstrom:    return {VortexIntake, event.beat == 1 ? CurtainRelease : BossSpiral};
     case RoseWindow:   return {RoseGlass, event.beat == 0 ? EchoLink2 : EchoLink3};
     case Palimpsest:   return {TypeRegister, event.beat == 2 ? FanCenter : FanRack};
+    case Doppler:      return {CarrierBeat, event.beat % 2 == 0 ? EchoLink1 : EchoLink3};
+    case PhaseKey:     return {RelayTriplet, event.beat % 2 == 0 ? EchoQuery : RelayTransmit};
+    case Siphon:       return {ValveIntake, event.beat == 0 ? PressureReversal : TidePressure};
+    case Breakwater:   return {SpringHead, event.beat == 0 ? TidePressure : CurtainRelease};
+    case Quire:        return {TypeRegister, event.beat % 2 == 0 ? FanWings : FanCenter};
+    case Pendulum:     return {WireTension, event.beat % 2 == 0 ? FanWings : EchoLink2};
+    case Oculus:       return {RoseGlass, event.beat == 0 ? EchoQuery : BossSpiral};
+    case Rubric:       return {RegisterSeal, event.beat % 2 == 0 ? RailDischarge : FanRack};
+    case Coda:         return {RoseGlass, event.beat == 0 ? FanRack : event.beat == 1 ? EchoLink2 : FanCenter};
+    case ScissorDive:  return {WireTension, event.beat == 0 ? RavenWingbanks : FanWings};
+    case ValveWake:    return {ValveIntake, event.beat == 0 ? PressureReversal : TidePressure};
     default:           return GuardianSounds[event.value-1];
     }
 }
@@ -188,6 +203,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::RelaySpark: return {}; // The graze and cut already have a voice.
     case EventKind::RelayCut: return {RelayCutoff, Notice, .80f, .11f};
     case EventKind::PhaseDecoded: return {Decoded, Notice, .86f, .20f};
+    case EventKind::TechniqueShift: return {ArmorSeam, Notice, .70f, .10f};
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};

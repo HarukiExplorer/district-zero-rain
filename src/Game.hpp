@@ -146,7 +146,8 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
-                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit };
+                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
+                       TechniqueShift };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -228,6 +229,7 @@ struct Enemy {
     int nextBeat{};
     std::uint32_t relayId{};  // Only road relays tag their fire. Zero belongs to ordinary rounds.
     TideValve tideValve{};
+    bool techniqueActive{};   // Latched from half HP until this bar breaks.
 };
 
 struct EnemyBullet {
@@ -242,6 +244,7 @@ struct EnemyBullet {
     float turnRate{}, holdTime{}, turnAspect{1.f};
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
     int trainingVolley{-1};
+    bool guardianRound{};
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -264,6 +267,7 @@ struct Event {
     std::uint32_t relayId{};   // Links a gate warning or cut to the antenna that emitted it.
     BossSignature signature{};
     int beat{};
+    int bossPhase{};
 };
 
 class Game {
@@ -361,6 +365,7 @@ private:
     void advanceBomb(BombAttack& bomb, float dt);
     enum class DamageSource { Shot, Bomb };
     void damageEnemy(Enemy& enemy, int damage, DamageSource source);
+    void beginTechnique(Enemy& enemy);
     void cutRelay(const Enemy& relay);
     bool hasPhaseShield(const Enemy& enemy) const;
     float jitter();

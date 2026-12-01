@@ -154,8 +154,9 @@ inline void check() {
                 }
             }
             if (kind == EnemyKind::Boss && difficulty == Difficulty::Normal)
-                require(count == 53 && tell.speed == 199.f && tell.interval == .46f && tell.duration == .40f,
-                        "Authored Normal spiral changed");
+                require(count > 53 && tell.speed > 199.f && tell.interval > 1.f &&
+                        tell.interval < 1.5f && tell.duration == .40f,
+                        "The second bar did not intensify the authored spiral while preserving its warning");
             previousCount = count;
             previousSpeed = tell.speed;
             previousInterval = tell.interval;

@@ -21,13 +21,14 @@ inline void check() {
     g.update(tick,open); g.update(tick,techniques);
     require(g.screen==Screen::PracticeSelect && g.journal.empty(),"Unseen techniques were offered");
 
-    // Record a real final-bar attack at a non-centred position. Its first visible
+    // Record a real third-bar attack at a non-centred position. Its first visible
     // shot unlocks precisely this phase, difficulty and pilot.
     g.startPractice(5);
     g.screen=Screen::Playing; g.bossPhase=3; g.difficulty=Difficulty::Hard; g.pilot=Pilot::Kohaku;
     g.player.pos={137,508}; g.player.power=3; g.player.invulnerable=50;
     auto& boss=g.enemies.emplace_back(); boss.kind=EnemyKind::Boss;
-    boss.hp=boss.maxHp=200; boss.pos=boss.origin={240,98}; boss.radius=27;
+    boss.maxHp=200; boss.hp=100; boss.techniqueActive=true;
+    boss.pos=boss.origin={240,98}; boss.radius=27;
     while(boss.volley<32 && guardianTechnique(5,3,boss.volley)!=BossSignature::Palimpsest) ++boss.volley;
     require(boss.volley<32,"Final printing attack missing from the live score");
     boss.shotTimer=2;
@@ -81,6 +82,22 @@ inline void check() {
     std::stringstream stream; record.write(stream);
     FlightRecord loaded=FlightRecord::read(stream);
     require(loaded==record && loaded.journal[0]==saved,"Saved lock did not round-trip");
+    // Version 1 stored the individual fountain. A matching lock in the revised
+    // two-part technique is a different exercise even at the same difficulty.
+    std::istringstream oldFile("9120 0 8 9 0\ndifficulties-v1 1 0 9120 0 0 0\n"
+                               "techniques-v1 1\n8 1 0 4 2 3 1 9 3 0.45 520 0.45 520 98 0 1.28\n");
+    auto migrated=FlightRecord::read(oldFile);
+    require(migrated.journal.size()==1 && migrated.journal[0].legacy &&
+            migrated.journal[0].kind==BossSignature::Spillway && migrated.bestFor(Difficulty::Normal)==9120,
+            "The previous journal format lost an individual technique or score");
+    auto current=migrated.journal.front();
+    current.legacy=false;
+    current.volley=0;
+    require(current.valid(),"The live opening fountain is missing from its authored bar");
+    recordTechnique(migrated.journal,current);
+    std::stringstream migratedFile; migrated.write(migratedFile);
+    require(migrated.journal.size()==2 && FlightRecord::read(migratedFile)==migrated,
+            "Saving the revised technique replaced its legacy practice exercise");
     for(bool bossStart:{false,true}) {
         Game restored; loaded.restoreSelections(restored);
         restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
@@ -111,7 +128,7 @@ inline void check() {
     struct Sample { BossSignature kind; int sector,phase,beats; };
     using enum BossSignature;
     constexpr std::array samples{
-        Sample{Crossing,1,1,1},Sample{Crossing,1,1,2},Sample{WingDive,2,2,2},Sample{RelayEcho,3,1,3},
+        Sample{Crossing,1,1,1},Sample{Crossing,1,1,2},Sample{ScissorDive,2,2,2},Sample{RelayEcho,3,1,3},
         Sample{Interference,3,2,2},Sample{Counterflow,4,1,2},Sample{Spillway,4,2,3},Sample{RoseWindow,5,2,2}
     };
     FlightRecord collection=record;
@@ -119,14 +136,15 @@ inline void check() {
     for(const auto& sample:samples) {
         auto t=saved;
         t.kind=sample.kind; t.sector=sample.sector; t.phase=sample.phase; t.beats=sample.beats;
+        t.volley=t.kind==Crossing && t.beats==2 ? 1 : 0;
         require(t.valid(),"Invalid source data for technique pages");
         recordTechnique(collection.journal,t);
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    const auto heading=damaged.find("techniques-v1 9");
+    const auto heading=damaged.find("techniques-v2 9");
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,15,"techniques-v1 12");
+    damaged.replace(heading,15,"techniques-v2 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

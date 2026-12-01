@@ -32,7 +32,8 @@ inline void check() {
     };
     struct Example { int sector, phase, volley, primaryGroup, echoGroup; };
     for (const Example example : {Example{1,1,2,3,1}, {2,1,2,2,1}, {2,2,2,2,2}, {3,1,2,3,1}, {3,2,2,3,3},
-                                   {4,1,3,3,1}, {4,2,3,3,1}, {5,1,3,3,2}, {5,2,2,4,3}, {5,3,3,4,4}}) {
+                                   {4,1,3,3,1}, {4,2,3,3,1}, {5,1,3,3,2}, {5,2,2,4,3}, {5,3,3,4,4},
+                                   {5,4,3,4,4}, {5,5,3,4,4}, {5,6,3,4,4}, {5,7,3,4,4}, {5,8,3,4,4}}) {
         Game game = encounter(example.sector, example.phase, example.volley, 240.f, 480.f);
         AttackTell tell;
         for (int frame=0; frame<70 && game.bullets.empty(); ++frame) {
@@ -53,7 +54,7 @@ inline void check() {
                 require(alley > 2.f * bank.group.spacing && 2.f * 150.f * std::sin(alley * .5f) > 30.f,
                         "Grouped fire no longer opens a readable passage between spokes");
             }
-            if (example.sector == 5 && example.phase == 3)
+            if (example.sector == 5 && example.phase >= 3)
                 require(bank.angleAt(bank.count / 2) - bank.angleAt(bank.count / 2 - 1) > .6f,
                         "The final counterpoint fan covered its central approach between fast gates");
             for (int ray=0; ray<bank.count; ++ray) {

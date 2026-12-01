@@ -3,6 +3,7 @@
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
 #include "BossHealthChecks.hpp"
+#include "HalfBarChecks.hpp"
 #include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
 #include "HoundTideChecks.hpp"
@@ -27,7 +28,7 @@ namespace {
 using namespace neon;
 constexpr float Tick = 1.0f / 60.0f;
 // Includes all five approaches, radio handoffs and the longer late guardian duels.
-constexpr int CampaignTickLimit = 900 * 60;
+constexpr int CampaignTickLimit = 1500 * 60;
 constexpr std::array<music::Track, FinalSector> RoadThemes{
     music::OldQuarter, music::Viaduct, music::RelayDistrict, music::Tideworks, music::Cathedral
 };
@@ -437,7 +438,7 @@ void checkFinale() {
         game.story = run.story;
         approachBoss(game);
         readBriefing(game);
-        // Break the Sentinel's three phases directly, waiting out each phase transition.
+        // Break every Sentinel bar directly, waiting out each transition.
         Input fire{};
         bool bossDown = false;
         for (int tick = 0; tick < 60 * 60 && !bossDown; ++tick) {
@@ -449,7 +450,7 @@ void checkFinale() {
             game.update(Tick, fire);
             for (const Event& event : game.events) bossDown |= event.kind == EventKind::BossDown;
         }
-        require(bossDown && game.bossPhase == 3, "The Sentinel could not be brought down");
+        require(bossDown && game.bossPhase == bossFor(FinalSector).phases, "The Sentinel could not be brought down");
         require(music::selectedTrack(game) == run.finaleTheme, "Final defeat selected the wrong campaign or practice music");
         require(game.screen == Screen::Playing && game.finale > BossFinale - 2 * Tick && game.enemies.empty() &&
                 game.bullets.empty(), "The Sentinel did not break apart on the field before the result");
@@ -775,11 +776,12 @@ void checkPilotBossDamage() {
         approachBoss(game);
         readBriefing(game);
         // Isolate the weapon and boss health gates. All damage comes from actual shots.
-        game.player.invulnerable = 120.f;
+        constexpr int timeLimit = 60 * bossFor(FinalSector).phases;
+        game.player.invulnerable = float(timeLimit);
         int phases = countEvent(game, EventKind::BossPhase);
         Input input{};
         input.fire = input.focus = true;
-        for (int i = 0; i < 120 * 60 && game.screen == Screen::Playing; ++i) {
+        for (int i = 0; i < timeLimit * 60 && game.screen == Screen::Playing; ++i) {
             if (!game.enemies.empty()) {
                 const float dx = game.enemies.front().pos.x - game.player.pos.x;
                 input.moveX = std::clamp(dx / (Tick * PlayerFocusSpeed), -1.f, 1.f);
@@ -787,8 +789,8 @@ void checkPilotBossDamage() {
             game.update(Tick, input);
             phases += countEvent(game, EventKind::BossPhase);
         }
-        require(phases == 3 && game.screen == Screen::PracticeClear && game.player.bombs == 3,
-                "The pilot's weapon could not clear all three boss phases from starting power");
+        require(phases == bossFor(FinalSector).phases && game.screen == Screen::PracticeClear && game.player.bombs == 3,
+                "The pilot's weapon could not clear every boss bar from starting power");
     }
 }
 
@@ -1241,14 +1243,14 @@ void checkBossTell(Game game) {
         previous = tell.progress;
     }
     require(warningTicks >= 23 && !game.bullets.empty(), "Boss fired without a readable warning or never fired");
-    const bool curtain = game.sector == 4 || (game.sector == FinalSector && phase == 3);
+    const bool curtain = game.sector == 4 || (game.sector == FinalSector && phase >= 3);
     const bool ring = game.sector == 3 || (game.sector == FinalSector && phase == 2);
     const auto pattern = curtain ? AttackPattern::Curtain : ring ? AttackPattern::Ring : AttackPattern::Fan;
     require(locked.pattern == pattern && curtainCues == int(curtain),
             "Boss did not telegraph its district's opening volley or announced a different attack");
     require(game.enemies.front().tell.pattern == AttackPattern::None, "Warning outlived its volley");
     if (curtain) {
-        require(locked.curtainRows == (game.sector == 4 ? phase : 2), "Boss gate advertised the wrong number of rows");
+        require(locked.curtainRows == (game.sector == 4 ? std::min(phase,3) : 2), "Boss gate advertised the wrong number of rows");
         std::size_t shot = 0;
         for (int row = 0; row < locked.curtainRows; ++row) {
             for (float x = 8.0f + row * 10.0f; x < game.fieldWidth; x += 20.0f) {
@@ -1259,15 +1261,14 @@ void checkBossTell(Game game) {
         }
         require(shot == game.bullets.size(), "Unexpected projectile inside the safe opening");
     } else {
-        const bool layered = ((game.sector == 2 || game.sector == 3) && phase == 2) || game.sector == FinalSector;
+        const bool layered = ((game.sector == 2 || game.sector == 3) && phase >= 2) || game.sector == FinalSector;
         require((locked.echo.count > 0) == layered &&
                 int(game.bullets.size()) == locked.count + locked.echo.count, "Volley layers or shape disagreed with its warning");
         int shot = 0;
-        const VolleyRays first{locked.count, locked.kind, locked.angle, locked.spacing, locked.speed};
-        for (const auto& rays : {first, locked.echo}) {
+        for (const auto& rays : {locked.primary(), locked.echo}) {
             for (int i = 0; i < rays.count; ++i) {
                 const auto& bullet = game.bullets[shot++];
-                const float angle = rays.angle + (i - (rays.count - 1) * 0.5f) * rays.spacing;
+                const float angle = rays.angleAt(i);
                 require(bullet.kind == rays.kind &&
                         std::abs(bullet.velocity.x - std::cos(angle) * rays.speed) < 0.01f &&
                         std::abs(bullet.velocity.y - std::sin(angle) * rays.speed) < 0.01f, "Projectile did not follow its telegraphed ray");
@@ -1320,9 +1321,9 @@ Input pilot(const Game& game) {
         const auto& score = winding ? boss.tell.signature : boss.sequence;
         const int beat = winding ? 0 : std::clamp(boss.nextBeat, 0, std::max(0, score.beats - 1));
         if (score.kind >= BossSignature::Interference) {
-            const auto mark = score.refugePoint(beat);
-            targetX = mark.x;
-            targetY = mark.y;
+            // Fly toward the marked altitude. Steer around individual rounds
+            // on the way, returning to the firing line when a lane opens.
+            targetY = score.refugePoint(beat).y;
         } else if (score.kind == BossSignature::Counterflow) {
             targetY = score.gateY(beat);
         }
@@ -1334,10 +1335,11 @@ Input pilot(const Game& game) {
     };
     if (game.bossPhase == 0 && std::abs(targetX - player.x) > 100.f)
         input.focus = std::any_of(game.bullets.begin(), game.bullets.end(), nearby);
-    constexpr std::array leads{.04f,.11f,.23f,.38f,.56f};
+    constexpr std::array leads{.03f,.09f,.17f,.29f,.44f,.57f};
     struct Threat { Vec2 pos; float radius; };
     std::array<std::vector<Threat>, leads.size()> threats;
     for (const auto& b : game.bullets) {
+        if (fighting && game.player.invulnerable > leads.back()) break;
         const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime,b.kind,b.turnRate,b.holdTime,b.turnAspect};
         for (std::size_t i = 0; i < leads.size(); ++i) {
             if (leads[i] <= b.holdTime) continue;
@@ -1355,12 +1357,13 @@ Input pilot(const Game& game) {
         for (int dx = -1; dx <= 1; ++dx) {
             for (int dy = -1; dy <= 1; ++dy) {
                 const float magnitude = std::max(1.0f, std::hypot(float(dx), float(dy)));
-                float cost = focused ? 0.f : 1.7f;
+                float cost = focused ? 0.f : fighting ? .2f : 1.7f;
                 for (std::size_t i = 0; i < leads.size(); ++i) {
                     const float t = leads[i];
                     const float x = std::clamp(player.x + dx / magnitude * steerSpeed * t, 11.0f, game.fieldWidth - 11.0f);
                     const float y = std::clamp(player.y + dy / magnitude * steerSpeed * t, 14.0f, FieldHeight - 15.0f);
-                    cost += std::abs(x - targetX) * .012f + std::abs(y - targetY) * .012f;
+                    const float tracking = fighting ? .020f : .012f;
+                    cost += (std::abs(x-targetX) + std::abs(y-targetY)) * tracking;
                     if (gate) cost += std::max(0.f, std::abs(x - gate->gateX) - gate->gateHalfWidth + 14.f) * .20f;
                     for (const auto& b : threats[i]) {
                         const float gap = std::hypot(x-b.pos.x, y-b.pos.y) - b.radius;
@@ -1555,7 +1558,8 @@ void checkPractice() {
         bool signalAcquired = false;
         int phases = 0, briefings = 0, defeats = 0, midContacts = 0, midDefeats = 0;
         float firstArrival = 0.0f;
-        for (int tick = 0; tick < 260 * 60 && game.screen != Screen::PracticeClear; ++tick) {
+        const int timeLimit = 90 + 60 * bossFor(number).phases;
+        for (int tick = 0; tick < timeLimit * 60 && game.screen != Screen::PracticeClear; ++tick) {
             if (game.screen == Screen::Dialogue) {
                 if (game.midbossActive())
                     require(++midContacts == 1 && briefings == 0, "Practice repeated or misplaced a midboss");
@@ -1671,7 +1675,7 @@ void checkFullClear(float width) {
     std::array<int, FinalSector> midContacts{}, midDefeats{};
     std::array<bool, FinalSector> roadWaves{};
     std::array<std::vector<std::size_t>, FinalSector> roadCounts, bossCounts;
-    std::array<std::vector<std::size_t>, 3> sentinelCounts;
+    std::array<std::vector<std::size_t>, bossFor(FinalSector).phases> sentinelCounts;
     for (int tick = 0; tick < CampaignTickLimit && game.screen != Screen::Victory; ++tick) {
         const auto before = game.player;
         if (game.screen == Screen::Dialogue) {
@@ -1709,7 +1713,7 @@ void checkFullClear(float width) {
         } else if (game.screen == Screen::Playing && game.bossPhase > 0 && game.finale == 0.0f && !game.midbossActive() &&
                    !game.withdrawing && !game.bossIntro.active()) {
             bossCounts[stage].push_back(game.bullets.size());
-            if (game.sector == FinalSector && game.phaseBreak == 0.f)
+            if (game.sector == FinalSector && game.phaseBreak == 0.f && !game.enemies.front().techniqueActive)
                 sentinelCounts.at(game.bossPhase - 1).push_back(game.bullets.size());
         }
         if (game.bossPhase == 0 && !game.midbossActive() && game.screen == Screen::Playing) {
@@ -1781,15 +1785,16 @@ void checkFullClear(float width) {
     for (int i = 0; i < FinalSector; ++i) roadCounts[i] = measureRoadFormation(i + 1, width);
     const auto roads = reportDensity("Roads", roadCounts);
     const auto bosses = reportDensity("Bosses", bossCounts);
-    const auto sentinel = reportDensity("Sentinel combat phases", sentinelCounts);
+    const auto sentinel = reportDensity("Sentinel ordinary barrages", sentinelCounts);
     std::cout << std::endl;
     require(roads[0].median < roads[1].median && roads[1].median < roads[2].median &&
             roads[0].median < roads[3].median && roads[0].median < roads[4].median,
             "The approach waves lost their introductory difficulty ramp");
     require(roads[3].median < bosses.back().median && roads[3].peak < bosses.back().peak,
             "Sentinel fight lost its sustained escalation from the floodgate approach");
-    require(sentinel[1].peak > sentinel[0].peak && sentinel[2].peak > roads[0].peak,
-            "The spiral/curtain phases no longer escalate beyond opening volleys");
+    require(sentinel[2].peak > roads[0].peak && sentinel.back().peak > sentinel[2].peak &&
+            sentinel.back().median > sentinel.front().median,
+            "The late normal barrages no longer escalate beyond the opening volleys");
     if (width == FieldWidth)
         require(bosses.back().median >= 65 && bosses.back().peak >= 155, "Final combat lost its sustained overlapping volleys");
     std::cout << "Cleared in " << game.elapsed << " s with " << game.player.lives
@@ -1939,10 +1944,12 @@ int main() {
         checkEnemyAttackCues();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
+        neon::half_bar_tests::check();
         neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();
         neon::hound_tide_tests::check();
         neon::late_barrage_tests::check();
+        neon::late_barrage_tests::checkRepeatedWarnings();
         neon::midboss_tests::check();
         checkStoryBranches();
         checkSignalRoute(FieldWidth, {});

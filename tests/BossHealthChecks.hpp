@@ -2,6 +2,7 @@
 
 #include "BossHealthBar.hpp"
 #include "DistrictBosses.hpp"
+#include "GuardianScore.hpp"
 #include <algorithm>
 #include <array>
 #include <stdexcept>
@@ -9,13 +10,9 @@
 namespace neon::boss_health_tests {
 
 inline void checkRepertoireAtFullPower() {
-    using enum BossSignature;
     constexpr float tick = 1.f / 60.f;
-    constexpr std::array<std::array<BossSignature, 2>, 3> districtAttacks{{
-        {Interference, Backscatter}, {Spillway, Maelstrom}, {RoseWindow, Palimpsest}
-    }};
     for (int sector = 3; sector <= FinalSector; ++sector) {
-        const auto& attacks = districtAttacks.at(sector - 3);
+        const int bars=bossFor(sector).phases;
         Game game;
         game.setFieldWidth(480.f);
         Input open, district, confirm, fire;
@@ -27,19 +24,20 @@ inline void checkRepertoireAtFullPower() {
         for (const Input& command : {open, district, confirm, Input{}, confirm})
             game.update(tick, command);
         game.player.power = MaxPower;
-        game.player.invulnerable = 90.f;
-        std::array<bool, 2> fired{};
-        for (int frame = 0; frame < 90 * 60 && game.screen == Screen::Playing; ++frame) {
+        const int deadline=40*bars;
+        game.player.invulnerable = float(deadline);
+        std::vector<bool> fired(bars);
+        for (int frame = 0; frame < deadline * 60 && game.screen == Screen::Playing; ++frame) {
             // Give the focused lance a direct line on every shot, even as the guardian drifts.
             if (!game.bossIntro.active() && !game.enemies.empty())
                 game.player.pos = {game.enemies.front().pos.x, 135.f};
             game.update(tick, fire);
             for (const auto& e : game.events) {
                 if (e.kind != EventKind::EnemyShot || e.enemyAttack != EnemyAttack::Signature) continue;
-                for (std::size_t i = 0; i < attacks.size(); ++i) fired[i] |= e.signature == attacks[i];
+                if (e.signature == guardianTechnique(sector,game.bossPhase,0)) fired.at(game.bossPhase-1)=true;
             }
         }
-        if (game.screen != Screen::PracticeClear || !fired[0] || !fired[1])
+        if (game.screen != Screen::PracticeClear || std::find(fired.begin(),fired.end(),false)!=fired.end())
             throw std::runtime_error("Sustained maximum-power fire skipped a late guardian technique");
     }
 }

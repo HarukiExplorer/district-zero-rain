@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "DistrictBosses.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,7 +13,10 @@ namespace neon::late_barrage_tests {
 
 inline constexpr std::array lateTechniques{
     BossSignature::Interference,BossSignature::Backscatter,BossSignature::Spillway,
-    BossSignature::Maelstrom,BossSignature::RoseWindow,BossSignature::Palimpsest
+    BossSignature::Maelstrom,BossSignature::RoseWindow,BossSignature::Palimpsest,
+    BossSignature::Doppler,BossSignature::PhaseKey,BossSignature::Siphon,BossSignature::Breakwater,
+    BossSignature::Quire,BossSignature::Pendulum,BossSignature::Oculus,BossSignature::Rubric,BossSignature::Coda,
+    BossSignature::ScissorDive,BossSignature::ValveWake
 };
 
 inline void require(bool ok,const char* why) {
@@ -70,6 +74,21 @@ inline void checkMotion() {
     require(glyph.hold>=.45f && distance(glyph.origin,glyph.pointAt(glyph.hold))==0.f &&
             distance(glyph.origin,glyph.pointAt(glyph.hold+.10f))>18.f && glyph.velocity.x==0.f,
             "The final vertical stroke moved before its ink dried");
+    for (auto kind : {BossSignature::Seal,BossSignature::RelayEcho,BossSignature::Backscatter,
+                      BossSignature::RoseWindow,BossSignature::Palimpsest}) {
+        plan.kind=kind;
+        plan.phase=3;
+        auto reprise=plan;
+        reprise.phase=8;
+        require(plan.authoredBeats()==reprise.authoredBeats(),"A later reprise grew extra beats");
+        for (int beat=0;beat<plan.authoredBeats();++beat) {
+            require(plan.count(beat)==reprise.count(beat) && plan.delay(beat)==reprise.delay(beat),
+                    "A later reprise lost its authored tempo or shot budget");
+            for (int ray=0;ray<plan.count(beat);++ray)
+                require(distance(plan.path(beat,ray).pointAt(.83f),reprise.path(beat,ray).pointAt(.83f))<.01f,
+                        "A later reprise changed its announced geometry");
+        }
+    }
 }
 
 struct Emission {
@@ -121,17 +140,77 @@ inline void fly(const SignaturePlan& plan) {
     require(distance(goal,pilot)<.01f,"Advertised quiet point is outside the pilot's reachable area");
 }
 
+inline bool threatensLock(const SignaturePlan& plan) {
+    for (int beat=0;beat<plan.beats;++beat) for (int ray=0;ray<plan.count(beat);++ray) {
+        const auto shot=plan.path(beat,ray);
+        const float hit=PlayerHitRadius+(shot.kind==BulletKind::Orb ? 4.2f : 3.5f);
+        for (int tick=0;tick<600;++tick)
+            if (distance(shot.pointAt(tick/120.f),plan.focus)<hit) return true;
+    }
+    return false;
+}
+
+// Follow the marks actually visible in a live encounter. A new warning can
+// turn the pilot back towards the last volley even if both scores pass in
+// isolation. Use real focus input, collision, boss timing and projectile culling.
+inline void checkRepeatedWarnings() {
+    constexpr std::array encounters{std::pair{2,2},std::pair{3,2},std::pair{3,3},std::pair{3,4},
+        std::pair{4,2},std::pair{4,3},std::pair{4,4},std::pair{4,5},std::pair{5,2},std::pair{5,3},
+        std::pair{5,4},std::pair{5,5},std::pair{5,6},std::pair{5,7},std::pair{5,8}};
+    constexpr float dt=1.f/60.f;
+    for(auto [sector,phase]:encounters) for(float width:{320.f,795.f}) for(auto rank:{Difficulty::Easy,Difficulty::Ultimate}) {
+        Game game;
+        game.difficulty=rank;
+        game.startPractice(sector);
+        game.setFieldWidth(width);
+        game.bossPhase=phase;
+        game.player.pos={width*.32f,540.f};
+        game.player.invulnerable=0.f;
+        Enemy boss;
+        boss.kind=EnemyKind::Boss;
+        boss.pos={width*.5f,98.f};
+        boss.radius=41.f;
+        boss.maxHp=bossFor(sector).phaseHp(phase);
+        boss.hp=boss.maxHp/2;
+        boss.techniqueActive=true;
+        boss.shotTimer=1.7f;
+        game.enemies.push_back(boss);
+        Vec2 goal=game.player.pos;
+        int warnings=0, warnedAt=0;
+        for(int frame=0;frame<5100 && warnings<5;++frame) {
+            const auto& enemy=game.enemies.front();
+            if(enemy.tell.pattern==AttackPattern::Signature && frame-warnedAt>=15)
+                goal=enemy.tell.signature.refugePoint(0);
+            if(enemy.sequence.kind!=BossSignature::None) goal=enemy.sequence.refugePoint(enemy.nextBeat);
+            Input input;
+            input.focus=true;
+            input.moveX=(goal.x-game.player.pos.x)/(dt*PlayerFocusSpeed);
+            input.moveY=(goal.y-game.player.pos.y)/(dt*PlayerFocusSpeed);
+            game.update(dt,input);
+            for(const auto& event:game.events) {
+                if(event.kind==EventKind::SignatureWarning) {warnedAt=frame; ++warnings;}
+                if(event.kind==EventKind::CriticalContact || event.kind==EventKind::PlayerHit)
+                    throw std::runtime_error("Previous barrage obstructed next mark in district "+std::to_string(sector)+
+                                             " bar "+std::to_string(phase)+" warning "+std::to_string(warnings));
+            }
+        }
+        require(warnings==5,"Late guardian stopped issuing moves between the marked steps");
+    }
+}
+
 inline void check() {
     checkMotion();
     for (float width : {360.f,795.f,1680.f}) for (auto rank : allDifficulties) {
-        for (Vec2 start : {Vec2{11.f,619.f},Vec2{width*.5f,327.f},Vec2{width-11.f,19.f}}) {
+        for (Vec2 start : {Vec2{11.f,619.f},Vec2{width*.5f,FieldHeight*.5f},Vec2{width-11.f,19.f}}) {
             for (auto kind : lateTechniques) {
                 SignaturePlan plan{};
-                plan.kind=kind; plan.phase=kind>=BossSignature::RoseWindow ? 3 : 2;
+                plan.kind=kind; plan.phase=kind>=BossSignature::Doppler ? 8 : kind>=BossSignature::RoseWindow ? 3 : 2;
                 plan.width=width; plan.height=FieldHeight; plan.focus=start;
                 plan.difficulty=rank; plan.side=start.x<width*.5f ? -1 : 1;
                 plan.beats=plan.authoredBeats();
                 fly(plan);
+                if (kind>=BossSignature::Doppler)
+                    require(threatensLock(plan),"A late guardian allowed the pilot to ignore its warning");
             }
         }
     }
