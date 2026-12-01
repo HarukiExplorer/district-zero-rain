@@ -38,7 +38,7 @@ enum EffectClip : Clip {
     CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
     CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
     RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
-    CrownRupture, CrownCore, ClipCount
+    CrownRupture, CrownCore, SlacklineSnap, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -67,7 +67,7 @@ constexpr std::array<const char*, ClipCount> Files{
     "valve-unlock.wav", "valve-strike.wav",
     "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
     "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
-    "wreck-crown-rupture.wav", "wreck-crown-core.wav"
+    "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -141,7 +141,7 @@ GuardianSound guardianSound(const Event& event) {
     case Perforation:  return {TypeRegister, event.beat == 0 ? FanRack : EnemyNeedle};
     case FareFold:     return {RegisterSeal, event.beat == 0 ? FanWings : BossSalvo};
     case Tightrope:    return {WireTension, event.beat == 0 ? EnemyNeedle : RavenWingbanks};
-    case Slackline:    return {VortexIntake, event.beat == 0 ? CanopyWake : FanWings};
+    case Slackline:    return {VortexIntake, event.beat == 0 ? SlacklineSnap : FanWings};
     case Counterweight:return {GateKnocks, event.beat == 0 ? FanCenter : PressureReversal};
     case ForkProngs:   return {RelayTriplet, event.beat == 0 ? EchoLink1 : EchoLink2};
     case BeatNote:     return {CarrierBeat, event.beat == 0 ? EchoQuery : RelayTransmit};
@@ -478,6 +478,10 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
 #endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
         auto path = directory / Files[i];
+        if (i == SlacklineSnap && !Tsukino::IO::FileSystem::Exists(path)) {
+            impl_->clips[i] = impl_->clips[WireTension];
+            continue;
+        }
         if (i >= music::OldQuarter && i <= music::FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) {
             if (isBossMusic(i)) continue;
             path.replace_extension(".flac");
