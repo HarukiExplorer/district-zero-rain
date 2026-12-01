@@ -1092,7 +1092,8 @@ void Presentation::Impl::crewPortrait(Crew crew,float x,float y,float size,float
 
 void Presentation::Impl::radio(const Game& g) {
     const float t=g.sectorTime;
-    if (g.practice || t>=RadioWindow || !g.enemies.empty() || !g.bullets.empty()) return;
+    if (g.practice || g.arrival>0.f || t>=RadioWindow || !g.enemies.empty() || !g.bullets.empty()) return;
+    const float onAir=t-(g.sector>1?ArrivalDuration:0.f);
     auto brief=districts[std::clamp(g.sector,1,FinalSector)-1];
     if (g.sector==3 && g.story.carriageVoice) {
         brief.first={Crew::Mio,"七両目の録音、ちゃんと届いたよ。"};
@@ -1101,7 +1102,7 @@ void Presentation::Impl::radio(const Game& g) {
         brief.first={Crew::Mio,"潮門の戻り回線、凪に渡すね。"};
         brief.reply={Crew::Nagi,"……二度。聞こえてるよ、榊さん。"};
     }
-    const float alpha=ease(t/.18f)*ease((RadioWindow-t)/.28f);
+    const float alpha=ease(onAir/.18f)*ease((RadioWindow-t)/.28f);
     if (alpha<=0) return;
     const float x=14,w=std::min(452.f,g.fieldWidth-2*x);
     if (w<100) return;
@@ -1123,7 +1124,7 @@ void Presentation::Impl::radio(const Game& g) {
         wrapped(line.words,tx,top+31,w-face-26,tight?14.f:16.f,16.f,a);
     };
     transmission(brief.first,y+29,1);
-    transmission(brief.reply,y+29+row,ease((t-.48f)/.20f));
+    transmission(brief.reply,y+29+row,ease((onAir-.48f)/.20f));
 }
 
 void Presentation::Impl::powerBadge(float x,float y,float size,float flare) {
