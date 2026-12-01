@@ -1506,8 +1506,22 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             // The sluice alternates marked gates with a pressure burst while the player crosses.
             if (n % 2 == 1) {
                 const float surge = bossPhase >= 4 ? (n%4 == 1 ? .16f : -.16f) : 0.f;
-                return radial(AttackPattern::Fan, BulletKind::Orb, bossPhase >= 2 ? 15 : 9,
-                              aim+surge, .14f, bossPhase >= 2 ? 236.f : 199.f, 1.42f, {}, {3, .055f});
+                auto burst = radial(AttackPattern::Fan, BulletKind::Orb, bossPhase >= 2 ? 15 : 9,
+                                    aim+surge, .14f, bossPhase >= 2 ? 236.f : 199.f, 1.42f, {}, {3, .055f});
+                if (bossPhase >= 2) {
+                    // The undertow follows every burst from the second bar: slow needles
+                    // drift down the alleys between the triplets and are still in the
+                    // water when the next gate is called. Each bar adds a strand. On the
+                    // last bar it pulls against the surge without leaving its alley, so
+                    // the open side of every alley changes from one burst to the next.
+                    const int strands = std::min(3, bossPhase - 1);
+                    const int alleys = burst.count / burst.group.size - 1;
+                    const float alley = burst.spacing * burst.group.size;
+                    const float pull = bossPhase >= 5 ? (surge > 0.f ? -.18f : .18f) * alley : 0.f;
+                    burst.echo = {alleys * strands, BulletKind::Needle, aim + surge + pull, alley / strands,
+                                  128.f * tuning.bulletSpeed, {strands, burst.group.spacing}};
+                }
+                return burst;
             }
             const float halfGap = std::min((bossPhase >= 2 ? 69.f : 85.f) * tuning.gateWidth, fieldWidth * 0.35f);
             const float offset = n == 0 ? 0.f : (n % 4 == 0 ? -112.f : 112.f);

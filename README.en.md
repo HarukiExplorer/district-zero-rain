@@ -62,6 +62,7 @@ Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe
 
 - **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
 - On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.
+- **Tomoe**'s ordinary pattern alternates a fast wall with one open gate and a pressure burst of triplets. From her second bar, slow needles drift down the alleys between the triplets: the undertow. Each bar adds a strand, and on the fifth they pull to one side of every alley, switching sides with each burst. Check where the last needles are before you cross to the next gate.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch stays open. Her printing attack lays down dormant type, then lights and releases it in rows. Watch the columns as you clear the horizontal lines. The last stroke runs vertically.
 
 ![Nagi lining up a shot on the glowing valve on Tomoe's right-hand side of the screen](media/Tideworks-Valve.jpg)
