@@ -8,7 +8,7 @@
 
 ![雨に濡れたコックピットから街を見渡す、赤いジャケットのパイロット](media/DistrictZeroRain-PV.jpg)
 
-[全5面の実機PV「最後の署名」（Ultimate・60秒・1080p・60fps／MP4）](media/DistrictZeroRain-Ultimate-60s.mp4) · [中枢聖堂「最後の署名」30秒版（1440p・60fps／MP4）](media/DistrictZeroRain-PV.mp4)
+[堤防駅から全5面を飛ぶ実機PV「最後の署名」（Ultimate・60秒・1080p・60fps／MP4）](media/DistrictZeroRain-Ultimate-60s.mp4) · [中枢聖堂「最後の署名」30秒版（1440p・60fps／MP4）](media/DistrictZeroRain-PV.mp4)
 
 ## 物語
 
