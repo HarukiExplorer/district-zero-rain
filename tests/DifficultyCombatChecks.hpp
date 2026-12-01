@@ -35,7 +35,7 @@ inline Game encounter(Difficulty difficulty, EnemyKind kind, int sector, int pha
 }
 
 struct RoadTraffic {
-    int total{}, wardens{};
+    int total{}, wardens{}, afterInterception{}, peakVisible{};
 };
 
 inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
@@ -54,32 +54,47 @@ inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
         }
         game.update(tick, input);
         if (game.screen == Screen::Dialogue && !game.midbossActive()) return traffic;
-        int wardensInFlight = 0;
+        int wardensInFlight = 0, visible = 0;
         for (const Enemy& enemy : game.enemies) {
             if (enemy.kind == EnemyKind::Midboss || enemy.kind == EnemyKind::Boss) continue;
-            if (enemy.age == tick) ++traffic.total;
+            if (enemy.age == tick) {
+                ++traffic.total;
+                if (game.midbossCleared()) ++traffic.afterInterception;
+            }
+            if (enemy.pos.y >= 0.f && enemy.pos.y <= FieldHeight && !enemy.retreat) ++visible;
             if (enemy.kind != EnemyKind::Warden) continue;
             ++wardensInFlight;
             require(enemy.maxHp == 24 + 4*sector && enemy.radius == 23.f, "Warden lost its armored hull");
-            if (enemy.age == tick) ++traffic.wardens;
+            if (enemy.age == tick) {
+                require((traffic.wardens == 0 && !game.midbossCleared() && enemy.origin.x < game.fieldWidth / 2.f) ||
+                        (traffic.wardens == 1 && game.midbossCleared() && enemy.origin.x > game.fieldWidth / 2.f),
+                        "Armored patrols should bracket the interception and enter from opposite sides");
+                ++traffic.wardens;
+            }
         }
+        traffic.peakVisible = std::max(traffic.peakVisible, visible);
         require(wardensInFlight <= 1, "One district dispatched overlapping Warden patrols");
     }
     throw std::runtime_error("Road formations did not lead to the district guardian");
 }
 
 inline void check() {
-    constexpr std::array normalRoadCounts{22, 33, 38, 17, 32};
+    constexpr std::array normalRoadCounts{26, 38, 40, 22, 35};
     for (int sector = 1; sector <= FinalSector; ++sector) {
         int previous = 0;
         for (Difficulty difficulty : allDifficulties) {
             const auto traffic = roadTraffic(sector, difficulty);
             const int current = traffic.total;
-            require(current > previous && current <= 76, "District enemy population did not follow the five ranks");
+            require(current > previous && current <= 128, "District enemy population did not follow the five ranks");
+            require(traffic.afterInterception > 0 && traffic.afterInterception < current,
+                    "The interception removed one half of the road");
             require(traffic.wardens == (difficulty == Difficulty::Ultimate ? 2 : 0),
                     "Exclusive Warden patrol did not respect the district or difficulty");
             if (difficulty == Difficulty::Normal)
                 require(current == normalRoadCounts[sector - 1], "Authored Normal road population changed");
+            if (difficulty == Difficulty::Ultimate)
+                require(current >= 75 && current >= 2 * normalRoadCounts[sector - 1] && traffic.peakVisible >= 15,
+                        "Ultimate lost its sustained multi-wing approach");
             previous = current;
         }
     }

@@ -831,7 +831,9 @@ void Game::advance(float dt, const Input& input) {
             beginBossDialogue();
             return;
         }
-        if (sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f) spawnFormation();
+        // Let the last wave enter the field before the interception orders everyone offscreen.
+        const bool roadOpen = midbossCleared() || sectorTime < MidbossTime - .8f;
+        if (roadOpen && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f) spawnFormation();
     }
 
     phaseBreak = std::max(0.0f, phaseBreak - dt);
@@ -997,6 +999,11 @@ void Game::spawnFormation() {
     const int wave = formation_++;
     const auto waveStart = enemies.size();
     const int side = wave % 2 == 0 ? 1 : -1;
+    constexpr std::array districtBeats{3.f, 2.8f, 2.55f, 3.15f, 2.9f};
+    constexpr std::array rankCadence{1.14f, 1.f, .92f, .80f, .69f};
+    const float interval = districtBeats[sector - 1] * rankCadence[difficultyIndex(difficulty)];
+    const float scheduled = nextFormation_;
+    nextFormation_ += interval;
     // Formation slots are authored on a 480-unit grid and distributed across the arena.
     auto spawn = [&](EnemyKind kind, float slotX, float y, int index) {
         auto& enemy = enemies.emplace_back(makeEnemy(kind, {fieldWidth * (slotX / 480.0f), y}, wave + index, sector, difficulty));
@@ -1016,7 +1023,6 @@ void Game::spawnFormation() {
         case 2: wedge(175.0f, 4); break;
         case 3: spawn(EnemyKind::Relay, 275.0f, -27.0f, 0); break;
         }
-        nextFormation_ += 3.0f;
     } else if (sector == 2) {
         // Flanking wings approach from alternate sides, followed by a relay under escort.
         switch (wave % 3) {
@@ -1036,7 +1042,6 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Scout, 335.0f, -52.0f, 2);
             break;
         }
-        nextFormation_ += 2.8f;
     } else if (sector == 3) {
         // Paired relay crossfire and wide lancer screens leave different lanes open each wave.
         switch (wave % 4) {
@@ -1054,7 +1059,6 @@ void Game::spawnFormation() {
             wedge(240.0f - 85.0f * side, 4);
             break;
         }
-        nextFormation_ += 2.55f;
     } else if (sector == 4) {
         // A switching relay closes the floodgate. Learn its single clear lane
         // before crossing the flanking guns and the cathedral's double gates.
@@ -1076,7 +1080,6 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Lancer, 357.0f, -46.0f, 4);
             break;
         }
-        nextFormation_ += 3.15f;
     } else {
         // Cathedral escorts rotate in shifts: a relay holds one side while
         // the next formation leaves a lane through the other half of the nave.
@@ -1091,24 +1094,41 @@ void Game::spawnFormation() {
             break;
         case 2: wedge(240.0f, 7); break;
         }
-        nextFormation_ += 2.9f;
     }
 
-    const int reinforcementRank = static_cast<int>(difficulty) - static_cast<int>(Difficulty::Normal);
-    if (reinforcementRank < 0) {
-        // Keep the leader and the district's switching relays. An unescorted wave still flies.
+    if (difficulty == Difficulty::Easy) {
         if (enemies.size() > waveStart + 1) enemies.pop_back();
-    } else {
-        const int escorts = (reinforcementRank + wave % 2) / 2;
-        const bool dispatchWarden = difficulty == Difficulty::Ultimate && wave % 4 == 1 &&
-            std::none_of(enemies.begin(), enemies.end(), [](const Enemy& enemy) { return enemy.kind == EnemyKind::Warden; });
-        const int leadFlank = dispatchWarden ? (wave / 4 % 2 == 0 ? -1 : 1) : side;
-        for (int i = 0; i < escorts; ++i) {
-            // A delayed pair enters from opposing flanks, behind the original formation.
-            const int flank = i == 0 ? leadFlank : -leadFlank;
-            const auto kind = dispatchWarden && i == 0 ? EnemyKind::Warden : EnemyKind::Scout;
-            spawn(kind, 240.f + flank * 164.f, -164.f - 64.f * i, 8 + i);
-        }
+        return;
+    }
+
+    int escorts;
+    switch (difficulty) {
+    case Difficulty::Normal:
+        // Give sparse patrols an escort, after the district's opening formation.
+        escorts = wave > 0 && enemies.size() - waveStart <= 3 ? (sector == 4 ? 2 : 1) : 0;
+        break;
+    case Difficulty::Hard:   escorts = 1 + wave % 2; break;
+    case Difficulty::Savage: escorts = 2 + wave % 2; break;
+    case Difficulty::Ultimate: escorts = 4 + wave % 2 + (midbossCleared() ? 1 : 0); break;
+    default: return;
+    }
+
+    // The first patrol comes from the left. The first wave due after the
+    // post-interception marker brings its counterpart from the right.
+    constexpr float secondPatrolTime = MidbossTime + 3.f;
+    const bool secondPatrol = scheduled >= secondPatrolTime && scheduled - interval < secondPatrolTime;
+    const bool warden = difficulty == Difficulty::Ultimate && (wave == 1 || secondPatrol);
+    const int leadFlank = warden ? (wave == 1 ? -1 : 1) : side;
+    for (int i = 0; i < escorts; ++i) {
+        // Pairs enter from the shoulders in sequence, moving inward on each row.
+        const int row = i / 2;
+        const int flank = i % 2 == 0 ? leadFlank : -leadFlank;
+        const float slot = 240.f + flank * (178.f - 43.f * row);
+        const float height = -83.f - 42.f * row - 24.f * (i % 2);
+        EnemyKind kind = EnemyKind::Scout;
+        if (i == 0 && warden) kind = EnemyKind::Warden;
+        if (i == 2 && (wave + sector) % 2 == 0) kind = EnemyKind::Lancer;
+        spawn(kind, slot, height, 8 + i);
     }
 }
 
