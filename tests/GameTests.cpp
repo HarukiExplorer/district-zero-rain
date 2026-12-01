@@ -1359,7 +1359,7 @@ void checkBossTell(Game game) {
 
 // A player that reads the same ships and projectiles the renderer sees. It selects among
 // nine keyboard directions and can switch to cruise speed to reach a warned opening.
-Input pilot(const Game& game) {
+Input pilot(const Game& game, bool skirtSignal=false) {
     Input input{};
     input.fire = input.focus = true;
     float targetX = game.fieldWidth / 2.0f;
@@ -1453,6 +1453,10 @@ Input pilot(const Game& game) {
                     const float y = std::clamp(player.y + dy / magnitude * steerSpeed * t, 14.0f, FieldHeight - 15.0f);
                     const float tracking = fighting ? .020f : .012f;
                     cost += (std::abs(x-targetX) + std::abs(y-targetY)) * tracking;
+                    if (skirtSignal) {
+                        const float separation=std::hypot(x-game.signal.pos.x,y-game.signal.pos.y);
+                        cost+=.30f*std::max(0.f,game.signal.radius+16.f-separation);
+                    }
                     if (gate) cost += std::max(0.f, std::abs(x - gate->gateX) - gate->gateHalfWidth + 14.f) * .20f;
                     for (const auto& b : threats[i]) {
                         const float gap = std::hypot(x-b.pos.x, y-b.pos.y) - b.radius;
@@ -1478,11 +1482,11 @@ Input pilot(const Game& game) {
 }
 
 Input flyStoryRoute(const Game& game, StoryState route) {
-    auto input = pilot(game);
     const auto& signal = game.signal;
-    if (game.midbossActive()) return input;
-    if (signal.kind == SignalKind::None || signal.confirmed > 0 || signal.expired > 0) return input;
     const bool collect = signal.kind == SignalKind::Carriage ? route.carriageVoice : route.gateLink;
+    const bool receiving = !game.midbossActive() && signal.kind != SignalKind::None && signal.confirmed==0.f && signal.expired==0.f;
+    auto input = pilot(game, receiving && !collect);
+    if (!receiving) return input;
     const float dx = signal.pos.x - game.player.pos.x, dy = signal.pos.y - game.player.pos.y;
     const float distance = std::hypot(dx, dy);
     if (!collect) {
