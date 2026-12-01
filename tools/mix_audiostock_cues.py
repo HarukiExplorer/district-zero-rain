@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import wave
+from guardian_wreck_mix import render_wrecks
 
 
 RATE = 48000
@@ -276,8 +277,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory(dir=output_dir, prefix=".cue-mix-") as staging:
         for cue in cues:
             render(args.ffmpeg, cue, original_dir, stock_dir, Path(staging) / f"{cue.name}.wav")
-        for cue in cues:
-            name = f"{cue.name}.wav"
+        names = [f"{cue.name}.wav" for cue in cues]
+        if not args.cue:
+            names.extend(render_wrecks(args.ffmpeg, Path(staging), Path(staging)))
+        for name in names:
             (Path(staging) / name).replace(output_dir / name)
             print(output_dir / name)
 
