@@ -202,11 +202,22 @@ struct Presentation::Impl {
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, BlockadeWarden, YardPavement, ArtCount };
+        MidbossAirframes, BlockadeWarden, YardPavement,
+        CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
+        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ArtCount };
     static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
+    struct DistrictScenery { Art floor, horizon; const char* floorFile; const char* horizonFile; };
+    static constexpr std::array<DistrictScenery,FinalSector> scenery{{
+        {CrossingFloor, QuarterHorizon, "arena-crossing", "horizon-old-quarter"},
+        {ViaductFloor, ViaductHorizon, "arena-viaduct", "horizon-viaduct"},
+        {RelayFloor, RelayHorizon, "arena-relay", "horizon-spire-network"},
+        {SluiceFloor, SluiceHorizon, "arena-sluice", "horizon-tideworks"},
+        {NaveFloor, CathedralHorizon, "arena-nave", "horizon-cathedral"}
+    }};
     static constexpr std::array<Art,FinalSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot};
     static constexpr std::array<Art,FinalSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5};
     std::array<Image, ArtCount> artImages{};
+    std::array<bool,FinalSector> sceneryRequested{};
     std::array<bool,BlockadeWarden-KohakuPortrait+1> artRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
@@ -343,7 +354,6 @@ struct Presentation::Impl {
                 Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
             if (facadeDepthPipeline && facadePipeline) {
                 facadeConstants=resources->CreateUserConstantBuffer(sizeof(float)*StreetConstants);
-                for (int i=0;i<FinalSector;++i) facades[i]=resources->CreateMesh(districtArchitecture(i+1));
             }
         }
         const auto airVS=shader("InterceptorFlight.vs.sc"),airPS=shader("InterceptorFlight.ps.sc");
@@ -2615,6 +2625,17 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     constexpr std::array<float,FinalSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f};
     constexpr std::array<float,FinalSector> lightPalette{1,2,3,2,4};
     const int district=std::clamp(g.sector,1,FinalSector)-1;
+    const auto& location=scenery[district];
+    if (!sceneryRequested[district]) {
+        const auto root=Tsukino::IO::FileSystem::GetAssetRootPath();
+        loadArtwork(location.floor,location.floorFile,root);
+        loadArtwork(location.horizon,location.horizonFile,root);
+        if (facadeConstants.IsValid()) facades[district]=resources->CreateMesh(districtArchitecture(district+1));
+        sceneryRequested[district]=true;
+    }
+    const auto floor=artImages[location.floor].texture;
+    const auto sky=artImages[location.horizon].texture.IsValid()
+        ? artImages[location.horizon].texture : artImages[DistantSkyline].texture;
     const float transit=(g.sceneryTime()+cinematicRainTime)*scrollSpeed[district]
         +.10f*(1.f-std::exp(-2.f*g.sectorTime));
     std::array<float,RainConstants> values{
@@ -2653,7 +2674,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         values[32]=static_cast<float>(g.sector);
         values[33]=yardTravelPhase(yardCameraTravel(g.sectorTime)+g.bossIntro.flightDistance());
         values[18]+=values[33]; // Mesh and pavement share the camera's position within the repeating street.
-        values[34]=artImages[DistantSkyline].texture.IsValid()?1.f:0.f;
+        values[34]=sky.IsValid()?1.f:0.f;
         values[35]=bounds.width/bounds.height;
     }
     resources->UpdateUserConstantBuffer(rainConstants,values.data(),sizeof(values));
@@ -2661,10 +2682,9 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     auto& material=queue.AllocMaterial();
     material.SetPipeline(rainPipeline.get());
     material.SetTexture(img.texture);
-    if (artImages[YardPavement].texture.IsValid())
-        material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::MetallicRoughness,artImages[YardPavement].texture);
+    material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::MetallicRoughness,floor.IsValid()?floor:img.texture);
     material.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
-                        artImages[DistantSkyline].texture.IsValid()?artImages[DistantSkyline].texture:img.texture);
+                        sky.IsValid()?sky:img.texture);
     material.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
     Tsukino::Renderer::DrawCommand cmd{};
     cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
