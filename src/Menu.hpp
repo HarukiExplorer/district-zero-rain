@@ -8,7 +8,8 @@ enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5,
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
-    DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate
+    DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
+    PracticeApproach, PracticeGuardian
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -64,6 +65,8 @@ inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
 inline constexpr MenuButton ResultReturnButton{68, 657, 182, 40};
 inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
+inline constexpr MenuButton ApproachButton{74, 531, 216, 45};
+inline constexpr MenuButton GuardianButton{302, 531, 227, 45};
 inline constexpr MenuButton MusicDownButton{622, 473, 45, 32};
 inline constexpr MenuButton MusicUpButton{731, 473, 45, 32};
 inline constexpr MenuButton EffectsDownButton{622, 511, 45, 32};
@@ -170,6 +173,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (pilotBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PracticeSelect:
+        if (ApproachButton.contains(x, y)) return MenuCommand::PracticeApproach;
+        if (GuardianButton.contains(x, y)) return MenuCommand::PracticeGuardian;
         for (int sector = 1; sector <= FinalSector; ++sector) {
             if (practiceRow(sector).contains(x, y))
                 return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Practice1) + sector - 1);

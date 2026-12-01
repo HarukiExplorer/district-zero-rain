@@ -93,14 +93,7 @@ int bulletInk(BulletKind kind) {
     return kind==BulletKind::Orb ? Pink : kind==BulletKind::Diamond ? Gold : 0xeaa3ff;
 }
 int signatureInk(BossSignature kind) {
-    switch(kind) {
-    case BossSignature::Crossing:    return 0xff9257;
-    case BossSignature::WingDive:    return 0xffcb76;
-    case BossSignature::RelayEcho:   return 0xd0a4ff;
-    case BossSignature::Counterflow: return 0xffb571;
-    case BossSignature::Seal:        return 0xff79b2;
-    default:                        return Paper;
-    }
+    return kind==BossSignature::None ? Paper : art::projectileInk(BulletKind::Orb,kind);
 }
 std::string digits(int value, int width = 0) {
     std::string text = std::to_string(std::max(0,value));
@@ -127,7 +120,14 @@ std::unique_ptr<DynamicFontAtlas> systemFont(RenderResources& resources, const c
     return {};
 }
 
-struct FlightEffect { EventKind type; Vec2 position; float age, duration; unsigned seed; };
+struct FlightEffect {
+    EventKind type;
+    Vec2 position;
+    float age, duration;
+    unsigned seed;
+    int value;
+    std::uint32_t relayId;
+};
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
 struct Transmission { Crew crew; std::string_view words; };
@@ -210,6 +210,7 @@ struct Presentation::Impl {
     PilotPreview pilotPreview;
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     float powerFlash{};
+    float linkFlash{};
     float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{};
     Vec2 lastFlyPosition{}, exhaustDrift{};
     unsigned seed{};
@@ -482,6 +483,9 @@ struct Presentation::Impl {
     void radio(const Game& game);
     void powerBadge(float x,float y,float size,float flare);
     void powerGauge(float x,float y,float width,float height,int level);
+    void linkGauge(const SignalLink& link,float x,float baseline,float width,bool compact);
+    void sealMark(float x,float y,float radius,bool whole,int ink,float alpha=1.f);
+    void enemyBullets(const Game& game);
     void cockpitSurround(const FlightLayout& view,float width,float height,float opacity,bool maskField);
     void flightHud(const Game& game,const FlightLayout& view,int best,float instruments);
     void field(const Game& game,int best,float instruments=1.f);
@@ -570,7 +574,7 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
     insignia(firstRow.x,44,26,selected.accent);
     std::string mission="本編";
     if(g.practice) {
-        mission="ステージ練習  /  ";
+        mission=g.practiceBossOnly?"ボス練習  /  ":"ステージ練習  /  ";
         mission+=districts[std::clamp(g.practiceSector,1,FinalSector)-1].name;
     }
     text(mission,firstRow.x+39,65,18,Ice);
@@ -666,7 +670,7 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     rect(margin,72,width-2*margin,1,Ice,.31f);
     text("パイロット選択",margin,58,compact?30.f:37.f,Paper,Type::Display);
     const auto& district=districts[g.practice?std::clamp(g.practiceSector,1,FinalSector)-1:0];
-    std::string mission=g.practice?"ステージ練習  /  ":"本編  /  ";
+    std::string mission=g.practice?(g.practiceBossOnly?"ボス練習  /  ":"ステージ練習  /  "):"本編  /  ";
     mission+=district.name;
     text(mission,width-margin,55,compact?16.f:20.f,Ice,Type::Japanese,1);
 
@@ -759,7 +763,18 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         code("SECTOR  "+digits(preview,2),x,y+h+31,16,district.accent);
         text(district.name,x,y+h+79,41,Paper,Type::Display);
     }
-    text("↑ ↓  選択      Enter / A  決定",74,561,17,Ice);
+    const auto startOption=[&](const MenuButton& button,MenuCommand command,bool selected,
+                               const char* direction,const char* label) {
+        const bool hot=hover==command;
+        rect(button.x,button.y,button.width,button.height,selected?0x19333b:Ink,.93f);
+        stroke(button.x,button.y,button.width,button.height,selected?Teal:Ice,hot||selected?.85f:.32f);
+        if(selected) rect(button.x,button.y+button.height-3,button.width,3,Teal);
+        code(direction,button.x+16,button.y+28,15,selected?Teal:Muted);
+        text(label,button.x+49,button.y+30,21,selected?Paper:Ice);
+    };
+    startOption(ApproachButton,MenuCommand::PracticeApproach,!g.practiceBossOnly,"<","道中から");
+    startOption(GuardianButton,MenuCommand::PracticeGuardian,g.practiceBossOnly,">","ボス直行");
+    text("↑ ↓  地区     ← →  開始地点     Enter / A  決定",74,677,16,Ice);
     const auto& back=PracticeBackButton;
     rect(back.x,back.y,back.width,back.height,Ink,.82f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.8f:.35f);
@@ -783,10 +798,14 @@ void Presentation::Impl::practiceResult(const Game& g) {
     rect(74,278,451,1,Ice,.42f);
     code("SCORE",75,324,16,accent);
     code(digits(g.player.score,8),71,390,68,Paper);
-    code("GRAZE",75,445,18,Ice);
-    code(digits(g.player.grazes),326,445,25,Paper,1);
-    code("MAX CHAIN",75,491,18,Ice);
-    code(digits(g.player.bestGrazeChain),326,491,25,Paper,1);
+    code("GRAZE",75,445,15,Ice);
+    code(digits(g.player.grazes),259,445,23,Paper,1);
+    code("MAX CHAIN",300,445,15,Ice);
+    code(digits(g.player.bestGrazeChain),525,445,23,Paper,1);
+    code("BEST LINK",75,490,15,ArcBlue);
+    code(digits(g.player.link.best),259,490,23,Paper,1);
+    text("弾幕解読",300,490,15,ArcBlue);
+    code(digits(g.phaseSeal.taken)+" / "+digits(g.phaseSeal.attempted),525,490,23,Paper,1);
     const auto& retry=RetryButton;
     rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x234149:Navy,.96f);
     stroke(retry.x,retry.y,retry.width,retry.height,accent,.82f);
@@ -1009,6 +1028,48 @@ void Presentation::Impl::powerGauge(float x,float y,float width,float height,int
     }
 }
 
+void Presentation::Impl::linkGauge(const SignalLink& link,float x,float baseline,float width,bool compact) {
+    const int ink=link.bridged?Gold:ArcBlue;
+    const auto cut=std::find_if(effects.rbegin(),effects.rend(),[](const FlightEffect& e) {
+        return e.type==EventKind::RelayCut;
+    });
+    const bool receipt=cut!=effects.rend();
+    code(compact || (receipt && width<184.f)?"LINK":"SIGNAL LINK",x,baseline,compact?12.f:14.f,link.count?ink:Muted);
+    const float countX=compact && receipt?x+44.f:x+width;
+    code(digits(link.count,2),countX,baseline,compact?15.f:22.f,link.count?Paper:Muted,1);
+    if(receipt) {
+        const float opacity=ease((cut->duration-cut->age)/.19f);
+        text("CUT "+digits(cut->value),x+width-(compact?0.f:33.f),baseline,
+             compact?9.f:11.f,art::relayTrim(cut->relayId),Type::Mono,1.f,opacity);
+    }
+    const float y=baseline+(compact?4.f:8.f);
+    rect(x,y,width,2,Ice,.17f);
+    if(link.count==0) return;
+    const float fraction=std::clamp(link.remaining/(SignalLink::Window+SignalLink::Bridge),0.f,1.f);
+    const float fill=width*fraction;
+    rect(x,y,fill,2,ink,.90f);
+    rect(x+std::max(0.f,fill-2.f),y-1.f,std::min(fill,2.f),4,Paper);
+    // A fresh kill fills the long rail. The remaining notch is the extra time one graze can lend.
+    const float mark=width*SignalLink::Window/(SignalLink::Window+SignalLink::Bridge);
+    rect(x+mark,y-1,1,4,Ice,.6f);
+    if(linkFlash>0.f) rect(x,y,fill,2,Paper,linkFlash/.24f);
+}
+
+void Presentation::Impl::sealMark(float x,float y,float radius,bool whole,int ink,float alpha) {
+    const float r=radius;
+    if(whole) {
+        for(int side:{-1,1}) {
+            line(x,y-r,x+side*r,y,1.3f,ink,alpha);
+            line(x+side*r,y,x,y+r,1.3f,ink,alpha);
+        }
+        shape(art::Gem,x,y,4,5,Paper,alpha);
+    } else {
+        line(x-r,y,x-1,y-r+1,1.3f,Muted,alpha);
+        line(x+1,y+r-1,x+r,y,1.3f,Muted,alpha);
+        line(x-r*.65f,y+r*.65f,x+r*.65f,y-r*.65f,1.2f,Muted,alpha);
+    }
+}
+
 void Presentation::Impl::cockpitSurround(const FlightLayout& view,float screenW,float screenH,
                                          float opacity,bool maskField) {
     if (opacity<=0.f) return;
@@ -1072,7 +1133,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code(digits(p.bombs),211,44,17,p.deathbombTime>0?Gold:Paper);
         code("POWER",246,19,13,PowerGreen);
         code(digits(p.power)+"/"+digits(MaxPower),332,19,14,Paper,1);
-        powerGauge(247,31,84,7,p.power);
+        powerGauge(247,23,84,3,p.power);
+        linkGauge(p.link,246,42,86,true);
         code("GRAZE",352,18,12,Ice);
         code(digits(p.grazes),473,20,18,Paper,1);
         code("CHAIN",352,41,12,Muted);
@@ -1158,11 +1220,12 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     code(digits(p.power)+" / "+digits(MaxPower),end,339,23,Paper,1);
     powerGauge(right,356,w,6,p.power);
     rect(right,393,w,1,Ice,.31f);
-    code("GRAZE",right,432,15,Teal);
-    code(digits(p.grazes,4),end,435,27,Paper,1);
-    code("CHAIN",right,474,13,Muted);
-    code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,475,19,p.grazeChain?Gold:Ice,1);
-    if(p.chainTime>0) rect(right,491,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,Gold,.85f);
+    code("GRAZE",right,420,15,Teal);
+    code(digits(p.grazes,4),end,423,24,Paper,1);
+    code("CHAIN",right,450,13,Muted);
+    code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,451,18,p.grazeChain?Gold:Ice,1);
+    if(p.chainTime>0) rect(right,460,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,Gold,.85f);
+    linkGauge(p.link,right,494,w,false);
     const auto warden=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e) {
         return e.kind==EnemyKind::Warden && !e.retreat && e.pos.y>8.f;
     });
@@ -1182,7 +1245,7 @@ void Presentation::Impl::event(const Event& e) {
     switch(e.kind) {
     case EventKind::Start:
     case EventKind::SectorChange:
-        effects.clear(); powerFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
+        effects.clear(); powerFlash=linkFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::EnemyShot:
@@ -1193,6 +1256,13 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::Destroy: duration=.41f; break;
     case EventKind::Graze: duration=.28f; break;
     case EventKind::GrazeTier: duration=.32f; break;
+    case EventKind::LinkStep:
+        if(e.value==3 || e.value==6 || e.value==9) linkFlash=.24f;
+        return;
+    case EventKind::LinkBridge: duration=.22f; break;
+    case EventKind::RelayCut: duration=1.06f; break;
+    case EventKind::RelaySpark: duration=.30f; break;
+    case EventKind::PhaseDecoded: duration=1.42f; break;
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
     case EventKind::PowerMaxBonus: duration=.22f; break;
     case EventKind::Bomb: kick(.20f,2.8f); return;
@@ -1204,7 +1274,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); break;
     default: return;
     }
-    effects.push_back({e.kind,e.pos,0,duration,++seed});
+    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId});
 }
 
 void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity) {
@@ -1382,6 +1452,18 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
     }
     fitArt(portrait,fallback,x+1.7f,y+3.5f,span,span,.47f,bank,1,Ink);
     fitArt(portrait,fallback,x,y,span,span,1,bank);
+    if(relay) {
+        // Match the single cyan bar or the twin amber chevrons printed on this transmitter's salvo.
+        const int trim=art::relayTrim(e.relayId);
+        const bool twin=art::twinBand(e.relayId);
+        for(int side:{-1,1}) {
+            const float mast=x+side*25.f;
+            shape(art::Needle,mast,y+1.f,16.f,12.f,Ink,.88f);
+            if(twin) {
+                for(int rib:{-1,1}) shape(art::Chev,mast,y+rib*2.7f,12.f,6.f,trim);
+            } else rect(mast-6.5f,y-.6f,13.f,2.7f,trim);
+        }
+    }
     if(e.flash>0) {
         const float f=std::clamp(e.flash/.07f,0.f,1.f);
         shape(art::Halo,x,y,span*.83f,span*.72f,0xffd7bd,.70f*f);
@@ -1707,7 +1789,7 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
     const float x=e.pos.x,y=e.pos.y;
     const bool boss=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
     const bool warden=e.kind==EnemyKind::Warden;
-    const int pigment=bulletInk(tell.kind);
+    const int pigment=e.relayId?art::relayBody(e.relayId):bulletInk(tell.kind);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
         const float strength=.46f+.51f*ease(u);
@@ -1741,10 +1823,11 @@ void Presentation::Impl::warning(const Enemy& e,float width) {
         const auto rays=[&](const VolleyRays& bank,float inner) {
             const float near=inner+3*(1-u);
             const float far=inner+5+(boss?.12f*bank.speed:warden?19.f:9.f)*u;
+            const int tint=e.relayId?pigment:bulletInk(bank.kind);
             for(int ray=0;ray<bank.count;++ray) {
                 const float a=bank.angleAt(ray);
                 const float dx=std::cos(a),dy=std::sin(a);
-                line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,bulletInk(bank.kind),glow);
+                line(x+dx*near,y+dy*near,x+dx*far,y+dy*far,1.2f,tint,glow);
             }
         };
         rays(tell.primary(),boss?43.f:warden?25.f:13.f);
@@ -2136,6 +2219,38 @@ void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
     }
 }
 
+void Presentation::Impl::enemyBullets(const Game& game) {
+    // Draw all soft wakes first. A later round's wake must never paint over the
+    // sharp shell of a crossing round, particularly when it crosses the cockpit.
+    for(const auto& b:game.bullets) {
+        const bool orb=b.kind==BulletKind::Orb;
+        const int ink=b.relayId?art::relayBody(b.relayId):art::projectileInk(b.kind,b.signature);
+        const float r=b.radius, x=b.pos.x, y=b.pos.y;
+        const float px=x-game.player.pos.x, py=y-game.player.pos.y;
+        const float room=.46f+.54f*ease((px*px+py*py-400.f)/6000.f);
+        if(!orb || b.signature==BossSignature::Counterflow) {
+            const float vx=b.velocity.x,vy=b.velocity.y;
+            const float speed=std::hypot(vx,vy);
+            if(speed<=.001f) continue;
+            const float angle=std::atan2(vy,vx)-Pi*.5f;
+            const float tail=std::clamp(speed/33.f,5.f,51.f);
+            shape(art::Trail,x-vx/speed*tail*.49f,y-vy/speed*tail*.49f,
+                  r*1.65f,tail+2.f,ink,.46f*room,angle);
+            if(b.signature==BossSignature::WingDive)
+                shape(art::Chev,x-vx/speed*r*1.5f,y-vy/speed*r*1.5f,r*3.2f,r*2.2f,ink,.76f*room,angle);
+        } else if(b.signature==BossSignature::RelayEcho) {
+            shape(art::Rim,x,y,r*4.05f,r*4.05f,ink,.62f*room);
+        }
+    }
+    for(const auto& b:game.bullets) {
+        const bool orb=b.kind==BulletKind::Orb, gem=b.kind==BulletKind::Diamond;
+        const float angle=orb?0.f:std::atan2(b.velocity.y,b.velocity.x)-Pi*.5f;
+        const float w=b.radius*(orb?3.35f:gem?3.65f:2.94f);
+        const float h=b.radius*(orb?3.35f:gem?4.25f:4.45f);
+        shape(art::projectileTile(b.kind,b.signature,b.relayId),b.pos.x,b.pos.y,w,h,0xffffff,1.f,angle);
+    }
+}
+
 void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float originalX=originX, originalY=originY, originalZoom=zoom;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
@@ -2272,7 +2387,35 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if (filming && e.type==EventKind::BossPhase) continue;
         const float u=std::clamp(e.age/e.duration,0.f,1.f), fade=1-u;
         const float x=e.position.x,y=e.position.y;
-        if(e.type==EventKind::Deathbomb) {
+        if(e.type==EventKind::PhaseDecoded) continue; // Displayed on the visor beside the phase bar.
+        if(e.type==EventKind::RelaySpark) {
+            // A round collapses into two cold contacts. No flying points resemble a new threat.
+            const float distance=2.f+5.f*ease(u);
+            const bool twin=art::twinBand(e.relayId);
+            const int trim=art::relayTrim(e.relayId);
+            for(int side:{-1,1}) {
+                const float px=x+side*distance;
+                line(px,y-2.f,px+side*3.8f,y+(twin?-4.f:-2.f),1.6f,trim,fade);
+                if(twin) line(px,y+1.f,px+side*3.8f,y-1.f,1.45f,trim,fade);
+            }
+        } else if(e.type==EventKind::RelayCut) {
+            // The antenna folds in a fraction of a second. Keep its count on the instrument longer.
+            if(e.age>=.42f) continue;
+            const float cut=e.age/.42f, opacity=1.f-cut;
+            const float d=13.f+14.f*ease(cut);
+            const bool twin=art::twinBand(e.relayId);
+            const int trim=art::relayTrim(e.relayId);
+            for(int side:{-1,1}) {
+                const float px=x+side*d;
+                if(twin) {
+                    for(int rib:{-1,1}) shape(art::Chev,px,y+rib*2.7f,10.f,5.f,trim,opacity);
+                } else rect(px-4.f,y-1.f,8.f,2.f,trim,opacity);
+            }
+        } else if(e.type==EventKind::LinkBridge) {
+            const float d=5.f+7.f*ease(u);
+            for(int side:{-1,1})
+                line(x+side*d,y-2,x+side*(d+2.5f),y-5,1.4f,ArcBlue,fade);
+        } else if(e.type==EventKind::Deathbomb) {
             const float radius=18+(BombGuardRadius-18)*ease(u);
             for(int i=0;i<4;++i)
                 arc(x,y,radius,radius,Pi*(.08f+i*.5f)+u*.35f,.72f,2.5f,Gold,fade*fade);
@@ -2327,33 +2470,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
     }
-    for(const auto& b:g.bullets) {
-        const float x=b.pos.x,y=b.pos.y,r=b.radius;
-        const float vx=b.velocity.x,vy=b.velocity.y;
-        const float angle=std::atan2(vy,vx),speed=std::sqrt(vx*vx+vy*vy);
-        const float inverse=1.f/std::max(.001f,speed);
-        const float dx=vx*inverse,dy=vy*inverse;
-        const bool orb=b.kind==BulletKind::Orb, gem=b.kind==BulletKind::Diamond;
-        const bool signature=b.signature!=BossSignature::None;
-        const int pigment=signature?signatureInk(b.signature):(orb?0xff5398:gem?0xffa144:0xeb89ff);
-        const float halo=(orb?5.9f:5.2f)*r;
-        shape(art::Halo,x,y,halo,halo,pigment,.52f);
-        if(!orb || b.signature==BossSignature::Counterflow) {
-            // The diamond remains the collision core. Its wake traces the last 1/30 s,
-            // including cross-field fire from either edge of the screen.
-            const float tail=(gem || signature)?std::clamp(speed/30.f,10.f,76.f):15.f;
-            shape(art::Needle,x-dx*tail*.50f,y-dy*tail*.50f,r*1.55f,tail+4,pigment,.51f,angle-Pi*.5f);
-        }
-        if (b.signature==BossSignature::WingDive)
-            shape(art::Chev,x-dx*r*1.4f,y-dy*r*1.4f,r*3.1f,r*2.1f,pigment,.77f,angle-Pi*.5f);
-        else if (b.signature==BossSignature::RelayEcho)
-            shape(art::Rim,x,y,r*3.9f,r*3.9f,pigment,.77f);
-        const auto form=orb?art::Disc:gem?art::Gem:art::Needle;
-        const float a=gem?angle+.32f:angle-Pi*.5f;
-        const float w=r*(orb?2.95f:2.6f),h=r*(orb?2.95f:gem?3.48f:3.9f);
-        shape(form,x,y,w,h,pigment,.99f,a);
-        shape(form,x,y,w*.52f,h*.57f,orb?0xffecf6:0xffefd1,1,a);
-    }
+    enemyBullets(g);
     if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
         const float diameter=PlayerHitRadius*2;
@@ -2402,13 +2519,22 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const auto gauge=bossHealthBar(midboss?1:g.bossPhase,boss!=g.enemies.end()?boss->hp:0,
                                        boss!=g.enemies.end()?boss->maxHp:1,g.phaseBreak,g.finale);
         const float bar=std::min(410.f,width-32.f), left=middle-bar*.5f;
+        const auto award=std::find_if(effects.begin(),effects.end(),[](const FlightEffect& e) {
+            return e.type==EventKind::PhaseDecoded;
+        });
         if(gauge.opacity>0.f) {
             const auto first=quads.size();
             rect(left,9,bar,27,Ink,.75f);
             text(contact.name,left+7,24,14,Paper);
-            if(bar>=296.f) code(contact.callsign,left+99,23,11,Ice);
+            if(bar>=(midboss?296.f:360.f)) code(contact.callsign,left+99,23,11,Ice);
             if(midboss) text(contact.pilotName,left+bar-7,24,13,contact.accent,Type::Japanese,1.f);
-            else code("P"+digits(gauge.phase)+"/"+digits(contact.phases),left+bar-7,23,12,contact.accent,1);
+            else {
+                if(bar>=219.f && award==effects.end())
+                    text(phaseTitle(sector,gauge.phase),left+bar*.60f,23,12,Ice,Type::Japanese,.5f);
+                const bool whole=gauge.phase==g.bossPhase && g.finale<=0.f ? g.phaseSeal.eligible : award!=effects.end();
+                sealMark(left+bar-51,18.5f,5.2f,whole,ArcBlue);
+                code("P"+digits(gauge.phase)+"/"+digits(contact.phases),left+bar-7,23,12,contact.accent,1);
+            }
             const float filled=(bar-12)*gauge.fill;
             rect(left+6,28,bar-12,4,0x34424c);
             if(filled>0.f) {
@@ -2417,6 +2543,12 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                 rect(left+6+filled-edge,28,edge,4,Paper,.9f);
             }
             fadeSpritesFrom(first,gauge.opacity);
+        }
+        if(!midboss && award!=effects.end()) {
+            const float alpha=ease(award->age/.10f)*ease((award->duration-award->age)/.22f);
+            const float cx=left+bar*.60f;
+            if(gauge.opacity<1.f) rect(cx-51,9,102,18,Ink,.75f*alpha*(1.f-gauge.opacity));
+            text("解読  +"+digits(award->value),cx,23,13,ArcBlue,Type::Japanese,.5f,alpha);
         }
     }
     if(visibility>0.f) {
@@ -2683,9 +2815,11 @@ void Presentation::Impl::modal(const Game& g,int best) {
         rect(left,sy-17,width-2*left,1,Ice,.36f);
         code("FINAL SCORE  /  "+std::string(difficultyName(g.difficulty)),left,sy,12,accent);
         code(digits(g.player.score,8),left-2,sy+43,43,Paper);
-        code("BEST  "+digits(std::max(g.player.score,best),8),left,sy+64,13,Ice);
-        code("GRAZE  "+digits(g.player.grazes,4)+"    MAX CHAIN  "+digits(g.player.bestGrazeChain)+
-             "    TIME  "+clockText(g.elapsed),left,sy+83,13,Ice);
+        const float small=std::clamp((width-2*left)/24.f,9.f,13.f);
+        code("BEST  "+digits(std::max(g.player.score,best),8)+"    GRAZE  "+digits(g.player.grazes,4)+
+             "    "+clockText(g.elapsed),left,sy+64,small,Ice);
+        code("MAX CHAIN  "+digits(g.player.bestGrazeChain)+"    BEST LINK  "+digits(g.player.link.best)+
+             "    SEALS  "+digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted),left,sy+83,small,ArcBlue);
     } else {
         rect(74,353,491,1,Ice,.37f);
         code("FINAL SCORE  /  "+std::string(difficultyName(g.difficulty)),74,388,14,accent);
@@ -2693,7 +2827,9 @@ void Presentation::Impl::modal(const Game& g,int best) {
         code("BEST       "+digits(std::max(g.player.score,best),8),75,492,17,Ice);
         code("GRAZE      "+digits(g.player.grazes,4),75,520,16,Ice);
         code("MAX CHAIN  "+digits(g.player.bestGrazeChain),300,520,16,Ice);
-        code("TIME       "+clockText(g.elapsed),75,547,16,Ice);
+        code("BEST LINK  "+digits(g.player.link.best),75,547,16,ArcBlue);
+        code("SEALS      "+digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted),300,547,16,ArcBlue);
+        code("TIME       "+clockText(g.elapsed),75,573,15,Ice);
     }
     rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
     stroke(retry.x,retry.y,retry.width,retry.height,accent,.67f);
@@ -2725,6 +2861,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         alarm=std::max(0.f,alarm-dt);
         gunFlare=std::max(0.f,gunFlare-dt);
         powerFlash=std::max(0.f,powerFlash-dt);
+        linkFlash=std::max(0.f,linkFlash-dt);
         shake=std::max(0.f,shake-dt);
         bossClock+=dt;
     }

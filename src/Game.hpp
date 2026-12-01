@@ -1,9 +1,11 @@
 #pragma once
 
 #include "BossBarrage.hpp"
+#include "PhaseSeal.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -142,11 +144,13 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
-                       ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning };
+                       ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
+                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded };
 
 struct MenuInput {
     bool openPractice{}, back{};
     int direction{}, practiceStage{};
+    std::optional<bool> practiceFromBoss{};
     std::optional<Pilot> pilot{};
     std::optional<Difficulty> difficulty{};
 };
@@ -158,6 +162,29 @@ struct Input {
     MenuInput menu{};
 };
 
+struct SignalLink {
+    static constexpr float Window = 2.25f;
+    static constexpr float Bridge = .80f;
+    int count{}, best{};
+    float remaining{};
+    bool bridged{};
+
+    void clear() { count = 0; remaining = 0.f; bridged = false; }
+    int addKill() {
+        ++count;
+        best = std::max(best, count);
+        remaining = Window;
+        bridged = false;
+        return 25 * std::min(count - 1, 8);
+    }
+    bool bridge() {
+        if (count == 0 || bridged) return false;
+        remaining += Bridge;
+        bridged = true;
+        return true;
+    }
+};
+
 struct Player {
     Vec2 pos{FieldWidth * 0.5f, 550.0f};
     int lives{3}, bombs{3}, score{}, grazes{};
@@ -166,6 +193,7 @@ struct Player {
     bool focused{}, firing{};
     int grazeChain{}, bestGrazeChain{};
     float chainTime{}, deathbombTime{}; // Remaining simulation seconds; both freeze while paused.
+    SignalLink link{};
     int grazeMultiplier() const {
         if (grazeChain >= 10) return 4;
         if (grazeChain >= 6) return 3;
@@ -185,6 +213,7 @@ struct Enemy {
     SignaturePlan sequence{};
     float sequenceAge{};
     int nextBeat{};
+    std::uint32_t relayId{};  // Only road relays tag their fire. Zero belongs to ordinary rounds.
 };
 
 struct EnemyBullet {
@@ -195,6 +224,7 @@ struct EnemyBullet {
     BossSignature signature{};
     Vec2 acceleration{}, travel{};
     float curveTime{};
+    std::uint32_t relayId{};
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -214,6 +244,7 @@ struct Event {
     int value{};               // GrazeTier carries the new multiplier.
     EnemyAttack enemyAttack{}; // EnemyShot value is the firing boss's sector, or zero for regular enemies.
     EnemyKind impactTarget{};  // Hull struck by ShotImpact or ShieldDeflect.
+    std::uint32_t relayId{};   // Links a gate warning or cut to the antenna that emitted it.
 };
 
 class Game {
@@ -230,6 +261,7 @@ public:
     Difficulty difficulty{Difficulty::Normal};
     bool practice{};
     int practiceSector{1};
+    bool practiceBossOnly{};
     Player player{};
     StoryState story{};
     SignalObjective signal{};
@@ -248,6 +280,7 @@ public:
     // Scenery keeps moving while the mid-stage interception suspends the formation clock.
     float sceneryTime() const { return sectorTime + midbossFlightTime_; }
     int bossPhase{};           // 0 during the approach and pre-boss dialogue.
+    PhaseSeal phaseSeal{};
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<BombAttack> bombsInFlight;
     std::vector<Enemy> enemies;
@@ -261,6 +294,7 @@ private:
     MidbossState midbossState_{MidbossState::Ahead};
     float midbossFlightTime_{};
     std::uint32_t seed_{};
+    std::uint32_t nextRelayId_{1};
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     int killsUntilPower_{1};
@@ -269,7 +303,7 @@ private:
     float signalGrace_{};
 
     void resetFlight();
-    void startRun(int number, bool isPractice);
+    void startRun(int number, bool isPractice, bool fromBoss = false);
     void enterSector(int number);
     void beginBossDialogue();
     void launchBoss();
@@ -290,7 +324,9 @@ private:
     void hurtPlayer();
     void useBomb();
     void advanceBomb(BombAttack& bomb, float dt);
-    void damageEnemy(Enemy& enemy, int damage);
+    enum class DamageSource { Shot, Bomb };
+    void damageEnemy(Enemy& enemy, int damage, DamageSource source);
+    void cutRelay(const Enemy& relay);
     bool hasPhaseShield(const Enemy& enemy) const;
     float jitter();
 };

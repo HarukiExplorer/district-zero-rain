@@ -1,7 +1,9 @@
 #include "Game.hpp"
+#include "ArcadeChecks.hpp"
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
 #include "BossHealthChecks.hpp"
+#include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
@@ -1631,6 +1633,7 @@ void checkFullClear(float width) {
     int sectors = 1;
     bool gate = false, crossingFan = false, victoryEvent = false;
     bool sawWithdrawal = false;
+    int decoded = 0;
     std::array<int, FinalSector> conversations{}, phases{}, defeats{};
     std::array<int, FinalSector> midContacts{}, midDefeats{};
     std::array<bool, FinalSector> roadWaves{};
@@ -1723,6 +1726,7 @@ void checkFullClear(float width) {
                 if (game.sector < FinalSector)
                     require(music::selectedTrack(game) == BossThemes.at(stage), "A district's victory explosions cut off its boss theme");
             }
+            if (event.kind == EventKind::PhaseDecoded) ++decoded;
             if (event.kind == EventKind::Victory) victoryEvent = true;
         }
     }
@@ -1730,6 +1734,10 @@ void checkFullClear(float width) {
     require(game.epilogue, "The campaign clear skipped its closing conversation");
     require(game.screen == Screen::Victory && victoryEvent && sectors == FinalSector,
             "Pilot could not clear the campaign and finish the epilogue");
+    int available = 0;
+    for (const auto& guardian : districtBosses) available += guardian.phases;
+    require(game.phaseSeal.attempted == available && game.phaseSeal.taken == decoded,
+            "Campaign results lost a decoded phase between districts");
     for (int i = 0; i < FinalSector; ++i)
         require(roadWaves[i] && midContacts[i] == 1 && midDefeats[i] == 1 && conversations[i] == 1 &&
                 phases[i] == bossFor(i+1).phases && defeats[i] == 1,
@@ -1888,6 +1896,7 @@ int main() {
         checkSeekerAcquisition();
         checkPilotBossDamage();
         checkGrazeChain();
+        neon::arcade_tests::check();
         checkDeathbomb();
         checkPilotBombs();
         checkShotImpact();
@@ -1897,6 +1906,7 @@ int main() {
         checkEnemyAttackCues();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
+        neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();
         neon::midboss_tests::check();
         checkStoryBranches();

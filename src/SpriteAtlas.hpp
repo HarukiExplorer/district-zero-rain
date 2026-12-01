@@ -1,5 +1,7 @@
 #pragma once
 
+#include "BossBarrage.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,14 +12,78 @@
 namespace neon::art {
 
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
+constexpr int SignaturePalettes = static_cast<int>(BossSignature::Seal) + 1;
+constexpr int ProjectilePalettes = SignaturePalettes + 2; // The last two columns carry the relay markings.
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
-            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Count };
+            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim,
+            FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
-constexpr int Rows = 2;
+constexpr int Rows = (Count + Columns - 1) / Columns;
 constexpr float RimRadius = .94f;
 static_assert(Count <= Rows * Columns);
 struct Point { float x, y; };
+
+constexpr bool twinBand(std::uint32_t relayId) { return relayId != 0 && relayId % 2 == 0; }
+constexpr unsigned relayTrim(std::uint32_t relayId) { return twinBand(relayId) ? 0xffed9c : 0x91eeff; }
+constexpr unsigned relayBody(std::uint32_t relayId) { return twinBand(relayId) ? 0xee745b : 0xd37ae8; }
+
+constexpr Tile projectileTile(BulletKind kind, BossSignature signature, std::uint32_t relayId) {
+    return static_cast<Tile>(FirstProjectile + static_cast<int>(kind)*ProjectilePalettes +
+                             (relayId ? SignaturePalettes + int(twinBand(relayId)) : static_cast<int>(signature)));
+}
+
+constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
+    constexpr std::array<unsigned,SignaturePalettes> signatures{0,0xff9257,0xffcb76,0xd0a4ff,0xffb571,0xff79b2};
+    if (signature != BossSignature::None) return signatures[static_cast<int>(signature)];
+    return kind == BulletKind::Orb ? 0xff5398 : kind == BulletKind::Diamond ? 0xffa144 : 0xeb89ff;
+}
+
+inline unsigned mixRgb(unsigned from, unsigned to, float fraction) {
+    const auto channel = [=](int shift) {
+        const float first = static_cast<float>((from >> shift) & 255);
+        const float last = static_cast<float>((to >> shift) & 255);
+        return static_cast<unsigned>(std::lerp(first, last, fraction) + .5f) << shift;
+    };
+    return channel(16) | channel(8) | channel(0);
+}
+
+// Painted once at startup. A dark shell separates adjacent rounds and keeps
+// the illuminated charge visible over lamps, player fire and white explosions.
+inline unsigned projectilePixel(Tile tile, float x, float y) {
+    const int index = tile - FirstProjectile;
+    const auto kind = static_cast<BulletKind>(index / ProjectilePalettes);
+    const int palette = index % ProjectilePalettes;
+    const int relay = std::max(0,palette-SignaturePalettes+1);
+    const unsigned ink = relay ? relayBody(relay) : projectileInk(kind,static_cast<BossSignature>(palette));
+    const bool orb = kind == BulletKind::Orb, facet = kind == BulletKind::Diamond;
+    const float ax = std::abs(x), ay = std::abs(y);
+    // The orb is a round lens, the diamond has flat cut faces, and the dart
+    // tapers toward its nose (positive local Y follows its flight direction).
+    const float edge = orb ? std::sqrt(x*x + y*y) :
+                       facet ? (ax + ay)*.94f : std::sqrt(x*x*(1.f+.65f*y) + y*y);
+    const float alpha = std::clamp((.94f-edge)*Cell*.5f+.5f,0.f,1.f);
+    if (alpha == 0.f) return 0;
+    const unsigned shell = mixRgb(0x080d1c,ink,.17f);
+    unsigned paint = shell;
+    if (edge < .76f) {
+        const float light = orb ? std::clamp(.44f + .35f*(1.f-edge) - .23f*x - .37f*y,0.f,1.f) :
+                            facet ? (x < 0.f ? .97f : y < 0.f ? .66f : .44f) :
+                                    std::clamp(.82f-.42f*x+.14f*y,0.f,1.f);
+        paint = mixRgb(mixRgb(shell,ink,.52f),ink,light);
+        const float dx = x + (orb ? .12f : .055f), dy = y + (orb ? .12f : .04f);
+        const float core = facet ? std::abs(dx)+std::abs(dy) : std::sqrt(dx*dx + dy*dy);
+        const float hot = std::clamp((.54f-core)*4.4f,0.f,1.f);
+        paint = mixRgb(paint,0xfff8f1,hot);
+        if (relay) {
+            const float rib = y - .26f*ax;
+            const bool marked = twinBand(relay) ? std::abs(rib+.44f)<.105f || std::abs(rib-.24f)<.105f :
+                                                  std::abs(y+.36f)<.14f;
+            if(marked) paint = relayTrim(relay);
+        }
+    }
+    return (paint << 8) | static_cast<unsigned>(alpha*255.f+.5f);
+}
 
 inline bool inside(float x, float y, std::initializer_list<Point> vertices) {
     bool result = false;
@@ -96,7 +162,12 @@ inline std::vector<std::uint8_t> pixels() {
                 const unsigned rgba = craft(tile,x,y);
                 rgb = rgba >> 8; alpha = (rgba & 255)/255.f; break;
             }
-            default: break;
+            default:
+                if (tile >= FirstProjectile) {
+                    const unsigned rgba = projectilePixel(tile,x,y);
+                    rgb = rgba >> 8; alpha = (rgba & 255)/255.f;
+                }
+                break;
             }
             const int i = ((py + tileId/Columns*Cell)*width + px + tileId%Columns*Cell)*4;
             out[i] = static_cast<std::uint8_t>(rgb >> 16);
