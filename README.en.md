@@ -76,6 +76,8 @@ Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on t
 
 Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends smaller formations and gives you time to read each warning. On Normal, midbosses and guardians occasionally layer a curtain of shots over their own attacks. On Hard those curtains become frequent. On Savage, watch for a second row behind the first. Ultimate sends staggered reinforcements from both flanks on the approach. During its midboss and guardian battles, teal marks at the top of the field show the opening in each incoming curtain.
 
+On Ultimate, midbosses and guardians keep their main guns firing while other ports aim across the field. A short dashed line at each port shows where the next shots are headed. After you slip past a fast needle, watch for a slower row crossing your path.
+
 On Ultimate, two Blockade Wardens patrol each district. Watch for white armor with red bands. When the twin guns light up, slip through the middle of the pincer and get ready for a fan of shots from the flank. Destroying a Warden earns 650 points and a power-up.
 
 In the Old Quarter and at the Tide Gate, a dashed gold line can lock onto your position on Savage and Ultimate. A shot will drop straight down that line. When the teal marks open beside it, slide across in focus to slip through the following rows.
