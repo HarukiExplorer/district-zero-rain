@@ -11,7 +11,8 @@ namespace neon {
 struct Vec2 { float x{}, y{}; };
 enum class BulletKind { Needle, Orb, Diamond };
 enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal,
-                           Interference, Backscatter, Spillway, Maelstrom, RoseWindow, Palimpsest };
+                           Interference, Backscatter, Spillway, Maelstrom, RoseWindow, Palimpsest,
+                           Doppler, PhaseKey, Siphon, Breakwater, Quire, Pendulum, Oculus, Rubric, Coda };
 
 // Acceleration ends at the bend. A warning can therefore sample the entire
 // flight, including the straight descent after a Raven feather has turned.
@@ -53,6 +54,9 @@ struct SignaturePlan {
     Vec2 focus{};
     Difficulty difficulty{Difficulty::Normal};
 
+    // The original scores were orchestrated for three bars. Reprising one on
+    // a later bar must preserve its timing and its physical openings.
+    int scoreLevel() const { return std::clamp(phase,1,3); }
     int authoredBeats() const;
     Vec2 readPoint(int beat) const;
     Vec2 refugePoint(int beat) const;
@@ -133,10 +137,10 @@ struct SignaturePlan {
         switch (kind) {
         case BossSignature::Crossing: return 3 * (4 + rank);
         case BossSignature::WingDive: return 9 + 2*rank;
-        case BossSignature::RelayEcho: return 19 + 4*rank + 2*(phase-1);
+        case BossSignature::RelayEcho: return 19 + 4*rank + 2*(scoreLevel()-1);
         case BossSignature::Counterflow:
             return upperRows(beat) + 1 + int((height - 6.f - gateY(beat) - gateHalfHeight()) / waterPitch());
-        case BossSignature::Seal: return beat < 2 ? 5*(5+rank+2*phase) : 20 + 4*rank + (beat-2)*5;
+        case BossSignature::Seal: return beat < 2 ? 5*(5+rank+2*scoreLevel()) : 20 + 4*rank + (beat-2)*5;
         default: return 0;
         }
     }
@@ -165,7 +169,7 @@ struct SignaturePlan {
             const float gap = openHalfAngle(beat);
             const float angle = openAngle(beat) + gap + ray*(tau-2.f*gap)/(total-1);
             float pace = kind == BossSignature::Seal ? 183.f + 34.f*(beat-2) : 168.f + 18.f*beat;
-            if (kind == BossSignature::RelayEcho && phase == 2) {
+            if (kind == BossSignature::RelayEcho && phase >= 2) {
                 const auto target = echoTarget(beat);
                 // Return to the listening point on the announced rhythm even if
                 // one transmitter is much further away on a wide playfield.
