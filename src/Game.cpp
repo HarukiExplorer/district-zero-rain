@@ -49,18 +49,41 @@ void tuneRayBank(int& count, float& spacing, float& speed, RayGrouping& group,
     speed *= tuning.bulletSpeed;
 }
 
-bool signatureTurn(int sector, int phase, int volley) {
-    // The first regular volley introduces the boss's weapon; its signature is
-    // the answer. Leave the Sentinel a long enough phrase to weave its helix.
-    const int phrase = sector != FinalSector ? 6 : phase == 2 ? 12 : 10;
-    return volley % phrase == 1;
+BossSignature guardianTechnique(int sector, int phase, int volley) {
+    using enum BossSignature;
+    if (sector == 1 || sector == 2)
+        return volley % 6 == 1 ? (sector == 1 ? Crossing : WingDive) : None;
+    struct Repertoire { BossSignature original, first, second; };
+    constexpr std::array<Repertoire, 3> districts{{
+        {RelayEcho, Interference, Backscatter},
+        {Counterflow, Spillway, Maelstrom},
+        {Seal, RoseWindow, Palimpsest}
+    }};
+    const auto& score = districts[sector - 3];
+    const int slot = volley % 12;
+    // Each bar still opens with its regular weapon. Leave several ordinary
+    // volleys between the long phrases, especially the Cathedral's double helix.
+    if (phase == 2) {
+        if (slot == 1) return score.second;
+        if (slot == 5) return score.original;
+        if (slot == 9) return score.first;
+    } else {
+        if (slot == 1) return score.original;
+        if (slot == 4) return phase == 3 ? score.second : score.first;
+        if (slot == 7) return phase == 3 ? score.first : score.second;
+    }
+    return None;
 }
 
 float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, int volley) {
     const auto tuning = difficultyTuning(difficulty);
-    if (kind == EnemyKind::Boss && signatureTurn(sector,phase,volley)) {
+    const auto technique = kind == EnemyKind::Boss ? guardianTechnique(sector,phase,volley) : BossSignature::None;
+    if (technique != BossSignature::None) {
         constexpr std::array lead{.98f, 1.10f, 1.02f, 1.15f, 1.08f};
-        return lead[sector-1] * tuning.warningTime;
+        // Side launchers and the low spillway can be close to the ship. Reserve
+        // a full reading window even at the fastest setting.
+        const float seconds = technique > BossSignature::Seal ? 1.28f : lead[sector-1];
+        return seconds * tuning.warningTime;
     }
     if (kind == EnemyKind::Warden) return (volley % 2 == 0 ? .82f : .66f) * tuning.warningTime;
     const bool relayGate = kind == EnemyKind::Relay && sector == 4;
@@ -357,6 +380,7 @@ void Game::setFieldWidth(float width) {
             bullet.pos.x *= ratio;
             bullet.velocity.x *= ratio;
             bullet.acceleration.x *= ratio;
+            if (bullet.turnRate != 0.f) bullet.turnAspect *= ratio;
         }
     }
     for (auto& event : events) event.pos.x *= ratio;
@@ -1053,7 +1077,8 @@ void Game::moveEnemies(float dt) {
                 if (e.tell.pattern == AttackPattern::Curtain)
                     events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f}, .relayId=e.relayId});
                 else if (e.tell.pattern == AttackPattern::Signature)
-                    events.push_back({EventKind::SignatureWarning, e.tell.signature.anchor(0), sector});
+                    events.push_back({.kind=EventKind::SignatureWarning, .pos=e.tell.signature.anchor(0),
+                                      .value=sector, .signature=e.tell.signature.kind});
             }
             e.tell.progress = std::clamp(1.0f - e.shotTimer / duration, 0.0f, 1.0f);
         }
@@ -1147,16 +1172,14 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                       {count / 2, BulletKind::Diamond, -twist, Tau / (count / 2), 93.0f + sector * 5.0f});
     }
     case EnemyKind::Boss:
-        if (signatureTurn(sector, bossPhase, n)) {
-            constexpr std::array kinds{BossSignature::Crossing, BossSignature::WingDive,
-                                       BossSignature::RelayEcho, BossSignature::Counterflow, BossSignature::Seal};
+        if (const auto technique = guardianTechnique(sector, bossPhase, n); technique != BossSignature::None) {
             AttackTell tell;
             tell.pattern = AttackPattern::Signature;
             tell.duration = duration;
             auto& plan = tell.signature;
-            plan.kind = kinds[sector-1];
-            plan.beats = sector == 3 ? 3 : sector == FinalSector ? bossPhase + 1 : 2;
+            plan.kind = technique;
             plan.phase = bossPhase;
+            plan.beats = plan.authoredBeats();
             plan.width = fieldWidth;
             plan.height = FieldHeight;
             plan.focus = player.pos;
@@ -1304,13 +1327,17 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
         bullet.signature = plan.kind;
         bullet.acceleration = path.acceleration;
         bullet.curveTime = path.curveTime;
+        bullet.turnRate = path.turnRate;
+        bullet.holdTime = path.hold;
+        bullet.turnAspect = path.turnAspect;
         bullets.push_back(bullet);
     }
     AttackTell attack;
     attack.pattern = AttackPattern::Signature;
     attack.signature = plan;
     bossDischarge = {attack, elapsed, beat};
-    events.push_back({EventKind::EnemyShot, plan.anchor(beat), sector, EnemyAttack::Signature});
+    events.push_back({.kind=EventKind::EnemyShot, .pos=plan.anchor(beat), .value=sector,
+                      .enemyAttack=EnemyAttack::Signature, .signature=plan.kind, .beat=beat});
 }
 
 bool Game::hasPhaseShield(const Enemy& e) const {
@@ -1461,9 +1488,11 @@ void Game::updateShots(float dt) {
 void Game::updateThreats(float dt, Vec2 playerStart) {
     const Vec2 travel{player.pos.x - playerStart.x, player.pos.y - playerStart.y};
     const auto passesWithin = [&](const EnemyBullet& bullet, float playerRadius) {
+        if (bullet.activeFraction == 0.f) return false;
         const float radius = playerRadius + bullet.radius;
         const Vec2 end{bullet.pos.x - player.pos.x, bullet.pos.y - player.pos.y};
-        const Vec2 step{bullet.travel.x - travel.x, bullet.travel.y - travel.y};
+        const Vec2 step{bullet.travel.x - travel.x * bullet.activeFraction,
+                        bullet.travel.y - travel.y * bullet.activeFraction};
         if (std::abs(end.x) > radius + std::abs(step.x) || std::abs(end.y) > radius + std::abs(step.y)) return false;
         // Trace both moving centres over this simulation step, including a fast diagonal graze.
         const float length2 = step.x * step.x + step.y * step.y;
@@ -1475,15 +1504,27 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
         return e.hp > 0 && overlaps(e.pos, player.pos, e.radius + PlayerHitRadius);
     });
+    bool releasedInk = false;
     for (auto& b : bullets) {
-        b.travel = {b.velocity.x * dt, b.velocity.y * dt};
+        float moving = dt;
+        b.activeFraction = 1.f;
+        if (b.holdTime > 0.f) {
+            const float waiting = std::min(b.holdTime, dt);
+            b.holdTime -= waiting;
+            moving -= waiting;
+            b.activeFraction = moving / dt;
+            if (b.holdTime == 0.f && !releasedInk) {
+                events.push_back({EventKind::InkRelease, b.pos});
+                releasedInk = true;
+            }
+        }
+        b.travel = {b.velocity.x * moving, b.velocity.y * moving};
         if (b.curveTime > 0.f) {
-            const float bend = std::min(dt, b.curveTime);
-            // Use the same continuous path sampled by the feather warning.
-            b.travel = BarragePath{{}, b.velocity, b.acceleration, b.curveTime}.pointAt(dt);
-            b.velocity.x += b.acceleration.x*bend;
-            b.velocity.y += b.acceleration.y*bend;
-            b.curveTime -= bend;
+            const BarragePath path{.velocity=b.velocity, .acceleration=b.acceleration, .curveTime=b.curveTime,
+                                   .turnRate=b.turnRate, .turnAspect=b.turnAspect};
+            b.travel = path.pointAt(moving);
+            b.velocity = path.velocityAt(moving);
+            b.curveTime = std::max(0.f, b.curveTime - moving);
         }
         b.pos.x += b.travel.x;
         b.pos.y += b.travel.y;
@@ -1516,7 +1557,12 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         }
     }
     // The leading row can cross a bottom-edge pilot and leave the field in the same tick.
-    std::erase_if(bullets, [&](const auto& b) { return outside(b.pos, 20.f, fieldWidth); });
+    std::erase_if(bullets, [&](const auto& b) {
+        // Returning scans and fountain crests can briefly leave the glass.
+        // Once the authored turn has ended, normal offscreen culling resumes.
+        if (b.signature > BossSignature::Seal && b.curveTime > 0.f) return false;
+        return outside(b.pos, 20.f, fieldWidth);
+    });
 }
 
 void Game::hurtPlayer() {

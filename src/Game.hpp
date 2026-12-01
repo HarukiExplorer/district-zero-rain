@@ -145,7 +145,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
-                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded };
+                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -225,6 +225,8 @@ struct EnemyBullet {
     Vec2 acceleration{}, travel{};
     float curveTime{};
     std::uint32_t relayId{};
+    float turnRate{}, holdTime{}, turnAspect{1.f};
+    float activeFraction{1.f}; // Armed portion of the most recent collision step.
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -245,6 +247,8 @@ struct Event {
     EnemyAttack enemyAttack{}; // EnemyShot value is the firing boss's sector, or zero for regular enemies.
     EnemyKind impactTarget{};  // Hull struck by ShotImpact or ShieldDeflect.
     std::uint32_t relayId{};   // Links a gate warning or cut to the antenna that emitted it.
+    BossSignature signature{};
+    int beat{};
 };
 
 class Game {

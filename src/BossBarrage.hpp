@@ -9,7 +9,8 @@ namespace neon {
 
 struct Vec2 { float x{}, y{}; };
 enum class BulletKind { Needle, Orb, Diamond };
-enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal };
+enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal,
+                           Interference, Backscatter, Spillway, Maelstrom, RoseWindow, Palimpsest };
 
 // Acceleration ends at the bend. A warning can therefore sample the entire
 // flight, including the straight descent after a Raven feather has turned.
@@ -17,12 +18,30 @@ struct BarragePath {
     Vec2 origin{}, velocity{}, acceleration{};
     float curveTime{};
     BulletKind kind{};
+    float turnRate{}, hold{}, turnAspect{1.f};
+
+    Vec2 velocityAt(float time) const {
+        const float bend = std::min(std::max(0.f,time-hold),curveTime);
+        // The stored velocity is the launch velocity, including while a glyph waits.
+        if (turnRate == 0.f) return {velocity.x + acceleration.x*bend, velocity.y + acceleration.y*bend};
+        const float a = bend*turnRate, c = std::cos(a), s = std::sin(a);
+        return {velocity.x*c - velocity.y*turnAspect*s, velocity.x/turnAspect*s + velocity.y*c};
+    }
 
     Vec2 pointAt(float time) const {
-        const float bend = std::min(time, curveTime);
-        const float weight = bend * (time - .5f * bend);
-        return {origin.x + velocity.x * time + acceleration.x * weight,
-                origin.y + velocity.y * time + acceleration.y * weight};
+        const float age = std::max(0.f,time-hold);
+        const float bend = std::min(age,curveTime);
+        if (turnRate != 0.f && bend > 0.f) {
+            const float a = turnRate*bend;
+            // 2 sin²(a/2) avoids cancellation in 1-cos(a) over short simulation ticks.
+            const float sh = std::sin(a*.5f), sx = std::sin(a)/turnRate, sy = 2.f*sh*sh/turnRate;
+            const auto exit = velocityAt(time);
+            return {origin.x + velocity.x*sx - velocity.y*turnAspect*sy + exit.x*(age-bend),
+                    origin.y + velocity.x/turnAspect*sy + velocity.y*sx + exit.y*(age-bend)};
+        }
+        const float weight = bend * (age - .5f * bend);
+        return {origin.x + velocity.x * age + acceleration.x * weight,
+                origin.y + velocity.y * age + acceleration.y * weight};
     }
 };
 
@@ -33,7 +52,15 @@ struct SignaturePlan {
     Vec2 focus{};
     Difficulty difficulty{Difficulty::Normal};
 
+    int authoredBeats() const;
+    Vec2 readPoint(int beat) const;
+    float scoreDelay(int beat) const;
+    Vec2 scoreAnchor(int beat) const;
+    int scoreCount(int beat) const;
+    BarragePath scorePath(int beat, int ray) const;
+
     float delay(int beat) const {
+        if (kind >= BossSignature::Interference) return scoreDelay(beat);
         switch (kind) {
         case BossSignature::Crossing: return beat * .53f;
         case BossSignature::WingDive: return beat * .49f;
@@ -51,6 +78,7 @@ struct SignaturePlan {
         return std::clamp(focus.y + shift, gap + 6.f, height - gap - 6.f);
     }
     Vec2 anchor(int beat) const {
+        if (kind >= BossSignature::Interference) return scoreAnchor(beat);
         const float bank = (beat == 0 ? 1.f : -1.f) * side;
         switch (kind) {
         case BossSignature::Crossing: {
@@ -98,6 +126,7 @@ struct SignaturePlan {
     float waterPitch() const { return 21.f / difficultyTuning(difficulty).rayCount; }
     int upperRows(int beat) const { return 1 + int((gateY(beat) - gateHalfHeight() - 6.f) / waterPitch()); }
     int count(int beat) const {
+        if (kind >= BossSignature::Interference) return scoreCount(beat);
         const int rank = int(difficulty);
         switch (kind) {
         case BossSignature::Crossing: return 3 * (4 + rank);
@@ -110,6 +139,7 @@ struct SignaturePlan {
         }
     }
     BarragePath path(int beat, int ray) const {
+        if (kind >= BossSignature::Interference) return scorePath(beat,ray);
         constexpr float tau = 6.2831853f;
         const auto center = anchor(beat);
         const int total = count(beat);
@@ -175,3 +205,5 @@ struct SignaturePlan {
 };
 
 } // namespace neon
+
+#include "LateBossBarrage.inl"
