@@ -1401,6 +1401,19 @@ Input pilot(const Game& game) {
             targetY = score.gateY(beat);
         }
     }
+    // On the road, steer towards a falling bomb case when the rack needs a refill.
+    // The normal threat checks still decide whether the approach is safe.
+    if (!fighting && game.player.bombs<MaxBombs) {
+        const Pickup* supply=nullptr;
+        for (const auto& item:game.pickups) {
+            if (item.kind==PickupKind::Bomb && item.pos.y>215.f &&
+                (!supply || item.pos.y>supply->pos.y)) supply=&item;
+        }
+        if (supply) {
+            targetX=supply->pos.x;
+            targetY=std::max(390.f,supply->pos.y);
+        }
+    }
     // Cross the street at cruise speed to intercept a distant formation. Engage
     // focus when bullets approach, so the pilot can steer between them.
     const auto nearby = [&](const EnemyBullet& b) {
