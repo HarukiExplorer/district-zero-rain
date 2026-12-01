@@ -496,6 +496,9 @@ struct Presentation::Impl {
     void wardenCraft(const Enemy& enemy);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
     void signatureGuide(const SignaturePlan& plan,int beat,float charge);
+    void lateGuide(const SignaturePlan& plan,int beat,float charge);
+    void guideTrace(const BarragePath& path,float begin,float end,int segments,int ink,float alpha);
+    void guideArrow(const BarragePath& path,float time,int ink,float alpha);
     void signatureFlash(const SignaturePlan& plan,int beat,float light);
     void openWave(Vec2 origin,float angle,float halfGap,float radius,int tint,float opacity);
     void warning(const Enemy& enemy,float width);
@@ -1532,7 +1535,18 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
         const int tint=signatureInk(plan.kind);
         const float hand=plan.anchor(beat).x<x ? -1.f : 1.f;
         feed(34.f*hand,9.f,tint,charge);
-        if (plan.kind==BossSignature::RelayEcho || plan.kind==BossSignature::Seal)
+        if (plan.kind==BossSignature::Interference || plan.kind==BossSignature::Backscatter) {
+            feed(-34.f*hand,9.f,tint,charge);
+            for (int side:{-1,1})
+                shape(art::Gem,x+side*22,y-9,5,12,Paper,.74f*light,side*.35f);
+        } else if (plan.kind==BossSignature::Spillway || plan.kind==BossSignature::Maelstrom) {
+            rotor(17.f+2.f*light,hand*charge*Pi*.6f,tint,3);
+            line(x-10.f,y+10,x+10.f,y+10,1.5f,tint,.7f*light);
+        } else if (plan.kind==BossSignature::RoseWindow || plan.kind==BossSignature::Palimpsest) {
+            const int spines=plan.kind==BossSignature::RoseWindow?6:4;
+            rotor(19.f,charge*.45f,tint,spines);
+            shape(art::Gem,x,y,9.f+4.f*light,15.f,Paper,.9f*light);
+        } else if (plan.kind==BossSignature::RelayEcho || plan.kind==BossSignature::Seal)
             rotor(17.f+3.f*light,charge*Pi*.5f,tint,plan.kind==BossSignature::Seal?4:3);
         shape(art::Halo,x,y,20.f+20.f*light,13.f+14.f*light,tint,.63f*light);
         return;
@@ -1749,6 +1763,145 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
         }
         break;
     }
+    case BossSignature::Interference: case BossSignature::Backscatter:
+    case BossSignature::Spillway: case BossSignature::Maelstrom:
+    case BossSignature::RoseWindow: case BossSignature::Palimpsest:
+        lateGuide(plan,beat,charge);
+        break;
+    default: break;
+    }
+}
+
+// Dash lengths are sampled in flight time, so curved and accelerating guides
+// track the silhouette the pilot will actually encounter.
+void Presentation::Impl::guideTrace(const BarragePath& path,float begin,float end,int segments,int ink,float alpha) {
+    const float step=(end-begin)/segments;
+    for (int j=0;j<segments;++j) {
+        const auto p=path.pointAt(begin+j*step),q=path.pointAt(begin+(j+.63f)*step);
+        line(p.x,p.y,q.x,q.y,1.5f,ink,alpha);
+    }
+}
+
+void Presentation::Impl::guideArrow(const BarragePath& path,float time,int ink,float alpha) {
+    const auto p=path.pointAt(time),q=path.pointAt(time+.025f);
+    if (std::abs(q.x-p.x)+std::abs(q.y-p.y)>.05f)
+        shape(art::Chev,p.x,p.y,10,8,ink,alpha,std::atan2(q.y-p.y,q.x-p.x)-Pi*.5f);
+}
+
+void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float charge) {
+    const int tint=signatureInk(plan.kind), count=plan.count(beat);
+    const float alpha=.58f+.42f*ease(charge);
+    const Vec2 node=plan.anchor(beat);
+    // A short split marker at the pilot's altitude is reserved for the actual
+    // opening. Keep it hollow so it can never obscure the ship or a live round.
+    const auto currentRefuge=plan.refugePoint(beat);
+    for (int i=beat;i<std::min(beat+2,plan.beats);++i) {
+        const auto gap=plan.refugePoint(i);
+        const bool current=i==beat;
+        if (!current && std::hypot(gap.x-currentRefuge.x,gap.y-currentRefuge.y)<20.f) continue;
+        for (int side:{-1,1}) {
+            const float x=gap.x+side*(current?10.f:8.f), y=gap.y;
+            line(x,y-4,x,y+4,1.6f,Teal,current?alpha:alpha*.40f);
+            line(x,y,x+side*(current?6.f:3.f),y,1.6f,Teal,current?alpha:alpha*.40f);
+        }
+    }
+    switch (plan.kind) {
+    case BossSignature::Interference: {
+        // Trace one real carrier on either side of the missing tooth in both
+        // combs. The carriers that approach the opening are most informative.
+        const auto gap=plan.readPoint(beat);
+        for (int comb=0;comb<2;++comb) {
+            const int first=comb*count/2, last=(comb+1)*count/2;
+            int left=-1,right=-1;
+            float nearestLeft=1.e8f,nearestRight=1.e8f;
+            for (int i=first;i<last;++i) {
+                const auto p=plan.path(beat,i);
+                const float arrival=(gap.y-p.origin.y)/p.velocity.y;
+                const float dx=p.pointAt(arrival).x-gap.x;
+                if (dx<0.f && -dx<nearestLeft) { left=i; nearestLeft=-dx; }
+                if (dx>=0.f && dx<nearestRight) { right=i; nearestRight=dx; }
+            }
+            for (int i:{left,right}) if (i>=0) {
+                const auto p=plan.path(beat,i);
+                const float arrive=std::max(.10f,(gap.y-p.origin.y)/p.velocity.y);
+                guideTrace(p,.02f,arrive+.10f,11,tint,alpha*.63f);
+                guideArrow(p,arrive*(.20f+.56f*charge),tint,alpha);
+            }
+        }
+        break;
+    }
+    case BossSignature::Backscatter:
+        // The chevrons point in opposite directions on the same sonar spoke.
+        // A hollow contact at the end marks the moment its velocity reaches zero.
+        for (int i:{0,count/4,count/2-1}) {
+            const auto p=plan.path(beat,i);
+            const float turn=p.curveTime/1.6f;
+            guideTrace(p,0,turn,9,tint,alpha*.68f);
+            const auto end=p.pointAt(turn);
+            shape(art::Rim,end.x,end.y,12,12,tint,.82f*alpha);
+            guideArrow(p,turn*.72f,Paper,alpha*.86f);
+            guideArrow(p,turn*1.62f,tint,alpha);
+        }
+        for (int side:{-1,1})
+            arc(node.x,node.y,13,13,side*Pi*.5f-.64f,1.28f,1.8f,tint,alpha);
+        break;
+    case BossSignature::Spillway: {
+        const int valves=beat==2?2:1, rays=count/valves;
+        for (int valve=0;valve<valves;++valve) {
+            const auto centre=plan.path(beat,valve*rays+rays/2);
+            const float x=centre.origin.x,y=std::min(centre.origin.y,plan.height-5.f);
+            line(x-13,y,x+13,y,3.f,tint,alpha);
+            for (int i:{0,rays/2,rays-1}) {
+                const auto p=plan.path(beat,valve*rays+i);
+                const float top=-p.velocity.y/p.acceleration.y;
+                guideTrace(p,0.f,top*1.73f,12,tint,alpha*(i==rays/2?.74f:.47f));
+                guideArrow(p,top*(1.10f+.26f*charge),tint,alpha);
+            }
+        }
+        break;
+    }
+    case BossSignature::Maelstrom: {
+        const int perArm=count/5;
+        for (int arm=0;arm<5;++arm) {
+            const auto p=plan.path(beat,arm*perArm+perArm/2);
+            guideTrace(p,0.f,p.curveTime,8,tint,alpha*.68f);
+            const auto turn=p.pointAt(p.curveTime);
+            shape(art::Rim,turn.x,turn.y,6,6,tint,.72f*alpha);
+            guideTrace(p,p.curveTime,p.curveTime+.25f,3,tint,.70f*alpha);
+            guideArrow(p,p.curveTime+.12f+.12f*charge,Paper,.87f*alpha);
+        }
+        break;
+    }
+    case BossSignature::RoseWindow: {
+        // The sampled glasswork is an isochrone of the real shot front; leave
+        // the leadwork open between the last and first panes at the escape notch.
+        const float age=.20f+.12f*charge;
+        const int segments=std::min(count-1,32);
+        auto prev=plan.path(beat,0).pointAt(age);
+        for (int i=1;i<=segments;++i) {
+            const auto at=plan.path(beat,i*(count-1)/segments).pointAt(age);
+            line(prev.x,prev.y,at.x,at.y,1.6f,tint,.84f*alpha);
+            prev=at;
+        }
+        for (int i:{0,count-1}) {
+            const auto p=plan.path(beat,i);
+            guideTrace(p,age,age+.43f,5,tint,alpha*.72f);
+            guideArrow(p,age+.33f,tint,alpha);
+        }
+        break;
+    }
+    case BossSignature::Palimpsest: {
+        const int stride=std::max(1,count/14);
+        for (int i=0;i<count;i+=stride) {
+            const auto p=plan.path(beat,i);
+            const auto dir=p.velocityAt(0);
+            const float rot=std::atan2(dir.y,dir.x)-Pi*.5f;
+            shape(art::Needle,p.origin.x,p.origin.y,6,2,Paper,.72f*alpha,rot);
+            guideTrace(p,p.hold+.02f,p.hold+.23f,3,tint,alpha*.70f);
+            if ((i/stride)%3==0) guideArrow(p,p.hold+.19f,tint,alpha);
+        }
+        break;
+    }
     default: break;
     }
 }
@@ -1767,6 +1920,28 @@ void Presentation::Impl::signatureFlash(const SignaturePlan& plan,int beat,float
         const float hand=x<plan.width*.5f?1.f:-1.f;
         for (float y:{port.y-plan.gateHalfHeight(),port.y+plan.gateHalfHeight()})
             line(x,y,x+hand*r,y,2.f+2.f*light,Paper,light);
+    } else if (plan.kind==BossSignature::Interference || plan.kind==BossSignature::Palimpsest) {
+        const int count=plan.count(beat), hop=std::max(1,count/10);
+        for (int i=0;i<count;i+=hop) {
+            const auto p=plan.path(beat,i);
+            const auto a=p.origin,b=p.pointAt(p.hold+.045f*light);
+            line(a.x,a.y,b.x,b.y,1.5f,tint,.72f*light);
+        }
+    } else if (plan.kind==BossSignature::Backscatter || plan.kind==BossSignature::RoseWindow) {
+        const int count=plan.count(beat);
+        for (int i=0;i<count;i+=std::max(1,count/12)) {
+            const auto p=plan.path(beat,i);
+            const auto a=p.pointAt(.03f),b=p.pointAt(.03f+.07f*light);
+            line(a.x,a.y,b.x,b.y,1.8f,tint,.83f*light);
+        }
+    } else if (plan.kind==BossSignature::Spillway || plan.kind==BossSignature::Maelstrom) {
+        const int ports=plan.kind==BossSignature::Spillway && beat==2?2:1;
+        for (int i=0;i<ports;++i) {
+            const auto p=plan.kind==BossSignature::Spillway ? plan.path(beat,i*plan.count(beat)/ports).origin : port;
+            const float y=std::min(p.y,plan.height-5.f);
+            for(int side:{-1,1})
+                arc(p.x,y,r,r*.48f,side*Pi*.5f-.74f,1.48f,2.3f,tint,light);
+        }
     } else {
         shape(art::Halo,port.x,port.y,2*r,1.4f*r,tint,.68f*light);
     }
@@ -2228,7 +2403,21 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         const float r=b.radius, x=b.pos.x, y=b.pos.y;
         const float px=x-game.player.pos.x, py=y-game.player.pos.y;
         const float room=.46f+.54f*ease((px*px+py*py-400.f)/6000.f);
-        if(!orb || b.signature==BossSignature::Counterflow) {
+        if (b.holdTime>0.f) {
+            // Unstruck type is a pair of hollow register marks. A short flash
+            // inside the marks gives the launch beat without imitating a live core.
+            const float ready=1.f-ease(b.holdTime/.19f);
+            const float angle=std::atan2(b.velocity.y,b.velocity.x);
+            for (int side:{-1,1}) {
+                const float dx=std::cos(angle),dy=std::sin(angle);
+                const float xx=x-side*dy*(r+1.4f),yy=y+side*dx*(r+1.4f);
+                line(xx-dx*r,yy-dy*r,xx+dx*r,yy+dy*r,1.f+ready*.7f,ink,.52f+.42f*ready);
+            }
+            if (ready>.02f)
+                shape(art::Needle,x,y,r*.8f,r*2.3f,Paper,ready*.79f,angle-Pi*.5f);
+            continue;
+        }
+        if(!orb || b.signature==BossSignature::Counterflow || b.signature==BossSignature::Spillway) {
             const float vx=b.velocity.x,vy=b.velocity.y;
             const float speed=std::hypot(vx,vy);
             if(speed<=.001f) continue;
@@ -2238,11 +2427,12 @@ void Presentation::Impl::enemyBullets(const Game& game) {
                   r*1.65f,tail+2.f,ink,.46f*room,angle);
             if(b.signature==BossSignature::WingDive)
                 shape(art::Chev,x-vx/speed*r*1.5f,y-vy/speed*r*1.5f,r*3.2f,r*2.2f,ink,.76f*room,angle);
-        } else if(b.signature==BossSignature::RelayEcho) {
+        } else if(b.signature==BossSignature::RelayEcho || b.signature==BossSignature::Backscatter) {
             shape(art::Rim,x,y,r*4.05f,r*4.05f,ink,.62f*room);
         }
     }
     for(const auto& b:game.bullets) {
+        if (b.holdTime>0.f) continue;
         const bool orb=b.kind==BulletKind::Orb, gem=b.kind==BulletKind::Diamond;
         const float angle=orb?0.f:std::atan2(b.velocity.y,b.velocity.x)-Pi*.5f;
         const float w=b.radius*(orb?3.35f:gem?3.65f:2.94f);

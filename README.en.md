@@ -56,6 +56,12 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 | Tomoe · Undertow | Watermarks light up on the bank. Move up or down between the marks as shots sweep across the screen, then read the height of the returning surge on the opposite bank. |
 | Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. From phase two onward, look for the opening in the seal that blooms there afterward. |
 
+From Spire Network onward, each guardian can change the shape of the fight mid-bar.
+
+- **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
+- **Tomoe** opens fountains beneath you. Watch for the falling shots after the jets crest. When the whirlpool forms, move toward the missing arm before its spinning tips release shots in straight lines.
+- **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch remains open. Her printing attack lays down dormant type, then lights and releases it in rows. On the last bar she adds a vertical stroke.
+
 Each full HP bar belongs to one phase. Empty it and the next bar fills before the guardian resumes firing. At P3/3, emptying the bar defeats the guardian.
 
 Clear a bar without taking a hit or using a bomb to decode that phase. Later districts and phases pay a larger bonus. Each new bar gives you another chance, even if you missed the previous one.

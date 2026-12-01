@@ -24,7 +24,9 @@ inline Game encounter(int sector, int phase, Difficulty difficulty, float width,
     auto& boss=g.enemies.emplace_back();
     boss.kind=EnemyKind::Boss; boss.pos=boss.origin={width*.5f,98.f};
     boss.hp=boss.maxHp=bossFor(sector).phaseHp(phase); boss.radius=41.f;
-    boss.volley=1; boss.shotTimer=1.65f;
+    // The returning bar answers with its new technique before reprising the original.
+    boss.volley=sector>=3 && phase==2 ? 5 : 1;
+    boss.shotTimer=1.65f;
     return g;
 }
 inline SignaturePlan lock(Game& g) {
@@ -36,7 +38,7 @@ inline SignaturePlan lock(Game& g) {
                 g.events.front().value==g.sector, "Signature did not announce the first frame of its full lock");
         return tell.signature;
     }
-    throw std::runtime_error("District signature was not the second volley");
+    throw std::runtime_error("District signature never locked");
 }
 
 inline void reachFirstBeat(Game& g) {
@@ -51,6 +53,7 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
     auto g=encounter(sector,phase,difficulty,width,{width*.48f,530.f});
     g.player.invulnerable=30.f;
     const auto plan=lock(g);
+    const int followingVolley=g.enemies.front().volley+2;
     require(plan.phase==phase && plan.kind==static_cast<BossSignature>(sector) &&
             plan.beats==(sector==5 ? phase+1 : sector==3 ? 3 : 2), "Wrong district or phase score");
     int beat=0, started=-1, nextWarning=0;
@@ -97,7 +100,7 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
                             "Last signature accent collided with the following warning");
                     nextWarning=frame;
                 }
-            } else if (nextWarning && g.enemies.front().volley==3) {
+            } else if (nextWarning && g.enemies.front().volley==followingVolley) {
                 if (sector==5 && phase==3)
                     require((frame-nextWarning)*tick>.77f,"Final upper gate lost reaction time after the double seal");
                 return;
@@ -107,7 +110,67 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
     throw std::runtime_error("Signature did not complete or did not return to ordinary fire");
 }
 
+inline void checkLateRepertoire() {
+    using enum BossSignature;
+    constexpr std::array alternate{Interference,Backscatter,Spillway,Maelstrom,RoseWindow,Palimpsest};
+    for (std::size_t i=0;i<alternate.size();++i) for (auto rank:allDifficulties) {
+        const int sector=3+int(i)/2;
+        const int phase=i%2==0 ? 1 : 2;
+        auto g=encounter(sector,phase,rank,480.f,{240.f,555.f});
+        g.enemies.front().volley=phase==1 ? 4 : 1;
+        g.player.invulnerable=20.f;
+        const auto plan=lock(g);
+        require(plan.kind==alternate[i] && g.events.front().signature==plan.kind &&
+                g.enemies.front().tell.duration>=1.f,"Late technique lost its warning or place in the fight");
+        int beats=0;
+        for (int frame=0;frame<250 && beats<plan.beats;++frame) {
+            g.bullets.clear();
+            g.update(tick,{});
+            for (const auto& event:g.events) {
+                if (event.kind!=EventKind::EnemyShot || event.enemyAttack!=EnemyAttack::Signature) continue;
+                require(event.signature==plan.kind && event.beat==beats && int(g.bullets.size())==plan.count(beats),
+                        "Late guardian discharged a different pattern from its warning");
+                for (int ray=0;ray<plan.count(beats);++ray)
+                    require(near(g.bullets[ray].pos,plan.path(beats,ray).pointAt(tick)),"Late barrel missed its announced origin");
+                ++beats;
+            }
+        }
+        require(beats==plan.beats,"Late guardian skipped a beat");
+    }
+
+    // A held glyph can be touched safely. Its first live slice can still hit.
+    auto ink=encounter(5,2,Difficulty::Normal,480.f,{240.f,510.f});
+    ink.enemies.clear();
+    auto& glyph=ink.bullets.emplace_back();
+    glyph.signature=Palimpsest; glyph.pos=ink.player.pos; glyph.radius=3.5f;
+    glyph.velocity={70.f,0.f}; glyph.holdTime=2.5f*tick;
+    for (int i=0;i<2;++i) {
+        ink.update(tick,{});
+        require(ink.player.deathbombTime==0.f && ink.player.grazes==0 && near(ink.bullets.front().pos,ink.player.pos),
+                "Dormant ink moved, grazed, or hit the pilot");
+    }
+    ink.update(tick,{});
+    require(ink.player.deathbombTime>0.f && std::count_if(ink.events.begin(),ink.events.end(),
+            [](const Event& e){return e.kind==EventKind::InkRelease;})==1,"Released ink lost its hit or audible accent");
+
+    auto flight=encounter(4,2,Difficulty::Normal,480.f,{240.f,550.f});
+    flight.enemies.front().volley=1;
+    const auto vortex=lock(flight);
+    reachFirstBeat(flight);
+    const auto path=vortex.path(0,3);
+    const auto shot=flight.bullets.at(3);
+    flight.enemies.clear(); flight.bullets.assign(1,shot);
+    for (int frame=2;frame<=74;++frame) {
+        if (frame==21) flight.setFieldWidth(960.f);
+        flight.update(tick,{});
+        const auto p=path.pointAt(frame*tick);
+        require(flight.bullets.size()==1 && near(flight.bullets.front().pos,{p.x*(frame<21?1.f:2.f),p.y},.05f),
+                "Live whirlpool diverged from the warning on resize or tangent release");
+    }
+}
+
 inline void check() {
+    checkLateRepertoire();
     for (int sector=1;sector<=FinalSector;++sector)
         for (int phase=1;phase<=bossFor(sector).phases;++phase)
             for (auto rank:allDifficulties)

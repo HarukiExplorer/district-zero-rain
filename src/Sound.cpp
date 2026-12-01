@@ -34,7 +34,8 @@ enum EffectClip : Clip {
     RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
     RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
     ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack,
-    CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded, ClipCount
+    CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
+    CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -58,7 +59,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav",
     "menu-step.wav", "menu-confirm.wav", "menu-back.wav",
     "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav",
-    "relay-cutoff.wav", "phase-decoded.wav"
+    "relay-cutoff.wav", "phase-decoded.wav",
+    "carrier-beat.wav", "return-scan.wav", "spring-head.wav", "vortex-intake.wav", "rose-glass.wav", "type-register.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -96,6 +98,19 @@ constexpr std::array<GuardianSound, FinalSector> GuardianSounds{{
     {ValveIntake, TidePressure}, {RegisterSeal, BossSpiral}
 }};
 
+GuardianSound guardianSound(const Event& event) {
+    using enum BossSignature;
+    switch (event.signature) {
+    case Interference: return {CarrierBeat, event.beat == 0 ? RelayTransmit : EchoLink2};
+    case Backscatter:  return {ReturnScan, event.beat == 0 ? EchoQuery : EchoLink1};
+    case Spillway:     return {SpringHead, event.beat == 2 ? FanCenter : TidePressure};
+    case Maelstrom:    return {VortexIntake, event.beat == 1 ? CurtainRelease : BossSpiral};
+    case RoseWindow:   return {RoseGlass, event.beat == 0 ? EchoLink2 : EchoLink3};
+    case Palimpsest:   return {TypeRegister, event.beat == 2 ? FanCenter : FanRack};
+    default:           return GuardianSounds[event.value-1];
+    }
+}
+
 Effect armorContact(EnemyKind target) {
     switch (target) {
     case EnemyKind::Scout:
@@ -108,16 +123,17 @@ Effect armorContact(EnemyKind target) {
     return {};
 }
 
-Effect enemyVolley(EnemyAttack attack, int bossSector) {
+Effect enemyVolley(const Event& event) {
     using enum Priority;
-    switch (attack) {
+    const int bossSector = event.value;
+    switch (event.enemyAttack) {
     case EnemyAttack::Needle:     return {EnemyNeedle, EnemyVolley, .54f, .18f};
     case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
     case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
     case EnemyAttack::Signature:
         if (bossSector < 1 || bossSector > FinalSector) return {};
-        return {GuardianSounds[bossSector-1].discharge, HeavyVolley, .76f, .11f};
+        return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
     case EnemyAttack::BossSalvo:
         if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
         if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
@@ -153,7 +169,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         if (pilot == Pilot::Kohaku) return {focused ? FanFocused : FanDischarge, Weapon, .60f, .11f};
         if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
         return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
-    case EventKind::EnemyShot: return enemyVolley(event.enemyAttack, event.value);
+    case EventKind::EnemyShot: return enemyVolley(event);
+    case EventKind::InkRelease: return {ArmorSeam, HeavyVolley, .58f, .10f};
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
@@ -173,7 +190,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
     case EventKind::SignatureWarning:
         if (event.value < 1 || event.value > FinalSector) return {};
-        return {GuardianSounds[event.value-1].warning, Warning, .94f, .28f, .16f};
+        return {guardianSound(event).warning, Warning, .94f, .28f, .16f};
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
     case EventKind::BombStrike:
@@ -262,7 +279,8 @@ struct Sound::Impl {
             // Keep the alarm and its music duck for actual changes of attack.
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             // A shot later in this tick can break the bar and cancel the announced attack.
-            if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::CurtainWarning) &&
+            if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::CurtainWarning ||
+                 event.kind == EventKind::InkRelease) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;

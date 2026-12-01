@@ -3,11 +3,49 @@
 #include "BossHealthBar.hpp"
 #include "DistrictBosses.hpp"
 #include <algorithm>
+#include <array>
 #include <stdexcept>
 
 namespace neon::boss_health_tests {
 
+inline void checkRepertoireAtFullPower() {
+    using enum BossSignature;
+    constexpr float tick = 1.f / 60.f;
+    constexpr std::array<std::array<BossSignature, 2>, 3> districtAttacks{{
+        {Interference, Backscatter}, {Spillway, Maelstrom}, {RoseWindow, Palimpsest}
+    }};
+    for (int sector = 3; sector <= FinalSector; ++sector) {
+        const auto& attacks = districtAttacks.at(sector - 3);
+        Game game;
+        game.setFieldWidth(480.f);
+        Input open, district, confirm, fire;
+        open.menu.openPractice = true;
+        district.menu.practiceFromBoss = true;
+        district.menu.practiceStage = sector;
+        confirm.start = true;
+        fire.focus = fire.fire = true;
+        for (const Input& command : {open, district, confirm, Input{}, confirm})
+            game.update(tick, command);
+        game.player.power = MaxPower;
+        game.player.invulnerable = 60.f;
+        std::array<bool, 2> fired{};
+        for (int frame = 0; frame < 60 * 60 && game.screen == Screen::Playing; ++frame) {
+            // Give the focused lance a direct line on every shot, even as the guardian drifts.
+            if (!game.bossIntro.active() && !game.enemies.empty())
+                game.player.pos = {game.enemies.front().pos.x, 135.f};
+            game.update(tick, fire);
+            for (const auto& e : game.events) {
+                if (e.kind != EventKind::EnemyShot || e.enemyAttack != EnemyAttack::Signature) continue;
+                for (std::size_t i = 0; i < attacks.size(); ++i) fired[i] |= e.signature == attacks[i];
+            }
+        }
+        if (game.screen != Screen::PracticeClear || !fired[0] || !fired[1])
+            throw std::runtime_error("Sustained maximum-power fire skipped a late guardian technique");
+    }
+}
+
 inline void check() {
+    checkRepertoireAtFullPower();
     constexpr float tick = 1.f / 60.f;
     const auto require = [](bool ok, const char* message) {
         if (!ok) throw std::runtime_error(message);

@@ -5,6 +5,7 @@
 #include "BossHealthChecks.hpp"
 #include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
+#include "LateBarrageChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
 #include "DistrictBosses.hpp"
@@ -24,6 +25,8 @@
 namespace {
 using namespace neon;
 constexpr float Tick = 1.0f / 60.0f;
+// Includes all five approaches, radio handoffs and the longer late guardian duels.
+constexpr int CampaignTickLimit = 450 * 60;
 constexpr std::array<music::Track, FinalSector> RoadThemes{
     music::OldQuarter, music::Viaduct, music::RelayDistrict, music::Tideworks, music::Cathedral
 };
@@ -1405,7 +1408,7 @@ void checkSignalRoute(float width, StoryState route) {
     start(game);
     struct Reception { bool appeared{}, expired{}, checkedPartial{}; int ticks{}, acquisitions{}; };
     std::array<Reception, FinalSector> receptions{};
-    for (int i = 0; i < 360 * 60 && game.screen != Screen::Victory; ++i) {
+    for (int i = 0; i < CampaignTickLimit && game.screen != Screen::Victory; ++i) {
         if (game.screen == Screen::Dialogue) {
             if (!game.midbossActive())
                 require(game.story.carriageVoice == (game.sector >= 2 && route.carriageVoice) &&
@@ -1639,7 +1642,7 @@ void checkFullClear(float width) {
     std::array<bool, FinalSector> roadWaves{};
     std::array<std::vector<std::size_t>, FinalSector> roadCounts, bossCounts;
     std::array<std::vector<std::size_t>, 3> sentinelCounts;
-    for (int tick = 0; tick < 360 * 60 && game.screen != Screen::Victory; ++tick) {
+    for (int tick = 0; tick < CampaignTickLimit && game.screen != Screen::Victory; ++tick) {
         const auto before = game.player;
         if (game.screen == Screen::Dialogue) {
             if (game.midbossActive()) {
@@ -1908,6 +1911,7 @@ int main() {
         neon::boss_health_tests::check();
         neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();
+        neon::late_barrage_tests::check();
         neon::midboss_tests::check();
         checkStoryBranches();
         checkSignalRoute(FieldWidth, {});
