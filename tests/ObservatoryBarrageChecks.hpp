@@ -29,7 +29,7 @@ inline bool fly(bool mid,int bar,Vec2 start,bool follow) {
     enemy.techniqueActive=true;
     enemy.shotTimer=1.3f;
     const auto kind=encounterTechnique(ExtraSector,bar,0,mid);
-    int warnings=0,releases=0,since=0,previous=-1;
+    int warnings=0,releases=0,locksInCast=0,since=0,previous=-1;
     Vec2 target=start;
     for(int frame=0;frame<1400;++frame) {
         const auto& plan=enemy.tell.pattern==AttackPattern::Signature ? enemy.tell.signature : enemy.sequence;
@@ -43,12 +43,25 @@ inline bool fly(bool mid,int bar,Vec2 start,bool follow) {
         input.focus=true;
         input.moveX=(target.x-game.player.pos.x)/(dt*PlayerFocusSpeed);
         input.moveY=(target.y-game.player.pos.y)/(dt*PlayerFocusSpeed);
+        const float previousAge=enemy.sequenceAge;
         game.update(dt,input);
         for(const auto& event:game.events) {
             if(event.kind==EventKind::PlayerHit || event.kind==EventKind::CriticalContact) return false;
             if(event.kind==EventKind::EnemyShot && event.signature==kind) ++releases;
+            if(event.kind==EventKind::ObservatoryLock) {
+                const auto& score=enemy.sequence;
+                ++locksInCast;
+                if(event.signature!=kind || event.value!=ExtraSector || event.impactTarget!=enemy.kind ||
+                    event.bossPhase!=bar || event.beat!=locksInCast || event.beat!=enemy.nextBeat ||
+                    score.markedOpeningBeat(event.beat,score.beatProgress(event.beat,enemy.sequenceAge))!=event.beat ||
+                    score.markedOpeningBeat(event.beat,score.beatProgress(event.beat,previousAge))!=event.beat-1)
+                    throw std::runtime_error("An instrument lock was out of step with its visible mark");
+            }
             if(event.kind==EventKind::SignatureWarning) {
                 if(event.signature!=kind) throw std::runtime_error("An Extra bar announced another instrument");
+                if(warnings>0 && locksInCast!=enemy.tell.signature.authoredBeats()-1)
+                    throw std::runtime_error("An observatory cast skipped an instrument lock");
+                locksInCast=0;
                 if(++warnings==3) return releases==2*enemy.tell.signature.authoredBeats();
             }
         }

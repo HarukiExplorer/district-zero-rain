@@ -19,6 +19,7 @@ struct DialogueLine {
     std::string_view text;
     // Lines from the pilot at the controls can have a reply for each relief pilot.
     std::string_view kohaku{}, shion{};
+    bool soundsFloodSiren{};
 };
 
 inline constexpr int bossSpeakerSector(Speaker speaker) {
@@ -385,7 +386,7 @@ inline constexpr DialogueLine extraPrologue[] {
      "七両目が堤防を渡った、その翌朝。久しぶりに、屋根を叩く雨音のない録音が取れた。"},
     {Nagi,"六時。晴れた空で洪水のサイレンが鳴った。観測環の雨量計だけが、昨夜と同じ速さで回っている。",
      "六時。朝便に荷を積み始めたところで洪水警報が鳴った。空は晴れているのに。",
-     "六時。洪水警報のあとに、かすかな声が入った。昨日と同じ雨量。同じ時刻。同じ咳払い。"},
+     "六時。洪水警報のあとに、かすかな声が入った。昨日と同じ雨量。同じ時刻。同じ咳払い。",true},
     {Nagi,"無線の向こうで女の人が言った。「空が見える人、雨が降っているか教えて」。私は手袋をはめた。自分で見てくる。",
      "観測環から女の人の声がした。「そっちから空が見える？」。見えるよ。返事が届くところまで飛んでいく。",
      "女の人が聞いた。「今朝の音、持ってきてくれる？」。録音機を膝にくくった。今度は空から届けよう。"},
@@ -462,9 +463,9 @@ inline constexpr std::span<const DialogueLine> dialogueFor(int scene, StoryState
 inline constexpr DialogueLine pilotDialogueLine(int scene, StoryState story, Pilot pilot, int index) {
     const auto original = dialogueFor(scene, story)[index];
     if (pilot == Pilot::Kohaku && !original.kohaku.empty())
-        return {scene==PrologueScene ? Speaker::Nagi : Speaker::Kohaku, original.kohaku};
+        return {scene==PrologueScene ? Speaker::Nagi : Speaker::Kohaku, original.kohaku, {}, {}, original.soundsFloodSiren};
     if (pilot == Pilot::Shion && !original.shion.empty())
-        return {scene==PrologueScene ? Speaker::Nagi : Speaker::Shion, original.shion};
+        return {scene==PrologueScene ? Speaker::Nagi : Speaker::Shion, original.shion, {}, {}, original.soundsFloodSiren};
     return original;
 }
 

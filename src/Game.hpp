@@ -169,7 +169,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
-                       LifeExtended };
+                       LifeExtended, DawnSiren, ObservatoryLock };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};

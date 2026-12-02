@@ -879,6 +879,8 @@ void Game::update(float dt, const Input& input) {
                 ++dialogueLine;
                 dialogueAge = 0.0f;
                 events.push_back({EventKind::DialogueAdvance, player.pos, 1});
+                if (lines[dialogueLine].soundsFloodSiren)
+                    events.push_back({EventKind::DawnSiren, player.pos});
             } else if (screen == Screen::Prologue) {
                 startRun(extra ? ExtraSector : 1, false);
                 startHeld_ = input.start;
@@ -1476,8 +1478,17 @@ void Game::moveEnemies(float dt) {
             e.pos.y>=BossHoverY-10.f && drillIndex<0) moveFunnels(e,dt);
         e.shotTimer -= dt;
         if (e.sequence.kind != BossSignature::None) {
+            const float previousAge=e.sequenceAge;
             e.sequenceAge += dt;
-            if (e.sequence.beatProgress(e.nextBeat,e.sequenceAge)>=1.f) {
+            const float progress=e.sequence.beatProgress(e.nextBeat,e.sequenceAge);
+            if (isObservatoryArt(e.sequence.kind)) {
+                const float previous=e.sequence.beatProgress(e.nextBeat,previousAge);
+                if (e.sequence.markedOpeningBeat(e.nextBeat,previous)!=e.sequence.markedOpeningBeat(e.nextBeat,progress)) {
+                    events.push_back({.kind=EventKind::ObservatoryLock, .pos=e.sequence.anchor(e.nextBeat), .value=sector,
+                                      .impactTarget=e.kind, .signature=e.sequence.kind, .beat=e.nextBeat, .bossPhase=phaseOf(e.kind)});
+                }
+            }
+            if (progress>=1.f) {
                 fireSignatureBeat(e.sequence, e.nextBeat++);
                 if (e.nextBeat == e.sequence.beats) e.sequence = {};
             }
@@ -2041,9 +2052,10 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         std::erase_if(events, [&](const Event& event) {
             return event.kind == EventKind::CurtainWarning && event.relayId == e.relayId;
         });
-    } else if (e.tell.pattern == AttackPattern::Signature && phase>0) {
+    } else if (phase>0 && (e.tell.pattern == AttackPattern::Signature || isObservatoryArt(e.sequence.kind))) {
         std::erase_if(events, [&](const Event& event) {
-            return event.kind == EventKind::SignatureWarning && event.value == sector;
+            return (event.kind==EventKind::SignatureWarning || event.kind==EventKind::ObservatoryLock) &&
+                   event.value==sector && event.impactTarget==e.kind && event.bossPhase==phase;
         });
     }
     const auto& opponent=interceptor ? midbossFor(sector) : bossFor(sector);
