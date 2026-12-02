@@ -129,20 +129,25 @@ inline void checkCarrierInterruption(int sector,int target,bool bomb) {
     if(!boss.returningDrones.empty() && !boss.returningDrones.front().armoured)
         throw std::runtime_error("The returning survivor lost its defence");
 }
-inline void checkRepeatSorties() {
+inline void checkRepeatSorties(int sector,int phase) {
     Game game;
-    game.startPractice(1);
+    game.startPractice(sector);
     game.screen=Screen::Playing; game.bossIntro={}; game.enemies.clear();
-    game.difficulty=Difficulty::Ultimate; game.bossPhase=3; game.sectorTime=SectorDuration+1.f;
+    game.difficulty=Difficulty::Ultimate; game.bossPhase=phase; game.sectorTime=SectorDuration+1.f;
     game.player.invulnerable=60.f;
     auto& boss=game.enemies.emplace_back();
     boss.kind=EnemyKind::Boss; boss.hp=boss.maxHp=600; boss.pos=boss.origin={240.f,98.f};
     boss.radius=41.f; boss.shotTimer=.4f;
     int returned=0,departures=0,previousDock=-1000;
+    bool hullFiredDuringSortie=false;
     for(int frame=0;frame<1400 && returned<3;++frame) {
-        const bool airborne=boss.battery.deployed();
+        const auto& wing=boss.battery;
+        const bool airborne=wing.deployed(), pending=wing.running();
+        const int previousPrimary=boss.volley, previousTrain=wing.volley;
         game.update(1.f/60.f,{});
         auto& rack=boss.battery;
+        if(pending && boss.volley>previousPrimary && rack.running() && rack.volley==previousTrain)
+            hullFiredDuringSortie=true;
         if(!airborne && rack.deployed()) {
             if(!boss.returningDrones.empty() || frame<=previousDock ||
                rack.launchHull!=boss.pos || rack.hasFiredFromFormation())
@@ -166,13 +171,27 @@ inline void checkRepeatSorties() {
         }
     }
     if(returned!=3 || departures<3) throw std::runtime_error("A district battery failed its repeating sortie cycle");
+    if(sector==FinalSector && !hullFiredDuringSortie)
+        throw std::runtime_error("The cathedral press waited for an outstanding remote salvo");
+    // Break the next flight at half health while the aircraft is in open
+    // space. Its return belongs to the same living hull as the new technique.
+    for(int f=0;f<180 && (!boss.battery.deployed() || boss.battery.flightAge<.25f);++f)
+        game.update(1.f/60.f,{});
+    if(!boss.battery.deployed()) throw std::runtime_error("The wing was missing before the technique shift");
+    const int returning=boss.battery.carriers();
+    boss.hp=boss.maxHp/2+1;
+    game.shots.push_back({boss.pos,{}});
+    game.update(1.f/60.f,{});
+    if(!boss.techniqueActive || boss.battery.deployed() || int(boss.returningDrones.size())!=returning)
+        throw std::runtime_error("A half-bar technique lost or duplicated a returning carrier");
 }
 inline void check() {
     checkGeometry();
     checkCarrierInterruption(1,0,false);
     checkCarrierInterruption(1,1,true);
     checkCarrierInterruption(3,0,false);
-    checkRepeatSorties();
+    checkRepeatSorties(1,3);
+    checkRepeatSorties(FinalSector,4);
     // A volley viewed at the original centre contact must already have a
     // visible longitudinal silhouette, even on the narrower interception hull.
     for(int district=1;district<=5;++district) for(bool mid:{false,true}) {
