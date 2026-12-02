@@ -183,9 +183,9 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    const auto heading=damaged.find("techniques-v6 9");
+    const auto heading=damaged.find("techniques-v5 9");
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,15,"techniques-v6 12");
+    damaged.replace(heading,15,"techniques-v5 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

@@ -24,7 +24,6 @@ struct TechniqueTake {
     bool fullField{true};
     bool crossfireEnabled{true};
     bool revisedSteps{true};
-    int routeVariant{};
 
     bool hasStepVariants() const {
         using enum BossSignature;
@@ -36,7 +35,7 @@ struct TechniqueTake {
     bool midboss() const { return isMidbossSignature(kind); }
     bool sameExercise(const TechniqueTake& b) const {
         const auto aPlan=score(), bPlan=b.score();
-        return kind==b.kind && routeVariant==b.routeVariant && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
+        return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
                legacy==b.legacy && aPlan.fullField==bPlan.fullField && aPlan.reprise==bPlan.reprise &&
                aPlan.crossfireEnabled==bPlan.crossfireEnabled && (!hasStepVariants() || revisedSteps==b.revisedSteps);
     }
@@ -45,7 +44,6 @@ struct TechniqueTake {
         p.kind=kind; p.difficulty=difficulty; p.phase=phase; p.beats=beats; p.side=side;
         p.legacyRecording=legacy;
         p.revisedSteps=revisedSteps && !legacy;
-        p.routeVariant=routeVariant;
         p.fullField=fullField && !legacy;
         p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
         if(!legacy) p.setReprise(volley);
@@ -59,17 +57,13 @@ struct TechniqueTake {
     std::string_view name() const {
         return legacy || isEncore(kind) ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
     }
-    std::string_view part() const {
-        if(isEncore(kind)) return techniqueRouteName(kind,routeVariant);
-        return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise);
-    }
-    bool archivedSteps() const { return isEncore(kind) ? routeVariant==0 : hasStepVariants() && !revisedSteps; }
+    std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
+    bool archivedSteps() const { return hasStepVariants() && !revisedSteps; }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
         return id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&
                difficultyIndex(difficulty)<allDifficulties.size() && static_cast<unsigned>(pilot)<pilots.size() &&
                phase>=1 && phase<=(midboss() ? midbossFor(sector) : bossFor(sector)).phases &&
-               routeVariant>=0 && routeVariant<=(isEncore(kind) && revisedSteps && !legacy ? 3 : 0) &&
                (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
                (side==1 || side==-1) &&
                volley>=0 && volley<1000000 &&

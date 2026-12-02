@@ -80,6 +80,8 @@ struct FlightRecord {
             best = std::max(best, scoreValue(score));
         }
         int count=0;
+        // Development v6 rows appended a drawn route. Import the underlying
+        // technique and let recordTechnique fold duplicates into one exercise.
         if(!(file>>format>>count) || format.size()!=13 || !format.starts_with("techniques-v") ||
            format.back()<'1' || format.back()>'6' || count<0 || count>2048) return result;
         const int version=format.back()-'0';
@@ -97,7 +99,6 @@ struct FlightRecord {
             if(version>=3 && !(row>>t.fullField)) continue;
             if(version>=4 && !(row>>t.crossfireEnabled)) continue;
             if(version>=5 && !(row>>t.revisedSteps)) continue;
-            if(version>=6 && !(row>>t.routeVariant)) continue;
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
             t.pilot=static_cast<Pilot>(pilot);
@@ -113,12 +114,12 @@ struct FlightRecord {
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
-        file << "techniques-v6 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
+        file << "techniques-v5 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
         for(const auto& t:journal)
             file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
                 <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
-                <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<' '<<int(t.revisedSteps)<<' '<<t.routeVariant<<'\n';
+                <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<' '<<int(t.revisedSteps)<<'\n';
     }
 };
 

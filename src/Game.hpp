@@ -420,7 +420,7 @@ private:
     void moveFunnels(Enemy& guardian, float dt);
     void damageFunnel(RelayFunnel& funnel, int damage);
     AttackTell planVolley(const Enemy& enemy, float duration);
-    AttackTell planTechnique(const Enemy& enemy, int phase, float duration);
+    AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
     void fireSignatureBeat(const SignaturePlan& plan, int beat);
     void lockEncounter(Enemy& enemy);

@@ -1421,21 +1421,24 @@ void Game::moveEnemies(float dt) {
             warningTime(difficulty, e.kind, sector, phase, e.volley, e.techniqueActive);
         if (e.shotTimer <= duration) {
             if (e.tell.pattern == AttackPattern::None) {
+                AttackTell next;
                 if(drillIndex>=0) {
-                    e.tell.pattern=AttackPattern::Signature;
-                    e.tell.duration=duration;
-                    e.tell.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
+                    next.pattern=AttackPattern::Signature;
+                    next.duration=duration;
+                    next.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
                 } else {
-                    auto next=planVolley(e,duration);
-                    // A new move can bring the pilot back across the preceding volley.
-                    // Open the full warning after its live banks clear the promised marks.
-                    if(routeOccupied(next,player.pos,bullets)) {
-                        e.shotTimer=duration+.10f;
-                        continue;
-                    }
-                    e.tell=next;
-                    if(isEncore(next.signature.kind)) ++routeBags_[sector-1].next;
+                    next=planVolley(e,duration);
                 }
+                // A drill remembers the technique and loadout; both modes draw a
+                // fresh route. Only commit the draw when its warning can appear.
+                const bool draw=isEncore(next.signature.kind);
+                if(draw) next.signature.routeVariant=routeBags_[sector-1].peek(routeRandom_);
+                if(drillIndex<0 && routeOccupied(next,player.pos,bullets)) {
+                    e.shotTimer=duration+.10f;
+                    continue;
+                }
+                e.tell=next;
+                if(draw) ++routeBags_[sector-1].next;
                 if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
                     events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f},
@@ -1446,7 +1449,6 @@ void Game::moveEnemies(float dt) {
                         pendingTake_=TechniqueTake{p.kind,difficulty,pilot,sector,phase,p.beats,p.side,e.volley,
                             player.power,p.focus.x/fieldWidth,p.focus.y,player.pos.x/fieldWidth,player.pos.y,
                             e.pos.y,e.kind==EnemyKind::Midboss ? e.age : bossDriftPhase_,duration};
-                        pendingTake_->routeVariant=p.routeVariant;
                     }
                     events.push_back({.kind=EventKind::SignatureWarning, .pos=e.tell.signature.anchor(0),
                                       .value=sector, .impactTarget=e.kind, .signature=e.tell.signature.kind, .bossPhase=phase});
@@ -1473,13 +1475,12 @@ int Game::RouteBag::peek(std::minstd_rand& random) {
     return cards[next];
 }
 
-AttackTell Game::planTechnique(const Enemy& e, int phase, float duration) {
+AttackTell Game::planTechnique(const Enemy& e, int phase, float duration) const {
     AttackTell tell;
     tell.pattern = AttackPattern::Signature;
     tell.duration = duration;
     auto& plan = tell.signature;
     plan.kind = encounterTechnique(sector, phase, e.volley, e.kind==EnemyKind::Midboss);
-    if(isEncore(plan.kind)) plan.routeVariant=routeBags_[sector-1].peek(routeRandom_);
     plan.phase = phase;
     plan.setReprise(e.volley);
     plan.beats = plan.authoredBeats();
