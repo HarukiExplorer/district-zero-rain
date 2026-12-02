@@ -1,4 +1,4 @@
-void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float charge,float age) {
+void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float charge,float windup,float age) {
     const bool live=age>=0.f;
     const float light=live ? .94f*ease((p.sourceDuration()-age)/CathedralPress::SourceAfterglow) : .61f+.34f*ease(charge);
     // Carriages leave the hull as a compact assembly, then open at the
@@ -84,6 +84,48 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
             const float col=p.penColumn(i);
             rail({col,rackY},{col,lipY},Gold,1.4f);
             socket({col,lipY},Gold,live ? ease(age/.55f) : charge*.55f);
+        }
+        // The return stroke is loaded on the back of the same comb. Short
+        // bores show every firing direction; five longer traces reveal the
+        // extent of the fan without covering the existing ammunition.
+        const int teeth=std::min(p.penReturnTeeth(),p.penReturnCount());
+        int farLeft=0,farRight=0,nearLeft=-1,nearRight=-1;
+        for(int i=1;i<teeth;++i) {
+            const float col=p.penReturnMuzzle(i).x;
+            if(col<p.penReturnMuzzle(farLeft).x) farLeft=i;
+            if(col>p.penReturnMuzzle(farRight).x) farRight=i;
+            if(col<gap.x && (nearLeft<0 || col>p.penReturnMuzzle(nearLeft).x)) nearLeft=i;
+            if(col>gap.x && (nearRight<0 || col<p.penReturnMuzzle(nearRight).x)) nearRight=i;
+        }
+        for(int tooth=0;tooth<teeth;++tooth) {
+            auto path=p.penReturnPath(tooth);
+            float lockToRelease=(1.f-CathedralPress::PenLock)*windup+path.hold;
+            if(live && age>path.hold+.065f && tooth+teeth<p.penReturnCount()) {
+                const float first=path.hold;
+                path=p.penReturnPath(tooth+teeth);
+                lockToRelease=path.hold-first;
+            }
+            const Vec2 muzzle=p.penReturnMuzzle(tooth);
+            const auto axis=droneDirection({path.velocity.x/p.aspect,path.velocity.y});
+            const Vec2 breech{muzzle.x-axis.x*7.f,muzzle.y-axis.y*7.f};
+            rail(breech,muzzle,Red,1.6f);
+            const float remaining=live ? path.hold-age : (1.f-charge)*windup+path.hold;
+            const float sweep=std::clamp(1.f-remaining/lockToRelease,0.f,1.f);
+            socket(muzzle,tooth==0 ? Paper : Red,sweep);
+            if(!fixed) continue;
+            if(remaining<0.f) {
+                const float flash=std::max(0.f,1.f+remaining/.11f);
+                if(flash>0.f) shape(art::Halo,path.origin.x,path.origin.y,14.f,14.f,Gold,flash*.82f);
+                continue;
+            }
+            const bool traced=tooth==0 || tooth==farLeft || tooth==farRight || tooth==nearLeft || tooth==nearRight;
+            if(traced) {
+                const float speed=std::hypot(path.velocity.x,path.velocity.y);
+                guideSweep(path,{path.hold,path.hold+FieldHeight*1.3f/speed},12,p.plateWidth,sweep,
+                           tooth==0 ? Red : Gold,light*(tooth==0 ? .79f : .57f),Paper);
+            } else {
+                pathLine(path,path.hold,path.hold+.045f,1.2f,Gold,.64f*light);
+            }
         }
         inkLine({x-88.f*sign,y-15.f},{x+79.f*sign,y+13.4f},fixed ? 1.7f : 1.f,Red,.86f);
         const auto head=p.paper(p.lock);

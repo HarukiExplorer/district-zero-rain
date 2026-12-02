@@ -31,6 +31,7 @@ struct TechniqueTake {
     bool liveAmmunition{true};
     bool phrasedBanks{true};
     bool relayReplies{true};
+    bool ruledSeal{true};
 
     bool hasStepVariants() const {
         using enum BossSignature;
@@ -50,6 +51,7 @@ struct TechniqueTake {
                aPlan.liveAmmunition==bPlan.liveAmmunition &&
                aPlan.phrasedBanks==bPlan.phrasedBanks &&
                aPlan.relayTrio()==bPlan.relayTrio() &&
+               aPlan.rulesMargin()==bPlan.rulesMargin() &&
                (!aPlan.hasActionVariant() || aPlan.authoredActions==bPlan.authoredActions) &&
                aPlan.crossfireEnabled==bPlan.crossfireEnabled && (!hasStepVariants() || revisedSteps==b.revisedSteps);
     }
@@ -65,6 +67,7 @@ struct TechniqueTake {
         p.liveAmmunition=liveAmmunition && p.fieldControl;
         p.phrasedBanks=phrasedBanks && p.liveAmmunition;
         p.relayReplies=relayReplies && p.phrasedBanks;
+        p.ruledSeal=ruledSeal && p.phrasedBanks;
         p.fullField=fullField && !legacy;
         p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
         if(!legacy) p.setReprise(volley);
@@ -73,6 +76,7 @@ struct TechniqueTake {
     SignaturePlan plan(float width,float height) const {
         auto p=score();
         p.width=width; p.height=height; p.focus={focusX*width,focusY};
+        if(p.rulesMargin() && playerY!=focusY) p.sealSightY=playerY;
         return p;
     }
     std::string_view name() const {

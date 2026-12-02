@@ -212,6 +212,19 @@ inline void check() {
             "An answered wave replaced its earlier single-pin recording");
     std::stringstream relayRoundTrip; relayLibrary.write(relayRoundTrip);
     require(FlightRecord::read(relayRoundTrip)==relayLibrary,"Radio reply recording failed to round-trip");
+    std::stringstream previousSeal;
+    previousSeal<<"0 0 8 9 0\ndifficulties-v1 1 0 0 0 0 0\ntechniques-v13 1\n"
+                <<int(BossSignature::Seal)<<" 4 0 5 1 2 1 0 2 0.5 140 0.5 14 98 0 1.0 0 1 1 1 1 1 1 1 1 1 1\n";
+    auto seals=FlightRecord::read(previousSeal);
+    require(seals.journal.size()==1,"An earlier high-deck seal was lost");
+    const auto oldSeal=seals.journal.front().plan(480.f,640.f);
+    auto ruled=seals.journal.front(); ruled.ruledSeal=true;
+    const auto liveSeal=ruled.plan(480.f,640.f);
+    require(!oldSeal.rulesMargin() && oldSeal.sealSight().y==140.f && !oldSeal.marginDrops(1) &&
+            liveSeal.rulesMargin() && liveSeal.sealSight().y==14.f && liveSeal.focus==oldSeal.focus &&
+            recordTechnique(seals.journal,ruled)==1,"A ruled seal overwrote the archived stamp or lost its pilot sight");
+    std::stringstream sealRoundTrip; seals.write(sealRoundTrip);
+    require(FlightRecord::read(sealRoundTrip)==seals,"The separate aimed and ceremonial positions failed to round-trip");
     auto arranged=earlier.journal.front(); arranged.phrasedBanks=true;
     require(recordTechnique(earlier.journal,arranged)==1,"Learning the new accents overwrote a v11 exercise");
     std::stringstream bothPhrases; earlier.write(bothPhrases);
@@ -260,10 +273,10 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    constexpr std::string_view header="techniques-v13 9";
+    constexpr std::string_view header="techniques-v14 9";
     const auto heading=damaged.find(header);
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,header.size(),"techniques-v13 12");
+    damaged.replace(heading,header.size(),"techniques-v14 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

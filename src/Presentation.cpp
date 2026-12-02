@@ -599,7 +599,7 @@ struct Presentation::Impl {
     void opticalGuide(const AttackTell& tell,float charge,float age,const InstrumentSet* devices);
     void opticalDrones(const AttackTell& tell,const Enemy& enemy,float age);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
-    void pressGuide(const CathedralPress& p,Vec2 hull,float charge,float age=-1.f);
+    void pressGuide(const CathedralPress& p,Vec2 hull,float charge,float windup,float age=-1.f);
     void sealGuide(const SignaturePlan& plan,int beat,float charge,float age=-1.f);
     void railGuide(const SignaturePlan& plan,int beat,float charge);
     void shutterGuide(const SignaturePlan& plan,int beat,float light,bool impact);
@@ -2557,7 +2557,7 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
         const auto mark=plan.focus;
         const bool stamp=beat>=2;
         for (int i=beat;i<2;++i) {
-            const int row=plan.count(i)/3;
+            const int row=plan.rulesMargin() ? plan.ribbonCount()/5 : plan.count(i)/3;
             const auto path=plan.path(i,row/2);
             const Vec2 pen=plan.anchor(i);
             const float a=i==beat?power:.34f;
@@ -2572,6 +2572,21 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
             }
             shape(art::Gem,pen.x,pen.y,8,13,Paper,a,std::atan2(path.velocity.y,path.velocity.x)-Pi*.5f);
         }
+        if(!stamp && plan.rulesMargin()) {
+            const auto sight=plan.sealSight();
+            const float light=beat==1 ? power : .62f*power;
+            // The hairline and travelling notches mark the one column that the return pen rules.
+            line(sight.x,2.f,sight.x,plan.height-2.f,1.25f,tint,.43f*light);
+            for(int tip=0;tip<2;++tip) {
+                const auto rule=plan.path(1,plan.ribbonCount()+tip);
+                const float crossing=((tip ? 0.f : plan.height)-rule.origin.y)/rule.velocity.y;
+                guideSweep(rule,{0.f,crossing},tip ? 2 : 10,plan.width,charge,tint,light,Paper);
+            }
+            // Keep an upper-facing engraving below the HUD even when the moving arrow nears the rim.
+            const auto lip=plan.path(1,plan.ribbonCount()+1).origin;
+            for(int sign:{-1,1})
+                line(lip.x+sign*4.f,lip.y-6.f,lip.x,lip.y-12.f,1.7f,Paper,light);
+        }
         const float r=stamp?std::lerp(29.f,15.f,ease(charge)):15.f;
         if (plan.beats>2) {
             const int nextRing=std::max(beat,2);
@@ -2579,9 +2594,10 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
         }
         if (plan.beats>3 && beat<3)
             openWave(mark,plan.openAngle(3),plan.openHalfAngle(3),r+7.f,tint,power*.28f);
+        const auto sight=stamp ? mark : plan.sealSight();
         for (int side:{-1,1}) {
-            line(mark.x+side*(r+7),mark.y-4,mark.x+side*(r+7),mark.y+4,2,tint,power);
-            line(mark.x-4,mark.y+side*(r+7),mark.x+4,mark.y+side*(r+7),2,tint,power);
+            line(sight.x+side*(r+7),sight.y-4,sight.x+side*(r+7),sight.y+4,2,tint,power);
+            line(sight.x-4,sight.y+side*(r+7),sight.x+4,sight.y+side*(r+7),2,tint,power);
         }
         break;
     }
@@ -3514,7 +3530,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     }
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
-    if(tell.press.bar) { pressGuide(tell.press,e.pos,tell.progress); return; }
+    if(tell.press.bar) { pressGuide(tell.press,e.pos,tell.progress,tell.duration); return; }
     if(tell.optics.active()) {
         opticalGuide(tell,tell.progress,-1.f,e.instrumentSet(tell.instrumentId));
         return;
@@ -4263,7 +4279,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                                       e.instrumentSet(e.tell.instrumentId));
             }
             const auto& press=fired.attack.press;
-            if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,age);
+            if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,fired.attack.duration,age);
             if(sealWorkshop::used(fired.attack.signature) && age>=0.f && age<.56f)
                 sealGuide(fired.attack.signature,fired.beat,1.f,age);
         }
