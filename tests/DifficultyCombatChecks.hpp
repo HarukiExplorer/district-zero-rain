@@ -351,6 +351,29 @@ inline int framedPatrolFrames(int sector,Difficulty difficulty) {
 }
 
 inline void checkPatrolFigures() {
+    for(int sector=1;sector<=ExtraSector;++sector) {
+        const auto rank=sector==ExtraSector ? Difficulty::Ultimate : Difficulty::Normal;
+        float cycle=0.f;
+        for(int beat=0;beat<4;++beat) {
+            auto game=encounter(rank,EnemyKind::Scout,sector,1,beat,480.f);
+            auto& first=game.enemies.front();
+            first.origin.x=first.pos.x=145.f;
+            first.shotTimer=1.5f*tick;
+            Enemy mirror=first;
+            mirror.origin.x=mirror.pos.x=335.f;
+            game.enemies.push_back(mirror);
+            game.update(tick,{});
+            const auto& left=game.enemies[0].tell;
+            const auto& right=game.enemies[1].tell;
+            const float interval=left.interval/difficultyTuning(rank).volleyInterval;
+            const int count=(beat+sector-1)%4;
+            require(left.pattern==AttackPattern::Fan && left.interval==right.interval &&
+                    std::abs(interval-((count==0 || count==3) ? 2.25f : 2.55f))<.001f,
+                    "Two sister scouts lost the district's shared four-beat phrase");
+            cycle+=interval;
+        }
+        require(std::abs(cycle-9.6f)<.001f,"The scout phrase changed the mean patrol tempo");
+    }
     for(int sector:{3,5,ExtraSector})
         for(auto rank:{Difficulty::Normal,Difficulty::Ultimate})
             if(sector!=ExtraSector || rank==Difficulty::Ultimate)

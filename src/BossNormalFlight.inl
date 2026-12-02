@@ -254,7 +254,7 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
 }
 
 void Game::damageFunnel(RelayFunnel& f,int damage) {
-    if (!f.exposed()) return;
+    if (!f.vulnerable()) return;
     f.hp=std::max(0,f.hp-damage);
     if (f.hp==0) {
         f.mode=FunnelMode::Rebuilding;

@@ -5,6 +5,7 @@
 #include "PhaseSeal.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
+#include "InstrumentSet.hpp"
 #include "SignatureCounter.hpp"
 #include "SignatureAperture.hpp"
 #include "Pilots.hpp"
@@ -165,6 +166,7 @@ struct AttackTell {
     bool tuningTines{};
     CathedralPress press{};
     OpticalNormal optics{};
+    std::uint32_t instrumentId{};
     PatrolSalvo patrol{};
     bool interceptionMount{};
     float engravingWidth{};
@@ -273,6 +275,8 @@ struct RelayFunnel {
     int hp{}, maxHp{}, rays{};
     float timer{}, duration{}, flash{}, heading{};
     bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
+    bool vulnerable() const { return mode!=FunnelMode::Rebuilding && hp>0; }
+    Vec2 bodyCentre() const { return DroneFlightPose{{},pos,heading}.bodyCentre(31.f); }
     float rayAngle(int ray) const {
         return std::atan2(target.y-pos.y,target.x-pos.x)+(ray-(rays-1)*.5f)*.16f;
     }
@@ -294,6 +298,11 @@ struct Enemy {
     TideValve tideValve{};
     bool techniqueActive{};   // Latched from half HP until this bar breaks.
     std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
+    InstrumentSet instruments{}, releasedInstruments{};
+    const InstrumentSet* instrumentSet(std::uint32_t id) const {
+        if(!id) return nullptr;
+        return instruments.id==id ? &instruments : releasedInstruments.id==id ? &releasedInstruments : nullptr;
+    }
     struct CurtainContact { float at{-1.f}, gateX{}, halfWidth{}; int rows{1}; };
     CurtainContact releasedCurtain{};
     DistrictBattery battery{};
@@ -320,6 +329,7 @@ struct EnemyBullet {
     int trainingVolley{-1};
     bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
     bool batteryRound{};  // A secondary cable or jet can bend back onto the plate.
+    std::uint64_t instrumentTag{}; // Set only on rounds powered by a destructible source.
     bool fieldRound{};    // Projectile emitted by the outer field curtain.
     bool crossfireRound{};
     bool extinguishAtBend{}; // The closed shutter absorbs its own exposure.
@@ -425,7 +435,6 @@ private:
     int sectorStartScore_{};
     float pendingFieldWidth_{};
     float departureStartY_{};
-    std::uint32_t seed_{};
     // A shuffle bag per district. Peeking again while the previous bullets
     // clear does not consume a route or silently change the next attack.
     struct RouteBag {
@@ -436,6 +445,7 @@ private:
     std::minstd_rand routeRandom_{};
     std::array<RouteBag,ExtraSector> routeBags_{};
     std::uint32_t nextRelayId_{1};
+    std::uint32_t nextInstrumentId_{1};
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     int killsUntilPower_{1};
@@ -469,7 +479,12 @@ private:
     AttackTell planVolley(const Enemy& enemy, float duration);
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
-    void fireSignatureBeat(const SignaturePlan& plan, int beat);
+    void fireSignatureBeat(const SignaturePlan& plan,int beat,Enemy* owner=nullptr);
+    void commissionInstruments(Enemy& enemy);
+    void moveInstruments(Enemy& enemy,float dt);
+    void damageInstrument(InstrumentSet& set,int beat,int slot,int damage);
+    void damageBatteryCarrier(Enemy& enemy,int slot,int damage);
+    bool interceptDrone(Enemy& enemy,Vec2 start,Vec2 end);
     void recordFiringTake(BossSignature kind);
     void cueCounter(Enemy& enemy,const SignaturePlan& plan,int beat,float duration);
     void updateCounter(Enemy& enemy,float dt);
@@ -497,7 +512,6 @@ private:
     }
     void cutRelay(const Enemy& relay);
     bool hasPhaseShield(const Enemy& enemy) const;
-    float jitter();
 };
 
 }  // namespace neon

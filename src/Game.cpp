@@ -196,7 +196,13 @@ void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focus
             }
             consider(target,enemy.radius);
             for (const auto& funnel:enemy.funnels)
-                if (funnel.exposed()) consider(funnel.pos,RelayFunnel::Radius);
+                if (funnel.vulnerable()) consider(funnel.bodyCentre(),RelayFunnel::Radius);
+            if(enemy.battery.deployed()) for(int s=0;s<enemy.battery.carriers();++s)
+                if(enemy.battery.alive(s) && !enemy.battery.armoured(s)) consider(enemy.battery.bodyCentre(s),enemy.battery.radius());
+            for(const auto* wing:{&enemy.instruments,&enemy.releasedInstruments}) {
+                for(const auto& bank:wing->banks) for(const auto& carrier:bank)
+                    if(carrier.visible && carrier.hp && !carrier.armoured) consider(carrier.centre,carrier.radius);
+            }
         }
     }
     const float turn = 1750.f * dt;
@@ -489,6 +495,11 @@ void Game::setFieldWidth(float width) {
         enemy.releasedBattery.width*=ratio;
         enemy.battery.launchHull.x*=ratio;
         enemy.releasedBattery.launchHull.x*=ratio;
+        enemy.instruments.refitWidth(ratio); enemy.releasedInstruments.refitWidth(ratio);
+        for(auto* rack:{&enemy.battery,&enemy.releasedBattery}) {
+            for(auto& port:rack->lastPorts) port.x*=ratio;
+            for(auto& bearing:rack->lastBearings) bearing.x*=ratio;
+        }
         enemy.releasedCurtain={}; // A resized field has a different firing grid.
         for (auto& funnel:enemy.funnels) {
             funnel.pos.x*=ratio;
@@ -525,11 +536,6 @@ void Game::setFieldWidth(float width) {
         }
     }
     for (auto& event : events) event.pos.x *= ratio;
-}
-
-float Game::jitter() {
-    seed_ = 1664525u * seed_ + 1013904223u;
-    return static_cast<float>(seed_ >> 8) / 16777216.0f - 0.5f;
 }
 
 int Game::scene() const {
@@ -622,7 +628,6 @@ void Game::startRun(int number, bool isPractice, bool fromBoss) {
     practice = isPractice;
     practiceSector = number;
     practiceBossOnly = isPractice && fromBoss;
-    seed_ = 0x7453554bu;
     player.invulnerable = 2.0f;
     enterSector(number);
     if (practiceBossOnly) {
@@ -1094,6 +1099,7 @@ void Game::advance(float dt, const Input& input) {
         firePlayerVolley();
     }
     moveEnemies(dt);
+    for(auto& enemy:enemies) if(enemy.instruments.id || enemy.releasedInstruments.id) moveInstruments(enemy,dt);
     for (auto& bomb : bombsInFlight) advanceBomb(bomb, dt);
     std::erase_if(bombsInFlight, [](const BombAttack& b) {
         return b.age >= b.strikes[b.count - 1].delay + BombAfterglow;
@@ -1539,11 +1545,13 @@ void Game::moveEnemies(float dt) {
             e.sequence = {};
             e.battery = {};
             e.releasedBattery = {};
+            e.instruments={}; e.releasedInstruments={};
             continue;
         }
         if (e.kind==EnemyKind::Boss && sector==3 && !e.techniqueActive && e.hp>0 &&
             e.pos.y>=BossHoverY-10.f && drillIndex<0) moveFunnels(e,dt);
         e.shotTimer -= dt;
+        if(e.battery.deployed()) e.battery.flightAge+=dt;
         if(e.techniqueActive) updateCounter(e,dt);
         if(e.partingScore.kind!=BossSignature::None) continue;
         if(e.battery.running()) updateBattery(e,dt);
@@ -1564,7 +1572,7 @@ void Game::moveEnemies(float dt) {
                 }
             }
             if (progress>=1.f) {
-                fireSignatureBeat(e.sequence, e.nextBeat++);
+                fireSignatureBeat(e.sequence,e.nextBeat++,&e);
                 if (e.nextBeat == e.sequence.beats) {
                     if(e.sequence.mobileCounter && !(e.sequence.liveAmmunition && e.sequence.kind==BossSignature::BinaryStar)) {
                         e.partingScore=e.sequence; e.partingStep=e.partingRetries=0;
@@ -1603,6 +1611,15 @@ void Game::moveEnemies(float dt) {
                     continue;
                 }
                 e.tell=next;
+                // The formation leaves on the primary warning. It does not
+                // learn the player's position until each separate firing lock.
+                if(phase>0 && sector<=FinalSector && !e.techniqueActive && !e.battery.deployed() &&
+                   DistrictBattery::responses(int(difficulty),e.volley)>0) {
+                    auto& rack=e.battery;
+                    rack.sector=sector; rack.phase=phase; rack.rank=int(difficulty);
+                    rack.midboss=e.kind==EnemyKind::Midboss; rack.width=fieldWidth;
+                    rack.launch(e.pos);
+                }
                 if(next.pattern==AttackPattern::Signature && !next.signature.trackingRailAim())
                     cueCounter(e,e.tell.signature,0,duration);
                 if(e.tell.optics.active() || e.tell.press.bar ||
@@ -1653,6 +1670,7 @@ void Game::moveEnemies(float dt) {
                                       .value=sector, .impactTarget=e.kind, .signature=e.tell.signature.kind,
                                       .beat=beat, .bossPhase=phase});
             }
+            commissionInstruments(e);
             if(e.tell.progress>=1.f) fireVolley(e);
         }
     }
@@ -1859,9 +1877,12 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
                           {}, {3, .080f});
         }
     }
-    case EnemyKind::Scout:
+    case EnemyKind::Scout: {
+        // Mirrored patrols share a four-beat phrase, rotated one beat per district.
+        constexpr std::array<float, 4> intervals{2.25f, 2.55f, 2.55f, 2.25f};
         return radial(AttackPattern::Fan, BulletKind::Needle, sector == 1 ? 3 : 5, aim, 0.15f,
-                      158.0f + 10.0f * sector, 2.4f + jitter() * 0.35f);
+                      158.0f + 10.0f * sector, intervals[(n + sector - 1) % intervals.size()]);
+    }
     case EnemyKind::Lancer:
         // Fast blades cut the aimed lanes first. Slower orbs arrive between them.
         return radial(AttackPattern::Fan, BulletKind::Diamond, 3 + sector * 2, aim, 0.16f,
@@ -2014,7 +2035,13 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
     return {};
 }
 
+#include "InstrumentCombat.inl"
+
 void Game::fireVolley(Enemy& e) {
+    if(e.tell.instrumentId) {
+        moveInstruments(e,0.f);
+        e.instruments.firedAt=e.age;
+    }
     const AttackTell attack = e.tell;
     e.tell = {};
     ++e.volley;
@@ -2029,7 +2056,7 @@ void Game::fireVolley(Enemy& e) {
                                e.sequence.recoveryAfterLastBeat() + nextWarning);
         e.sequenceAge = 0.f;
         e.nextBeat = 1;
-        fireSignatureBeat(e.sequence, 0);
+        fireSignatureBeat(e.sequence,0,&e);
         if (e.sequence.kind==BossSignature::Spillway) {
             const int last=e.sequence.beats-1;
             const auto crest=e.sequence.path(last,e.sequence.count(last)-1);
@@ -2061,9 +2088,13 @@ void Game::fireVolley(Enemy& e) {
         }
     } else if (attack.optics.active() || attack.press.bar || !overlaps(player.pos, e.pos, 70.0f)) {
         auto emitRays = [&](const VolleyRays& rays,bool echoBank) {
+            const int slot=attack.optics.twoSources() && echoBank ? 1 : 0;
+            const auto* carrier=attack.optics.active() ? e.instruments.instrument(0,slot) : nullptr;
+            if(carrier && !carrier->hp) return;
             for (int i = 0; i < rays.count; ++i) {
                 const auto ray=attack.rayPath(e.pos,echoBank,i);
                 bullets.push_back(movingRound(ray,ray.kind==BulletKind::Orb ? 4.2f : 3.5f));
+                if(carrier) bullets.back().instrumentTag=e.instruments.tag(0,slot);
                 bullets.back().concealUntilRelease=attack.tuningTines || attack.optics.active() || attack.press.bar;
                 bullets.back().opticalEchoMuzzle=echoBank && i==0 && attack.optics.twoSources();
             }
@@ -2075,7 +2106,15 @@ void Game::fireVolley(Enemy& e) {
             for(int beat=0;beat<optics.relayBeats();++beat) {
                 const int n=optics.raysPerPort(beat,attack.count);
                 for(int port=0;port<optics.relayPorts(beat);++port) for(int i=0;i<n;++i) {
+                    // A powered terminal owns all later relays fired from its
+                    // physical bore. Other mirror facets have their own tell.
+                    const int station=optics.relayPort(beat,port);
+                    const int slot=station==2*optics.emitter(false) ? 0 :
+                        optics.twoSources() && station==2*optics.emitter(true) ? 1 : -1;
+                    const auto* carrier=e.instruments.instrument(0,slot);
+                    if(carrier && !carrier->hp) continue;
                     auto bullet=movingRound(optics.relayRay(beat,port,i,n,attack.speed),3.5f);
+                    if(carrier) bullet.instrumentTag=e.instruments.tag(0,slot);
                     bullet.concealUntilRelease=true;
                     bullet.opticalEchoMuzzle=port==0 && i==n/2;
                     bullets.push_back(bullet);
@@ -2102,10 +2141,10 @@ void Game::fireVolley(Enemy& e) {
     }
     if(phase>0 && sector<=FinalSector && !e.techniqueActive) {
         auto& rack=e.battery;
-        rack={};
         rack.sector=sector; rack.phase=phase; rack.rank=int(difficulty);
         rack.midboss=e.kind==EnemyKind::Midboss; rack.width=fieldWidth;
         rack.volley=e.volley-1;
+        rack.beat=0; rack.age=0.f; rack.sighted=false; rack.guarded=false; rack.gateUntil=0.f;
         rack.beats=DistrictBattery::responses(rack.rank,rack.volley);
         rack.period=e.shotTimer/(rack.beats+1);
         if(attack.pattern==AttackPattern::Curtain)
@@ -2118,7 +2157,6 @@ void Game::updateBattery(Enemy& enemy,float dt) {
     rack.age+=dt;
     if(!rack.sighted && rack.age>=rack.fireAt()-rack.lead()) {
         rack.charge(player.pos);
-        rack.launchHull=enemy.pos;
         const auto& previous=bossDischarge.attack;
         const auto& upcoming=enemy.tell;
         rack.guarded=false;
@@ -2130,18 +2168,27 @@ void Game::updateBattery(Enemy& enemy,float dt) {
         }
     }
     if(!rack.sighted || rack.age<rack.fireAt()) return;
+    int firstLive=-1;
     for(int i=0;i<rack.count();++i) {
+        const int port=(i%rack.lanes())%rack.portsPerRow();
+        if(!rack.alive(rack.groupForPort(port))) continue;
+        if(firstLive<0) firstLive=i;
         const auto path=rack.path(i);
         auto round=movingRound(path,path.kind==BulletKind::Orb ? 4.f : 3.4f);
         round.guardianRound=true;
         round.batteryRound=true;
         bullets.push_back(round);
     }
-    events.push_back({.kind=EventKind::BatteryShot,.pos=rack.path(rack.lanes()/2).origin,.value=sector,
-                      .enemyAttack=sector==3 ? EnemyAttack::BossSpiral : EnemyAttack::BossSalvo,
-                      .impactTarget=enemy.kind,.bossPhase=rack.phase});
+    if(firstLive>=0) {
+        const int middle=rack.lanes()/2;
+        const int cue=rack.alive(rack.groupForPort(middle%rack.portsPerRow())) ? middle : firstLive;
+        events.push_back({.kind=EventKind::BatteryShot,.pos=rack.path(cue).origin,.value=sector,
+                          .enemyAttack=sector==3 ? EnemyAttack::BossSpiral : EnemyAttack::BossSalvo,
+                          .impactTarget=enemy.kind,.bossPhase=rack.phase});
+    }
     enemy.releasedBattery=rack;
     enemy.batteryFiredAt=enemy.age;
+    rack.retainPorts();
     ++rack.beat;
     rack.sighted=false;
 }
@@ -2211,15 +2258,22 @@ void Game::recordFiringTake(BossSignature kind) {
     }
 }
 
-void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
+void Game::fireSignatureBeat(const SignaturePlan& plan,int beat,Enemy* owner) {
     const bool inEncounter=bossPhase>0 || midbossPhase>0;
     const bool binary=plan.kind==BossSignature::BinaryStar && plan.liveAmmunition;
     if(!beat) recordFiringTake(plan.kind);
     const int count = plan.count(beat);
+    auto* set=owner && owner->instruments.id ? &owner->instruments : nullptr;
+    if(set) set->lastBeat=beat;
     for (int i=0; i<count; ++i) {
+        const int bank=binary ? 0 : beat;
+        const int slot=!set ? -1 : binary ? i/observatory::binaryRays%2 : set->raySlot(beat,i);
+        const auto* carrier=set ? set->instrument(bank,slot) : nullptr;
+        if(carrier && !carrier->hp) continue;
         const auto path = plan.path(beat,i);
         auto bullet=movingRound(path,path.kind==BulletKind::Orb ? 4.2f : 3.5f);
         bullet.signature = plan.kind;
+        if(carrier) bullet.instrumentTag=set->tag(bank,slot);
         bullet.concealUntilRelease=binary || (plan.authoredActions && (plan.kind==BossSignature::Bobline || sealWorkshop::used(plan)));
         if(binary && path.hold>0.f && i%observatory::binaryRays==0) bullet.stellarEmitter=i/observatory::binaryRays%2;
         bullet.guardianRound = inEncounter;
@@ -2227,6 +2281,7 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
         bullets.push_back(bullet);
     }
     AttackTell attack;
+    if(set) attack.instrumentId=set->id;
     attack.curtain=plan.fieldCurtain(sector,beat);
     fireFieldCurtain(attack.curtain,plan.kind);
     attack.pattern = AttackPattern::Signature;
@@ -2276,6 +2331,7 @@ void Game::beginTechnique(Enemy& e) {
     e.counter={}; e.aperture={}; e.partingScore={};
     e.battery={};
     e.releasedBattery={};
+    e.instruments={}; e.releasedInstruments={};
     e.techniqueActive = true;
     e.volley = 0;
     e.tell = {};
@@ -2339,6 +2395,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     }
     if (phase>0) {
         e.tideValve={};
+        e.instruments={}; e.releasedInstruments={};
         e.funnels.clear();
         e.battery={};
         e.releasedBattery={};
@@ -2441,19 +2498,7 @@ void Game::updateShots(float dt) {
         shot.pos.y += shot.velocity.y * dt;
         if (outside(shot.pos, 16.0f, fieldWidth)) return true;
         for (Enemy& e : enemies) {
-            if (!e.funnels.empty()) {
-                const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
-                const float length2=step.x*step.x+step.y*step.y;
-                for (auto& f:e.funnels) {
-                    if (!f.exposed()) continue;
-                    const float t=length2==0.f ? 0.f :
-                        std::clamp(((f.pos.x-start.x)*step.x+(f.pos.y-start.y)*step.y)/length2,0.f,1.f);
-                    if (overlaps({start.x+step.x*t,start.y+step.y*t},f.pos,RelayFunnel::Radius+3.f)) {
-                        damageFunnel(f,1);
-                        return true;
-                    }
-                }
-            }
+            if((e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) && interceptDrone(e,start,shot.pos)) return true;
             if (e.hp>0 && e.tideValve.open()) {
                 const auto valve=e.tideValve.position(e.pos);
                 const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
@@ -2667,7 +2712,16 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
         }
         for (Enemy& enemy : enemies) {
             for (auto& f:enemy.funnels)
-                if (f.exposed() && strike.contains(f.pos,RelayFunnel::Radius)) damageFunnel(f,f.hp);
+                if (f.vulnerable() && strike.contains(f.bodyCentre(),RelayFunnel::Radius)) damageFunnel(f,f.hp);
+            if(enemy.battery.deployed()) for(int slot=0;slot<enemy.battery.carriers();++slot)
+                if(enemy.battery.alive(slot) && strike.contains(enemy.battery.bodyCentre(slot),enemy.battery.radius()))
+                    damageBatteryCarrier(enemy,slot,100);
+            for(auto* set:{&enemy.instruments,&enemy.releasedInstruments}) {
+                for(int beat=0;beat<int(set->banks.size());++beat) for(int slot=0;slot<3;++slot) {
+                    auto& c=set->banks[beat][slot];
+                    if(c.visible && c.hp && strike.contains(c.centre,c.radius)) damageInstrument(*set,beat,slot,c.hp);
+                }
+            }
             if (enemy.hp <= 0 || enemy.pos.y < 0.f || !strike.contains(enemy.pos, enemy.radius)) continue;
             if (enemy.kind != EnemyKind::Boss && enemy.kind != EnemyKind::Midboss) {
                 damageEnemy(enemy, enemy.maxHp, DamageSource::Bomb,strike.to);

@@ -70,8 +70,66 @@ inline void checkGeometry() {
         }
     }
 }
+inline void checkCarrierInterruption(int sector,int target,bool bomb) {
+    constexpr float dt=1.f/60.f;
+    Game game;
+    game.startPractice(sector);
+    game.screen=Screen::Playing; game.bossIntro={}; game.enemies.clear();
+    game.difficulty=Difficulty::Ultimate; game.bossPhase=1; game.sectorTime=SectorDuration+1.f;
+    game.player.pos={240.f,505.f}; game.player.invulnerable=60.f;
+    auto& boss=game.enemies.emplace_back();
+    boss.kind=EnemyKind::Boss; boss.pos=boss.origin={240.f,98.f};
+    boss.radius=41.f; boss.hp=boss.maxHp=400; boss.shotTimer=8.f;
+    auto& rack=boss.battery;
+    rack.sector=sector; rack.phase=1; rack.rank=4; rack.width=FieldWidth;
+    rack.period=1.f; rack.beats=2; rack.launch(boss.pos); rack.flightAge=1.f; rack.age=.99f;
+    rack.charge(game.player.pos);
+    game.update(dt,{});
+    if(rack.beat!=1 || !rack.hasFiredFromFormation())
+        throw std::runtime_error("An interruption test missed the first active salvo");
+    for(auto& round:game.bullets) if(round.batteryRound) round.trainingVolley=713;
+    const auto oldLive=std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){return b.trainingVolley==713;});
+    if(oldLive!=rack.count()) throw std::runtime_error("An intact wing did not fire its complete first salvo");
+    // Strike the parked, visibly firing wing between two real releases.
+    const Vec2 at=rack.bodyCentre(target);
+    if(bomb) {
+        BombAttack pulse{};
+        pulse.pilot=Pilot::Shion; pulse.count=1;
+        pulse.strikes[0]={at,at,0.f,0.f,8.f};
+        game.bombsInFlight.push_back(pulse);
+    } else {
+        game.shots.push_back({at,{0.f,-24.f}});
+        game.update(dt,{});
+        if(!rack.alive(target) || rack.carrierHp[target]!=rack.maxCarrierHp()-1)
+            throw std::runtime_error("A deployed gun was removed or ignored by one ordinary shot");
+        for(int i=0;i<rack.carrierHp[target];++i) game.shots.push_back({at,{0.f,-24.f}});
+    }
+    game.update(dt,{});
+    if(rack.alive(target) || (rack.carriers()==2 && !rack.armoured(1-target)))
+        throw std::runtime_error("A destroyed battery did not disable its carriage and shield its partner");
+    if(!bomb && std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){return b.trainingVolley==713;})!=oldLive)
+        throw std::runtime_error("Destroying the mobile gun removed shots already travelling");
+    if(rack.carriers()==2) {
+        const int remaining=1-target;
+        if(rack.damageCarrier(remaining,rack.maxCarrierHp()) || !rack.alive(remaining))
+            throw std::runtime_error("A second simultaneous hit bypassed the remaining gun's shield");
+    }
+    for(int f=0;f<90 && rack.running();++f) game.update(dt,{});
+    if(rack.running()) throw std::runtime_error("The second salvo lost its cadence after a carrier kill");
+    int expected=0;
+    for(int i=0;i<rack.count();++i)
+        expected+=(rack.groupForPort((i%rack.lanes())%rack.portsPerRow())!=target);
+    const auto newlyLaunched=std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){
+        return b.batteryRound && b.trainingVolley!=713;
+    });
+    if(newlyLaunched!=expected || expected>=rack.count())
+        throw std::runtime_error("The next salvo did not lose exactly the disabled carriage's bores");
+}
 inline void check() {
     checkGeometry();
+    checkCarrierInterruption(1,0,false);
+    checkCarrierInterruption(1,1,true);
+    checkCarrierInterruption(3,0,false);
     // A volley viewed at the original centre contact must already have a
     // visible longitudinal silhouette, even on the narrower interception hull.
     for(int district=1;district<=5;++district) for(bool mid:{false,true}) {
@@ -107,15 +165,29 @@ inline void check() {
         boss.kind=mid ? EnemyKind::Midboss : EnemyKind::Boss;
         boss.pos=boss.origin={240.f,98.f};
         boss.radius=mid?28.f:41.f; boss.hp=boss.maxHp=400; boss.shotTimer=.4f;
-        int launch=0,auxiliary=0;
+        int launch=0,auxiliary=0,departure=-1;
         float first=-1.f,interval=0.f;
         for(int step=0;step<600 && launch<2;++step) {
             const auto charging=boss.battery;
             game.update(dt,{});
-            if(!charging.sighted && boss.battery.sighted && boss.battery.launchHull!=boss.pos)
-                throw std::runtime_error("A released drone did not retain its carrier's take-off position");
+            const auto& active=boss.battery;
+            if(!charging.deployed() && active.deployed()) {
+                departure=step;
+                if(active.launchHull!=boss.pos || active.running() || active.sighted || active.stagingProgress()!=0.f)
+                    throw std::runtime_error("A battery failed to depart visibly before its primary volley");
+                const auto port=active.stagePoint(0);
+                if(std::hypot(port.x-boss.pos.x,port.y-boss.pos.y)<40.f ||
+                   !std::isfinite(active.sortieProgress()) || active.sortieProgress()!=0.f)
+                    throw std::runtime_error("An unarmed carriage failed to clear the boss silhouette");
+            }
+            if(charging.deployed() && active.deployed() && charging.launchHull!=active.launchHull)
+                throw std::runtime_error("A navigating carriage jumped back to a moving boss");
+            if(!charging.sighted && active.sighted && (departure<0 || active.target!=game.player.pos))
+                throw std::runtime_error("A secondary gun acquired its target before the player lock");
             for(const auto& event:game.events) {
                 if(event.kind==EventKind::EnemyShot && event.impactTarget==boss.kind && event.bossPhase==1) {
+                    if(departure<0 || step<=departure || !active.deployed())
+                        throw std::runtime_error("The primary volley fired before the carrier left its bay");
                     if(!launch) {first=game.elapsed; interval=boss.shotTimer;}
                     ++launch;
                 }
@@ -128,6 +200,10 @@ inline void check() {
                        recoil.target!=charging.target || recoil.launchHull!=charging.launchHull ||
                        std::abs(boss.batteryFiredAt-boss.age)>.0001f)
                         throw std::runtime_error("A firing battery lost its charged sockets on the release tick");
+                    for(int slot=0;slot<active.carriers();++slot)
+                        if(!active.hasFiredFromFormation() || active.stagePoint(slot)!=recoil.headPath(slot).origin ||
+                           active.stageBearing(slot)!=recoil.headPath(slot).velocity || recoil.sortieProgress()!=1.f)
+                            throw std::runtime_error("A carriage lost its firing station between salvos");
                     for(int i=0;i<recoil.count();++i)
                         if(recoil.path(i).origin!=charging.path(i).origin)
                             throw std::runtime_error("A battery muzzle moved between charge and recoil");
