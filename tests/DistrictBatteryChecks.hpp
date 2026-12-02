@@ -1,5 +1,6 @@
 #pragma once
 #include "Game.hpp"
+#include "DroneFlight.hpp"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -7,6 +8,26 @@
 
 namespace neon::districtBatteryTests {
 inline void checkGeometry() {
+    // The aircraft leaves a bay inside the silhouette and has turned onto
+    // the outgoing bearing when its illustrated muzzle reaches the live bore.
+    const Vec2 hull{234.f,92.f};
+    for(bool mid:{true,false}) for(int slot:{0,1,2})
+        for(Vec2 bore:{Vec2{19.f,477.f},Vec2{464.f,426.f},Vec2{246.f,58.f},hull})
+            for(Vec2 bearing:{Vec2{-180.f,70.f},Vec2{1.f,-312.f},Vec2{0.f,0.f}}) {
+                const auto start=droneFlightPose(hull,bore,bearing,mid,slot,0.f);
+                if(start.nose!=start.socket || std::hypot(start.socket.x-hull.x,start.socket.y-hull.y)>40.f)
+                    throw std::runtime_error("A drone did not leave a bay on its carrier");
+                for(int frame=0;frame<=20;++frame) {
+                    const auto pose=droneFlightPose(hull,bore,bearing,mid,slot,frame/20.f);
+                    if(!std::isfinite(pose.angle) || !std::isfinite(pose.nose.x) || !std::isfinite(pose.nose.y))
+                        throw std::runtime_error("A banking drone lost its attitude");
+                }
+                const auto lock=droneFlightPose(hull,bore,bearing,mid,slot,1.f);
+                const float speed=std::hypot(bearing.x,bearing.y);
+                const Vec2 axis=speed>0.f ? Vec2{bearing.x/speed,bearing.y/speed} : Vec2{0.f,1.f};
+                if(lock.nose!=bore || -std::sin(lock.angle)*axis.x+std::cos(lock.angle)*axis.y<.999f)
+                    throw std::runtime_error("A docked drone disagreed with its firing bore");
+            }
     for(int sector=1;sector<=5;++sector) for(bool mid:{false,true}) for(int rank:{0,2,4}) {
         for(float width:{320.f,480.f,720.f}) for(int beat:{0,1}) {
             DistrictBattery rack{};
@@ -91,6 +112,8 @@ inline void check() {
         for(int step=0;step<600 && launch<2;++step) {
             const auto charging=boss.battery;
             game.update(dt,{});
+            if(!charging.sighted && boss.battery.sighted && boss.battery.launchHull!=boss.pos)
+                throw std::runtime_error("A released drone did not retain its carrier's take-off position");
             for(const auto& event:game.events) {
                 if(event.kind==EventKind::EnemyShot && event.impactTarget==boss.kind && event.bossPhase==1) {
                     if(!launch) {first=game.elapsed; interval=boss.shotTimer;}
@@ -102,7 +125,8 @@ inline void check() {
                         throw std::runtime_error("The secondary mount missed its third of the district beat");
                     const auto& recoil=boss.releasedBattery;
                     if(!charging.sighted || !recoil.sighted || recoil.beat!=charging.beat ||
-                       recoil.target!=charging.target || std::abs(boss.batteryFiredAt-boss.age)>.0001f)
+                       recoil.target!=charging.target || recoil.launchHull!=charging.launchHull ||
+                       std::abs(boss.batteryFiredAt-boss.age)>.0001f)
                         throw std::runtime_error("A firing battery lost its charged sockets on the release tick");
                     for(int i=0;i<recoil.count();++i)
                         if(recoil.path(i).origin!=charging.path(i).origin)

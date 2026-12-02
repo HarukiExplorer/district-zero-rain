@@ -8,17 +8,37 @@
 
 namespace neon::boss_pattern_tests {
 
-inline void checkMountCoverage(SignaturePlan plan) {
+inline bool checkMountCoverage(SignaturePlan plan) {
     plan.beats=plan.authoredBeats();
     const SignatureMounts equipment(plan);
     const int recall=plan.orderedPreviewCount();
+    bool deployed=false;
     for(int beat=0;beat<plan.beats;++beat) {
         const float time=plan.delay(beat);
         const auto& bank=equipment.banks[beat];
+        std::array<bool,3> carriers{};
+        for(const auto& gun:bank.mounts) {
+            if(gun.droneSlot<0) continue;
+            if(gun.droneSlot>=int(carriers.size()) || carriers[gun.droneSlot] || gun.neighbour>=0)
+                throw std::runtime_error("Independent signature carriers overlapped on one rack");
+            carriers[gun.droneSlot]=deployed=true;
+        }
         if(beat<recall && equipment.mounted(beat,-.18f,beat,beat))
             throw std::runtime_error("A memory station was visible before its card");
         if(!equipment.mounted(beat,time-.20f,beat,recall))
             throw std::runtime_error("An airborne gun was absent in the approach to its beat");
+        if(beat<recall) {
+            if(equipment.deployment(beat,time,beat+1,0.f,1.f)!=0.f ||
+               equipment.deployment(beat,time,beat+1,.4f,1.f)<=0.f ||
+               equipment.deployment(beat,time,beat+1,.86f,1.f)!=1.f)
+                throw std::runtime_error("A memory carrier failed to fly during its own exposure");
+        } else {
+            const float lead=beat ? std::min(SignatureMounts::DeployLead,time-equipment.banks[beat-1].starts)
+                                  : SignatureMounts::DeployLead;
+            const float flight=equipment.deployment(beat,time-lead*.5f,recall,1.f,lead);
+            if(flight<=0.f || flight>=1.f || equipment.deployment(beat,time-lead*.12f,recall,1.f,lead)<1.f)
+                throw std::runtime_error("A signature carrier did not reach its gun before release");
+        }
         for(int ray=0;ray<plan.count(beat);++ray) {
             const auto path=plan.path(beat,ray);
             if(path.origin.x<0.f || path.origin.x>plan.width || path.origin.y<0.f || path.origin.y>plan.height) continue;
@@ -35,11 +55,13 @@ inline void checkMountCoverage(SignaturePlan plan) {
         if(equipment.mounted(beat,end+bank.lastStrike+.21f,plan.beats-1,recall))
             throw std::runtime_error("An expired airborne gun was still visible");
     }
+    return deployed;
 }
 
 inline void checkSignatureMounts() {
     for(int district=1;district<=6;++district) for(bool mid:{false,true}) {
         const int bars=(mid?midbossFor(district):bossFor(district)).phases;
+        bool carriesDrones=false;
         for(int bar=1;bar<=bars;++bar) for(int volley:{0,1}) for(auto difficulty:{Difficulty::Easy,Difficulty::Ultimate}) {
             const auto kind=encounterTechnique(district,bar,volley,mid);
             SignaturePlan plan{kind,0,bar,volley ? -1 : 1,480.f,640.f,
@@ -47,8 +69,9 @@ inline void checkSignatureMounts() {
             plan.setReprise(volley);
             plan.routeVariant=volley ? 2 : 1;
             if(kind==BossSignature::BinaryStar) plan.liveAmmunition=false; // The live pair carry their own physical guns.
-            checkMountCoverage(plan);
+            carriesDrones|=checkMountCoverage(plan);
         }
+        if(!carriesDrones) throw std::runtime_error("A district guardian had no scored drone deployment");
     }
     SignaturePlan archive{BossSignature::ForkProngs,0,1,1,320.f,640.f,{105.f,352.f},Difficulty::Normal};
     archive.legacyRecording=true; archive.authoredActions=archive.distinctFigures=false;
