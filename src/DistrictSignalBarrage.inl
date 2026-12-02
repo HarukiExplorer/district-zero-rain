@@ -26,7 +26,11 @@ inline Vec2 refuge(const SignaturePlan& p,int beat) {
     case GateLatch:
         // The upper two sidings stay above the signalman's patrol. Alternating
         // the row here keeps the next token exchange clear of the locomotive.
-        if(p.focus.y<98.f) return {p.focus.x,p.focus.y<31.f ? 48.f : 14.f};
+        if(p.focus.y<98.f) {
+            const float first=p.focus.y<31.f ? 48.f : 14.f;
+            return {p.focus.x,p.distinctFigures && beat ? (first==48.f ? 14.f : 48.f) : first};
+        }
+        if(p.distinctFigures && beat) return p.focus;
         y=56.f;
         break;
     case RouteSwitch:
@@ -59,19 +63,22 @@ inline Vec2 refuge(const SignaturePlan& p,int beat) {
         x=p.revisedSteps && beat==2 ? 0.f : 63.f;
         break;
     case TicketPunch: x=38.f; y=24.f; break;
-    case Perforation: x=42.f+5.f*beat; break;
+    case Perforation:
+        x=p.distinctFigures ? 44.f : 42.f+5.f*beat;
+        if(p.distinctFigures && beat) y=48.f;
+        break;
     case FareFold: x=49.f; break;
     case Tightrope: x=44.f; break;
     case Slackline: y=48.f; break;
-    case Counterweight: x=56.f; break;
+    case Counterweight: x=56.f; if(p.distinctFigures && beat) y=49.f; break;
     case ForkProngs: x=43.f; break;
-    case BeatNote: y=44.f+4.f*beat; break;
+    case BeatNote: y=p.distinctFigures ? (beat ? 94.f : 44.f) : 44.f+4.f*beat; break;
     case Overtone: x=50.f; break;
     case Bobline: x=41.f; break;
-    case Sounding: x=46.f+4.f*beat; break;
+    case Sounding: x=p.distinctFigures && beat ? 0.f : 46.f+4.f*beat; break;
     case Mooring: y=55.f; break;
     case WaxDrip: x=47.f; break;
-    case Signet: x=39.f; y=30.f; break;
+    case Signet: x=39.f; y=30.f; if(p.distinctFigures && beat) {x*=2.f; y*=2.f;} break;
     case WickFlame: x=52.f; break;
     default: return p.focus;
     }
@@ -80,6 +87,23 @@ inline Vec2 refuge(const SignaturePlan& p,int beat) {
 }
 
 inline float forward(const SignaturePlan& p) { return p.focus.y>=p.height*.5f ? 1.f : -1.f; }
+
+// Both signal boxes carry these same two block signs. The little runner on
+// the mast makes contact with one sign at release; only its track goes live.
+inline Vec2 blockContact(const SignaturePlan& p,int beat) {
+    return {p.side>0 ? 10.f : p.width-10.f,beat ? refuge(p,0).y : p.focus.y};
+}
+
+inline Vec2 blockRunner(const SignaturePlan& p,int beat,float progress) {
+    const auto contact=blockContact(p,beat);
+    const float previous=blockContact(p,1-beat).y;
+    return {contact.x,std::lerp(previous,contact.y,std::clamp(progress,0.f,1.f))};
+}
+
+inline bool verticalStaff(const SignaturePlan& p,int beat) {
+    using enum BossSignature;
+    return p.kind!=Slackline && p.kind!=BeatNote && !(p.distinctFigures && p.kind==Perforation && beat==1);
+}
 
 inline Vec2 source(const SignaturePlan& p,int beat) {
     using enum BossSignature;
@@ -90,7 +114,8 @@ inline Vec2 source(const SignaturePlan& p,int beat) {
     if(p.revisedSteps && (p.kind==RouteSwitch || p.kind==RavenSlip))
         return p.path(beat,p.count(beat)/2).origin;
     switch(p.kind) {
-    case GateLatch: case BeatNote: return {edge,gap.y};
+    case GateLatch: return p.distinctFigures ? blockContact(p,beat) : Vec2{edge,gap.y};
+    case BeatNote: return {edge,gap.y};
     case Slackline: {
         const float wind=p.focus.x<p.width*.30f ? -1.f : p.focus.x>p.width*.70f ? 1.f : (beat ? -p.side : p.side);
         return {inset(p.focus.x-wind*std::min(p.width*.35f,159.f),p.width,4.f),gap.y};
@@ -103,7 +128,9 @@ inline Vec2 source(const SignaturePlan& p,int beat) {
     }
     case RavenSlip: return {p.focus.x,roof};
     case FareFold: return {gap.x,inset(p.focus.y+(beat ? 1.f : -1.f)*forward(p)*108.f,p.height,4.f)};
-    case TicketPunch: case Signet: return p.focus;
+    case Perforation: if(!verticalStaff(p,beat)) return {edge,gap.y}; return {gap.x,roof};
+    case TicketPunch: return p.focus;
+    case Signet: return p.distinctFigures && beat ? refuge(p,0) : p.focus;
     case Overtone: return {p.focus.x,p.focus.y-forward(p)*153.f};
     case Bobline: return {gap.x,p.focus.y-forward(p)*96.f};
     case Counterweight: return {gap.x,beat ? floor : roof};
@@ -117,12 +144,13 @@ inline int rayCount(const SignaturePlan& p,int beat) {
     using enum BossSignature;
     const int rank=int(p.difficulty);
     switch(p.kind) {
-    case GateLatch: return 2*Staff(p,beat,false).count();
+    case GateLatch: return p.distinctFigures ? 4*(7+rank) : 2*Staff(p,beat,false).count();
     case RouteSwitch: return 2*(11+2*rank);
     case RavenSlip: return 2*(13+2*rank);
     case TicketPunch: return 18+4*rank;
-    case Perforation: case Tightrope: case Sounding: case WaxDrip: return 2*Staff(p,beat,true).count();
-    case FareFold: case Counterweight: case ForkProngs: return 2*(9+2*rank);
+    case Perforation: case Tightrope: case Sounding: case WaxDrip: return 2*Staff(p,beat,verticalStaff(p,beat)).count();
+    case Counterweight: return 2*(9+2*rank)+int(p.distinctFigures && beat==1);
+    case FareFold: case ForkProngs: return 2*(9+2*rank);
     case Slackline: case BeatNote: return 2*Staff(p,beat,false).count();
     case Overtone: return 2*(14+2*rank);
     case Bobline: return Staff(p,beat,true).count()*2;
@@ -142,6 +170,23 @@ inline BarragePath stroke(const SignaturePlan& p,Vec2 axis,float offset,float pa
 }
 
 inline BarragePath latch(const SignaturePlan& p,int beat,int ray) {
+    if(p.distinctFigures) {
+        const int bank=ray%2, trail=(ray/2)%2, teeth=p.count(beat)/4;
+        const float u=2.f*(ray/4)/(teeth-1)-1.f;
+        const auto contact=blockContact(p,beat);
+        const float sign=bank ? -1.f : 1.f;
+        // The arm passes the cockpit as the contact closes. The wheels then
+        // coast straight through, leaving their old siding immediately reusable.
+        const float room=sign>0.f ? p.focus.x-3.f : p.width-p.focus.x-3.f;
+        const float clearance=std::abs(refuge(p,beat).y-contact.y);
+        const float depth=std::min(11.f,clearance*.20f);
+        // The two roof sidings are closer than the lower tracks. Their near
+        // relays sit beside the pilot's column and clear before she crosses back.
+        const float run=std::min(room,(clearance<40.f ? 9.f : 72.f)+3.f*trail+3.f*(1.f-std::abs(u)));
+        const float speed=(clearance<40.f ? 940.f : 790.f)*speedScale(p);
+        return {{p.focus.x-sign*run,contact.y+u*depth},{sign*speed,0.f},{},0.f,
+                bank ? BulletKind::Needle : BulletKind::Diamond};
+    }
     const Staff rows(p,beat,false);
     const float y=rows.at(ray/2), side=ray%2 ? 1.f : -1.f;
     const float start=side>0.f ? 4.f : p.width-4.f;
@@ -243,6 +288,14 @@ inline BarragePath fold(const SignaturePlan& p,int beat,int ray) {
 }
 
 inline BarragePath weights(const SignaturePlan& p,int beat,int ray) {
+    if(p.distinctFigures && beat && ray==p.count(beat)-1) {
+        // A locking pin rides across the old rung when the counterweight falls.
+        // Climb the cable before it arrives; the weights keep passing on both sides.
+        const auto old=refuge(p,0);
+        const float sign=old.x>=p.width*.5f ? 1.f : -1.f;
+        const float distance=std::min(190.f,sign>0.f ? old.x-4.f : p.width-old.x-4.f);
+        return {{old.x-sign*distance,old.y},{sign*distance*speedScale(p)/.53f,0.f},{},0.f,BulletKind::Diamond};
+    }
     const float t=float(ray/2)/(p.count(beat)/2-1), bank=ray%2 ? 1.f : -1.f;
     const auto mark=refuge(p,beat);
     const float dist=ray/2==0 ? std::abs(mark.x-p.focus.x) : 21.f+std::floor(t*4.f)*17.f;
@@ -289,7 +342,8 @@ inline BarragePath overtone(const SignaturePlan& p,int beat,int ray) {
 
 inline BarragePath signet(const SignaturePlan& p,int beat,int ray) {
     const auto gap=refuge(p,beat);
-    const float facing=std::atan2(gap.y-p.focus.y,gap.x-p.focus.x);
+    const auto center=source(p,beat);
+    const float facing=std::atan2(gap.y-center.y,gap.x-center.x);
     const float notch=.38f;
     const float theta=facing+notch+(2.f*pi-2.f*notch)*ray/(p.count(beat)-1);
     const auto dir=radial(theta);
@@ -297,12 +351,12 @@ inline BarragePath signet(const SignaturePlan& p,int beat,int ray) {
     const float square=(74.f+15.f*beat)/std::max(std::abs(std::cos(turn)),std::abs(std::sin(turn)));
     // At a wall the rest of the seal begins just outside the glass. Keeping
     // a physical stamp radius also keeps the lifting edge moving visibly.
-    const float distance=std::min(std::max(48.f,distanceToEdge(p,p.focus,dir)-2.f),square);
+    const float distance=std::min(std::max(48.f,distanceToEdge(p,center,dir)-2.f),square);
     const float time=(.57f+.04f*beat)/speedScale(p);
     const float pace=-2.f*distance/time;
     // The square border contracts to the locked spot, pauses at contact,
     // then lifts back off the page along the same lines.
-    return {{p.focus.x+distance*dir.x,p.focus.y+distance*dir.y},{dir.x*pace,dir.y*pace},
+    return {{center.x+distance*dir.x,center.y+distance*dir.y},{dir.x*pace,dir.y*pace},
             {-dir.x*pace/time,-dir.y*pace/time},time*1.6f,beat ? BulletKind::Diamond : BulletKind::Orb};
 }
 
@@ -325,7 +379,7 @@ inline BarragePath flame(const SignaturePlan& p,int beat,int ray) {
 // Each instrument shapes motion along or across its lines differently.
 inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray,float between=0.f) {
     using enum BossSignature;
-    const bool vertical=p.kind!=Slackline && p.kind!=BeatNote;
+    const bool vertical=verticalStaff(p,beat);
     const Staff staff(p,beat,vertical);
     const int row=ray/2, echo=ray%2;
     const float line=staff.at(row)+between*staff.pitch, scale=speedScale(p);
@@ -362,6 +416,16 @@ inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray,float betwe
     }
     case BeatNote: {
         const float compression=.5f+.5f*std::cos((row+between)*.87f+beat*pi);
+        if(p.distinctFigures) {
+            // The two frequencies beat together at the old height. Their next
+            // node is a further step up (or down), leaving the first node exposed.
+            const float sign=echo ? -direction : direction;
+            const float travel=(.072f+.042f*compression+.017f*echo)/scale;
+            const float run=std::min(sign>0.f ? p.focus.x-3.f : p.width-p.focus.x-3.f,
+                                     (echo ? 57.f : 87.f)+18.f*compression);
+            return {{p.focus.x-sign*run,line},{sign*run/travel,0.f},{},0.f,
+                    echo ? BulletKind::Diamond : BulletKind::Orb};
+        }
         const float depth=9.f+(echo ? 0.f : 50.f)*compression;
         const float pace=std::clamp(p.width*.60f,215.f,960.f)*(echo ? 1.37f : .86f)*scale;
         return {point(rim(depth),line),point(direction*pace,0.f),{},0.f,echo ? BulletKind::Needle : BulletKind::Orb};
@@ -373,6 +437,17 @@ inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray,float betwe
                 echo ? BulletKind::Needle : BulletKind::Orb};
     }
     case Sounding: {
+        if(p.distinctFigures) {
+            // The first sounding strikes the original column. The reflected
+            // sounding comes up through the column the pilot just sheltered in.
+            const float sign=beat ? -direction : direction;
+            const float receiver=p.focus.y;
+            const float travel=(.080f+.035f*echo+.015f*((row+beat)%3))/scale;
+            const float reach=std::min(sign>0.f ? receiver-3.f : p.height-receiver-3.f,62.f+26.f*echo);
+            const float acceleration=sign*reach/(travel*travel);
+            return {{line,receiver-sign*reach},{0.f,sign*.5f*reach/travel},{0.f,acceleration},
+                    travel,echo ? BulletKind::Orb : BulletKind::Needle};
+        }
         const float depth=9.f+14.f*(row%4)+18.f*echo, gain=(echo ? 330.f : 530.f)*scale*scale;
         return {point(rim(depth),line),point(direction*(108.f+29.f*beat)*scale,0.f),
                 point(direction*gain,0.f),.88f/scale,echo ? BulletKind::Needle : BulletKind::Diamond};

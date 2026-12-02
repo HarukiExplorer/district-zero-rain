@@ -8,7 +8,14 @@ inline BarragePath scissorDive(const SignaturePlan& p,int beat,int ray) {
     const float notch=p.readPoint(beat).x;
     const float room=bank>0 ? p.width-notch : notch;
     const float opposite=p.width-room;
-    const float offset=std::clamp(std::abs(notch-p.focus.x)+(span-.5f)*62.f,22.f,std::max(22.f,room-3.f));
+    const float former=p.distinctFigures && beat ? p.readPoint(0).x : p.focus.x;
+    float offset=std::abs(notch-former)+(span-.5f)*62.f;
+    if(p.distinctFigures && !beat) {
+        // The first upstage pair shows the open side of the scissors. Leave
+        // the whole walk to the tip open until the trailing pair cuts behind.
+        offset+=std::max(0.f,bank*(p.readPoint(1).x-notch));
+    }
+    offset=std::clamp(offset,22.f,std::max(22.f,room-3.f));
     const float landing=notch+bank*offset;
     // The first pair exchanges wings overhead. The second pair opens from the
     // centre; both folds straighten into diving feathers beside the same notch.

@@ -77,6 +77,7 @@ EnemyBullet movingRound(const BarragePath& path,float radius) {
     bullet.turnRate=path.turnRate;
     bullet.holdTime=path.hold;
     bullet.turnAspect=path.turnAspect;
+    bullet.extinguishAtBend=path.extinguishAtBend;
     return bullet;
 }
 
@@ -143,6 +144,7 @@ float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, 
     }
     const auto technique = techniqueActive ? encounterTechnique(sector,phase,volley,kind==EnemyKind::Midboss) : BossSignature::None;
     if (technique != BossSignature::None) {
+        if (hasOrderedPreview(technique)) return 2.26f * tuning.warningTime;
         constexpr std::array lead{.98f, 1.10f, 1.02f, 1.15f, 1.08f};
         // Side launchers and the low spillway can be close to the ship. Reserve
         // a full reading window even at the fastest setting.
@@ -1053,8 +1055,19 @@ void Game::advance(float dt, const Input& input) {
     const float length = std::max(1.0f, std::hypot(input.moveX, input.moveY));
     const float travel = dt * (input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed);
     const Vec2 playerStart = player.pos;
-    player.pos.x = clampPlayerX(player.pos.x + input.moveX / length * travel, fieldWidth);
-    player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel, 14.0f, FieldHeight - 15.0f);
+    Vec2 drift{};
+    const auto& pressure=bossDischarge.attack.signature;
+    if(pressure.kind==BossSignature::Maelstrom && pressure.distinctFigures && bossDischarge.beat==1 &&
+       phaseBreak==0.f && finale==0.f) {
+        const float age=elapsed-bossDischarge.firedAt;
+        const float stroke=pressure.pumpStroke(age)-pressure.pumpStroke(age-dt);
+        if(stroke>0.f) {
+            const auto flow=pressure.pumpOffset();
+            drift={flow.x*stroke,flow.y*stroke};
+        }
+    }
+    player.pos.x = clampPlayerX(player.pos.x + input.moveX / length * travel+drift.x, fieldWidth);
+    player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel+drift.y, 14.0f, FieldHeight - 15.0f);
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
     if (player.firing && fireTimer_ <= 0.0f) {
         firePlayerVolley();
@@ -1511,13 +1524,16 @@ void Game::moveEnemies(float dt) {
                 }
                 // A drill remembers the technique and loadout; both modes draw a
                 // fresh route. Only commit the draw when its warning can appear.
-                const bool draw=isEncore(next.signature.kind);
+                const bool draw=isEncore(next.signature.kind) ||
+                                (isObservatoryArt(next.signature.kind) && next.signature.orderedPreviewCount());
                 if(draw) next.signature.routeVariant=routeBags_[sector-1].peek(routeRandom_);
                 if(drillIndex<0 && routeOccupied(next,player.pos,bullets)) {
                     e.shotTimer=duration+.10f;
                     continue;
                 }
                 e.tell=next;
+                if(e.tell.signature.orderedPreviewCount() && e.shotTimer<duration-dt)
+                    e.shotTimer=duration;
                 if(draw) ++routeBags_[sector-1].next;
                 if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
@@ -1534,7 +1550,17 @@ void Game::moveEnemies(float dt) {
                                       .value=sector, .impactTarget=e.kind, .signature=e.tell.signature.kind, .bossPhase=phase});
                 }
             }
+            const float previousProgress=e.tell.progress;
             e.tell.progress=std::clamp(1.f-e.shotTimer/duration,0.f,1.f);
+            if (e.tell.signature.orderedPreviewCount()) {
+                const int beat=orderExposure(e.tell.progress).beat;
+                // The initial warning voices the first card. Subsequent clicks
+                // follow the same clock as the displayed card, including pauses.
+                if (beat>0 && beat!=orderExposure(previousProgress).beat)
+                    events.push_back({.kind=EventKind::SignaturePreview, .pos=e.tell.signature.anchor(beat),
+                                      .value=sector, .impactTarget=e.kind, .signature=e.tell.signature.kind,
+                                      .beat=beat, .bossPhase=phase});
+            }
             if(e.tell.progress>=1.f) fireVolley(e);
         }
     }
@@ -2054,7 +2080,8 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         });
     } else if (phase>0 && (e.tell.pattern == AttackPattern::Signature || isObservatoryArt(e.sequence.kind))) {
         std::erase_if(events, [&](const Event& event) {
-            return (event.kind==EventKind::SignatureWarning || event.kind==EventKind::ObservatoryLock) &&
+            return (event.kind==EventKind::SignatureWarning || event.kind==EventKind::SignaturePreview ||
+                    event.kind==EventKind::ObservatoryLock) &&
                    event.value==sector && event.impactTarget==e.kind && event.bossPhase==phase;
         });
     }
@@ -2218,7 +2245,11 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     const auto passesWithin = [&](const EnemyBullet& bullet, float playerRadius) {
         if (bullet.activeFraction == 0.f) return false;
         const float radius = playerRadius + bullet.radius;
-        const Vec2 end{bullet.pos.x - player.pos.x, bullet.pos.y - player.pos.y};
+        Vec2 end{bullet.pos.x - player.pos.x, bullet.pos.y - player.pos.y};
+        if(bullet.endFraction<1.f) {
+            end.x+=travel.x*(1.f-bullet.endFraction);
+            end.y+=travel.y*(1.f-bullet.endFraction);
+        }
         const Vec2 step{bullet.travel.x - travel.x * bullet.activeFraction,
                         bullet.travel.y - travel.y * bullet.activeFraction};
         if (std::abs(end.x) > radius + std::abs(step.x) || std::abs(end.y) > radius + std::abs(step.y)) return false;
@@ -2241,6 +2272,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     for (auto& b : bullets) {
         float moving = dt;
         b.activeFraction = 1.f;
+        b.endFraction = 1.f;
         if (b.holdTime > 0.f) {
             const float waiting = std::min(b.holdTime, dt);
             b.holdTime -= waiting;
@@ -2250,6 +2282,11 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
                 events.push_back({EventKind::InkRelease, b.pos});
                 releasedInk = true;
             }
+        }
+        if(b.extinguishAtBend && moving>b.curveTime) {
+            b.endFraction-=(moving-b.curveTime)/dt;
+            moving=b.curveTime;
+            b.activeFraction=moving/dt;
         }
         b.travel = {b.velocity.x * moving, b.velocity.y * moving};
         if (b.curveTime > 0.f) {
@@ -2297,6 +2334,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     }
     // The leading row can cross a bottom-edge pilot and leave the field in the same tick.
     std::erase_if(bullets, [&](const auto& b) {
+        if(b.extinguishAtBend && b.curveTime<=0.f) return true;
         // Returning scans and fountain crests can briefly leave the glass.
         // Once the authored turn has ended, normal offscreen culling resumes.
         if (b.signature > BossSignature::Seal && b.curveTime > 0.f) return false;

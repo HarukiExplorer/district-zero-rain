@@ -25,6 +25,25 @@ constexpr bool isObservatoryArt(BossSignature kind) {
     return kind>=BossSignature::SightWire && kind<=BossSignature::FirstLight;
 }
 
+constexpr bool hasOrderedPreview(BossSignature kind) {
+    using enum BossSignature;
+    return kind==RouteSwitch || kind==RelayEcho || kind==Catalogue || kind==Saros;
+}
+
+// The last 19% is deliberately blank. The third exposure must have finished
+// before the first live round, even on Ultimate or after an interrupted cast.
+struct PreviewExposure {
+    int beat{-1};
+    float progress{};
+};
+inline PreviewExposure orderExposure(float charge) {
+    constexpr float exposure=.27f;
+    if (charge<0.f || charge>=3.f*exposure) return {};
+    const float index=charge/exposure;
+    const int beat=static_cast<int>(index);
+    return {beat,index-beat};
+}
+
 constexpr bool isEncore(BossSignature kind) {
     return kind>=BossSignature::BlockToken && kind<=BossSignature::CarbonCopy;
 }
@@ -41,6 +60,7 @@ struct BarragePath {
     float curveTime{};
     BulletKind kind{};
     float turnRate{}, hold{}, turnAspect{1.f};
+    bool extinguishAtBend{};
 
     Vec2 velocityAt(float time) const {
         const float bend = std::min(std::max(0.f,time-hold),curveTime);
@@ -51,7 +71,8 @@ struct BarragePath {
     }
 
     Vec2 pointAt(float time) const {
-        const float age = std::max(0.f,time-hold);
+        const float flight = std::max(0.f,time-hold);
+        const float age = extinguishAtBend ? std::min(flight,curveTime) : flight;
         const float bend = std::min(age,curveTime);
         if (turnRate != 0.f && bend > 0.f) {
             const float a = turnRate*bend;
@@ -67,6 +88,8 @@ struct BarragePath {
     }
 };
 
+enum class OuterFigure { Columns, Signal, Pinion, Carrier, Surge, Leaves };
+
 // The outer columns run alongside an encounter's own attack. The brief
 // lateral stroke must finish on the same side of the advertised route.
 struct EncounterCurtain {
@@ -74,6 +97,8 @@ struct EncounterCurtain {
     float width{}, safeLeft{}, safeRight{}, pace{};
     bool bends{};
     float lockX{-1.f};
+    OuterFigure figure{OuterFigure::Columns};
+    float height{640.f};
 
     int count() const { return rows * (beforeGap + columns - throughGap + int(lockX>=0.f)); }
     void refitWidth(float ratio) {
@@ -90,6 +115,53 @@ struct EncounterCurtain {
         }
         const int col=lane<beforeGap ? lane : lane+throughGap-beforeGap;
         const float u=(col+.5f)/columns;
+        if(figure!=OuterFigure::Columns) {
+            const float x=width*u;
+            const bool left=x<safeLeft;
+            const float inner=left ? safeLeft : safeRight;
+            const float rim=left ? 0.f : width;
+            const float breadth=std::abs(rim-inner);
+            const float bank=std::clamp(std::abs(x-rim)/std::max(1.f,breadth),0.f,1.f);
+            const float inward=left ? 1.f : -1.f;
+            float startY=4.f, exitX=x, fall=pace, bend=.68f, hold=0.f;
+            BulletKind shape=BulletKind::Needle;
+            switch(figure) {
+            case OuterFigure::Signal:
+                // The signals light in blocks of three. Each block launches as a unit.
+                startY=6.f+11.f*(col%3); hold=.085f*((col/3+pulse)%4);
+                fall*=1.48f; shape=row ? BulletKind::Needle : BulletKind::Diamond;
+                break;
+            case OuterFigure::Pinion:
+                // The tip peels off the rotor first. Root and tip bank away together.
+                startY=7.f+83.f*(1.f-bank); exitX-=inward*breadth*.55f*bank;
+                fall*=1.18f+.55f*bank; hold=.23f*(1.f-bank); bend=.57f+.21f*bank;
+                break;
+            case OuterFigure::Carrier:
+                // Two frequencies propagate from opposite ends of the glass.
+                startY=14.f+24.f*(1.f+std::cos(bank*9.425f+pulse));
+                fall*=1.45f+.35f*bank; shape=left ? BulletKind::Orb : BulletKind::Diamond;
+                if(left==bool(pulse%2)) {startY=height-startY; fall=-fall;}
+                break;
+            case OuterFigure::Surge:
+                // The tide rises from below; the next surge drains from overhead.
+                startY=9.f+48.f*bank*bank; fall*=1.24f+.66f*bank;
+                exitX-=inward*breadth*.39f*bank; shape=BulletKind::Orb;
+                if(pulse%2==0) {startY=height-startY; fall=-fall;}
+                break;
+            case OuterFigure::Leaves:
+                // A lifted page describes a V. Its ink sweeps out toward the margin.
+                startY=16.f+62.f*std::abs(2.f*bank-1.f);
+                exitX-=inward*breadth*.77f*bank; bend=.86f;
+                fall*=1.24f+.55f*std::abs(2.f*bank-1.f); shape=BulletKind::Diamond;
+                break;
+            case OuterFigure::Columns: break;
+            }
+            // All five figures keep their horizontal motion between their launch tooth
+            // and its own outside edge, even while an archived viewport is resized.
+            const float vx=2.f*(exitX-x)/bend;
+            return {{x,startY+(fall>0.f ? 5.f : -5.f)*row},{vx,fall*(1.f-.14f*row)},
+                    {-vx/bend,0.f},vx==0.f ? 0.f : bend,shape,0.f,hold};
+        }
         const float side=pulse%2 ? u : 1.f-u;
         float crest=0.f, drift=0.f;
         switch(sector) {
@@ -151,6 +223,9 @@ struct SignaturePlan {
     bool crossfireEnabled{true};
     bool revisedSteps{true}; // New flights use the revised sequence of openings.
     int routeVariant{}; // Chosen at the warning and held for every beat. Zero is the undrawn score.
+    bool distinctFigures{true};
+
+    int orderedPreviewCount() const { return distinctFigures && beats>=3 && hasOrderedPreview(kind) ? 3 : 0; }
 
     void setReprise(int volley) {
         reprise = phase==1 && volley>0 && (kind==BossSignature::RelayEcho ||
@@ -162,6 +237,11 @@ struct SignaturePlan {
     // a later bar must preserve its timing and its physical openings.
     int scoreLevel() const { return std::clamp(phase,1,3); }
     int authoredBeats() const;
+    Vec2 pumpOffset() const;
+    static float pumpStroke(float age) {
+        const float t=std::clamp(age/.44f,0.f,1.f);
+        return t*t*(3.f-2.f*t);
+    }
     bool overheadChannel() const {
         // Above the nose, a broadside opening could lead through the hull.
         return revisedSteps && (kind==BossSignature::PhaseKey || kind==BossSignature::Breakwater) &&
@@ -180,6 +260,10 @@ struct SignaturePlan {
             return progress*(delay(beat)-delay(beat-1))<.45f ? beat-1 : beat;
         float hold=0.f;
         switch(kind) {
+        case BossSignature::Oculus: hold=distinctFigures ? .47f : 0.f; break;
+        case BossSignature::Maelstrom:
+            if(distinctFigures && beat==1) return 0; // Stand upstream until the pressure arrives.
+            return beat;
         case BossSignature::BlockToken: hold=.40f; break;
         case BossSignature::FloodLock: hold=.72f; break;
         case BossSignature::Doppler: case BossSignature::RavenSlip:
@@ -204,7 +288,9 @@ struct SignaturePlan {
         switch (kind) {
         case BossSignature::Crossing: return beat * .53f;
         case BossSignature::WingDive: return beat * .68f;
-        case BossSignature::RelayEcho: return !advancedResponse() ? beat * .43f : beat == 1 ? .28f : beat * .46f;
+        case BossSignature::RelayEcho:
+            if(distinctFigures) return beat*.85f*difficultyTuning(difficulty).warningTime;
+            return !advancedResponse() ? beat * .43f : beat == 1 ? .28f : beat * .46f;
         case BossSignature::Counterflow: return beat * (advancedResponse() ? .73f : .56f);
         case BossSignature::Seal: return beat < 2 ? beat * .39f : .94f + (beat - 2) * .49f;
         default: return 0.f;
@@ -234,8 +320,10 @@ struct SignaturePlan {
             return {std::clamp(focus.x + beat * side * std::min(91.f, width * .2f), margin, width-margin), 5.f};
         }
         case BossSignature::WingDive: return {width * (.5f - .43f * bank), 96.f + beat * 18.f};
-        case BossSignature::RelayEcho:
-            return {width * (.5f + (beat-1) * side * .28f), beat == 1 ? 110.f : 166.f};
+        case BossSignature::RelayEcho: {
+            const float y=beat==1 ? 110.f : 166.f;
+            return {width * (.5f + (beat-1) * side * .28f), distinctFigures && focus.y<height*.5f ? height-y : y};
+        }
         case BossSignature::Counterflow: return {bank > 0.f ? 5.f : width-5.f, gateY(beat)};
         case BossSignature::Seal:
             if (beat >= 2) return focus;
@@ -245,6 +333,11 @@ struct SignaturePlan {
         }
     }
     Vec2 echoTarget(int beat) const {
+        if(kind==BossSignature::RelayEcho && distinctFigures) {
+            const float inward=focus.x<width*.5f ? 1.f : -1.f;
+            const float step=std::min(54.f,width*.105f);
+            return {std::clamp(focus.x+inward*step*(.80f+beat),11.f,width-11.f),focus.y};
+        }
         if (!advancedResponse()) {
             if(kind==BossSignature::RelayEcho && difficulty==Difficulty::Ultimate && fullField && crossfireEnabled && !legacyRecording) {
                 const float sign=focus.x<width*.5f ? 1.f : -1.f;
@@ -285,7 +378,7 @@ struct SignaturePlan {
         switch (kind) {
         case BossSignature::Crossing: return 3 * (4 + rank);
         case BossSignature::WingDive: return 9 + 2*rank;
-        case BossSignature::RelayEcho: return 19 + 4*rank + 2*(scoreLevel()-1);
+        case BossSignature::RelayEcho: return 19 + 4*rank + 2*(scoreLevel()-1) + int(distinctFigures);
         case BossSignature::Counterflow:
             return upperRows(beat) + 1 + int((height - 6.f - gateY(beat) - gateHalfHeight()) / waterPitch());
         case BossSignature::Seal: return beat < 2 ? 5*(5+rank+2*scoreLevel()) : 20 + 4*rank + (beat-2)*5;
@@ -314,10 +407,22 @@ struct SignaturePlan {
                     beat ? BulletKind::Needle : BulletKind::Diamond};
         }
         if (kind == BossSignature::RelayEcho || (kind == BossSignature::Seal && beat >= 2)) {
+            const bool stations=kind==BossSignature::RelayEcho && distinctFigures;
+            if(stations && ray==total-1) {
+                // Each call strikes the previous receiver after its ring releases.
+                // Players really have to leave each lit pad, even if they start on a wall.
+                const auto former=beat ? echoTarget(beat-1) : focus;
+                const float dir=former.y<height*.5f ? -1.f : 1.f;
+                const float run=std::min(131.f,dir>0.f ? former.y-4.f : height-former.y-4.f);
+                return {{former.x,former.y-dir*run},{0.f,dir*run*speed/.54f},{},0.f,BulletKind::Needle};
+            }
             const float gap = openHalfAngle(beat);
-            const float angle = openAngle(beat) + gap + ray*(tau-2.f*gap)/(total-1);
+            const float angle = openAngle(beat) + gap + ray*(tau-2.f*gap)/(total-1-int(stations));
             float pace = kind == BossSignature::Seal ? 183.f + 34.f*(beat-2) : 168.f + 18.f*beat;
-            if (kind == BossSignature::RelayEcho && advancedResponse()) {
+            if (stations) {
+                const auto pad=echoTarget(beat);
+                pace=std::max(1.f,std::hypot(pad.x-center.x,pad.y-center.y)-17.f)/.54f;
+            } else if (kind == BossSignature::RelayEcho && advancedResponse()) {
                 const auto target = echoTarget(beat);
                 // Return to the listening point on the announced rhythm even if
                 // one transmitter is much further away on a wide playfield.

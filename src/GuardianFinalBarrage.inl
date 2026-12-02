@@ -12,6 +12,8 @@ struct Staff {
         const float extent=columns ? p.width : p.height;
         const float node=columns ? refuge.x : refuge.y;
         lock=columns ? p.focus.x : p.focus.y;
+        if(p.distinctFigures && beat && (p.kind==BossSignature::Sounding || p.kind==BossSignature::BeatNote))
+            lock=columns ? p.readPoint(beat-1).x : p.readPoint(beat-1).y;
         // Put a real tooth through the tempting wrong opening. A change of
         // viewport width cannot leave an accidental hole at that exact mark.
         if (p.revisedSteps && beat>0) {
@@ -96,7 +98,15 @@ inline BarragePath siphon(const SignaturePlan& p,int beat,int ray) {
     const float t=float(ray/2)/(perBank-1), sign=ray%2 ? 1.f : -1.f;
     const float channel=p.readPoint(beat).x;
     const float bank=(sign>0.f ? p.width-channel : channel)-3.f;
-    const float lip=std::min(bank,20.f+77.f*t);
+    float nozzle=20.f+77.f*t;
+    if(p.distinctFigures && !beat) {
+        // A rising jet on the outside of the throat bends past the whole walk.
+        // The return stroke drives a new jet straight down the former throat.
+        nozzle+=std::max(0.f,sign*(p.readPoint(1).x-channel));
+    } else if(p.distinctFigures && beat && ray/2==0) {
+        nozzle=std::max(18.f,std::abs(p.readPoint(0).x-channel));
+    }
+    const float lip=std::min(bank,nozzle);
     const float suction=std::min(bank-lip,42.f+101.f*t);
     const float time=(.58f+.39f*t)/speedScale(p);
     const float origin=channel+sign*(lip+suction);
@@ -146,23 +156,29 @@ inline BarragePath breakwater(const SignaturePlan& p,int beat,int ray) {
 }
 
 inline BarragePath quire(const SignaturePlan& p,int beat,int ray) {
-    const float spine=p.readPoint(beat).x, side=ray%2 ? 1.f : -1.f;
+    const bool turned=p.distinctFigures && beat==1;
+    const auto opening=p.readPoint(beat);
+    const float spine=turned ? opening.y : opening.x, side=ray%2 ? 1.f : -1.f;
     const int perLeaf=p.count(beat)/2;
     const float t=float(ray/2)/(perLeaf-1);
-    const float inward=p.focus.y>=p.height*.5f ? 1.f : -1.f;
-    const float bank=(side>0.f ? p.width-spine : spine)-3.f;
+    const float across=turned ? p.height : p.width, along=turned ? p.width : p.height;
+    const auto former=turned ? p.readPoint(0) : p.focus;
+    const float previous=turned ? former.y : former.x, receiver=turned ? former.x : former.y;
+    const float inward=receiver>=along*.5f ? 1.f : -1.f;
+    const float bank=(side>0.f ? across-spine : spine)-3.f;
     // The inked edge of the first leaf folds onto the receiver's former
     // position. It shares the timing of the fold at every player altitude.
     const bool inked=ray/2==0;
-    const float crease=std::min(bank,inked ? std::abs(p.focus.x-spine) : 19.f+57.f*t);
+    const float crease=std::min(bank,inked ? std::abs(previous-spine) : 19.f+57.f*t);
     const float paper=std::min(bank-crease,46.f+165.f*t);
     const float fold=(.65f+.57f*t)/speedScale(p);
-    const float startY=inward>0.f ? 8.f+31.f*t : p.height-8.f-31.f*t;
-    const float descent=inked ? (p.focus.y-startY)/fold : inward*(248.f+72.f*t+48.f*beat)*speedScale(p);
+    const float start=inward>0.f ? 8.f+31.f*t : along-8.f-31.f*t;
+    const float descent=inked ? (receiver-start)/fold : inward*(248.f+72.f*t+48.f*beat)*speedScale(p);
+    const auto axes=[turned](float a,float b){return turned ? Vec2{b,a} : Vec2{a,b};};
     // Two curved leaves turn inside out. The bend ends after the fold, when
     // the leaves are already peeling away from the central spine.
-    return {{spine+side*(crease+paper),startY},{-2.f*side*paper/fold,descent},
-            {2.f*side*paper/(fold*fold),0.f},fold*1.38f,inked || beat ? BulletKind::Diamond : BulletKind::Needle};
+    return {axes(spine+side*(crease+paper),start),axes(-2.f*side*paper/fold,descent),
+            axes(2.f*side*paper/(fold*fold),0.f),fold*1.38f,inked || beat ? BulletKind::Diamond : BulletKind::Needle};
 }
 
 inline BarragePath pendulum(const SignaturePlan& p,int beat,int ray) {
@@ -204,7 +220,44 @@ inline BarragePath oculusLeaf(const SignaturePlan& p,int beat,int leaf,float t) 
             beat ? BulletKind::Diamond : BulletKind::Orb};
 }
 
+// Two lamps shine past the same brass shutter. The safe wedge is the
+// perspective projection of its actual edges onto the pilot's altitude.
+struct OculusShutter {
+    Vec2 lamp, plate;
+    float halfWidth, arrival;
+    static constexpr float plateDepth=.64f;
+};
+
+inline OculusShutter oculusShutter(const SignaturePlan& p,int beat) {
+    const auto mark=p.readPoint(beat);
+    const float center=(p.readPoint(0).x+p.readPoint(1).x)*.5f;
+    const float depth=mark.y>=p.height*.5f ? 145.f : -145.f;
+    constexpr float u=OculusShutter::plateDepth;
+    const Vec2 lamp{(center-u*mark.x)/(1.f-u),mark.y-depth};
+    return {lamp,{center,mark.y-depth*(1.f-u)},10.5f*difficultyTuning(p.difficulty).gateWidth,
+            .31f/speedScale(p)};
+}
+
 inline BarragePath oculus(const SignaturePlan& p,int beat,int ray) {
+    if(p.distinctFigures) {
+        const auto shutter=oculusShutter(p,beat);
+        const auto mark=p.readPoint(beat);
+        const int rays=p.count(beat);
+        const float spread=std::min(196.f,p.width*.46f);
+        // Two sighting rays hit the current and former bearings exactly;
+        // the remaining fan exposes both sides of the physical occluder.
+        const Vec2 old=beat ? p.readPoint(0) : p.focus;
+        const float previousBearing=shutter.lamp.x+(old.x-shutter.lamp.x)*
+                                    ((mark.y-shutter.lamp.y)/(old.y-shutter.lamp.y));
+        const float target=ray==0 ? previousBearing : ray==1 ? mark.x :
+            mark.x+spread*(2.f*(ray-2)/(rays-3)-1.f);
+        const float plateX=std::lerp(shutter.lamp.x,target,OculusShutter::plateDepth);
+        const bool blocked=std::abs(plateX-shutter.plate.x)<=shutter.halfWidth;
+        return {.origin=shutter.lamp,
+                .velocity={(target-shutter.lamp.x)/shutter.arrival,(mark.y-shutter.lamp.y)/shutter.arrival},
+                .curveTime=blocked ? shutter.arrival*OculusShutter::plateDepth : 0.f,
+                .kind=blocked ? BulletKind::Diamond : BulletKind::Needle,.extinguishAtBend=blocked};
+    }
     const int group=p.count(beat)/4;
     return oculusLeaf(p,beat,ray/group,float(ray%group)/(group-1));
 }

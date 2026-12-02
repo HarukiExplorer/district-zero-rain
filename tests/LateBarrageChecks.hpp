@@ -97,6 +97,16 @@ inline void checkCrossfireRoutes() {
             s.kind=kind; s.beats=s.authoredBeats();
             for(int beat=0;beat<s.beats;++beat) {
                 const auto pair=signatureCrossfire(s,signatureEntries[static_cast<unsigned>(kind)].sector,beat);
+                if(kind==BossSignature::RelayEcho) {
+                    require(!pair.count() && !s.fieldCurtain(3,beat).count(),
+                            "Unrelated projectiles masked a recalled receiver");
+                    const auto pin=s.path(beat,s.count(beat)-1);
+                    const auto old=beat ? s.echoTarget(beat-1) : s.focus;
+                    const auto target=s.echoTarget(beat);
+                    require(distance(pin.pointAt(.54f/difficultyTuning(s.difficulty).bulletSpeed),old)<.02f &&
+                            distance(target,old)>18.f,"A recalled station did not force its timed step");
+                    continue;
+                }
                 require(pair.count()>=20 && pair.count()<=36,"Crossfire pair absent or over budget");
                 if(kind==BossSignature::Crossing) for(int i=0;i<s.beats;++i)
                     require(std::abs(pair.gap.x-s.anchor(i).x)>s.trainHalfWidth()+7.f,"Crossfire marked an occupied track");
@@ -120,6 +130,9 @@ inline void checkCrossfireRoutes() {
         SignaturePlan s;
         s.kind=sector==2 ? BossSignature::WingDive : BossSignature::RelayEcho;
         s.phase=1; s.difficulty=Difficulty::Ultimate; s.focus={11,619}; s.width=480; s.height=640; s.beats=s.authoredBeats();
+        // The archived carrier used its separate wingman to close the previous pad.
+        // A current carrier carries the pin in its signal ring, tested above.
+        if(sector==3) s.distinctFigures=false;
         auto p=signatureCrossfire(s,sector,0);
         const auto needle=p.path(p.guideRay(1));
         require(distance(needle.pointAt(.58f),s.focus)<.1f && distance(p.gap,s.focus)>20.f,
@@ -234,7 +247,8 @@ inline void fly(const SignaturePlan& plan) {
     Vec2 goal=plan.refugePoint(visibleBeat);
     for (int frame=0;frame<219;++frame) {
         const float time=frame*dt;
-        if (visibleBeat+1<plan.beats && time>=warning+plan.delay(visibleBeat))
+        const bool shutter=plan.kind==BossSignature::Oculus && plan.distinctFigures;
+        if (visibleBeat+1<plan.beats && time>=warning+plan.delay(visibleBeat)+(shutter ? .47f : 0.f))
             goal=plan.refugePoint(++visibleBeat);
         const Vec2 previous=pilot;
         const float left=distance(goal,pilot);
@@ -273,6 +287,43 @@ inline bool threatensLock(const SignaturePlan& plan) {
             if (distance(shot.pointAt(tick/120.f),plan.focus)<hit) return true;
     }
     return false;
+}
+
+inline void checkOculusShadow() {
+    for(auto rank:allDifficulties) for(float width:{240.f,480.f,795.f,1680.f}) for(int side:{-1,1}) {
+        SignaturePlan p;
+        p.kind=BossSignature::Oculus; p.width=width; p.height=640.f; p.side=side;
+        p.difficulty=rank; p.phase=6; p.beats=p.authoredBeats();
+        p.focus={side<0 ? 11.f : width-11.f,side<0 ? 19.f : 619.f};
+        const auto first=scoreGeometry::oculusShutter(p,0),second=scoreGeometry::oculusShutter(p,1);
+        require(distance(first.plate,second.plate)<.01f && distance(first.lamp,second.lamp)>50.f,
+                "The cathedral lamps did not cast two shadows from one fixed shutter");
+        for(int beat=0;beat<p.beats;++beat) {
+            const auto cover=scoreGeometry::oculusShutter(p,beat);
+            const auto shadow=p.readPoint(beat);
+            bool left=false,right=false;
+            for(int i=0;i<p.count(beat);++i) {
+                const auto ray=p.path(beat,i);
+                const auto incident=ray.pointAt(cover.arrival*scoreGeometry::OculusShutter::plateDepth);
+                const auto end=ray.pointAt(cover.arrival);
+                require(ray.extinguishAtBend==(std::abs(incident.x-cover.plate.x)<=cover.halfWidth+.001f),
+                        "A cathedral ray disagreed with the visible shutter edge");
+                if(ray.extinguishAtBend)
+                    require(distance(incident,end)<.01f && std::abs(end.y-cover.plate.y)<.01f,
+                            "The cathedral shutter let a stopped shot reach its shadow");
+                else {
+                    require(std::abs(end.y-shadow.y)<.01f && std::abs(end.x-shadow.x)>12.f,
+                            "A cathedral ray hit inside the cast shadow");
+                    left|=end.x<shadow.x; right|=end.x>shadow.x;
+                }
+            }
+            require(left && right && distance(p.path(beat,0).pointAt(cover.arrival),beat ? p.readPoint(0) : p.focus)<.01f,
+                    "Waiting at the old bearing avoided the exposed rays");
+        }
+        auto old=p; old.distinctFigures=false;
+        require(old.anchor(0).x==old.focus.x && old.delay(1)<p.delay(1),
+                "An archived shutter acquired a new lamp or a new tempo");
+    }
 }
 
 inline void checkCathedralStrokes() {
@@ -320,7 +371,7 @@ inline void checkRepeatedWarnings() {
         {1,2},{1,3},{2,2},{2,3},{3,2},{3,3},{3,4},{4,2},{4,3},{4,4},{4,5},
         {5,2},{5,3},{5,4},{5,5},{5,6},{5,7},{5,8},
         {1,3,Start::Above},{2,3,Start::Beside},{3,4,Start::Above},{4,5,Start::Above},
-        {5,3,Start::Above},{5,8,Start::Above}
+        {5,3,Start::Above},{5,6,Start::Above},{5,6,Start::Beside},{5,8,Start::Above}
     };
     constexpr float dt=1.f/60.f;
     for(auto [sector,phase,start]:encounters) for(float width:{320.f,795.f}) for(auto rank:{Difficulty::Easy,Difficulty::Ultimate}) {
@@ -364,18 +415,111 @@ inline void checkRepeatedWarnings() {
                 if(event.kind==EventKind::SignatureWarning) {warnedAt=frame; ++warnings;}
                 if(event.kind==EventKind::CriticalContact || event.kind==EventKind::PlayerHit)
                     throw std::runtime_error("Previous barrage obstructed next mark in district "+std::to_string(sector)+
-                                             " bar "+std::to_string(phase)+" warning "+std::to_string(warnings));
+                        " bar "+std::to_string(phase)+" warning "+std::to_string(warnings)+" width "+std::to_string(width)+
+                        " start "+std::to_string(int(start))+" rank "+std::to_string(int(rank)));
             }
         }
         require(warnings==5,"Late guardian stopped issuing moves between the marked steps");
     }
 }
 
+inline void checkIndividualFigures() {
+    using enum BossSignature;
+    SignaturePlan p;
+    p.width=480.f; p.height=640.f; p.focus={193.f,527.f}; p.side=1; p.phase=2;
+    for(auto rank:allDifficulties) for(auto kind:{Perforation,Counterweight,BeatNote,Sounding,Signet,ScissorDive,Siphon,Quire}) {
+        p.difficulty=rank; p.kind=kind; p.beats=p.authoredBeats();
+        const auto first=p.readPoint(0), next=p.readPoint(1);
+        require(distance(first,next)>40.f,"The second movement could be ignored");
+        auto old=p; old.distinctFigures=false;
+        require(distance(old.readPoint(0),old.readPoint(1))<=6.f,"An archived motion inherited the new walk");
+        bool shut=false;
+        for(int i=0;i<p.count(1) && !shut;++i) {
+            const auto path=p.path(1,i);
+            for(int tick=0;tick<430 && !shut;++tick)
+                shut=distance(path.pointAt(tick/90.f),first)<7.f;
+        }
+        require(shut,"A signature marked a move without closing the previous opening");
+        if(kind==Sounding) require(distance(next,p.focus)<.01f,"A reflected sounding lost its return to the bait");
+        if(kind==Perforation || kind==Quire || kind==Counterweight)
+            require(first.x==next.x && first.y!=next.y,"A crosscut, page or cable lost its right-angle escape");
+    }
+    p.difficulty=Difficulty::Ultimate;
+    for(auto kind:{Maelstrom,Backscatter,Signet,RoseWindow,RouteSwitch,RelayEcho}) {
+        p.kind=kind; p.beats=p.authoredBeats();
+        const int sector=signatureEntries[static_cast<unsigned>(kind)].sector;
+        for(int beat=0;beat<p.beats;++beat)
+            require(!p.fieldCurtain(sector,beat).count() && !signatureCrossfire(p,sector,beat).count(),
+                    "A solo figure was obscured by a generic curtain or wingman");
+    }
+    constexpr std::pair<BossSignature,OuterFigure> flights[]{
+        {Crossing,OuterFigure::Signal},{ScissorDive,OuterFigure::Pinion},{Interference,OuterFigure::Carrier},
+        {Spillway,OuterFigure::Surge},{Quire,OuterFigure::Leaves}
+    };
+    for(auto [kind,figure]:flights) {
+        p.kind=kind; p.beats=p.authoredBeats();
+        const int sector=signatureEntries[static_cast<unsigned>(kind)].sector;
+        const auto outer=p.fieldCurtain(sector,0);
+        require(outer.count()>0 && outer.rows==1 && outer.figure==figure,"A district lost its own outer flight");
+        auto old=p; old.distinctFigures=false;
+        require(old.fieldCurtain(sector,0).figure==OuterFigure::Columns,"A recorded curtain changed shape");
+    }
+}
+
+inline void checkSignalContactAndPump() {
+    SignaturePlan p;
+    p.kind=BossSignature::GateLatch; p.phase=2; p.width=480.f; p.height=640.f;
+    p.focus={204.f,522.f}; p.difficulty=Difficulty::Ultimate; p.beats=p.authoredBeats();
+    for(int side:{-1,1}) for(int beat=0;beat<p.beats;++beat) {
+        p.side=side;
+        const auto contact=districtSignal::blockContact(p,beat);
+        const auto start=districtSignal::blockRunner(p,beat,0.f);
+        const auto end=districtSignal::blockRunner(p,beat,1.f);
+        require(distance(end,contact)<.01f && distance(start,end)>45.f &&
+                distance(contact,p.anchor(beat))<.01f,"The block runner did not make contact with the armed signal");
+        require(std::abs(p.refugePoint(beat).y-contact.y)>45.f,"A matched siding closed over the pilot");
+        for(int i=0;i<p.count(beat);++i) {
+            const auto shot=p.path(beat,i);
+            require(std::abs(shot.origin.y-contact.y)<=11.1f && shot.velocity.y==0.f && shot.curveTime==0.f,
+                    "A signal closed a track whose sign did not light");
+        }
+    }
+    p.kind=BossSignature::Maelstrom; p.phase=3; p.beats=p.authoredBeats();
+    const auto wait=p.readPoint(0), land=p.readPoint(1);
+    require(distance(wait,land)>50.f && p.markedOpeningBeat(1,.99f)==0,
+            "The upper gauge sent the pilot downstream before the pump engaged");
+    for(bool current:{true,false}) {
+        Game g;
+        g.startPractice(4); g.bossPhase=3; g.player.pos=wait;
+        auto attack=AttackTell{}; attack.pattern=AttackPattern::Signature; attack.signature=p;
+        attack.signature.distinctFigures=current;
+        g.bossDischarge={attack,g.elapsed,1};
+        for(int i=0;i<11;++i) g.update(1.f/60.f,{});
+        const auto middle=g.player.pos;
+        Input pause; pause.pause=true; g.update(1.f/60.f,pause);
+        g.update(.20f,{});
+        require(distance(middle,g.player.pos)<.01f,"A paused sluice continued carrying the ship");
+        g.update(1.f/60.f,pause);
+        for(int i=0;i<33;++i) g.update(1.f/60.f,{});
+        require(distance(g.player.pos,current ? land : wait)<.03f,
+                "The sluice thrust disagreed with its projected landing or displaced an archived pilot");
+    }
+    for(int ray=5*(5+int(p.difficulty));ray<p.count(1);++ray) {
+        const auto gauge=p.path(1,ray);
+        const float time=(ray-(5*(5+int(p.difficulty))))/6*.045f+.25f+gauge.hold;
+        require(time>.44f && distance(gauge.pointAt(time),wait)<6.f && distance(gauge.pointAt(time),land)>45.f,
+                "The closing gauge hit the projected landing or opened before the drift ended");
+    }
+}
+
 inline void check() {
+    checkIndividualFigures();
+    checkSignalContactAndPump();
     checkCrossfireRoutes();
     checkReceiverAndWaterLevels();
     checkMotion();
     checkCathedralStrokes();
+    checkOculusShadow();
     for (float width : {360.f,795.f,1680.f}) for (auto rank : allDifficulties) {
         for (Vec2 start : {Vec2{11.f,619.f},Vec2{width*.5f,FieldHeight*.5f},Vec2{width-11.f,19.f}}) {
             for (auto kind : lateTechniques) {

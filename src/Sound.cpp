@@ -251,6 +251,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
+    case EventKind::SignaturePreview:
+        return {EchoLink1 + Clip(std::clamp(event.beat,0,2)), Warning, .68f, .08f, .055f};
     case EventKind::ObservatoryLock:
     case EventKind::SignatureWarning: {
         if (event.value < 1 || event.value > static_cast<int>(GuardianSounds.size())) return {};
@@ -362,7 +364,8 @@ struct Sound::Impl {
             // Keep the alarm and its music duck for actual changes of attack.
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             // A shot later in this tick can break the bar and cancel the announced attack.
-            if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::ObservatoryLock ||
+            if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::SignaturePreview ||
+                 event.kind == EventKind::ObservatoryLock ||
                  event.kind == EventKind::CurtainWarning ||
                  event.kind == EventKind::InkRelease || event.kind == EventKind::ValveOpen) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;

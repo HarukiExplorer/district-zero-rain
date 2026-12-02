@@ -139,6 +139,18 @@ inline void check() {
             "The new margin drill replaced or resembled its archived entry in the journal");
     std::stringstream savedMargins; margins.write(savedMargins);
     require(FlightRecord::read(savedMargins)==margins,"The original and revised sequences did not survive saving together");
+    std::stringstream oldRead;
+    oldRead<<"9120 0 8 9 0\ndifficulties-v1 1 0 9120 0 0 0\ntechniques-v5 1\n"
+           <<int(BossSignature::RelayEcho)<<" 1 0 3 1 3 1 0 3 0.46 510 0.46 510 98 0 1.02 0 1 0 1\nextra-best-v1 745\n";
+    auto radio=FlightRecord::read(oldRead);
+    require(radio.journal.size()==1 && radio.extraBest==745 && !radio.journal[0].score().orderedPreviewCount(),
+            "A previous radio recording acquired the new three-card wind-up");
+    auto memory=radio.journal[0];
+    memory.distinctFigures=true; memory.warning=2.26f;
+    require(memory.score().orderedPreviewCount()==3 && recordTechnique(radio.journal,memory)==1,
+            "The new memory drill replaced the recorded single warning");
+    std::stringstream bothRadios; radio.write(bothRadios);
+    require(FlightRecord::read(bothRadios)==radio,"The new journal dropped a prior warning clock on the second save");
     for(bool bossStart:{false,true}) {
         Game restored; loaded.restoreSelections(restored);
         restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
@@ -183,9 +195,9 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    const auto heading=damaged.find("techniques-v5 9");
+    const auto heading=damaged.find("techniques-v7 9");
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,15,"techniques-v5 12");
+    damaged.replace(heading,15,"techniques-v7 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);
