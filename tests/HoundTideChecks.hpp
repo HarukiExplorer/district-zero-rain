@@ -65,6 +65,36 @@ inline void checkCrossings() {
     }
 }
 
+inline void checkRailAndWingFinishers() {
+    for(auto kind:{BossSignature::RouteSwitch,BossSignature::RavenSlip}) for(auto rank:allDifficulties) {
+        SignaturePlan plan{};
+        plan.kind=kind; plan.phase=3; plan.width=480.f; plan.height=FieldHeight;
+        plan.focus={240.f,540.f}; plan.side=-1; plan.difficulty=rank; plan.beats=plan.authoredBeats();
+        const auto first=plan.refugePoint(0), second=plan.refugePoint(1), last=plan.refugePoint(2);
+        require(std::abs(first.x-plan.focus.x)>45.f && second.x==first.x && last.x==plan.focus.x,
+                "The rail or wing finisher never handed the original lane back");
+        require((kind==BossSignature::RouteSwitch ? std::abs(second.y-first.y)>42.f : second.y==first.y) &&
+                last.y==second.y,"The switchback and the wing wake asked for the same maneuver");
+        for(int beat=0;beat<3;++beat) {
+            const Vec2 missed=beat==0 || (kind==BossSignature::RavenSlip && beat==1) ? plan.focus : plan.refugePoint(beat-1);
+            const Vec2 correct=plan.refugePoint(beat);
+            float missDistance=1e5f, clearDistance=1e5f;
+            for(int ray=0;ray<plan.count(beat);++ray) {
+                const auto path=plan.path(beat,ray);
+                for(int tick=0;tick<=120;++tick) {
+                    const auto at=path.pointAt(tick/120.f);
+                    missDistance=std::min(missDistance,std::hypot(at.x-missed.x,at.y-missed.y));
+                    clearDistance=std::min(clearDistance,std::hypot(at.x-correct.x,at.y-correct.y));
+                }
+            }
+            require(missDistance<7.f && clearDistance>10.f,"A rail or wing warning marked the wrong lane");
+        }
+        plan.revisedSteps=false;
+        require(plan.refugePoint(2).x!=last.x && plan.delay(1)==.67f,
+                "A saved flight from before the rail and wing changes lost its original route or timing");
+    }
+}
+
 inline void checkAimedShots(const Game& open) {
     for (const Pilot pilot:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
         Game g=open;
@@ -200,6 +230,7 @@ inline void checkRoad() {
 
 inline void check() {
     checkCrossings();
+    checkRailAndWingFinishers();
     for (auto difficulty:allDifficulties) checkValve(difficulty,480.f);
     checkValve(Difficulty::Ultimate,795.f);
     checkRoad();
