@@ -200,6 +200,18 @@ inline void check() {
     auto earlier=FlightRecord::read(v11);
     require(earlier.journal.size()==1 && earlier.journal.front().score().liveAmmunition &&
             !earlier.journal.front().score().phrasedBanks,"An old score acquired new accents");
+    std::stringstream previousRelay;
+    previousRelay<<"0 0 8 9 0\ndifficulties-v1 1 0 0 0 0 0\ntechniques-v12 1\n"
+                 <<int(BossSignature::RelayEcho)<<" 1 0 3 1 3 1 0 2 0.5 520 0.5 520 98 0 2.26 0 1 0 1 1 1 1 1 1 1\n";
+    auto relayLibrary=FlightRecord::read(previousRelay);
+    require(relayLibrary.journal.size()==1 && !relayLibrary.journal.front().score().relayTrio(),
+            "A v12 radio memory started firing the new three-drone reply");
+    auto trio=relayLibrary.journal.front();
+    trio.relayReplies=true;
+    require(trio.score().relayTrio() && recordTechnique(relayLibrary.journal,trio)==1,
+            "An answered wave replaced its earlier single-pin recording");
+    std::stringstream relayRoundTrip; relayLibrary.write(relayRoundTrip);
+    require(FlightRecord::read(relayRoundTrip)==relayLibrary,"Radio reply recording failed to round-trip");
     auto arranged=earlier.journal.front(); arranged.phrasedBanks=true;
     require(recordTechnique(earlier.journal,arranged)==1,"Learning the new accents overwrote a v11 exercise");
     std::stringstream bothPhrases; earlier.write(bothPhrases);
@@ -248,10 +260,10 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    constexpr std::string_view header="techniques-v12 9";
+    constexpr std::string_view header="techniques-v13 9";
     const auto heading=damaged.find(header);
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,header.size(),"techniques-v12 12");
+    damaged.replace(heading,header.size(),"techniques-v13 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

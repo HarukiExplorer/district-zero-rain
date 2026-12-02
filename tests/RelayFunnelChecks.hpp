@@ -51,6 +51,13 @@ inline void checkRelayFunnels() {
                     std::hypot(b.pos.x-b.travel.x-locked.pos.x,b.pos.y-b.travel.y-locked.pos.y)<.01f,
                     "Repeater fired from the hull or followed a target after lock");
         }
+        require(wing[0].persistent && wing[0].exposed() && wing[0].pulses==1 && !wing[1].persistent,
+                "The standing relay must stay on station while the other guns use sorties");
+        const auto fanCentroid=[](const RelayFunnel& f) {
+            return f.rayAngle(f.rays/2)-std::atan2(f.target.y-f.pos.y,f.target.x-f.pos.x);
+        };
+        require(fanCentroid(locked)>.15f && fanCentroid(wing[0])<-.15f,
+                "The standing relay's first two warnings must rake opposite flanks");
         // The right station is still warning. A lethal hit cancels its pending shot,
         // leaves the carrier and left volley intact, then dispatches a replacement.
         auto& right=wing[1];
@@ -73,7 +80,18 @@ inline void checkRelayFunnels() {
                 "Independent repeater denial and re-dispatch cycle failed");
         for (int frame=0;frame<320 && right.mode!=FunnelMode::Charging;++frame) g.update(tick,{});
         require(right.mode==FunnelMode::Charging,"Rebuilt repeater never resumed firing");
-
+        for(int frame=0;frame<100 && right.mode!=FunnelMode::Returning;++frame) g.update(tick,{});
+        require(right.mode==FunnelMode::Returning && right.pos==right.returnFrom && right.timer==right.duration,
+                "Last shot must release a flanking repeater on its return course immediately");
+        const auto from=right.returnFrom,bearing=right.returnBearing;
+        g.update(tick,{});
+        const auto returning=droneRecovery(from,bearing,boss.pos,false,1,right.launchSide).sample(1.f-right.timer/right.duration);
+        require(right.pos==returning.nose && right.pos!=from,"Returning gun did not follow its moving carrier");
+        for(int frame=0;frame<45 && right.mode==FunnelMode::Returning;++frame) g.update(tick,{});
+        require(right.mode==FunnelMode::Docked && right.pos==droneBay(boss.pos,false,1,right.launchSide),
+                "A flanking repeater disappeared before docking at its actual bay");
+        for(int frame=0;frame<170 && right.mode!=FunnelMode::Charging;++frame) g.update(tick,{});
+        require(right.mode==FunnelMode::Charging,"Docked repeater failed to fly a second sortie");
         BombAttack bomb{};
         bomb.count=1;
         bomb.strikes[0]={.from=right.pos,.to=right.pos,.radius=25.f};
@@ -81,6 +99,15 @@ inline void checkRelayFunnels() {
         g.update(tick,{});
         require(right.mode==FunnelMode::Rebuilding && wing[0].exposed() && boss.hp==hp,
                 "Local bomb strike failed to remove only the repeater it touched");
+        const auto persistentShots=wing[0].pulses;
+        require(persistentShots>=2,"Standing relay did not issue repeated waves");
+        const auto centre=wing[0].bodyCentre();
+        for(int shot=0;shot<wing[0].hp;++shot) g.shots.push_back({centre,{}});
+        g.update(.001f,{});
+        require(wing[0].mode==FunnelMode::Destroyed && !wing[0].vulnerable(),"Standing relay failed to break under sustained fire");
+        for(int frame=0;frame<430;++frame) g.update(tick,{});
+        require(wing[0].mode==FunnelMode::Destroyed && wing[0].pulses==persistentShots,
+                "Destroyed standing relay reappeared or fired again during the same HP bar");
         boss.hp=boss.maxHp/2+1;
         g.shots.push_back({boss.pos,{}});
         g.update(tick,{});

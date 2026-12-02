@@ -18,11 +18,18 @@ inline bool checkMountCoverage(SignaturePlan plan) {
         const auto& bank=equipment.banks[beat];
         std::array<bool,3> carriers{};
         for(const auto& gun:bank.mounts) {
+            if(gun.neighbour>=0 && gun.rackSlot!=bank.mounts[gun.neighbour].rackSlot)
+                throw std::runtime_error("A sleeve unfolded before its carriage reached the rack");
+            if(gun.echoStation && (gun.droneSlot!=0 || gun.point!=plan.relayStation(beat)))
+                throw std::runtime_error("A live reply was merged with another emitter instead of taking its own drone");
             if(gun.droneSlot<0) continue;
             if(gun.droneSlot>=int(carriers.size()) || carriers[gun.droneSlot] || gun.neighbour>=0)
                 throw std::runtime_error("Independent signature carriers overlapped on one rack");
             carriers[gun.droneSlot]=deployed=true;
         }
+        if(carriers[1] && (std::count(bank.launchWings.begin(),bank.launchWings.end(),-1)!=1 ||
+                           std::count(bank.launchWings.begin(),bank.launchWings.end(),1)!=1))
+            throw std::runtime_error("The two outer carriers left from the same shoulder");
         if(beat<recall && equipment.mounted(beat,-.18f,beat,beat))
             throw std::runtime_error("A memory station was visible before its card");
         if(!equipment.mounted(beat,time-.20f,beat,recall))
@@ -59,6 +66,9 @@ inline bool checkMountCoverage(SignaturePlan plan) {
 }
 
 inline void checkSignatureMounts() {
+    if(SignatureMounts::slotTravel(.06f,1)!=0.f || SignatureMounts::unfolding(.77f)!=0.f ||
+       SignatureMounts::unfolding(.90f)<=0.f || SignatureMounts::unfolding(1.f)<.999f)
+        throw std::runtime_error("A preset rack appeared before its visible drone could carry it");
     DroneLaunch departure;
     departure.observe({212.f,90.f},{170.f,200.f},1,.02f);
     const auto port=droneFlightPose(departure.hull,{170.f,200.f},{0.f,1.f},true,1,.02f,departure.side).socket;

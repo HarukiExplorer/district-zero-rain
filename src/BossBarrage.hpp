@@ -233,6 +233,7 @@ struct SignaturePlan {
     bool fieldControl{true};
     bool liveAmmunition{true};
     bool phrasedBanks{true};
+    bool relayReplies{true};
 
     bool operator==(const SignaturePlan&) const = default;
 
@@ -394,6 +395,14 @@ struct SignaturePlan {
         const float walk = std::min(57.f, width*.115f);
         return {focus.x + beat*walk*inward, focus.y};
     }
+    bool relayTrio() const {
+        return kind==BossSignature::RelayEcho && phase==1 && distinctFigures && relayReplies && !legacyRecording;
+    }
+    int relayVoices() const { return 2*(2+int(difficulty)); }
+    int relayChords() const { return 2+(difficulty>=Difficulty::Hard)+(difficulty==Difficulty::Ultimate); }
+    float relayAnswerSpacing() const { return .38f-.018f*int(difficulty); }
+    Vec2 relayStation(int beat) const;
+    BarragePath relayReply(int beat,int ray) const;
     float openAngle(int beat) const {
         if (kind == BossSignature::Seal) {
             // The stamp always breaks towards open air, including while a pilot
@@ -422,7 +431,8 @@ struct SignaturePlan {
         switch (kind) {
         case BossSignature::Crossing: return 3 * (4 + rank);
         case BossSignature::WingDive: return 9 + 2*rank;
-        case BossSignature::RelayEcho: return 19 + 4*rank + 2*(scoreLevel()-1) + int(distinctFigures);
+        case BossSignature::RelayEcho: return 19 + 4*rank + 2*(scoreLevel()-1) + int(distinctFigures)
+                                           + (relayTrio() ? relayVoices()*relayChords() : 0);
         case BossSignature::Counterflow:
             return upperRows(beat) + 1 + int((height - 6.f - gateY(beat) - gateHalfHeight()) / waterPitch());
         case BossSignature::Seal: return beat < 2 ? 5*(5+rank+2*scoreLevel()) : 20 + 4*rank + (beat-2)*5;
@@ -453,16 +463,20 @@ struct SignaturePlan {
         }
         if (kind == BossSignature::RelayEcho || (kind == BossSignature::Seal && beat >= 2)) {
             const bool stations=kind==BossSignature::RelayEcho && distinctFigures;
+            const int replies=relayTrio() ? relayVoices()*relayChords() : 0;
+            const int ringCount=total-int(stations)-replies;
             if(stations && ray==total-1) {
                 // Each call strikes the previous receiver after its ring releases.
                 // Players really have to leave each lit pad, even if they start on a wall.
                 const auto former=beat ? echoTarget(beat-1) : focus;
                 const float dir=former.y<height*.5f ? -1.f : 1.f;
                 const float run=std::min(131.f,dir>0.f ? former.y-4.f : height-former.y-4.f);
-                return {{former.x,former.y-dir*run},{0.f,dir*run*speed/.54f},{},0.f,BulletKind::Needle};
+                const Vec2 pin=relayTrio() ? relayStation(beat) : Vec2{former.x,former.y-dir*run};
+                return {pin,{(former.x-pin.x)*speed/.54f,(former.y-pin.y)*speed/.54f},{},0.f,BulletKind::Needle};
             }
+            if(replies && ray>=ringCount) return relayReply(beat,ray-ringCount);
             const float gap = openHalfAngle(beat);
-            const float angle = openAngle(beat) + gap + ray*(tau-2.f*gap)/(total-1-int(stations));
+            const float angle = openAngle(beat) + gap + ray*(tau-2.f*gap)/(ringCount-1);
             float pace = kind == BossSignature::Seal ? 183.f + 34.f*(beat-2) : 168.f + 18.f*beat;
             if (stations) {
                 const auto pad=echoTarget(beat);
@@ -510,4 +524,5 @@ struct SignaturePlan {
 
 } // namespace neon
 
+#include "RelayEchoReplies.inl"
 #include "LateBossBarrage.inl"

@@ -363,7 +363,101 @@ inline void checkRecall(int sector,int phase,BossSignature kind,bool midboss,Dif
     require(cards==3 && shots==3,"An ordered recall move failed to finish");
 }
 
+inline void checkRelayReplies() {
+    int previous=0;
+    for(auto rank:allDifficulties) {
+        SignaturePlan plan{BossSignature::RelayEcho,3,1,1,480.f,640.f,{156.f,505.f},rank};
+        auto older=plan;
+        older.relayReplies=false;
+        const int replies=plan.count(0)-older.count(0);
+        require(replies>previous,"Reverb's receiver chords did not grow across difficulty tiers");
+        previous=replies;
+        const auto left=plan.relayStation(0), right=plan.relayStation(1), centre=plan.relayStation(2);
+        require(left.x<centre.x && centre.x<right.x && left.y==centre.y && centre.y==right.y,
+                "Reverb's two side calls and central reply lost their physical placement");
+        const int first=older.count(0)-1;
+        for(int beat=0;beat<3;++beat) {
+            const auto station=plan.relayStation(beat), mark=plan.echoTarget(beat);
+            const float arrival=.54f/difficultyTuning(rank).bulletSpeed;
+            int low=0,high=0;
+            for(int i=first;i<plan.count(beat)-1;++i) {
+                const auto p=plan.path(beat,i);
+                require(p.origin==station && p.hold>.02f,"A radio reply left no physical sender or firing interval");
+                const auto crossing=p.pointAt(p.hold+arrival);
+                require(std::abs(crossing.y-mark.y)<.03f && std::abs(crossing.x-mark.x)>22.f,
+                        "An answering fan sealed the announced receiver");
+                low+=crossing.x<mark.x;
+                high+=crossing.x>mark.x;
+            }
+            if(beat==2) require(low==high && low>0 && plan.path(beat,first).hold>.16f,
+                                "The delayed centre response did not split around its opening");
+        }
+    }
+    auto flight=encounter(3,1,Difficulty::Ultimate,480.f,{175.f,505.f});
+    const auto plan=lock(flight);
+    auto& boss=flight.enemies.front();
+    flight.player.invulnerable=10.f;
+    auto intact=flight;
+    auto& conductor=intact.enemies.front();
+    std::array<int,3> castoffs{};
+    for(int frame=1;frame<=600 && !castoffs.back();++frame) {
+        intact.update(tick,{});
+        const auto& score=conductor.instruments;
+        for(int beat=0;beat<3;++beat) {
+            const auto& drone=score.banks[beat][0];
+            if(!drone.returning || castoffs[beat]) continue;
+            const auto& bank=score.charts.front().banks[beat];
+            const float elapsed=conductor.age-score.firedAt-bank.starts;
+            require(!drone.visible && std::abs(elapsed-drone.lastStrike)<2.1f*tick &&
+                    std::any_of(conductor.returningDrones.begin(),conductor.returningDrones.end(),[&](const auto& home){
+                        return home.age<=tick && near(home.from,drone.pose.nose);
+                    }),"A completed relay chord did not cast off immediately from its own muzzle");
+            if(beat<2) require(score.banks[beat+1][0].visible && !score.banks[beat+1][0].returning,
+                              "One returning transmitter pulled a later receiver away before its response");
+            castoffs[beat]=frame;
+        }
+    }
+    require(castoffs[0]>0 && castoffs[0]<castoffs[1] && castoffs[1]<castoffs[2],
+            "The three relay receivers did not return in their own score order");
+    auto& wing=boss.instruments;
+    require(plan.relayTrio() && wing.banks.size()==3,"Live Reverb did not commission its three conductors");
+    const auto shootAt=[&](const InstrumentCarrier& gun,int pellets) {
+        for(int i=0;i<pellets;++i)
+            flight.shots.push_back({{gun.centre.x,gun.centre.y+6.f},{0.f,-860.f}});
+        flight.update(tick,{});
+    };
+    const auto held=[&](int beat,bool delayed) {
+        const auto tag=wing.tag(beat,0);
+        return std::count_if(flight.bullets.begin(),flight.bullets.end(),[&](const EnemyBullet& b){
+            return b.instrumentTag==tag && (b.holdTime>0.f)==delayed;
+        });
+    };
+    auto& first=wing.banks[0][0];
+    for(int i=0;i<180 && (!first.visible || first.travel<.78f);++i) flight.update(tick,{});
+    require(first.visible && first.travel<1.f,"First radio wing lacked a real approach");
+    shootAt(first,2);
+    if(first.hp!=first.maxHp-2 || first.travel>=1.f) throw std::runtime_error(
+        "Unexpected incoming radio impact at "+std::to_string(first.travel)+", HP "+std::to_string(first.hp)+"/"+std::to_string(first.maxHp));
+    shootAt(first,first.hp);
+    require(first.hp==0,"Pre-dock player fire failed to remove the first radio wing");
+    for(int i=0;i<270 && (!held(1,true) || !held(1,false));++i) flight.update(tick,{});
+    require(held(0,true)==0 && held(0,false)==0 && held(1,true)>0 && held(1,false)>0,
+            "A cancelled wing fired or its linked counterpart failed to respond");
+    auto& second=wing.banks[1][0];
+    const auto live=held(1,false);
+    shootAt(second,second.hp);
+    require(second.hp==0 && !held(1,true) && held(1,false)>=live,
+            "Disabling a firing wing failed to cancel its later chords or took back a released note");
+    auto& reply=wing.banks[2][0];
+    require(reply.armoured && reply.hp==reply.maxHp && reply.visible,"A fully disabled radio array left no threat");
+    shootAt(reply,reply.hp+2);
+    for(int i=0;i<180 && !held(2,false);++i) flight.update(tick,{});
+    require(reply.hp==reply.maxHp && held(2,false)>0,
+            "The protected centre drone failed to answer the two broken transmitters");
+}
+
 inline void check() {
+    checkRelayReplies();
     for(const auto rank:allDifficulties) {
         checkRecall(1,3,BossSignature::RouteSwitch,false,rank);
         checkRecall(3,1,BossSignature::RelayEcho,false,rank);

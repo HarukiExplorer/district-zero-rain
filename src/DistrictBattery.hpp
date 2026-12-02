@@ -1,7 +1,9 @@
 #pragma once
 
 #include "BossBarrage.hpp"
+#include "DroneFlight.hpp"
 #include "GuardianPhrasing.hpp"
+#include <array>
 
 namespace neon {
 
@@ -13,7 +15,13 @@ struct DistrictBattery {
     float age{}, period{}, width{480.f};
     float coverLeft{}, coverRight{}, gateUntil{};
     Vec2 target{}; // Captured on the 480 x 640 flight plate.
-    Vec2 launchHull{}; // Actual carrier location when these gun carriages were ejected.
+    Vec2 launchHull{}; // Boss position when its observable wing first leaves the bay.
+    float flightAge{-1.f};
+    float dockingLeft{};
+    float stagingAtLock{};
+    bool stationed{}, issued{};
+    std::array<Vec2,2> lastPorts{}, lastBearings{};
+    std::array<int,2> carrierHp{};
 
     static int responses(int rank,int volley) {
         switch(rank) {
@@ -25,13 +33,93 @@ struct DistrictBattery {
         }
     }
     bool running() const { return beat<beats; }
+    bool deployed() const { return flightAge>=0.f; }
+    bool hasFiredFromFormation() const { return stationed; }
+    float stagingProgress() const { return stationed ? 1.f : std::clamp(flightAge/.48f,0.f,1.f); }
+    float sortieProgress() const { return sighted ? std::min(1.f,progress()/.82f) : 0.f; }
+    void launch(Vec2 hull) {
+        launchHull=hull;
+        flightAge=0.f;
+        stationed=false;
+        if(!issued) {
+            carrierHp.fill(maxCarrierHp());
+            issued=true;
+        }
+    }
+    static constexpr float DockTime=.48f;
+    static constexpr float MinSortieTime=.64f;
+    // Ultimate wings survive several aimed volleys even after they dock.
+    int maxCarrierHp() const { return 5+2*rank+std::min(3,phase/2); }
     float fireAt() const { return (beat+1)*period; }
     float lead() const { return std::min(period,.54f-.035f*rank); }
-    float progress() const { return std::clamp(1.f-(fireAt()-age)/lead(),0.f,1.f); }
+    float progress() const { return period>0.f ? std::clamp(1.f-(fireAt()-age)/lead(),0.f,1.f) : 0.f; }
     float aspect() const { return width/480.f; }
     float hand() const { return (volley+beat+int(midboss))%2 ? -1.f : 1.f; }
     bool broadside() const { return !guarded && (sector==4 || (sector==5 && (phase==7 || (phase!=3 && beat==1)))); }
     int lanes() const { return (midboss ? 5 : 7)+2*rank+2*std::min(phase/2,3); }
+    // Allocate the wing before it has seen the player. A compact dish or
+    // typewriter head has one carriage; a wide rail uses one at either end.
+    // Clipping a bank at the edge later must not create or delete a carrier.
+    int carriers() const {
+        const float rail=(lanes()-1)*14.f+34.f;
+        float span=0.f;
+        switch(sector) {
+        case 1: span=midboss ? rail*.36f : 78.f; break;
+        case 2: span=midboss ? 64.f : 94.f; break;
+        case 3: span=midboss ? 12.f : 22.f; break;
+        case 4: span=rail*(midboss ? .48f : .83f); break;
+        case 5: span=midboss ? 48.f : 72.f; break;
+        }
+        return span>52.f ? 2 : 1;
+    }
+    Vec2 stagePoint(int slot) const {
+        if(stationed) return lastPorts[slot];
+        const float side=slot ? 1.f : -1.f;
+        const float span=(midboss ? 56.f : 75.f)*aspect();
+        return {std::clamp(launchHull.x+side*span,12.f,width-12.f),
+                launchHull.y+(midboss ? 43.f : 54.f)};
+    }
+    Vec2 stageBearing(int slot) const { return stationed ? lastBearings[slot] : Vec2{0.f,1.f}; }
+    int groupForPort(int port) const { return carriers()>1 && port>=portsPerRow()/2 ? 1 : 0; }
+    bool alive(int slot) const { return deployed() && slot>=0 && slot<carriers() && carrierHp[slot]>0; }
+    bool armoured(int slot) const { return carriers()==2 && alive(slot) && !alive(1-slot); }
+    int damageCarrier(int slot,int damage) {
+        if(damage<=0 || !alive(slot) || armoured(slot)) return 0;
+        const int taken=std::min(carrierHp[slot],damage);
+        carrierHp[slot]-=taken;
+        return taken;
+    }
+    float carrierSize() const { return midboss ? 29.f : 33.f; }
+    float radius() const { return carrierSize()*.45f; }
+    float carrierTravel() const { return sighted ? sortieProgress() : stagingProgress(); }
+    BarragePath headPath(int slot) const {
+        const int port=(2*slot+1)*portsPerRow()/(2*carriers());
+        return path(port);
+    }
+    DroneCourse carrierCourse(int slot) const {
+        const Vec2 stage=stagePoint(slot),bearing=droneDirection(stageBearing(slot));
+        if(!stationed) {
+            const auto bay=droneEjection(launchHull,stage,bearing,midboss,slot,slot ? 1 : -1);
+            if(!sighted) return bay;
+            const auto at=bay.sample(stagingAtLock);
+            const auto head=headPath(slot);
+            return droneTransfer(at.nose,{-std::sin(at.angle),std::cos(at.angle)},head.origin,head.velocity);
+        }
+        if(!sighted) return droneTransfer(stage,bearing,stage,bearing);
+        const auto head=headPath(slot);
+        return droneTransfer(stage,bearing,head.origin,head.velocity);
+    }
+    Vec2 bodyCentre(int slot) const {
+        return carrierCourse(slot).sample(carrierTravel()).bodyCentre(carrierSize());
+    }
+    void retainPorts() {
+        for(int slot=0;slot<carriers();++slot) {
+            const auto gun=headPath(slot);
+            lastPorts[slot]=gun.origin;
+            lastBearings[slot]=gun.velocity;
+        }
+        stationed=true;
+    }
     int rows() const { return 2+int(rank>=3); }
     int count() const { return lanes()*rows(); }
     // Repeating lanes aim from the same drilled bore. The later rows sit
@@ -45,6 +133,7 @@ struct DistrictBattery {
 
     void charge(Vec2 pilot) {
         target={pilot.x/aspect(),pilot.y};
+        stagingAtLock=stagingProgress();
         sighted=true;
     }
     void guard(float left,float right) {

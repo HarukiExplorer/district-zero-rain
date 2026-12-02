@@ -3,6 +3,7 @@
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
 #include "RelayFunnelChecks.hpp"
+#include "InstrumentCombatChecks.hpp"
 #include "SignatureMountChecks.hpp"
 
 #include <algorithm>
@@ -137,6 +138,7 @@ inline void checkGeometricVolleys() {
 inline void check() {
     checkSignatureMounts();
     checkRelayFunnels();
+    checkInterruptibleInstruments();
     checkGeometricVolleys();
     checkFramedEngravings();
     constexpr float tick = 1.f / 60.f;

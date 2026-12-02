@@ -5,11 +5,17 @@
 
 namespace neon {
 
+inline constexpr float droneSpan(float authoredSize) { return authoredSize*1.60f; }
+
 // The flight is sampled by the moving carriage and its folding rails. The
 // nose reaches the recorded bore exactly; subsequent rounds use that point.
 struct DroneFlightPose {
     Vec2 socket{}, nose{};
     float angle{};
+    Vec2 bodyCentre(float authoredSize) const {
+        const float offset=droneSpan(authoredSize)*.35f;
+        return {nose.x+std::sin(angle)*offset,nose.y-std::cos(angle)*offset};
+    }
 };
 
 inline int droneLaunchSide(Vec2 hull,Vec2 muzzle,int slot) {
@@ -31,27 +37,57 @@ struct DroneLaunch {
     }
 };
 
+inline Vec2 droneDirection(Vec2 vector) {
+    const float length=std::hypot(vector.x,vector.y);
+    return length>.001f ? Vec2{vector.x/length,vector.y/length} : Vec2{0.f,1.f};
+}
+
+struct DroneCourse {
+    Vec2 socket,kick,brake,muzzle,aim;
+
+    DroneFlightPose sample(float travel) const {
+        const float u=std::clamp(travel,0.f,1.f), t=u*u*(3.f-2.f*u), back=1.f-t;
+        const Vec2 nose{back*back*back*socket.x+3.f*back*back*t*kick.x+3.f*back*t*t*brake.x+t*t*t*muzzle.x,
+                        back*back*back*socket.y+3.f*back*back*t*kick.y+3.f*back*t*t*brake.y+t*t*t*muzzle.y};
+        const Vec2 tangent{back*back*(kick.x-socket.x)+2.f*back*t*(brake.x-kick.x)+t*t*(muzzle.x-brake.x),
+                           back*back*(kick.y-socket.y)+2.f*back*t*(brake.y-kick.y)+t*t*(muzzle.y-brake.y)};
+        constexpr float pi=std::numbers::pi_v<float>;
+        const float heading=std::hypot(tangent.x,tangent.y)>.01f ? std::atan2(tangent.y,tangent.x) : std::atan2(aim.y,aim.x);
+        const float align=std::clamp((u-.65f)/.35f,0.f,1.f);
+        const float angle=heading+align*align*(3.f-2.f*align)*std::remainder(std::atan2(aim.y,aim.x)-heading,2.f*pi);
+        return {socket,nose,angle-pi*.5f};
+    }
+};
+
+inline DroneCourse droneTransfer(Vec2 start,Vec2 tangent,Vec2 muzzle,Vec2 bearing,float kickLimit=52.f) {
+    const Vec2 aim=droneDirection(bearing);
+    const float distance=std::hypot(muzzle.x-start.x,muzzle.y-start.y);
+    const float impulse=std::min(kickLimit,distance*.37f);
+    const float braking=std::min(34.f,distance*.25f);
+    return {start,{start.x+tangent.x*impulse,start.y+tangent.y*impulse},
+            {muzzle.x-aim.x*braking,muzzle.y-aim.y*braking},muzzle,aim};
+}
+
+inline Vec2 droneBay(Vec2 hull,bool midboss,int slot,int side) {
+    return {hull.x+side*((midboss ? 18.f : 28.f)+3.f*(slot%3)),
+            hull.y+(midboss ? 9.f : 13.f)-3.f*(slot%2)};
+}
+
+inline DroneCourse droneEjection(Vec2 hull,Vec2 muzzle,Vec2 bearing,bool midboss,int slot,int launchSide=0) {
+    const int side=launchSide ? launchSide : droneLaunchSide(hull,muzzle,slot);
+    return droneTransfer(droneBay(hull,midboss,slot,side),{float(side),.42f},muzzle,bearing,midboss ? 40.f : 54.f);
+}
+
+// The nozzle leaves on its last firing bearing, banks back and enters the
+// same flank. The receiving bay follows the carrier throughout the approach.
+inline DroneCourse droneRecovery(Vec2 from,Vec2 bearing,Vec2 liveHull,bool midboss,int slot,int launchSide) {
+    const int side=launchSide ? launchSide : droneLaunchSide(liveHull,from,slot);
+    return droneTransfer(from,droneDirection(bearing),droneBay(liveHull,midboss,slot,side),
+                         {-float(side),-.42f},36.f);
+}
+
 inline DroneFlightPose droneFlightPose(Vec2 hull,Vec2 muzzle,Vec2 bearing,bool midboss,int slot,float travel,int launchSide=0) {
-    const float side=launchSide ? launchSide : droneLaunchSide(hull,muzzle,slot);
-    const Vec2 socket{hull.x+side*((midboss ? 18.f : 28.f)+3.f*(slot%3)),
-                      hull.y+(midboss ? 9.f : 13.f)-3.f*(slot%2)};
-    const float speed=std::hypot(bearing.x,bearing.y);
-    const Vec2 aim=speed>.001f ? Vec2{bearing.x/speed,bearing.y/speed} : Vec2{0.f,1.f};
-    const float distance=std::hypot(muzzle.x-socket.x,muzzle.y-socket.y);
-    const float throwLength=std::min(midboss ? 40.f : 54.f,distance*.37f);
-    const float approach=std::min(34.f,distance*.25f);
-    const Vec2 kick{socket.x+side*throwLength,socket.y+throwLength*.42f};
-    const Vec2 brake{muzzle.x-aim.x*approach,muzzle.y-aim.y*approach};
-    const float u=std::clamp(travel,0.f,1.f), t=u*u*(3.f-2.f*u), back=1.f-t;
-    const Vec2 nose{back*back*back*socket.x+3.f*back*back*t*kick.x+3.f*back*t*t*brake.x+t*t*t*muzzle.x,
-                    back*back*back*socket.y+3.f*back*back*t*kick.y+3.f*back*t*t*brake.y+t*t*t*muzzle.y};
-    const Vec2 tangent{back*back*(kick.x-socket.x)+2.f*back*t*(brake.x-kick.x)+t*t*(muzzle.x-brake.x),
-                       back*back*(kick.y-socket.y)+2.f*back*t*(brake.y-kick.y)+t*t*(muzzle.y-brake.y)};
-    constexpr float pi=std::numbers::pi_v<float>;
-    const float heading=std::hypot(tangent.x,tangent.y)>.01f ? std::atan2(tangent.y,tangent.x) : std::atan2(aim.y,aim.x);
-    const float align=std::clamp((u-.65f)/.35f,0.f,1.f);
-    const float angle=heading+align*align*(3.f-2.f*align)*std::remainder(std::atan2(aim.y,aim.x)-heading,2.f*pi);
-    return {socket,nose,angle-pi*.5f};
+    return droneEjection(hull,muzzle,bearing,midboss,slot,launchSide).sample(travel);
 }
 
 } // namespace neon

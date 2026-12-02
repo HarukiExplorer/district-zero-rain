@@ -455,6 +455,8 @@ inline EncounterCurtain SignaturePlan::fieldCurtain(int sector,int beat) const {
 }
 
 inline float SignaturePlan::recoveryAfterLastBeat() const {
+    if(relayTrio())
+        return .26f+(relayChords()-1)*relayAnswerSpacing()+.54f/difficultyTuning(difficulty).bulletSpeed;
     if(kind==BossSignature::WingDive && phase==1 && difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording)
         return .74f; // The returning feather must reach the old aim before the next dive turns it off.
     if (kind<BossSignature::Interference || beats<1) return .16f;
