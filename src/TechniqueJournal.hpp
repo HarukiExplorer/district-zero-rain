@@ -30,6 +30,7 @@ struct TechniqueTake {
     bool fieldControl{true};
     bool liveAmmunition{true};
     bool phrasedBanks{true};
+    bool relayReplies{true};
 
     bool hasStepVariants() const {
         using enum BossSignature;
@@ -48,6 +49,7 @@ struct TechniqueTake {
                aPlan.fieldControl==bPlan.fieldControl &&
                aPlan.liveAmmunition==bPlan.liveAmmunition &&
                aPlan.phrasedBanks==bPlan.phrasedBanks &&
+               aPlan.relayTrio()==bPlan.relayTrio() &&
                (!aPlan.hasActionVariant() || aPlan.authoredActions==bPlan.authoredActions) &&
                aPlan.crossfireEnabled==bPlan.crossfireEnabled && (!hasStepVariants() || revisedSteps==b.revisedSteps);
     }
@@ -62,6 +64,7 @@ struct TechniqueTake {
         p.fieldControl=fieldControl && p.mobileCounter;
         p.liveAmmunition=liveAmmunition && p.fieldControl;
         p.phrasedBanks=phrasedBanks && p.liveAmmunition;
+        p.relayReplies=relayReplies && p.phrasedBanks;
         p.fullField=fullField && !legacy;
         p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
         if(!legacy) p.setReprise(volley);
