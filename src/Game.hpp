@@ -377,6 +377,7 @@ private:
     MidbossState midbossState_{MidbossState::Ahead};
     float midbossFlightTime_{};
     int sectorStartScore_{};
+    float pendingFieldWidth_{};
     float departureStartY_{};
     std::uint32_t seed_{};
     // A shuffle bag per district. Peeking again while the previous bullets

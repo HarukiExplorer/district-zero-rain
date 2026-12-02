@@ -17,6 +17,14 @@ struct FlightLayout {
 
     float scale() const { return field.height / FieldHeight; }
     float worldWidth() const { return field.height > 0 ? field.width / scale() : 0.f; }
+    // During a drawn boss attack the ship, bullets and openings keep their
+    // original distances. Fit that whole field inside the current viewport.
+    void fitField(float logicalWidth) {
+        if(field.height<=0.f || logicalWidth<=0.f || std::abs(worldWidth()-logicalWidth)<.001f) return;
+        const float fit=std::min(field.width/logicalWidth,scale());
+        const float w=logicalWidth*fit,h=FieldHeight*fit;
+        field={field.x+(field.width-w)*.5f,field.y+(field.height-h)*.5f,w,h};
+    }
 };
 
 inline FlightLayout flightLayout(int windowWidth, int windowHeight) {

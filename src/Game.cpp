@@ -423,7 +423,27 @@ void AttackTell::refitWidth(float ratio) {
 }
 
 void Game::setFieldWidth(float width) {
-    if (!std::isfinite(width) || width < 1.0f || width == fieldWidth) return;
+    if (!std::isfinite(width) || width < 1.f) return;
+    pendingFieldWidth_=0.f;
+    if(width==fieldWidth) return;
+    if((screen==Screen::Playing || screen==Screen::Paused) && drillResetIn<=0.f) {
+        const auto drawn=[](const SignaturePlan& p) { return isEncore(p.kind) && p.routeVariant!=0; };
+        const auto& last=bossDischarge.attack.signature;
+        // Resizing must not move an announced opening to the other side of the
+        // ship. Keep its flight distances until the final local strokes clear.
+        const bool locked=std::any_of(enemies.begin(),enemies.end(),[&](const Enemy& e) {
+            if(e.kind!=EnemyKind::Boss || !e.techniqueActive) return false;
+            if((e.tell.pattern==AttackPattern::Signature && drawn(e.tell.signature)) || drawn(e.sequence)) return true;
+            // The volley timer already includes its measured projectile tail
+            // before the next warning. Use the same recovery in practice too.
+            return drawn(last) && last.phase==bossPhase && bossDischarge.beat==last.beats-1 &&
+                   e.shotTimer>warningTime(difficulty,e.kind,sector,bossPhase,e.volley,true);
+        });
+        if(locked) {
+            pendingFieldWidth_=width;
+            return;
+        }
+    }
     const float ratio = width / fieldWidth;
     fieldWidth = width;
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
@@ -498,7 +518,7 @@ void Game::startPractice(int number) {
 }
 
 void Game::resetFlight() {
-    const float width = fieldWidth;
+    const float width = pendingFieldWidth_>0.f ? pendingFieldWidth_ : fieldWidth;
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
     const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : difficulty;
     auto savedJournal = std::move(journal);
@@ -666,6 +686,7 @@ void Game::launchBoss() {
 }
 
 void Game::update(float dt, const Input& input) {
+    if(pendingFieldWidth_>0.f && screen!=Screen::Playing) setFieldWidth(pendingFieldWidth_);
     events.clear();
     const bool launchPressed = input.start && !startHeld_;
     const bool advanceLine = input.advance && !advanceHeld_;
@@ -895,6 +916,7 @@ void Game::update(float dt, const Input& input) {
             }
         }
     }
+    if(pendingFieldWidth_>0.f) setFieldWidth(pendingFieldWidth_);
 }
 
 void Game::finishPractice() {

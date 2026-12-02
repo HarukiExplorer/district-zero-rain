@@ -5,6 +5,7 @@
 #include "BossHealthChecks.hpp"
 #include "HalfBarChecks.hpp"
 #include "EncoreEncounterChecks.hpp"
+#include "DrawnResizeChecks.hpp"
 #include "RailWingEncoreChecks.hpp"
 #include "SpireTideEncoreChecks.hpp"
 #include "CathedralEncoreChecks.hpp"
@@ -2170,6 +2171,7 @@ int main() {
         neon::boss_health_tests::check();
         neon::half_bar_tests::check();
         neon::encoreEncounterTests::check();
+        neon::drawnResizeTests::check();
         neon::railWingEncoreTests::check();
         neon::spireTideEncoreTests::check();
         neon::cathedralEncoreTests::check();
