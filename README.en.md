@@ -4,7 +4,7 @@
 
 A vertical-scrolling bullet-hell shooter. Fly a lone interceptor through the skies above District Zero as it sinks beneath the rain.
 
-**Windows x64 · Single player · 5 stages · Keyboard / gamepad**
+**Windows x64 · Single player · 5 campaign stages + Extra · Keyboard / gamepad**
 
 In-game menus and dialogue are in Japanese.
 
@@ -23,6 +23,12 @@ As the announcement ends, the red lights on the last car go dark. Two white head
 The night crew stayed at the substation to keep the hospital's drainage pumps running. Their ride never came. Nagi pulls alongside the train. They have one round trip to make before the tide closes the floodgate across the tracks.
 
 ![Kohaku answers Hasegawa, the pilot of Hound, above a railway crossing in the rainy Old Quarter.](media/OldQuarter-Dialogue.png)
+
+### Extra · Dawn Observatory
+
+Six the next morning. Flood sirens sound under a clear sky. A voice calls down from the observatory ring. “Can you see the sky from there?” Pick a pilot and climb above the clouds.
+
+Choose **EXTRA** on the title screen to fly this standalone post-campaign stage at any time. Its fixed difficulty exceeds Ultimate. Beyond the outer patrol, Astrolabe guards the ring with five health bars. Break through the second patrol to face Orrery and its ten bars. Extra keeps its own high score.
 
 ## Flying Through the Rain
 
@@ -129,6 +135,7 @@ Once a guardian fires a signature attack, it appears under 「弾幕練習」 (B
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
 | Choose campaign / Confirm takeoff / Retry | Enter | Start / A |
+| Launch Extra | E on the title screen or click EXTRA | X on the title screen |
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Open Stage Practice | T on the title screen | Y on the title screen |

@@ -100,6 +100,18 @@ void districtFrontage(int district,int side,float x,float z,const Box& box,const
         }
         break;
     }
+    case 6: { // Low transit telescope with its slit along the local meridian.
+        box(5,x,0,z,42,3,66);
+        tier(1,x,3,z,39,59,34,53,18,8);
+        tier(3,x,21,z,35,54,19,32,12,8);
+        const float3 axis(x,33,z);
+        for(int hand:{-1,1})
+            beam(2,{x+hand*7.f,26,z},axis+float3(hand*6.f,8,0),2.5f);
+        const float3 front=axis+float3(-side*12.f,17,-14);
+        beam(GateBrass,axis+float3(side*6.f,4,6),front,5.f);
+        box(Reflector,float(front.x),float(front.y),float(front.z),8,2,9);
+        break;
+    }
     default: { // Side chapel. A long pitched nave leads into an octagonal apse.
         box(5,x,0,z,42,3,71);
         box(2,x,3,z,38,25,65);

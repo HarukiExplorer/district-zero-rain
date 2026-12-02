@@ -145,7 +145,7 @@ struct DistrictBrief {
     Transmission first, reply;
     int accent;
 };
-constexpr std::array<DistrictBrief, FinalSector> districts{{
+constexpr std::array<DistrictBrief, ExtraSector> districts{{
     {"雨の旧市街", {Crew::Kai,"旧市街に入るよ。上から前照灯は見えるかい？"},
         {Crew::Nagi,"見えてる。甲斐さん、そのまま。屋根を追っていくよ。"}, Teal},
     {"高架環状線", {Crew::Kai,"高架に入った。澪が沿線電話を直してる。"},
@@ -155,18 +155,21 @@ constexpr std::array<DistrictBrief, FinalSector> districts{{
     {"潮門変電所", {Crew::Kai,"黄色いクレーン、中央のホームだな。"},
         {Crew::Nagi,"地下の受信灯だ。輪の中で減速すれば榊さんを呼べる。"}, 0xeab981},
     {"中枢聖堂", {Crew::Kai,"夜勤班は乗った。水位標の白線が沈んだぞ。"},
-        {Crew::Nagi,"扉を下ろせるのは赤線まで。榛名機は聖堂へ。"}, Red}
+        {Crew::Nagi,"扉を下ろせるのは赤線まで。榛名機は聖堂へ。"}, Red},
+    {"暁の観測環", {Crew::Mio,"観測環の外輪に青い灯がひとつ。律花さんの測星儀だよ。"},
+        {Crew::Nagi,"見えた。記録が一周する前に追いつく。"}, 0xf4c681}
 }};
 constexpr std::array<std::string_view,4> crewNames{
     "凪  /  迎撃機", "甲斐  /  運転士", "澪  /  通信技師", "榊  /  変電所長"
 };
 // What the pilot hears as the signal is lost over each district.
-constexpr std::array<std::string_view,FinalSector> lostSignal{
+constexpr std::array<std::string_view,ExtraSector> lostSignal{
     "踏切の赤が、雨の向こうにひとつ残った。",
     "橋脚の明かりが遠のく。架線のうなりが消えた。",
     "塔から、同じ呼び出しがもう一度返ってくる。",
     "黄色いクレーンの下で、合図の灯が雨ににじんだ。",
-    "水門はまだ見える。甲斐を呼ぶ声は雨に消えた。"
+    "水門はまだ見える。甲斐を呼ぶ声は雨に消えた。",
+    "霧の上で、観測針が昨日の目盛りに戻った。"
 };
 
 std::string_view firstCharacters(std::string_view text,int count) {
@@ -204,28 +207,30 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadeDepthPipeline;
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
     Tsukino::Renderer::BufferHandle facadeConstants;
-    std::array<Tsukino::Renderer::MeshBuffer,FinalSector> facades{};
+    std::array<Tsukino::Renderer::MeshBuffer,ExtraSector> facades{};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden, YardPavement,
+        MidbossAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
+        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
-        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ArtCount };
-    static constexpr std::array<Art,FinalSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire};
+        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
+    static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
     struct DistrictScenery { Art floor, horizon; const char* floorFile; const char* horizonFile; };
-    static constexpr std::array<DistrictScenery,FinalSector> scenery{{
+    static constexpr std::array<DistrictScenery,ExtraSector> scenery{{
         {CrossingFloor, QuarterHorizon, "arena-crossing", "horizon-old-quarter"},
         {ViaductFloor, ViaductHorizon, "arena-viaduct", "horizon-viaduct"},
         {RelayFloor, RelayHorizon, "arena-relay", "horizon-spire-network"},
         {SluiceFloor, SluiceHorizon, "arena-sluice", "horizon-tideworks"},
-        {NaveFloor, CathedralHorizon, "arena-nave", "horizon-cathedral"}
+        {NaveFloor, CathedralHorizon, "arena-nave", "horizon-cathedral"},
+        {ObservatoryFloor, ObservatoryHorizon, "arena-observatory", "horizon-observatory"}
     }};
-    static constexpr std::array<Art,FinalSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot};
-    static constexpr std::array<Art,FinalSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5};
+    static constexpr std::array<Art,ExtraSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot,SaeStanding};
+    static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,FinalSector> sceneryRequested{};
-    std::array<bool,BlockadeWarden-KohakuPortrait+1> artRequested{};
+    std::array<bool,ExtraSector> sceneryRequested{};
+    std::array<bool,ObservatoryHorizon-KohakuPortrait+1> artRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -410,7 +415,7 @@ struct Presentation::Impl {
         return img;
     }
     void cover(Art id,float x,float y,float w,float h,float fx=.5f,float fy=.5f,float cropZoom=1,float opacity=1) {
-        image(coverCrop(artImages[id],w,h,fx,fy,cropZoom),x+w*.5f,y+h*.5f,w,h,0xffffff,opacity);
+        image(coverCrop(artwork(id),w,h,fx,fy,cropZoom),x+w*.5f,y+h*.5f,w,h,0xffffff,opacity);
     }
     void fitArt(Art id,art::Tile fallback,float x,float y,float w,float h,float alpha=1,float rotation=0,
                 float squeeze=1.f,int tint=0xffffff) {
@@ -420,13 +425,14 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=BlockadeWarden) {
+        if (id>=KohakuPortrait && id<=ObservatoryHorizon) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
                 "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","levee-station",
-                "seventh-car","escort-track","blockade-warden"};
-            static_assert(names.size()==BlockadeWarden-KohakuPortrait+1);
+                "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
+                "observatory-airframes","observatory-approach","horizon-observatory"};
+            static_assert(names.size()==ObservatoryHorizon-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -545,6 +551,7 @@ struct Presentation::Impl {
     void pause(const Game& game,bool muted);
     void dialogue(const Game& game,float dt,float entrance);
     void dawnBackdrop(float opacity);
+    void observatoryBackdrop(float opacity,bool sunrise);
     void prologueBackdrop(float opacity);
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     void radio(const Game& game);
@@ -571,6 +578,7 @@ struct Presentation::Impl {
     void normalGuides(const AttackTell& tell,float width,float charge);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
     void encoreGuide(const SignaturePlan& plan,int beat,float charge);
+    void observatoryGuide(const SignaturePlan& plan,int beat,float charge);
     void pathLine(const BarragePath& path,float begin,float end,float thickness,int ink,float alpha);
     void guideTrace(const BarragePath& path,float begin,float end,int segments,int ink,float alpha);
     void guideSweep(const BarragePath& path,WarningStroke stroke,int segments,float width,float progress,
@@ -641,6 +649,14 @@ void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
     stroke(practice.x,practice.y,practice.width,practice.height,Ice,practiceHot?.88f:.38f);
     key(practice.x+inset,practice.y+17,practiceKeyWidth,"T / Y");
     text("ステージ練習",practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
+    const bool extraHot=hover==MenuCommand::OpenExtra;
+    const auto& extra=ExtraButton;
+    rect(extra.x,extra.y,extra.width,extra.height,extraHot?0x44382e:Ink,.91f);
+    stroke(extra.x,extra.y,extra.width,extra.height,Gold,extraHot?.94f:.52f);
+    rect(extra.x,extra.y,3,extra.height,Gold);
+    key(extra.x+inset,extra.y+12,practiceKeyWidth,"E / X",Gold);
+    code("EXTRA",extra.x+inset+practiceKeyWidth+keyGap,extra.y+29,18,Paper);
+    text("暁の観測環",extra.x+extra.width-inset,extra.y+30,18,extraHot?Gold:Ice,Type::Japanese,1);
     rect(68,662,width-136,1,Ice,.27f);
     code("BEST  /  "+std::string(difficultyName(difficulty))+"   "+digits(best,8),69,693,14,Ice);
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
@@ -756,8 +772,8 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     shape(art::FadeX,width*.72f,360,width*.87f,fillH,Ink,.88f,Pi);
     rect(margin,72,width-2*margin,1,Ice,.31f);
     text("パイロット選択",margin,58,compact?30.f:37.f,Paper,Type::Display);
-    const auto& district=districts[g.practice?std::clamp(g.practiceSector,1,FinalSector)-1:0];
-    std::string mission=g.practice?(g.practiceBossOnly?"ボス練習  /  ":"ステージ練習  /  "):"本編  /  ";
+    const auto& district=districts[g.extra?ExtraSector-1:g.practice?std::clamp(g.practiceSector,1,FinalSector)-1:0];
+    std::string mission=g.extra?"EXTRA  /  ":g.practice?(g.practiceBossOnly?"ボス練習  /  ":"ステージ練習  /  "):"本編  /  ";
     mission+=district.name;
     text(mission,width-margin,55,compact?16.f:20.f,Ice,Type::Japanese,1);
 
@@ -966,12 +982,12 @@ void Presentation::Impl::sectorResult(const Game& g) {
     constexpr float cardWidth=528.f;
     const float center=view.compact?320.f:640.f, left=center-cardWidth*.5f;
     const auto& district=districts[g.sector-1];
-    static_assert(std::size(dialogue::reports)==FinalSector);
+    static_assert(std::size(dialogue::reports)==ExtraSector);
     rect(-originX/zoom,-originY/zoom,w/zoom,h/zoom,Ink,.64f);
     rect(left,112,cardWidth,396,Navy,.97f);
     stroke(left,112,cardWidth,396,district.accent,.58f);
     rect(left,112,62,3,district.accent);
-    code("DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,148,16,district.accent,.5f);
+    code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,148,16,district.accent,.5f);
     text(district.name,center,201,39,Paper,Type::Display,.5f);
     rect(left+26,217,cardWidth-52,1,Ice,.30f);
     float baseline=247.f;
@@ -987,7 +1003,7 @@ void Presentation::Impl::sectorResult(const Game& g) {
     rect(button.x,button.y,button.width,button.height,hover==MenuCommand::Launch?0x234149:Ink);
     stroke(button.x,button.y,button.width,button.height,district.accent,.86f);
     key(button.x+14,button.y+15,65,"ENTER / A");
-    text(g.sector==FinalSector?"通信を開く":"次の地区へ",button.x+96,button.y+34,21,Paper);
+    text(g.extra || g.sector==FinalSector?"通信を開く":"次の地区へ",button.x+96,button.y+34,21,Paper);
 }
 
 void Presentation::Impl::dawnBackdrop(float opacity) {
@@ -999,6 +1015,15 @@ void Presentation::Impl::dawnBackdrop(float opacity) {
     cover(dawn,x,y,w,h,.5f,.45f,1.08f,.78f);
     rect(x,y,w,h,Ink,.30f);
     rain(x,y,w,h,35,clock,.12f);
+    fadeSpritesFrom(first,opacity);
+}
+
+void Presentation::Impl::observatoryBackdrop(float opacity,bool sunrise) {
+    const auto first=quads.size();
+    const float x=-originX/zoom, y=-originY/zoom;
+    const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
+    cover(scenery[ExtraSector-1].horizon,x,y,w,h,.52f,.48f,1.04f);
+    rect(x,y,w,h,Ink,sunrise?.20f:.36f);
     fadeSpritesFrom(first,opacity);
 }
 
@@ -1055,7 +1080,7 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
 void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const auto lines=dialogueFor(g.scene(),g.story);
     if (lines.empty()) return;
-    const int district=std::clamp(g.sector,1,FinalSector)-1;
+    const int district=std::clamp(g.sector,1,ExtraSector)-1;
     const bool closing=g.epilogue;
     const bool opening=g.screen==Screen::Prologue;
     const int index=std::clamp(static_cast<int>(g.dialogueLine),0,static_cast<int>(lines.size())-1);
@@ -1089,8 +1114,9 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float bodySize=narrow?(stageWidth<430?20.f:stageWidth<700?24.f:26.f):28.f;
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
-    if (closing) dawnBackdrop(1.f);
-    if (opening) {
+    if(g.extra && (opening || closing)) observatoryBackdrop(1.f,closing);
+    else if(closing) dawnBackdrop(1.f);
+    else if(opening) {
         if (index>=1 && stationReversedAt<0.f) stationReversedAt=clock;
         prologueBackdrop(1.f);
     }
@@ -1143,12 +1169,12 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     rect(badgeX+5,badgeY,closing?248.f:218.f,39,Ink,.83f);
     if (opening) {
         code("PROLOGUE",badgeX+17,badgeY+24,13,badgeInk);
-        text("堤防駅",badgeX+103,badgeY+27,20,Paper);
+        text(g.extra?"翌朝・堤防駅":"堤防駅",badgeX+103,badgeY+27,20,Paper);
     } else if (closing) {
         code("EPILOGUE",badgeX+17,badgeY+24,13,badgeInk);
-        text("夜明けの零番街",badgeX+103,badgeY+27,20,Paper);
+        text(g.extra?"暁の観測環":"夜明けの零番街",badgeX+103,badgeY+27,20,Paper);
     } else {
-        code(digits(g.sector,2)+" / "+digits(FinalSector,2),badgeX+17,badgeY+24,13,badgeInk);
+        code(g.extra?"EXTRA":digits(g.sector,2)+" / "+digits(FinalSector,2),badgeX+17,badgeY+24,13,badgeInk);
         text(location.name,badgeX+83,badgeY+27,20,Paper);
     }
     rect(margin,panelY,panelWidth,panelHeight,Ink,.96f);
@@ -1197,8 +1223,8 @@ void Presentation::Impl::crewPortrait(Crew crew,float x,float y,float size,float
 void Presentation::Impl::radio(const Game& g) {
     const float t=g.sectorTime;
     if (g.practice || g.arrival>0.f || t>=RadioWindow || !g.enemies.empty() || !g.bullets.empty()) return;
-    const float onAir=t-(g.sector>1?ArrivalDuration:0.f);
-    auto brief=districts[std::clamp(g.sector,1,FinalSector)-1];
+    const float onAir=t-(g.sector>1 && !g.extra?ArrivalDuration:0.f);
+    auto brief=districts[std::clamp(g.sector,1,ExtraSector)-1];
     if (g.sector==3 && g.story.carriageVoice) {
         brief.first={Crew::Mio,"沿線電話、よく聞こえる。七両目は分岐で待つよ。"};
     }
@@ -1212,7 +1238,7 @@ void Presentation::Impl::radio(const Game& g) {
     const float y=tight?76.f:FieldHeight-height-14.f;
     rect(x,y,w,height,Ink,.92f*alpha);
     rect(x,y,2,height,brief.accent,alpha);
-    text(digits(g.sector,2)+" / "+digits(FinalSector,2),x+11,y+17,11,brief.accent,Type::Mono,0,alpha);
+    text(g.extra?"EXTRA":digits(g.sector,2)+" / "+digits(FinalSector,2),x+11,y+17,11,brief.accent,Type::Mono,0,alpha);
     text(brief.name,x+74,y+19,15,Paper,Type::Japanese,0,alpha);
     rect(x+10,y+25,w-20,1,Ice,.22f*alpha);
     const auto transmission=[&](const Transmission& line,float top,float strength) {
@@ -1377,8 +1403,9 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         pilotPortrait(g.pilot,6,5,40,43,.93f);
         rect(6,46,13,2,pilot.accent);
         if(extendFlash>0.f) code("1UP",55,18,14,Teal);
-        else code((g.practice?"TRN ":"STG ")+digits(sector,2),55,18,12,Ice);
-        code(difficultyName(g.difficulty),111,18,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
+        else code(g.extra?"EXTRA":(g.practice?"TRN ":"STG ")+digits(sector,2),55,18,12,Ice);
+        if(g.extra) code(g.bossPhase?"ORRERY":g.midbossActive()?"ASTROLABE":"ORBIT",111,18,12,Gold);
+        else code(difficultyName(g.difficulty),111,18,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
         code(digits(p.score,8),54,43,22,Paper);
         if(showNextExtend) {
             const float fraction=1.f-static_cast<float>(g.scoreToNextExtend())/ExtendScoreInterval;
@@ -1415,26 +1442,30 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     text("零番街の電子雨",left-2,124,titleSize,Paper,Type::Display);
     code("DISTRICT ZERO RAIN",left,150,12,Muted);
     rect(left,177,w,1,Ice,.31f);
-    code(g.practice?"PRACTICE":"FLIGHT ROUTE",left,208,14,Teal);
-    code(digits(sector,2)+" / "+digits(FinalSector,2),left+w,208,13,Ice,1);
+    code(g.extra?"EXTRA":g.practice?"PRACTICE":"FLIGHT ROUTE",left,208,14,Teal);
+    code(g.extra?"DAWN OBSERVATORY":digits(sector,2)+" / "+digits(FinalSector,2),left+w,208,13,Ice,1);
     constexpr std::array<std::string_view,FinalSector> routeNames{
         "OLD QUARTER","THE VIADUCT","SPIRE NETWORK","TIDEWORKS","CENTRAL CORE"
     };
-    for(int i=0;i<FinalSector;++i) {
+    constexpr std::array<std::string_view,4> orbitNames{"観測環外周","測星儀","観測環内周","天球儀"};
+    constexpr std::array<std::string_view,4> orbitCalls{"OUTER RING","ASTROLABE","INNER RING","ORRERY"};
+    const int stops=g.extra?int(orbitNames.size()):FinalSector;
+    const int current=g.extra?(g.bossPhase || g.finale>0.f?3:g.midbossCleared()?2:g.midbossActive()?1:0):sector-1;
+    for(int i=0;i<stops;++i) {
         const float y=245.f+i*47.f;
-        const bool here=i+1==sector;
-        const bool cleared=!g.practice && i+1<sector;
-        if(i+1<FinalSector) rect(left+5,y+6,1,35,Ice,.22f);
+        const bool here=i==current;
+        const bool cleared=!g.practice && i<current;
+        if(i+1<stops) rect(left+5,y+6,1,35,Ice,.22f);
         shape(here?art::Gem:art::Disc,left+5,y,here?12.f:6.f,here?14.f:6.f,
               here?Red:cleared?Teal:Muted,here||cleared?1.f:.44f);
         if(here) shape(art::Disc,left+5,y,3,3,Paper);
         code(digits(i+1,2),left+19,y+5,12,here?Red:Muted);
-        text(districts[i].name,left+47,y+5,18,here?Paper:Muted);
-        code(routeNames[i],left+48,y+20,10,here?Ice:Muted);
+        text(g.extra?orbitNames[i]:districts[i].name,left+47,y+5,18,here?Paper:Muted);
+        code(g.extra?orbitCalls[i]:routeNames[i],left+48,y+20,10,here?Ice:Muted);
     }
 
     code("DIFFICULTY",left,478,12,Muted);
-    code(difficultyName(g.difficulty),left+w,478,16,difficultyCaptions[difficultyIndex(g.difficulty)].accent,1);
+    code(g.extra?"EXTRA":difficultyName(g.difficulty),left+w,478,16,g.extra?Gold:difficultyCaptions[difficultyIndex(g.difficulty)].accent,1);
     constexpr float cardY=493.f,cardH=102.f;
     rect(left,cardY,w,cardH,Ink,.90f);
     const float pictureWidth=w*.56f;
@@ -1805,6 +1836,14 @@ void Presentation::Impl::launch(const Game& g) {
 
 Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
     const bool midboss=kind==EnemyKind::Midboss;
+    if(sector==ExtraSector) {
+        Image hull=artwork(ObservatoryAirframes);
+        if(!hull.texture.IsValid()) return tile(midboss?art::Relay:art::Crown);
+        const int half=hull.area.right/2;
+        hull.area.left=midboss?0:half;
+        hull.area.right=hull.area.left+half;
+        return hull;
+    }
     if (!midboss && sector==FinalSector) {
         return artImages[Sentinel].texture.IsValid()?artImages[Sentinel]:tile(art::Crown);
     }
@@ -2010,7 +2049,18 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
         const int tint=signatureInk(plan.kind);
         const float hand=plan.anchor(beat).x<x ? -1.f : 1.f;
         feed(34.f*hand,9.f,tint,charge);
-        if(plan.kind>=BossSignature::GateLatch) {
+        if(isObservatoryArt(plan.kind)) {
+            const auto target=plan.anchor(beat);
+            const float bearing=std::atan2(target.y-y,target.x-x);
+            const bool surveyor=e.kind==EnemyKind::Midboss;
+            const float radius=surveyor ? 18.f : 27.f;
+            const float sweep=(1.f-charge)*.8f*hand;
+            for(float side:{-1.f,1.f})
+                arc(x,y,radius,radius*.68f,bearing+sweep+side*.50f,.25f,1.5f,Gold,light);
+            if(!surveyor) rotor(radius*.63f,bearing-sweep,tint,3);
+            const float mark=radius*(1.f+.22f*discharge);
+            shape(art::Gem,x+std::cos(bearing)*mark,y+std::sin(bearing)*mark,4,7,Paper,.9f*light);
+        } else if(plan.kind>=BossSignature::GateLatch) {
             if(sector==1 || sector==2) {
                 feed(-34.f*hand,9.f,tint,charge);
                 const float jaw=8.f+6.f*(1.f-light);
@@ -2074,6 +2124,18 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
             feed(side*27.f,7.f,ink,charge);
         }
         break;
+    case ExtraSector: {
+        const bool surveyor=e.kind==EnemyKind::Midboss;
+        const float radius=surveyor?15.f:24.f;
+        const float turn=attack.angle+(1.f-light)*.85f;
+        for(int i=0;i<(surveyor?2:3);++i) {
+            const float arm=turn+i*(2.f*Pi/(surveyor?2.f:3.f));
+            const float dx=std::cos(arm),dy=std::sin(arm)*.72f;
+            line(x+dx*(radius-5.f),y+dy*(radius-5.f),x+dx*radius,y+dy*radius,1.6f,Gold,light);
+            shape(art::Halo,x+dx*radius,y+dy*radius,8.f,6.f,ink,.75f*light);
+        }
+        break;
+    }
     case FinalSector:
         if(attack.pattern==AttackPattern::Ring) {
             // Two independently indexed lobes follow the two outgoing helices.
@@ -2292,6 +2354,7 @@ void Presentation::Impl::guideSweep(const BarragePath& path,WarningStroke stroke
 }
 
 #include "EncoreWarnings.inl"
+#include "ObservatoryWarnings.inl"
 
 void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float charge) {
     const int tint=signatureInk(plan.kind), count=plan.count(beat);
@@ -2330,6 +2393,10 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
     }
     if(isEncore(plan.kind)) {
         encoreGuide(plan,beat,charge);
+        return;
+    }
+    if(isObservatoryArt(plan.kind)) {
+        observatoryGuide(plan,beat,charge);
         return;
     }
     switch (plan.kind) {
@@ -2958,20 +3025,21 @@ void Presentation::Impl::interceptor(const Game& g) {
 }
 
 bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRect& bounds) {
-    const auto& img=artImages[background];
+    const auto img=artwork(background);
     if(!rainPipeline || !rainQuad || !rainConstants.IsValid() || !img.texture.IsValid()) return false;
     const float sw=static_cast<float>(context->window->GetWidth()),sh=static_cast<float>(context->window->GetHeight());
     const float aspect=static_cast<float>(img.area.right)/img.area.bottom, target=g.fieldWidth/FieldHeight;
     const float cropX=std::min(1.f,target/aspect)*.94f,cropY=std::min(1.f,aspect/target)*.94f;
     const auto* bomb=g.bombsInFlight.empty()?nullptr:&g.bombsInFlight.back();
-    constexpr std::array<float,FinalSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f};
-    constexpr std::array<float,FinalSector> lightPalette{1,2,3,2,4};
-    const int district=std::clamp(g.sector,1,FinalSector)-1;
+    constexpr std::array<float,ExtraSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f,.174f};
+    constexpr std::array<float,ExtraSector> lightPalette{1,2,3,2,4,3};
+    const int district=std::clamp(g.sector,1,ExtraSector)-1;
     const auto& location=scenery[district];
     if (!sceneryRequested[district]) {
         const auto root=Tsukino::IO::FileSystem::GetAssetRootPath();
         loadArtwork(location.floor,location.floorFile,root);
-        loadArtwork(location.horizon,location.horizonFile,root);
+        if(!artwork(location.horizon).texture.IsValid())
+            loadArtwork(location.horizon,location.horizonFile,root);
         if (facadeConstants.IsValid()) facades[district]=resources->CreateMesh(districtArchitecture(district+1));
         sceneryRequested[district]=true;
     }
@@ -3003,9 +3071,9 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             mark[6]=1.f-age/BombAfterglow;
         }
     }
-    const bool atYard = g.sectorTime >= MidbossTime-YardApproachSeconds;
+    const bool atYard = g.sectorTime >= g.interceptionTime()-YardApproachSeconds;
     Tsukino::Renderer::TextureHandle runningLine{};
-    const double cameraZ=district==0 ? oldQuarterRailCameraZ(g) : yardCameraTravel(g.sectorTime)+g.bossIntro.flightDistance();
+    const double cameraZ=district==0 ? oldQuarterRailCameraZ(g) : yardCameraTravel(g.sectorTime,g.interceptionTime())+g.bossIntro.flightDistance();
     // The approach lies in the first yard tile. Once well behind the camera, the turnout must
     // not return with the repeating buildings, even if a radio conversation is left open.
     if (district==0 && cameraZ<1500.) {
@@ -3326,7 +3394,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const bool returning=g.bossIntro.active();
     const bool filming=returning || (g.screen==Screen::Dialogue && !g.epilogue);
     camera.blend=0;
-    if (filming || g.sectorTime>=MidbossTime-YardApproachSeconds)
+    if (filming || g.sectorTime>=g.interceptionTime()-YardApproachSeconds)
         camera.frameShot(g,view,windowWidth,windowHeight);
     const auto& frame=filming?camera.frame:view.field;
     const float glass=ease((.96f-camera.blend)/.96f);
@@ -3341,12 +3409,12 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     flush();
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
     const float width=g.fieldWidth, middle=width*.5f;
-    const int sector=std::clamp(g.sector,1,FinalSector);
+    const int sector=std::clamp(g.sector,1,ExtraSector);
     // Warm each new asset separately before it first appears on the radio or in the street.
     if (g.difficulty==Difficulty::Ultimate && g.sectorTime>=1.f && !artRequested[BlockadeWarden-KohakuPortrait])
         artwork(BlockadeWarden);
-    if (g.sectorTime>=MidbossTime-2.f) artwork(MidbossAirframes);
-    if (g.sectorTime>=MidbossTime-1.f) artwork(midbossPilots[sector-1]);
+    if (g.sectorTime>=g.interceptionTime()-2.f) artwork(g.extra?ObservatoryAirframes:MidbossAirframes);
+    if (g.sectorTime>=g.interceptionTime()-1.f) artwork(midbossPilots[sector-1]);
     const auto& guardian=bossFor(sector);
     const int phase=(std::clamp(g.bossPhase,1,guardian.phases)-1)*3/guardian.phases;
     const float t=g.elapsed;
@@ -3618,7 +3686,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             // to read it and the district's clear bonus before the next approach begins.
             const float a=ease((BossFinale-g.finale-BossRuptureTime-.06f)/.20f)*ease((1.f-u)/.09f);
             const float y=FieldHeight*.58f;
-            const bool bonus=!g.practice;
+            const bool bonus=!g.practice && !g.extra;
             const float band=bonus?70.f:50.f, centre=bonus?y+12.f:y;
             shape(art::FadeX,width*.25f,centre,width*.5f,band,Ink,.68f*a,Pi);
             shape(art::FadeX,width*.75f,centre,width*.5f,band,Ink,.68f*a);
@@ -3768,7 +3836,7 @@ void Presentation::Impl::districtCard(const Game& g) {
     const float t=g.sectorTime;
     if(t>=out || g.bossPhase!=0 || g.finale>0) return;
     const float a=(.70f+.30f*ease(t/.24f))*ease((out-t)/.5f);
-    const int sector=std::clamp(g.sector,1,FinalSector);
+    const int sector=std::clamp(g.sector,1,ExtraSector);
     const auto& brief=districts[sector-1];
     const float width=g.fieldWidth, middle=width*.5f;
     const float y=districtCardY(width);
@@ -3777,7 +3845,7 @@ void Presentation::Impl::districtCard(const Game& g) {
     const float reach=std::min(260.f,width*.42f)*(.35f+.65f*ease(t/.55f));
     rect(middle-reach,y-50,reach*2,1,brief.accent,.85f*a);
     rect(middle-reach*.6f,y+44,reach*1.2f,1,brief.accent,.55f*a);
-    text("STAGE  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
+    text(g.extra?"EXTRA  /  DAWN OBSERVATORY":"STAGE  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
     const float typeSize=std::min(width<520?32.f:42.f,width*.14f);
     text(brief.name,middle,y+20,typeSize,Paper,Type::Display,.5f,a);
 }
@@ -3842,7 +3910,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
         duration=BossFinale+DepartureDuration-tailClearTime;
         elapsed=g.departure>0.f?duration-g.departure:BossFinale-g.finale-tailClearTime;
     } else if(g.bossPhase==0 && g.midbossCleared()) {
-        elapsed=g.sectorTime-MidbossTime;
+        elapsed=g.sectorTime-g.interceptionTime();
         bark=dialogue::reports[g.sector-1].afterMidboss;
     } else {
         if(g.sector!=FinalSector || g.departure>0.f) return;
@@ -3896,7 +3964,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const float left=narrow?std::clamp(width*.055f,13.f,46.f):74.f;
     if(victory) {
         rect(0,0,width,720,Ink);
-        cover(artImages[Dawn].texture.IsValid()?Dawn:Key,0,0,width,720,narrow?.76f:.5f,.5f);
+        cover(g.extra?scenery[ExtraSector-1].horizon:artImages[Dawn].texture.IsValid()?Dawn:Key,0,0,width,720,narrow?.76f:.5f,.5f);
         if (narrow) {
             rect(0,0,width,720,Ink,.29f);
             shape(art::FadeX,width*.47f,360,width*.94f,720,Ink,.91f);
@@ -3910,16 +3978,16 @@ void Presentation::Impl::modal(const Game& g,int best) {
         cover(Key,514,0,766,720,.86f,.40f,1.08f,.70f);
         shape(art::FadeX,675,360,324,720,Ink);
     }
-    const int accent=!victory?Red:g.story.gateLink?(g.story.carriageVoice?Teal:ArcBlue):
+    const int accent=!victory?Red:g.extra?Gold:g.story.gateLink?(g.story.carriageVoice?Teal:ArcBlue):
                                 g.story.carriageVoice?Gold:Ice;
     insignia(left-5,narrow?25.f:44.f,narrow?26.f:31.f,accent);
-    code(victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",
+    code(g.extra?"EXTRA  /  DAWN OBSERVATORY":victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",
          left+35,narrow?45.f:66.f,narrow?12.f:15.f,Ice);
     code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",left-1,
          narrow?99.f:victory?151.f:176.f,narrow?13.f:16.f,accent);
     auto lastLine=0.f;
     if (victory) {
-        const auto ending=endingFor(g.story);
+        const auto ending=g.extra?observatoryEnding:endingFor(g.story);
         const float area=narrow?width-2*left:550.f;
         auto* titleFont=display?display.get():japanese.get();
         float titleSize=narrow?std::clamp(width*.095f,28.f,54.f):68.f;
@@ -3930,13 +3998,13 @@ void Presentation::Impl::modal(const Game& g,int best) {
         lastLine=wrapped(ending.second,left,firstEnd+size+8,area,size,size+5,1,Ice);
     } else {
         text("通信途絶",68,267,78,Paper,Type::Display);
-        text(lostSignal[std::clamp(g.sector,1,FinalSector)-1],74,307,19,Paper);
+        text(lostSignal[std::clamp(g.sector,1,ExtraSector)-1],74,307,19,Paper);
         text("まだ間に合う。もう一度、雨の中へ。",74,337,18,Ice);
     }
     if (narrow) {
         const float sy=std::max(lastLine+32,retry.y-110);
         rect(left,sy-17,width-2*left,1,Ice,.36f);
-        code("FINAL SCORE  /  "+std::string(difficultyName(g.difficulty)),left,sy,12,accent);
+        code("FINAL SCORE  /  "+std::string(g.extra?"EXTRA":difficultyName(g.difficulty)),left,sy,12,accent);
         code(digits(g.player.score,8),left-2,sy+43,43,Paper);
         const float small=std::clamp((width-2*left)/24.f,9.f,13.f);
         code("BEST  "+digits(std::max(g.player.score,best),8)+"    GRAZE  "+digits(g.player.grazes,4)+
@@ -3945,7 +4013,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
              "    SEALS  "+digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted),left,sy+83,small,ArcBlue);
     } else {
         rect(74,353,491,1,Ice,.37f);
-        code("FINAL SCORE  /  "+std::string(difficultyName(g.difficulty)),74,388,14,accent);
+        code("FINAL SCORE  /  "+std::string(g.extra?"EXTRA":difficultyName(g.difficulty)),74,388,14,accent);
         code(digits(g.player.score,8),70,450,61,Paper);
         code("BEST       "+digits(std::max(g.player.score,best),8),75,492,17,Ice);
         code("GRAZE      "+digits(g.player.grazes,4),75,520,16,Ice);
@@ -3997,7 +4065,8 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     originX=(w-1280*zoom)*.5f; originY=(h-720*zoom)*.5f;
     quads.clear(); layer=0;
     constexpr float takeoffDissolve=.6f;
-    const bool leavingStation=dialogueScene==PrologueScene && game.sector==1 && game.elapsed<takeoffDissolve &&
+    const bool leavingStation=((dialogueScene==PrologueScene && game.sector==1) ||
+        (dialogueScene==ExtraPrologueScene && game.extra)) && game.elapsed<takeoffDissolve &&
         (game.screen==Screen::Playing || game.screen==Screen::Paused);
     if(game.screen==Screen::Title) {
         title(best,game.difficulty,muted);
@@ -4024,7 +4093,11 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         modal(game,best);
     } else {
         field(game,best);
-        if(leavingStation) prologueBackdrop(1.f-ease(game.elapsed/takeoffDissolve));
+        if(leavingStation) {
+            const float fade=1.f-ease(game.elapsed/takeoffDissolve);
+            if(game.extra) observatoryBackdrop(fade,false);
+            else prologueBackdrop(fade);
+        }
         if(game.screen==Screen::SectorClear) sectorResult(game);
         if(game.bossIntro.active() && dialogueScene==game.scene()) {
             const float outgoing=dialogueOpacity*(1.f-ease(game.bossIntro.progress()/RadioFadeEnd));

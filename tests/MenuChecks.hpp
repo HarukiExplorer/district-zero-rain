@@ -143,7 +143,8 @@ inline void checkMenuGeometry() {
             throw std::runtime_error("District clear confirmation is unreachable at this window size");
         if (hit(Screen::Title, select, LaunchButton) != Command::Launch ||
             hit(Screen::Title, select, PracticeButton) != Command::OpenPractice ||
-            hit(Screen::Title, select, {69, 606, 509, 43}) != Command::None ||
+            hit(Screen::Title, select, ExtraButton) != Command::OpenExtra ||
+            hit(Screen::Title, select, {69,599,509,2}) != Command::None ||
             hit(Screen::Title, select, {69, 475, 38, 40}) != Command::None)
             throw std::runtime_error("Title activities share an input target");
         const float launchRight = LaunchButton.x + LaunchButton.width;

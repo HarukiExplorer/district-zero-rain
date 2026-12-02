@@ -20,9 +20,12 @@ inline constexpr float FieldWidth = FieldHeight * 16.0f / 9.0f;
 inline constexpr float PlayerHitRadius = 3.0f;
 inline constexpr float PlayerGrazeRadius = 18.0f;
 inline constexpr int FinalSector = 5;
+inline constexpr int ExtraSector = FinalSector + 1;
 inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
 inline constexpr float MidbossTime = SectorDuration * .5f;
+inline constexpr float ExtraMidbossTime = 24.f;
+inline constexpr float ExtraSectorDuration = 52.f;
 inline constexpr float SignalOpen = 7.0f;
 inline constexpr float SignalClose = 23.0f;
 inline constexpr float SignalHold = 0.8f;
@@ -169,7 +172,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LifeExtended };
 
 struct MenuInput {
-    bool openPractice{}, back{};
+    bool openPractice{}, back{}, openExtra{};
     int direction{}, practiceStage{};
     std::optional<bool> practiceFromBoss{};
     std::optional<Pilot> pilot{};
@@ -333,6 +336,10 @@ public:
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     bool practice{};
+    bool extra{};
+    Difficulty campaignDifficulty() const { return extra ? beforeExtra_ : difficulty; }
+    float interceptionTime() const { return extra ? ExtraMidbossTime : MidbossTime; }
+    float roadDuration() const { return extra ? ExtraSectorDuration : SectorDuration; }
     int practiceSector{1};
     bool practiceBossOnly{};
     TechniqueJournal journal;
@@ -375,6 +382,7 @@ public:
 private:
     enum class MidbossState { Ahead, Clearing, Engaged, Cleared };
     MidbossState midbossState_{MidbossState::Ahead};
+    Difficulty beforeExtra_{Difficulty::Normal};
     float midbossFlightTime_{};
     int sectorStartScore_{};
     float pendingFieldWidth_{};

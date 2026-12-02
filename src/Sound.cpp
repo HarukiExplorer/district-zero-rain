@@ -103,19 +103,32 @@ struct Effect {
 struct GuardianSound {
     Clip warning, discharge;
 };
-constexpr std::array<GuardianSound, FinalSector> GuardianSounds{{
+constexpr std::array<GuardianSound, 6> GuardianSounds{{
     {CrossingBell, BossSalvo}, {WireTension, RavenWingbanks}, {RelayTriplet, RelayTransmit},
-    {ValveIntake, TidePressure}, {RegisterSeal, BossSpiral}
+    {ValveIntake, TidePressure}, {RegisterSeal, BossSpiral}, {ReturnScan, FanCenter}
 }};
 
 struct WreckSound { Clip rupture, core; };
-constexpr std::array<WreckSound, FinalSector> WreckSounds{{
+constexpr std::array<WreckSound, 6> WreckSounds{{
     {RailRupture,RailCore}, {WingRupture,WingCore}, {RelayRupture,RelayCore},
-    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}
+    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {RelayRupture,CrownCore}
 }};
 
 GuardianSound guardianSound(const Event& event) {
     using enum BossSignature;
+    if(isObservatoryArt(event.signature)) {
+        SignaturePlan score{};
+        score.kind=event.signature;
+        switch(observatory::measure(score,event.beat).instrument) {
+        case observatory::Wire: return {PracticeLock,RailDischarge};
+        case observatory::Horizon: return {ReturnScan,FanCenter};
+        case observatory::Parallax: return {RelayTriplet,RavenWingbanks};
+        case observatory::Iris: return {RoseGlass,PressureReversal};
+        case observatory::Gear: return {VortexIntake,BossSpiral};
+        case observatory::Prism: return {CarrierBeat,FanWings};
+        case observatory::Twin: return {ReturnScan,EchoLink3};
+        }
+    }
     switch (event.signature) {
     case Interference: return {CarrierBeat, event.beat == 0 ? RelayTransmit : EchoLink2};
     case Backscatter:  return {ReturnScan, event.beat == 0 ? EchoQuery : EchoLink1};
@@ -182,7 +195,7 @@ Effect enemyVolley(const Event& event) {
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
     case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
     case EnemyAttack::Signature:
-        if (bossSector < 1 || bossSector > FinalSector) return {};
+        if (bossSector < 1 || bossSector > static_cast<int>(GuardianSounds.size())) return {};
         return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
     case EnemyAttack::BossSalvo:
         if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
@@ -247,7 +260,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
     case EventKind::SignatureWarning:
-        if (event.value < 1 || event.value > FinalSector) return {};
+        if (event.value < 1 || event.value > static_cast<int>(GuardianSounds.size())) return {};
         return {guardianSound(event).warning, Warning, .94f, .28f, .16f};
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
@@ -262,7 +275,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ViaductPowerRestored: return {CarriageContactor, Notice, .80f, .20f};
     case EventKind::BossRupture:
     case EventKind::BossCoreBurst: {
-        const auto rig = event.value>=1 && event.value<=FinalSector ? WreckSounds[event.value-1] : WreckSound{HullRupture,Overload};
+        const auto rig = event.value>=1 && event.value<=static_cast<int>(WreckSounds.size()) ? WreckSounds[event.value-1] : WreckSound{HullRupture,Overload};
         if(event.kind==EventKind::BossRupture) return {rig.rupture, Finale, .90f, .26f, .23f};
         return {rig.core, Finale, .96f, .28f, .42f};
     }
@@ -285,7 +298,7 @@ struct Sound::Impl {
     std::array<std::shared_ptr<AudioAsset>, ClipCount> clips{};
     std::array<std::optional<music::LoopPoints>, Pulse> musicLoops{};
     music::Transition score;
-    std::array<bool, FinalSector> bossQueued{};
+    std::array<bool, music::TrackCount> bossQueued{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
     float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
@@ -431,12 +444,13 @@ struct Sound::Impl {
 
     void advanceMusic(const Game& game, float dt) {
         const auto desired = music::selectedTrack(game);
-        if (desired >= music::OldQuarter && desired <= music::BossCathedral) {
-            const auto sector = game.sector - 1;
-            const auto boss = music::BossTracks.at(sector);
-            if (!bossQueued[sector] && clips[boss]) {
+        if ((desired >= music::OldQuarter && desired <= music::BossCathedral) ||
+            (game.extra && desired==music::CelticDanmaku)) {
+            const auto boss = game.extra ? (game.midbossCleared() ? music::BossCathedral : music::BossRelay)
+                                         : music::BossTracks.at(game.sector-1);
+            if (!bossQueued[boss] && clips[boss]) {
                 // Warm this district's score during its approach, before the final click.
-                bossQueued[sector] = true;
+                bossQueued[boss] = true;
                 mixer->Prepare(*clips[boss]);
             }
         }
@@ -448,8 +462,8 @@ struct Sound::Impl {
                 // A real destination is still preparing. Keep the audible
                 // score until it can start, without introducing a fallback.
                 next = existing;
-            } else if (isBossMusic(desired) && ready(music::StageTracks.at(game.sector - 1))) {
-                next = music::StageTracks.at(game.sector - 1);
+            } else if (isBossMusic(desired) && ready(game.extra ? music::CelticDanmaku : music::StageTracks.at(game.sector-1))) {
+                next = game.extra ? music::CelticDanmaku : music::StageTracks.at(game.sector-1);
             } else {
                 next = legacyTrack(desired, game);
                 if (next == desired || !ready(next)) return;

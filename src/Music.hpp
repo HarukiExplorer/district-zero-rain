@@ -18,6 +18,18 @@ inline constexpr std::array<Track, FinalSector> StageTracks{OldQuarter, Viaduct,
 inline constexpr std::array<Track, FinalSector> BossTracks{BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral};
 
 inline Track selectedTrack(const Game& game) {
+    if(game.extra) {
+        switch(game.screen) {
+        case Screen::SectorClear: case Screen::Victory: return Sunrise;
+        case Screen::Dialogue: return game.epilogue ? Sunrise : CelticDanmaku;
+        case Screen::Playing: case Screen::Paused:
+            if(game.finale>0.f || game.departure>0.f) return Sunrise;
+            if(game.bossPhase>0) return BossCathedral;
+            if(game.midbossPhase>0) return BossRelay;
+            return CelticDanmaku;
+        default: break;
+        }
+    }
     if (!game.practice && game.sector == FinalSector &&
         (game.screen == Screen::Victory || game.screen == Screen::SectorClear || game.finale > 0.f || game.departure > 0.f || game.epilogue)) {
         switch (game.story.ending()) {

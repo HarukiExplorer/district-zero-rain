@@ -61,7 +61,7 @@ struct TechniqueTake {
     bool archivedSteps() const { return hasStepVariants() && !revisedSteps; }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
-        return id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&
+        return id>0 && id<signatureEntries.size() && !isObservatoryArt(kind) && signatureEntries[id].sector==sector &&
                difficultyIndex(difficulty)<allDifficulties.size() && static_cast<unsigned>(pilot)<pilots.size() &&
                phase>=1 && phase<=(midboss() ? midbossFor(sector) : bossFor(sector)).phases &&
                (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
