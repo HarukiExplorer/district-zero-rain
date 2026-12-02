@@ -1103,7 +1103,7 @@ void Game::advance(float dt, const Input& input) {
     if (player.firing && fireTimer_ <= 0.0f) {
         firePlayerVolley();
     }
-    moveEnemies(dt);
+    moveEnemies(dt,(player.pos.y-playerStart.y)/std::max(.0001f,dt));
     for(auto& enemy:enemies) if(enemy.instruments.id || enemy.releasedInstruments.id) moveInstruments(enemy,dt);
     for (auto& bomb : bombsInFlight) advanceBomb(bomb, dt);
     std::erase_if(bombsInFlight, [](const BombAttack& b) {
@@ -1495,7 +1495,7 @@ static bool aimedWingFor(const AttackTell& tell,Difficulty rank) {
            !shiftsFieldGate(rank,EnemyKind::Boss,1,tell.mountBeat-1);
 }
 
-void Game::moveEnemies(float dt) {
+void Game::moveEnemies(float dt,float pilotVelocityY) {
     for (Enemy& e : enemies) {
         for(auto& returning:e.returningDrones) returning.age+=dt;
         std::erase_if(e.returningDrones,[](const auto& flight){return flight.age>=flight.duration || !flight.hp;});
@@ -1687,6 +1687,14 @@ void Game::moveEnemies(float dt) {
             }
             const float previousProgress=e.tell.progress;
             e.tell.progress=std::clamp(1.f-e.shotTimer/duration,0.f,1.f);
+            auto& seal=e.tell.signature;
+            if(seal.rulesMargin() && seal.sealStroke==SealStroke::Reading && e.tell.progress>=SignaturePlan::SealLock) {
+                seal.lockSealStroke(player.pos.y,pilotVelocityY,std::max(0.f,e.shotTimer)+seal.delay(1));
+                if(!e.instruments.charts.empty() && e.instruments.id==e.tell.instrumentId)
+                    e.instruments.charts.front()=SignatureMounts(seal);
+                if(drillIndex<0 && pendingTake_ && pendingTake_->kind==BossSignature::Seal)
+                    pendingTake_->sealStroke=seal.sealStroke;
+            }
             if(e.tell.signature.trackingRailAim() && previousProgress<SignaturePlan::RailAimLock) {
                 e.tell.signature.focus=player.pos;
                 lockEncounter(e);

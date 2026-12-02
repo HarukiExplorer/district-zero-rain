@@ -32,6 +32,7 @@ struct TechniqueTake {
     bool phrasedBanks{true};
     bool relayReplies{true};
     bool ruledSeal{true};
+    SealStroke sealStroke{SealStroke::Down};
 
     bool hasStepVariants() const {
         using enum BossSignature;
@@ -52,6 +53,7 @@ struct TechniqueTake {
                aPlan.phrasedBanks==bPlan.phrasedBanks &&
                aPlan.relayTrio()==bPlan.relayTrio() &&
                aPlan.rulesMargin()==bPlan.rulesMargin() &&
+               (!aPlan.rulesMargin() || aPlan.marginTips()==bPlan.marginTips()) &&
                (!aPlan.hasActionVariant() || aPlan.authoredActions==bPlan.authoredActions) &&
                aPlan.crossfireEnabled==bPlan.crossfireEnabled && (!hasStepVariants() || revisedSteps==b.revisedSteps);
     }
@@ -68,6 +70,7 @@ struct TechniqueTake {
         p.phrasedBanks=phrasedBanks && p.liveAmmunition;
         p.relayReplies=relayReplies && p.phrasedBanks;
         p.ruledSeal=ruledSeal && p.phrasedBanks;
+        p.sealStroke=sealStroke;
         p.fullField=fullField && !legacy;
         p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
         if(!legacy) p.setReprise(volley);
@@ -86,7 +89,8 @@ struct TechniqueTake {
     bool archivedSteps() const { return hasStepVariants() && !revisedSteps; }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
-        return id>0 && id<signatureEntries.size() && !isObservatoryArt(kind) && signatureEntries[id].sector==sector &&
+        return (sealStroke==SealStroke::Paired || sealStroke==SealStroke::Down || sealStroke==SealStroke::Up) &&
+               id>0 && id<signatureEntries.size() && !isObservatoryArt(kind) && signatureEntries[id].sector==sector &&
                difficultyIndex(difficulty)<allDifficulties.size() && static_cast<unsigned>(pilot)<pilots.size() &&
                phase>=1 && phase<=(midboss() ? midbossFor(sector) : bossFor(sector)).phases &&
                (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&

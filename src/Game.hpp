@@ -484,7 +484,7 @@ private:
     void advance(float dt, const Input& input);
     void spawnFormation();
     void updateTidePrimer(float previous, float dt);
-    void moveEnemies(float dt);
+    void moveEnemies(float dt,float pilotVelocityY);
     void moveFunnels(Enemy& guardian, float dt);
     void damageFunnel(RelayFunnel& funnel, int damage);
     AttackTell planVolley(const Enemy& enemy, float duration);

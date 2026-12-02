@@ -91,7 +91,7 @@ struct FlightRecord {
         int version{};
         const char* end=format.data()+format.size();
         const auto parsed=std::from_chars(format.data()+prefix.size(),end,version);
-        if(parsed.ec!=std::errc{} || parsed.ptr!=end || version<1 || version>14) return result;
+        if(parsed.ec!=std::errc{} || parsed.ptr!=end || version<1 || version>15) return result;
         std::string line;
         std::getline(file,line);
         for(int i=0;i<count && std::getline(file,line);++i) {
@@ -103,6 +103,7 @@ struct FlightRecord {
             t.legacy=true;
             t.fullField=t.crossfireEnabled=t.revisedSteps=t.distinctFigures=t.authoredActions=t.mobileCounter=t.fieldControl=false;
             t.liveAmmunition=t.phrasedBanks=t.relayReplies=t.ruledSeal=false;
+            t.sealStroke=SealStroke::Paired;
             if(version>=2 && !(row>>t.legacy)) continue;
             if(version>=3 && !(row>>t.fullField)) continue;
             if(version>=4 && !(row>>t.crossfireEnabled)) continue;
@@ -115,6 +116,11 @@ struct FlightRecord {
             if(version>=12 && !(row>>t.phrasedBanks)) continue;
             if(version>=13 && !(row>>t.relayReplies)) continue;
             if(version>=14 && !(row>>t.ruledSeal)) continue;
+            if(version>=15) {
+                int stroke{};
+                if(!(row>>stroke)) continue;
+                t.sealStroke=static_cast<SealStroke>(stroke);
+            }
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
             t.pilot=static_cast<Pilot>(pilot);
@@ -131,14 +137,14 @@ struct FlightRecord {
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
-        file << "techniques-v14 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
+        file << "techniques-v15 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
         for(const auto& t:journal)
             file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
                 <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
                 <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<' '<<int(t.revisedSteps)<<' '<<int(t.distinctFigures)<<' '
                 <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<' '<<int(t.liveAmmunition)<<' '
-                <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<'\n';
+                <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<' '<<int(t.sealStroke)<<'\n';
         file<<"extra-best-v1 "<<extraBest<<'\n';
     }
 };

@@ -2575,17 +2575,22 @@ void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float
         if(!stamp && plan.rulesMargin()) {
             const auto sight=plan.sealSight();
             const float light=beat==1 ? power : .62f*power;
-            // The hairline and travelling notches mark the one column that the return pen rules.
-            line(sight.x,2.f,sight.x,plan.height-2.f,1.25f,tint,.43f*light);
-            for(int tip=0;tip<2;++tip) {
-                const auto rule=plan.path(1,plan.ribbonCount()+tip);
-                const float crossing=((tip ? 0.f : plan.height)-rule.origin.y)/rule.velocity.y;
-                guideSweep(rule,{0.f,crossing},tip ? 2 : 10,plan.width,charge,tint,light,Paper);
+            const bool reading=beat==0 && plan.sealStroke!=SealStroke::Paired && charge<SignaturePlan::SealLock;
+            if(reading) {
+                // A hollow nib is still taking the flight reading; it has
+                // no arrow until the direction it will print is committed.
+                shape(art::Ring,sight.x,SignaturePlan::SealMuzzleY,10.f,10.f,tint,.7f*light);
             }
-            // Keep an upper-facing engraving below the HUD even when the moving arrow nears the rim.
-            const auto lip=plan.path(1,plan.ribbonCount()+1).origin;
-            for(int sign:{-1,1})
-                line(lip.x+sign*4.f,lip.y-6.f,lip.x,lip.y-12.f,1.7f,Paper,light);
+            for(int tip=0;!reading && tip<plan.marginTips();++tip) {
+                const auto rule=plan.path(1,plan.ribbonCount()+tip);
+                const bool up=rule.velocity.y<0.f;
+                const float edge=up ? 2.f : plan.height-2.f;
+                line(sight.x,rule.origin.y,sight.x,edge,1.25f,tint,.43f*light);
+                const float crossing=(edge-rule.origin.y)/rule.velocity.y;
+                guideSweep(rule,{0.f,crossing},up ? 2 : 10,plan.width,charge,tint,light,Paper);
+                if(up) for(int sign:{-1,1})
+                    line(sight.x+sign*4.f,rule.origin.y-6.f,sight.x,rule.origin.y-12.f,1.7f,Paper,light);
+            }
         }
         const float r=stamp?std::lerp(29.f,15.f,ease(charge)):15.f;
         if (plan.beats>2) {
