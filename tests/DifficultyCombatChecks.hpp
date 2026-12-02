@@ -200,7 +200,60 @@ inline void checkShiftingGate() {
     }
 }
 
+inline void checkPatrolFigures() {
+    for(int sector=1;sector<=ExtraSector;++sector) {
+        Game game;
+        if(sector==ExtraSector) {
+            Input extra,confirm;
+            extra.menu.openExtra=true;
+            confirm.start=true;
+            game.update(tick,extra);
+            game.update(tick,confirm);
+        } else game.startPractice(sector);
+        bool witnessed=false;
+        for(int frame=0;frame<60*15 && !witnessed;++frame) {
+            Input input;
+            input.advance=game.screen==Screen::Prologue && frame%3<2;
+            game.player.invulnerable=2.f;
+            game.update(tick,input);
+            for(const auto& e:game.enemies) {
+                const auto& tell=e.tell;
+                if(tell.pattern!=AttackPattern::Fan && tell.pattern!=AttackPattern::Ring) continue;
+                require(tell.patrol.district==sector && tell.patrol.pulse==e.volley,
+                        "A district patrol lost the figure locked for this firing beat");
+                const auto lead=tell.rayPath(e.pos,false,0);
+                const auto middle=tell.rayPath(e.pos,false,tell.count/2);
+                const auto last=tell.rayPath(e.pos,false,tell.count-1);
+                const auto speed=[](const BarragePath& p){ return std::hypot(p.velocity.x,p.velocity.y); };
+                if(sector==1 && e.kind==EnemyKind::Scout) {
+                    require(speed(middle)>1.25f*speed(lead) && std::abs(speed(lead)-speed(last))<.01f,
+                            "Signal wing lost its paired chevron and leading point");
+                } else if(sector==2 && e.kind==EnemyKind::Lancer) {
+                    const auto echo=tell.rayPath(e.pos,true,0);
+                    require(lead.turnRate*echo.turnRate<0.f && lead.curveTime>.6f,
+                            "Viaduct wings stopped banking in opposing arcs");
+                } else if(sector==4 && e.kind==EnemyKind::Relay) {
+                    require(last.origin.x-lead.origin.x>20.f && lead.acceleration.y>70.f,
+                            "Floodgate valves lost their distinct outlets or falling crest");
+                } else if((sector==3 || sector==5 || sector==ExtraSector) && e.kind==EnemyKind::Relay) {
+                    int lobes=0;
+                    for(int i=0;i<tell.count;++i) {
+                        const float v=speed(tell.rayPath(e.pos,false,i));
+                        if(v>speed(tell.rayPath(e.pos,false,(i+tell.count-1)%tell.count))+.001f &&
+                           v>=speed(tell.rayPath(e.pos,false,(i+1)%tell.count))-.001f) ++lobes;
+                    }
+                    require(lobes==(sector==3 ? 3 : sector==5 ? 6 : 2),
+                            "The spire, cathedral or observatory lost the silhouette of its relay pulse");
+                } else continue;
+                witnessed=true;
+            }
+        }
+        require(witnessed,"A road did not present its district's volley figure during the actual approach");
+    }
+}
+
 inline void check() {
+    checkPatrolFigures();
     warning_curve_tests::check();
     checkShiftingGate();
     constexpr std::array normalRoadCounts{26, 38, 40, 22, 35};

@@ -1262,6 +1262,15 @@ void Game::spawnFormation() {
     auto spawn = [&](EnemyKind kind, float slotX, float y, int index) {
         auto& enemy = enemies.emplace_back(makeEnemy(kind, {fieldWidth * (slotX / 480.0f), y}, wave + index, sector, difficulty));
         if (kind == EnemyKind::Relay) enemy.relayId = nextRelayId_++;
+        if(kind==EnemyKind::Scout || kind==EnemyKind::Lancer) {
+            // Sister ships at equal distances from the nave or signal mast
+            // answer together. On the railway and at the pump the charge
+            // instead travels from one flank to the other in formation order.
+            const float shoulder=std::abs(slotX-240.f)/240.f;
+            const float pass=(1.f+side*(slotX-240.f)/240.f)*.5f;
+            const float phrasing=sector==2 || sector==4 ? pass : shoulder;
+            enemy.shotTimer=std::max(warningTime(difficulty,kind,sector,1,0),.80f+.40f*phrasing);
+        }
     };
     auto wedge = [&](float center, int count) {
         for (int i = 0; i < count; ++i) {
@@ -1436,6 +1445,7 @@ void Game::updateTidePrimer(float previous,float dt) {
     }
 }
 
+#include "PatrolSalvo.inl"
 #include "BossNormalFlight.inl"
 
 #include "SignatureCounterFlight.inl"
@@ -1477,7 +1487,14 @@ void Game::moveEnemies(float dt) {
             e.pos.x = fieldWidth * 0.5f + amplitude * std::sin(bossDriftPhase_);
         } else if (e.kind == EnemyKind::Scout) {
             e.pos.y = e.origin.y + e.age * (110.0f + sector * 8.0f);
-            e.pos.x = e.origin.x + fieldWidth * (27.0f / 480.0f) * std::sin(e.age * 1.2f + e.variant * 0.5f);
+            // Wings open and close across the central axis. All three lamps
+            // of the first signal stay in formation while their shots separate.
+            constexpr std::array amplitude{14.f,38.f,23.f,31.f,20.f,36.f};
+            constexpr std::array rate{.96f,1.32f,1.58f,.92f,1.06f,1.44f};
+            const float wing=std::clamp((e.origin.x/fieldWidth-.5f)*7.f,-1.f,1.f);
+            const float entry=std::clamp(-e.origin.y/150.f,0.f,1.f);
+            e.pos.x=e.origin.x+fieldWidth/480.f*wing*amplitude[sector-1]*
+                    (std::sin(e.age*rate[sector-1]+entry)-std::sin(entry));
         } else if (e.kind == EnemyKind::Warden) {
             const float inward = e.origin.x < fieldWidth * .5f ? 1.f : -1.f;
             e.retreat = withdrawing || e.age >= 6.35f;
@@ -1725,7 +1742,15 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         }
         AttackTell tell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed,
                         interval * tuning.volleyInterval, echo, 1, group};
-        if (e.kind==EnemyKind::Boss || (sector==6 && e.kind==EnemyKind::Midboss)) { tell.mountSector=sector; tell.mountBeat=n; }
+        if (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) {
+            tell.mountSector=sector;
+            tell.mountBeat=n;
+            tell.interceptionMount=e.kind==EnemyKind::Midboss;
+        }
+        if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss) {
+            const int wing=e.origin.x<fieldWidth*.5f ? 1 : e.origin.x>fieldWidth*.5f ? -1 : (e.variant%2 ? -1 : 1);
+            tell.patrol={sector,wing,n,e.kind==EnemyKind::Warden && n%2==0};
+        }
         return tell;
     };
     if(sector==6 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss)) {

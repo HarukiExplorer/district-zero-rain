@@ -1,5 +1,7 @@
 // The gun mounting and trajectory are shared by the warning marks and live rounds.
 BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
+    if(patrol.district)
+        return patrol.path(hull,echoBank ? echo : primary(),pattern,echoBank,ray);
     if(press.bar) return press.path(echoBank,ray);
     if(optics.active()) {
         const auto bank=echoBank ? echo : primary();
@@ -28,6 +30,24 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
         const float resonance=std::sin((echoBank?3.f:2.f)*a)*bank.speed*.42f;
         p.acceleration={dx*resonance,dy*resonance};
         p.curveTime=.30f;
+        return p;
+    }
+    if(mountSector>0) {
+        const float face=guardianFront(mountSector,interceptionMount,2.f*u-1.f,int(echoBank),mountBeat);
+        const float relief=1.f+(echoBank ? -.22f : .22f)*(face-.5f);
+        p.velocity={p.velocity.x*relief,p.velocity.y*relief};
+    }
+    if(interceptionMount) {
+        // The smaller hulls carry different instruments from the guardians.
+        // Each pair stays on its locked bearings; it is their mounts and the
+        // relative speeds along those bearings that open the figure in flight.
+        const float side=echoBank ? 1.f : -1.f;
+        switch(mountSector) {
+        case 1: p.origin={hull.x+side*(18.f+9.f*u),hull.y+14.f}; break;
+        case 2: p.origin={hull.x+side*21.f,hull.y+8.f+12.f*u}; break;
+        case 4: p.origin={hull.x+(2.f*u-1.f)*21.f,hull.y+12.f+side*5.f}; break;
+        case 5: p.origin={hull.x+16.f*dx,hull.y+14.f*dy}; break;
+        }
         return p;
     }
     switch (mountSector) {
