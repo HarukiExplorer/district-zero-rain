@@ -589,6 +589,7 @@ struct Presentation::Impl {
     void signalWaterGuide(const SignaturePlan& plan,int beat,float charge,float age);
     void encoreGuide(const SignaturePlan& plan,int beat,float charge);
     void observatoryGuide(const SignaturePlan& plan,int beat,float charge);
+    void binaryStars(const Enemy& enemy,const BossDischarge& fired,float elapsed);
     void pathLine(const BarragePath& path,float begin,float end,float thickness,int ink,float alpha);
     void guideTrace(const BarragePath& path,float begin,float end,int segments,int ink,float alpha);
     void guideSweep(const BarragePath& path,WarningStroke stroke,int segments,float width,float progress,
@@ -864,7 +865,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.legacy && (!take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
+            if(!take.legacy && (!take.liveAmmunition || !take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
                take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?"旧記録":"  /  旧記録";
             return part;
@@ -2044,6 +2045,7 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
     const float light=std::max(charge,discharge);
     if (light<=0.f || attack.pattern==AttackPattern::None) return;
     if(attack.optics.active() || attack.press.bar) return; // These emitters sit out in the field.
+    if(attack.signature.kind==BossSignature::BinaryStar && attack.signature.liveAmmunition) return;
     const float x=e.pos.x,y=e.pos.y;
     const int ink=bulletInk(attack.kind);
     const int echoInk=bulletInk(attack.echo.kind);
@@ -2222,6 +2224,7 @@ void Presentation::Impl::openWave(Vec2 origin,float angle,float halfGap,float ra
 #include "RailActionWarnings.inl"
 
 void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float charge) {
+    if(plan.kind==BossSignature::BinaryStar && plan.liveAmmunition) return;
     if(plan.railAction()) {railGuide(plan,beat,charge); return;}
     if(plan.kind>=BossSignature::GateLatch) { lateGuide(plan,beat,charge); return; }
     const int tint=signatureInk(plan.kind);
@@ -2801,6 +2804,7 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
 }
 
 void Presentation::Impl::signatureFlash(const SignaturePlan& plan,int beat,float light) {
+    if(plan.kind==BossSignature::BinaryStar && plan.liveAmmunition) return;
     const auto port=plan.anchor(beat);
     const int tint=signatureInk(plan.kind);
     const float r=15.f+19.f*(1.f-light);
@@ -3011,12 +3015,27 @@ void Presentation::Impl::batteryGuide(const DistrictBattery& rack) {
     const float charge=rack.progress();
     constexpr int pigments[]{Gold,Ice,Pink,Teal,Red};
     const int ink=pigments[rack.sector-1],middle=rack.lanes()/2;
+    const bool sightLine=rack.guarded || rack.sector==1 || rack.sector==5;
+    std::array<Vec2,5> mounts{};
+    int lit=0;
     for(int lane:{0,middle-2,middle,middle+2,rack.lanes()-1}) {
         const auto ray=rack.path(lane);
         const float arrival=rack.passageTime();
-        // All five directions belong to this charged mount. Short elements at
-        // the muzzle keep the long primary warning legible in the same shot.
-        shape(art::Rim,ray.origin.x,ray.origin.y,9,9,ink,.53f+.37f*charge);
+        // The wing pods, dishes and valves charge at their physical muzzle.
+        // Several trajectories can share the same lamp.
+        if(std::none_of(mounts.begin(),mounts.begin()+lit,[&](Vec2 m) {
+                   return std::hypot(m.x-ray.origin.x,m.y-ray.origin.y)<4.f;
+               })) {
+            mounts[lit++]=ray.origin;
+            const float bore=rack.sector==4 ? 12.f : 9.f;
+            shape(art::Rim,ray.origin.x,ray.origin.y,bore,bore,ink,.53f+.37f*charge);
+            if(!sightLine) {
+                const float heat=charge*charge;
+                shape(art::Halo,ray.origin.x,ray.origin.y,8.f+17.f*heat,8.f+17.f*heat,ink,.70f*heat);
+                shape(art::Gem,ray.origin.x,ray.origin.y,3.f+4.f*heat,3.f+4.f*heat,Paper,.85f*charge);
+            }
+        }
+        if(!sightLine) continue;
         const bool centre=lane==middle;
         guideSweep(ray,{.01f,centre ? arrival : arrival*.36f},centre ? 6 : 3,rack.width,
                    charge,ink,centre ? .85f : .48f,Paper);
@@ -3039,6 +3058,14 @@ void Presentation::Impl::counterGuide(const Enemy& e,float width) {
     for(int bank:{0,1}) {
         for(int tooth:{0,teeth/2,teeth-1}) {
             const auto path=s.path(bank*teeth+tooth);
+            if(s.flowing) {
+                if(tooth!=teeth/2) continue;
+                const float x=std::clamp(path.origin.x,4.f,width-4.f);
+                const float y=std::clamp(path.origin.y,4.f,FieldHeight-4.f);
+                shape(art::Halo,x,y,23.f+9.f*charge,18.f+7.f*charge,tint,.64f*glow);
+                shape(art::Gem,x,y,7.f,10.f,s.fired?Paper:tint,glow);
+                continue;
+            }
             if(!s.fired)
                 guideSweep(path,{path.hold,path.hold+path.curveTime},7,width,charge,tint,
                            glow*(tooth==teeth/2?.64f:.33f),Paper);
@@ -3063,6 +3090,24 @@ void Presentation::Impl::apertureGuide(const Enemy& e) {
     for(int edge=0;edge<4;++edge) {
         const int teeth=field.edgeCount(edge);
         if(!teeth) continue;
+        if(field.flowing) {
+            // An open battery shows its actual lamps. The flight of the
+            // first rounds reveals the stream behind them.
+            for(int tooth:{0,teeth/2,teeth-1}) {
+                const auto path=field.path(edge,tooth);
+                const float relative=field.age-field.windup-path.hold;
+                const float charge=ease(1.f+relative/.30f);
+                if(relative<=-.30f || relative>=.18f) continue;
+                const float flash=relative<0.f ? 0.f : 1.f-relative/.18f;
+                const float light=charge*(relative<0.f ? .56f : flash);
+                const float x=std::clamp(path.origin.x,4.f,field.width-4.f);
+                const float y=std::clamp(path.origin.y,4.f,field.height-4.f);
+                const int ink=art::projectileInk(path.kind,field.kind);
+                shape(art::Halo,x,y,18.f+12.f*flash,18.f+12.f*flash,ink,light);
+                shape(art::Gem,x,y,5.f+3.f*flash,7.f+3.f*flash,flash>.1f ? Paper : ink,light);
+            }
+            continue;
+        }
         const bool verticalBank=edge<2;
         const float sign=edge%2 ? -1.f : 1.f;
         const Vec2 inward{verticalBank ? sign : 0.f, verticalBank ? 0.f : sign};
@@ -3821,6 +3866,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         }
         projectActor(aircraft,e.pos,77.f);
         if(armed) {
+            binaryStars(e,fired,g.elapsed);
             const float age=g.elapsed-fired.firedAt;
             const auto& press=fired.attack.press;
             const float duration=press.bar==5 ? 2.f*press.swingTime()+press.Rest : press.bar==7 ? .91f : .48f;

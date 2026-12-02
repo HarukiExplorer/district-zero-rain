@@ -82,7 +82,7 @@ During a sequence, the lights under the enemy hull advance with each volley. Whe
 
 In the campaign, other gun ports take aim while you dodge the main gun. Move off the locked line and look for the next lit port. During a technique, watch for two banks of shots turning toward the gap you just used. Move through the next opening before those shots cross.
 
-When an edge lights up during a technique, a row of shots is about to sweep inward from that side. Watch which row moves first and turn into the passage it leaves open.
+Wing shots arc out of the viaduct guns. At Tideworks, rows of rounds rise from the valves like jets of water. Let the head of a stream pass, then cross behind it. In the observatory’s Eclipsing Variable attack, a blue star and an amber star orbit each other. Watch the opening in the blue rings as the other star fires across it.
 
 Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
 

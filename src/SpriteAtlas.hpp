@@ -55,6 +55,8 @@ constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
     };
     if(signature==BossSignature::ScissorDive && kind==BulletKind::Needle) return 0xff776c;
     if(signature==BossSignature::ValveWake && kind==BulletKind::Diamond) return 0x91f0cd;
+    if(signature==BossSignature::BinaryStar)
+        return kind==BulletKind::Diamond ? 0xffac64 : 0x9bdcff;
     if (signature != BossSignature::None) return signatures[static_cast<int>(signature)];
     return kind == BulletKind::Orb ? 0xff5398 : kind == BulletKind::Diamond ? 0xffa144 : 0xeb89ff;
 }
