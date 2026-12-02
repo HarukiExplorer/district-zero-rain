@@ -50,7 +50,8 @@ Vec2 counterExit(const SignaturePlan& p,int sector,int pulse,Vec2 start,const En
 } // namespace
 
 void Game::cueCounter(Enemy& e,const SignaturePlan& p,int beat,float seconds) {
-    if(!p.mobileCounter || p.kind==BossSignature::None || fieldWidth<46.f) return;
+    if(!p.mobileCounter || p.kind==BossSignature::None || fieldWidth<46.f ||
+       (p.liveAmmunition && p.kind==BossSignature::BinaryStar)) return;
     // Ordered cards get the screen to themselves. The guns join the recall
     // once the last required direction has already been shown.
     if(!e.aperture.active() && beat>=std::max(0,p.orderedPreviewCount()-1))
@@ -128,7 +129,7 @@ void Game::updateCounter(Enemy& e,float dt) {
             events.push_back({.kind=EventKind::CounterShot,.pos=s.lock,.value=sector,.impactTarget=e.kind,
                               .signature=s.kind,.beat=s.beat,.bossPhase=phaseOf(e.kind)});
         }
-        if(s.age>=s.windup+SignatureCounter::tail) s={};
+        if(s.age>=s.windup+s.releaseTail()) s={};
     }
     if(e.partingScore.kind==BossSignature::None) return;
     e.partingWait-=dt;
@@ -146,7 +147,7 @@ void Game::updateCounter(Enemy& e,float dt) {
                          (e.partingRetries>=3 ? .63f : 1.f);
     const float lead=.76f+.035f*(4-int(difficulty));
     SignatureAperture closing;
-    closing.arm(p,sector,p.beats-1,lead);
+    closing.arm(p,sector,p.beats-1,lead,true);
     const bool withinCourse=!closing.active() || closing.contains(player.pos,12.f) || e.aperture.contains(player.pos,12.f);
     const Vec2 lock=withinCourse ? player.pos : p.refugePoint(p.beats-1);
     const auto exit=counterExit(p,sector,p.beats+e.partingStep,lock,e,bullets,bossDriftPhase_,distance);

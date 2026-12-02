@@ -9,7 +9,7 @@ namespace neon::signatureCounterTests {
 inline void checkGeometry() {
     for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) for(auto rank:allDifficulties) {
         SignaturePlan p;
-        p.kind=encounterTechnique(sector,1,0,mid); p.difficulty=rank;
+        p.kind=encounterTechnique(sector,1,0,mid); p.difficulty=rank; p.width=FieldWidth; p.height=FieldHeight;
         for(int hand:{-1,1}) {
             p.side=hand;
             SignatureCounter s;
@@ -21,7 +21,13 @@ inline void checkGeometry() {
             for(int ray=0;ray<s.count();++ray) {
                 const auto path=s.path(ray);
                 const auto widePath=wider.path(ray);
-                for(int frame=0;frame<32;++frame) {
+                if(path.extinguishAtBend || (path.origin.x>0.f && path.origin.x<FieldWidth &&
+                    path.origin.y>0.f && path.origin.y<FieldHeight))
+                    throw std::runtime_error("A pursuit gun materialized beside the cockpit");
+                const auto end=path.pointAt(path.hold+path.curveTime+3.f);
+                if(end.x>=0.f && end.x<=FieldWidth && end.y>=0.f && end.y<=FieldHeight)
+                    throw std::runtime_error("A pursuit shot stalled in front of the far rim");
+                for(int frame=0;frame<90;++frame) {
                     const float t=frame/90.f;
                     if(t<path.hold || t>path.hold+path.curveTime) continue;
                     const auto point=path.pointAt(t);
@@ -34,7 +40,50 @@ inline void checkGeometry() {
             }
             if(idle>5.4f || moving<8.f)
                 throw std::runtime_error("A crossing bank missed its old lock or overran the new refuge");
+            const Vec2 corner{11.f,14.f};
+            s.arm(p,sector,2,corner,{49.f,52.f},.79f);
+            for(int ray=0;ray<s.count();++ray) {
+                const auto launch=s.path(ray);
+                if(SignatureCounter::distance(corner,launch.origin)<45.f)
+                    throw std::runtime_error("A grazing gun on the corner rim fired at point blank range");
+            }
         }
+    }
+}
+
+inline void checkStreamFlight() {
+    for(int district=1;district<=ExtraSector;++district) {
+        SignaturePlan p;
+        p.kind=encounterTechnique(district,1,0,false);
+        p.width=FieldWidth; p.height=FieldHeight; p.focus={240.f,470.f};
+        p.phase=1; p.beats=p.authoredBeats(); p.side=1;
+        SignatureAperture bank;
+        for(bool coda:{false,true}) {
+            bank.arm(p,district,0,.9f,coda);
+            if(!coda && !bank.active()) continue; // An authored solo has no accompanying stream.
+            int liveBanks=0;
+            for(int edge=0;edge<4;++edge) {
+                const int ports=bank.edgeCount(edge);
+                if(!ports) continue;
+                ++liveBanks;
+                for(int port=0;port<ports;++port) {
+                    const auto round=bank.path(edge,port);
+                    const float bend=round.hold+round.curveTime;
+                    const auto turning=round.pointAt(bend);
+                    const auto gone=round.pointAt(bend+2.5f);
+                    if(round.extinguishAtBend || turning.x<0.f || turning.x>FieldWidth ||
+                       turning.y<0.f || turning.y>FieldHeight ||
+                       (gone.x>=0.f && gone.x<=FieldWidth && gone.y>=0.f && gone.y<=FieldHeight))
+                        throw std::runtime_error("A support stream failed to travel through the field and leave the far side");
+                }
+            }
+            if(liveBanks==0 || liveBanks>2) throw std::runtime_error("Invalid number of surface batteries");
+        }
+        p.liveAmmunition=false;
+        bank.arm(p,district,0,.9f);
+        for(int edge=0;edge<4;++edge) if(bank.edgeCount(edge)>0 &&
+           (bank.flowing || !bank.path(edge,0).extinguishAtBend))
+                throw std::runtime_error("A historical practice score lost its original exposure");
     }
 }
 
@@ -192,5 +241,5 @@ inline void checkPerimeterEscape() {
         if(!blindFlight || !hit) throw std::runtime_error("Escape regression missed the challenged movement");
     }
 }
-inline void check() {checkGeometry(); checkFlights(); checkPerimeterEscape();}
+inline void check() {checkGeometry(); checkStreamFlight(); checkFlights(); checkPerimeterEscape();}
 }

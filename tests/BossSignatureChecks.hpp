@@ -34,7 +34,7 @@ inline void checkEdgeShots(Game& g,const SignatureAperture& prior) {
         for(int edge=0;edge<4;++edge) for(int port=0;port<prior.edgeCount(edge);++port) {
             const auto path=prior.path(edge,port);
             require(index<g.bullets.size() && g.bullets[index].fieldRound &&
-                    g.bullets[index].extinguishAtBend && near(g.bullets[index].pos,path.pointAt(tick),.025f),
+                    g.bullets[index].extinguishAtBend==path.extinguishAtBend && near(g.bullets[index].pos,path.pointAt(tick),.025f),
                     "An outer gun missed its displayed stroke");
             ++index;
         }
