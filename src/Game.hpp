@@ -16,7 +16,7 @@
 namespace neon {
 
 inline constexpr float FieldHeight = 640.0f;
-inline constexpr float FieldWidth = FieldHeight * 16.0f / 9.0f;
+inline constexpr float FieldWidth = 480.0f;
 inline constexpr float PlayerHitRadius = 3.0f;
 inline constexpr float PlayerGrazeRadius = 18.0f;
 inline constexpr int FinalSector = 5;
