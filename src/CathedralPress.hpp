@@ -78,7 +78,9 @@ struct CathedralPress {
         const float extra=(std::clamp(plateWidth,320.f,1140.f)-480.f)*breadth[rank]/20.f;
         const float rate=bar==3 ? print[rank] : (bar==5 ? swing[rank] : pen[rank])+extra;
         const int total=int(std::round(rate*cadence));
-        if(bar==7) return second ? total-total/3 : total/3+penReturnCount();
+        // Turn a share of the delayed forward cartridges around in the same
+        // rack. The reverse face changes the geometry within this bar's budget.
+        if(bar==7) return second ? std::max(1,total-total/3-penReturnCount()) : total/3+penReturnCount();
         return (total+1)/2;
     }
     BarragePath path(bool second,int i) const {
