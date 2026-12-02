@@ -23,6 +23,18 @@ struct CathedralPress {
     float swingTime() const { return volley%2 ? .88f : .57f; }
     static constexpr float Rest=.19f, PenLock=.43f;
     float vertical() const { return lock.y<320.f ? -1.f : 1.f; }
+    float typeHead() const { return std::clamp(lock.x-hand()*145.f,6.f,474.f); }
+    float penHead() const { return std::clamp(lock.x-hand()*115.f,3.f,477.f); }
+    float penColumn(int glyph) const {
+        return glyph==0 ? lock.x : margin().x+(glyph%2 ? 1.f : -1.f)*(19.f+(glyph/2)*7.f);
+    }
+    static constexpr float SourceAfterglow=.14f;
+    float sourceDuration() const {
+        // The pendulum remains mounted through the return stroke. Type and
+        // pen rails stay seated until their last delayed cartridge has left.
+        const float last=std::max(path(false,count(false)-1).hold,path(true,count(true)-1).hold);
+        return last+(bar==5 ? swingTime() : 0.f)+SourceAfterglow;
+    }
     Vec2 pivot() const { return {lock.x,lock.y-vertical()*arm()}; }
     Vec2 weight(float radius,float angle) const {
         const auto pin=pivot();
@@ -48,7 +60,7 @@ struct CathedralPress {
             const int letter=i/2;
             const float y=i==0 && !second ? lock.y :
                 gap.y+(i%2 ? 1.f : -1.f)*(17.f+7.f*(letter%6));
-            const float leading=std::clamp(lock.x-sign*145.f,6.f,474.f);
+            const float leading=typeHead();
             ray.origin={leading-sign*(letter%4)*7.f,y};
             ray.hold=.048f*(letter/4)+(second ? .13f : 0.f);
             ray.velocity={sign*(second ? 213.f : 272.f),0.f};
@@ -67,14 +79,14 @@ struct CathedralPress {
             ray.extinguishAtBend=true;
             ray.kind=t>.76f ? BulletKind::Orb : BulletKind::Diamond;
         } else if(!second) {
-            const float x=std::clamp(lock.x-sign*115.f,3.f,477.f)-sign*((i%3)*8.f);
+            const float x=penHead()-sign*((i%3)*8.f);
             const float thickness=i==0 ? 0.f : ((i%12)/11.f-.5f)*17.f;
             ray.origin={x,lock.y+(x-lock.x)*.17f*sign+thickness};
             ray.hold=.04f*(i/12);
             ray.velocity={350.f*sign,59.5f}; ray.kind=BulletKind::Needle;
         } else {
             const int glyph=i%26;
-            const float x=glyph==0 ? lock.x : gap.x+(glyph%2 ? 1.f : -1.f)*(19.f+(glyph/2)*7.f);
+            const float x=penColumn(glyph);
             ray.origin={x,lock.y-vertical()*(92.f+(i%3)*6.f)};
             ray.velocity={0.f,vertical()*286.f}; ray.hold=.55f+.065f*(i/26); ray.kind=BulletKind::Diamond;
         }

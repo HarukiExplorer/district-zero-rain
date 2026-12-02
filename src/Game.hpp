@@ -294,7 +294,7 @@ struct Enemy {
     TideValve tideValve{};
     bool techniqueActive{};   // Latched from half HP until this bar breaks.
     std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
-    struct CurtainContact { float at{-1.f}, gateX{}, halfWidth{}; };
+    struct CurtainContact { float at{-1.f}, gateX{}, halfWidth{}; int rows{1}; };
     CurtainContact releasedCurtain{};
     DistrictBattery battery{};
     SignatureCounter counter{};

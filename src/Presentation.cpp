@@ -582,7 +582,7 @@ struct Presentation::Impl {
     void batteryGuide(const DistrictBattery& rack);
     void opticalGuide(const AttackTell& tell,float charge,float age=-1.f);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
-    void pressGuide(const CathedralPress& p,float charge,float age=-1.f);
+    void pressGuide(const CathedralPress& p,Vec2 hull,float charge,float age=-1.f);
     void sealGuide(const SignaturePlan& plan,int beat,float charge,float age=-1.f);
     void railGuide(const SignaturePlan& plan,int beat,float charge);
     void shutterGuide(const SignaturePlan& plan,int beat,float light,bool impact);
@@ -598,7 +598,7 @@ struct Presentation::Impl {
     void signatureFlash(const SignaturePlan& plan,int beat,float light);
     void openWave(Vec2 origin,float angle,float halfGap,float radius,int tint,float opacity);
     void fieldCurtainGuide(const EncounterCurtain& curtain,float charge);
-    void curtainContacts(float gateX,float halfWidth,float width,int ink,float charge,float alpha);
+    void curtainContacts(float gateX,float halfWidth,int rows,float width,int ink,float charge,float alpha);
     void crossfireGuide(const UltimateCrossfire& volley,float charge,float width);
     void warning(const Enemy& enemy,float width,int sector);
     void syncLamp(const Game& game);
@@ -2200,10 +2200,27 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
     }
     const float aperture=8.f+11.f*charge+17.f*discharge;
     if (attack.mountSector>0 && attack.count>0) {
-        const int ports=std::min(5,attack.count);
-        for (int i=0;i<ports;++i) {
-            const auto path=attack.rayPath(e.pos,false,i*attack.count/ports);
-            shape(art::Halo,path.origin.x,path.origin.y,9.f+12.f*light,8.f+8.f*light,ink,.64f*light);
+        // The pen nibs and wing guns charge on the moving airframe. At release
+        // they leave a short flash on the very socket from which the shot flew.
+        const Vec2 locked=attack.releaseHull.value_or(e.pos);
+        std::array<Vec2,10> marked{};
+        int used=0;
+        for(bool echo:{false,true}) {
+            const auto bank=echo ? attack.echo : attack.primary();
+            const int ports=std::min(5,bank.count), tint=echo ? echoInk : ink;
+            for(int i=0;i<ports;++i) {
+                auto at=attack.rayPath(e.pos,echo,(2*i+1)*bank.count/(2*ports)).origin;
+                if(discharge<=0.f) { at.x+=x-locked.x; at.y+=y-locked.y; }
+                if(std::abs(at.x-x)+std::abs(at.y-y)<7.f) continue;
+                if(std::any_of(marked.begin(),marked.begin()+used,[&](Vec2 prior){
+                    return std::abs(prior.x-at.x)+std::abs(prior.y-at.y)<5.f;
+                })) continue;
+                marked[used++]=at;
+                line(x+(at.x-x)*.65f,y+(at.y-y)*.65f,at.x,at.y,1.5f,tint,.60f*light);
+                shape(art::Gem,at.x,at.y,7.5f,8.5f,Ink,.9f*light);
+                shape(art::Halo,at.x,at.y,10.f+10.f*light,9.f+8.f*light,tint,.65f*light);
+                shape(art::Disc,at.x,at.y,2.f+2.f*light,2.f+2.f*light,Paper,.9f*light);
+            }
         }
     }
     shape(art::Halo,x,y,aperture*2.2f,aperture*1.55f,ink,.74f*light);
@@ -2909,8 +2926,19 @@ void Presentation::Impl::crossfireGuide(const UltimateCrossfire& volley,float ch
     }
 }
 
-void Presentation::Impl::curtainContacts(float gateX,float halfWidth,float width,int ink,float charge,float alpha) {
+void Presentation::Impl::curtainContacts(float gateX,float halfWidth,int rows,float width,int ink,float charge,float alpha) {
     const float light=(.46f+.51f*ease(charge))*alpha;
+    // Rows alternate on half-pitch. Their entrance lamps sit below the boss
+    // gauge as well as at the rim; a third row uses the first row's outlets.
+    for(int row=0;row<std::min(2,rows);++row)
+        for(float x=AttackTell::curtainFirstX(row);x<width;x+=AttackTell::CurtainPitch) {
+            if(std::abs(x-gateX)<halfWidth) continue;
+            const float y=row ? 44.f : 48.f;
+            rect(x-2.6f,y-3.5f,5.2f,6.f,Ink,.88f*light);
+            line(x-1.9f,y,x,y+2.2f,1.25f,ink,light);
+            line(x,y+2.2f,x+1.9f,y,1.25f,ink,light);
+            rect(x-1.5f,1.f,3.f,4.f,ink,light);
+        }
     for(float x=AttackTell::curtainFirstX(0);x<width;x+=4.f*AttackTell::CurtainPitch) {
         if(std::abs(x-gateX)<halfWidth) continue;
         const BarragePath rail{{x,36.f},{0.f,96.f}};
@@ -2965,7 +2993,7 @@ void Presentation::Impl::beatLights(Vec2 hull,const SignaturePlan& plan,int beat
 #include "ObservatoryNormalWarnings.inl"
 
 void Presentation::Impl::normalGuides(const AttackTell& tell,float width,float charge,int sector) {
-    if(tell.press.bar) { pressGuide(tell.press,charge); return; }
+    if(tell.press.bar) return; // The mounted press is drawn through its final delayed stroke.
     if(!tell.releaseHull) return;
     if(tell.chasingKnots) {
         const float meet=.30f*tell.speed/(tell.speed-tell.echo.speed);
@@ -3159,7 +3187,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     }
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
-    if(tell.press.bar) { pressGuide(tell.press,tell.progress); return; }
+    if(tell.press.bar) { pressGuide(tell.press,e.pos,tell.progress); return; }
     if(tell.optics.active()) {
         opticalGuide(tell,tell.progress);
         return;
@@ -3186,7 +3214,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
         const float strength=.46f+.51f*ease(u);
-        curtainContacts(tell.gateX,tell.gateHalfWidth,width,pigment,u,1.f);
+        curtainContacts(tell.gateX,tell.gateHalfWidth,tell.curtainRows,width,pigment,u,1.f);
         for (int side:{-1,1}) {
             const float mark=tell.gateX+side*gap;
             if (mark<=0.f || mark>=width) continue;
@@ -3875,8 +3903,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             binaryStars(e,fired,g.elapsed);
             const float age=g.elapsed-fired.firedAt;
             const auto& press=fired.attack.press;
-            const float duration=press.bar==5 ? 2.f*press.swingTime()+press.Rest : press.bar==7 ? .91f : .48f;
-            if(press.bar && age>=0.f && age<duration) pressGuide(press,1.f,age);
+            if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,age);
             if(sealWorkshop::used(fired.attack.signature) && age>=0.f && age<.56f)
                 sealGuide(fired.attack.signature,fired.beat,1.f,age);
         }
@@ -3914,9 +3941,9 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if(armed) landedGuide(fired,g.elapsed,width,sector);
         const auto& curtain=e.releasedCurtain;
         const float contactAge=g.elapsed-curtain.at;
-        if(!filming && g.phaseBreak==0.f && !e.retreat && contactAge>=0.f && contactAge<.05f)
-            curtainContacts(curtain.gateX,curtain.halfWidth,width,e.relayId?art::relayRoundInk(BulletKind::Diamond,e.relayId):bulletInk(BulletKind::Diamond,sector),
-                            1.f,1.f-contactAge/.05f);
+        if(!filming && g.phaseBreak==0.f && !e.retreat && contactAge>=0.f && contactAge<.24f)
+            curtainContacts(curtain.gateX,curtain.halfWidth,curtain.rows,width,e.relayId?art::relayRoundInk(BulletKind::Diamond,e.relayId):bulletInk(BulletKind::Diamond,sector),
+                            1.f,1.f-ease(contactAge/.24f));
         // The current instrument stays mounted until its last exposed splice
         // fires. Painting the next mirrored assembly here would falsely move
         // live muzzles across the field. Parallax still records two sights.

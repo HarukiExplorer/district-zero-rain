@@ -2081,7 +2081,7 @@ void Game::fireVolley(Enemy& e) {
     fireCrossfire(attack.crossfire);
     if (bullets.size() != before) {
         if(attack.pattern==AttackPattern::Curtain)
-            e.releasedCurtain={elapsed,attack.gateX,attack.gateHalfWidth};
+            e.releasedCurtain={elapsed,attack.gateX,attack.gateHalfWidth,attack.curtainRows};
         const bool boss = phase>0;
         for (auto index = before; index < bullets.size(); ++index) {
             bullets[index].guardianRound = boss;
