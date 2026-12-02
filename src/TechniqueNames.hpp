@@ -54,6 +54,15 @@ inline constexpr std::string_view techniqueName(BossSignature kind,int beats) {
     return id < signatureEntries.size() ? signatureEntries[id].name : std::string_view{};
 }
 
+inline constexpr std::string_view techniqueRouteName(BossSignature kind,int variant) {
+    if(!isEncore(kind) || variant<1 || variant>3) return {};
+    constexpr std::array<std::array<std::string_view,3>,5> routes{{
+        {"通過","折り返し","待避"}, {"大回り","切り返し","直角旋回"}, {"受け渡し","沈黙保持","返送"},
+        {"通り抜け","戻し弁","分水弁"}, {"三拍目の合版","二拍目の合版","一拍目の合版"}
+    }};
+    return routes[static_cast<int>(kind)-static_cast<int>(BossSignature::BlockToken)][variant-1];
+}
+
 inline constexpr std::string_view techniquePart(BossSignature kind,int phase,int beats,bool reprise) {
     using enum BossSignature;
     switch(kind) {

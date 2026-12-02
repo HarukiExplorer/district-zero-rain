@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <random>
 #include <vector>
 
 namespace neon {
@@ -316,6 +317,8 @@ struct Event {
 
 class Game {
 public:
+    Game() = default;
+    explicit Game(std::uint32_t routeSeed) : routeRandom_(routeSeed) {}
     // Call on a fixed timestep (1/60 s recommended). Events describe this call only.
     void update(float dt, const Input& input);
     void setFieldWidth(float width);
@@ -376,6 +379,15 @@ private:
     int sectorStartScore_{};
     float departureStartY_{};
     std::uint32_t seed_{};
+    // A shuffle bag per district. Peeking again while the previous bullets
+    // clear does not consume a route or silently change the next attack.
+    struct RouteBag {
+        std::array<int,3> cards{};
+        std::size_t next{cards.size()};
+        int peek(std::minstd_rand& random);
+    };
+    std::minstd_rand routeRandom_{};
+    std::array<RouteBag,FinalSector> routeBags_{};
     std::uint32_t nextRelayId_{1};
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
@@ -408,7 +420,7 @@ private:
     void moveFunnels(Enemy& guardian, float dt);
     void damageFunnel(RelayFunnel& funnel, int damage);
     AttackTell planVolley(const Enemy& enemy, float duration);
-    AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
+    AttackTell planTechnique(const Enemy& enemy, int phase, float duration);
     void fireVolley(Enemy& enemy);
     void fireSignatureBeat(const SignaturePlan& plan, int beat);
     void lockEncounter(Enemy& enemy);

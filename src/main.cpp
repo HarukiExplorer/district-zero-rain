@@ -53,7 +53,7 @@ private:
     neon::FlightRecord record_;
     std::filesystem::path recordDirectory_;
     bool recordDirty_{};
-    neon::Game game_;
+    neon::Game game_{static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count())};
     neon::Sound sound_;
     neon::Presentation presentation_;
     Tsukino::Input::InputActionMap actions_;

@@ -502,7 +502,11 @@ void Game::resetFlight() {
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
     const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : difficulty;
     auto savedJournal = std::move(journal);
+    const auto bags=routeBags_;
+    const auto random=routeRandom_;
     *this = Game{};
+    routeBags_=bags;
+    routeRandom_=random;
     journal = std::move(savedJournal);
     pilot = selected;
     difficulty = selectedDifficulty;
@@ -1430,6 +1434,7 @@ void Game::moveEnemies(float dt) {
                         continue;
                     }
                     e.tell=next;
+                    if(isEncore(next.signature.kind)) ++routeBags_[sector-1].next;
                 }
                 if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
@@ -1441,6 +1446,7 @@ void Game::moveEnemies(float dt) {
                         pendingTake_=TechniqueTake{p.kind,difficulty,pilot,sector,phase,p.beats,p.side,e.volley,
                             player.power,p.focus.x/fieldWidth,p.focus.y,player.pos.x/fieldWidth,player.pos.y,
                             e.pos.y,e.kind==EnemyKind::Midboss ? e.age : bossDriftPhase_,duration};
+                        pendingTake_->routeVariant=p.routeVariant;
                     }
                     events.push_back({.kind=EventKind::SignatureWarning, .pos=e.tell.signature.anchor(0),
                                       .value=sector, .impactTarget=e.kind, .signature=e.tell.signature.kind, .bossPhase=phase});
@@ -1455,12 +1461,25 @@ void Game::moveEnemies(float dt) {
     });
 }
 
-AttackTell Game::planTechnique(const Enemy& e, int phase, float duration) const {
+int Game::RouteBag::peek(std::minstd_rand& random) {
+    if(next==cards.size()) {
+        const int last=cards.back();
+        cards={1,2,3};
+        std::shuffle(cards.begin(),cards.end(),random);
+        if(cards.front()==last)
+            std::swap(cards.front(),cards[std::uniform_int_distribution<int>(1,2)(random)]);
+        next=0;
+    }
+    return cards[next];
+}
+
+AttackTell Game::planTechnique(const Enemy& e, int phase, float duration) {
     AttackTell tell;
     tell.pattern = AttackPattern::Signature;
     tell.duration = duration;
     auto& plan = tell.signature;
     plan.kind = encounterTechnique(sector, phase, e.volley, e.kind==EnemyKind::Midboss);
+    if(isEncore(plan.kind)) plan.routeVariant=routeBags_[sector-1].peek(routeRandom_);
     plan.phase = phase;
     plan.setReprise(e.volley);
     plan.beats = plan.authoredBeats();

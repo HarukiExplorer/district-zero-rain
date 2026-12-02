@@ -142,6 +142,7 @@ struct SignaturePlan {
     bool fullField{true};   // Kept with the recording so older drills retain their original sky.
     bool crossfireEnabled{true};
     bool revisedSteps{true}; // New flights use the revised sequence of openings.
+    int routeVariant{}; // Zero reproduces the original score. A live draw stays locked for every beat.
 
     void setReprise(int volley) {
         reprise = phase==1 && volley>0 && (kind==BossSignature::RelayEcho ||
