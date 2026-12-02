@@ -403,13 +403,16 @@ float BossIntro::shotProgress() const {
 }
 
 void AttackTell::refitWidth(float ratio) {
-    curtain.refitWidth(ratio);
     if(releaseHull) releaseHull->x*=ratio;
     if (pattern == AttackPattern::Signature) {
         signature.refitWidth(ratio);
+        // Signature rounds are composed on the new grid when they fire. Its
+        // column count and the width of the opening both depend on field width.
+        if(curtain.sector) curtain=signature.fieldCurtain(curtain.sector,curtain.pulse);
         if(crossfire.count()) crossfire=signatureCrossfire(signature,crossfire.sector,crossfire.pulse);
         return;
     }
+    curtain.refitWidth(ratio);
     crossfire.refitWidth(ratio);
     if (pattern == AttackPattern::Curtain) {
         gateX *= ratio;
