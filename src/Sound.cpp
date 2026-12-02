@@ -23,6 +23,7 @@ using Tsukino::Audio::AudioBus;
 constexpr AudioBus MusicBus = 1;
 constexpr AudioBus EffectsBus = 2;
 constexpr AudioBus WeaponBus = 3;
+constexpr float DawnSirenGain = .58f;
 
 using Clip = std::size_t;
 enum EffectClip : Clip {
@@ -38,7 +39,8 @@ enum EffectClip : Clip {
     CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
     CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
     RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
-    CrownRupture, CrownCore, SlacklineSnap, CarriageContactor, ClipCount
+    CrownRupture, CrownCore, SlacklineSnap, CarriageContactor,
+    ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
@@ -67,7 +69,8 @@ constexpr std::array<const char*, ClipCount> Files{
     "valve-unlock.wav", "valve-strike.wav",
     "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
     "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
-    "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav"
+    "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav",
+    "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav"
 };
 
 bool isBossMusic(Clip clip) {
@@ -86,7 +89,7 @@ music::Track legacyTrack(music::Track track, const Game& game) {
 }
 
 enum class Priority { None, Weapon, Contact, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
-                      MenuMove, MenuAction, Warning, Radio, Critical, Finale, Result };
+                      Resupply, LifeAward, MenuMove, MenuAction, Warning, Radio, Critical, Finale, Result };
 
 struct Effect {
     Clip clip{ClipCount};
@@ -111,7 +114,7 @@ constexpr std::array<GuardianSound, 6> GuardianSounds{{
 struct WreckSound { Clip rupture, core; };
 constexpr std::array<WreckSound, 6> WreckSounds{{
     {RailRupture,RailCore}, {WingRupture,WingCore}, {RelayRupture,RelayCore},
-    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {RelayRupture,CrownCore}
+    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {ObservatoryRingFall,CrownCore}
 }};
 
 GuardianSound guardianSound(const Event& event) {
@@ -122,9 +125,10 @@ GuardianSound guardianSound(const Event& event) {
         switch(observatory::measure(score,event.beat).instrument) {
         case observatory::Wire: return {PracticeLock,RailDischarge};
         case observatory::Horizon: return {ReturnScan,FanCenter};
-        case observatory::Parallax: return {RelayTriplet,RavenWingbanks};
+        case observatory::Parallax:
+            return {isMidbossSignature(event.signature) ? ObservatoryFocus : RelayTriplet, RavenWingbanks};
         case observatory::Iris: return {RoseGlass,PressureReversal};
-        case observatory::Gear: return {VortexIntake,BossSpiral};
+        case observatory::Gear: return {ObservatoryGear,BossSpiral};
         case observatory::Prism: return {CarrierBeat,FanWings};
         case observatory::Twin: return {ReturnScan,EchoLink3};
         }
@@ -226,6 +230,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::MenuBack: return {MenuBack, MenuAction, .76f, .095f};
     // A soft key click under the radio voices; quieter than the menus it borrows from.
     case EventKind::DialogueAdvance: return {MenuStep, MenuMove, event.value ? .50f : .38f, .075f};
+    case EventKind::DawnSiren: return {DawnSiren, Radio, DawnSirenGain, 0.f};
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
     case EventKind::SignalAcquired:
@@ -240,9 +245,9 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ValveHit: return {ValveStrike, Contact, .89f, .14f};
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
-    case EventKind::BombCollected: return {PracticeLock, Notice, .77f, .18f, .08f};
+    case EventKind::BombCollected: return {BombReload, Resupply, .77f, .18f, .08f};
     case EventKind::ScoreCollected: return {PowerOverflow, Graze, .56f, .14f};
-    case EventKind::LifeExtended: return {Transmission, Notice, .82f, .35f, .12f};
+    case EventKind::LifeExtended: return {LifeChime, LifeAward, .82f, .35f, .12f};
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
@@ -259,9 +264,14 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
-    case EventKind::SignatureWarning:
+    case EventKind::ObservatoryLock:
+    case EventKind::SignatureWarning: {
         if (event.value < 1 || event.value > static_cast<int>(GuardianSounds.size())) return {};
-        return {guardianSound(event).warning, Warning, .94f, .28f, .16f};
+        const auto clip = guardianSound(event).warning;
+        // Only the two physical instruments have a fresh audible lock on each marked opening.
+        if (event.kind == EventKind::ObservatoryLock && clip != ObservatoryFocus && clip != ObservatoryGear) return {};
+        return {clip, Warning, .94f, .28f, .16f};
+    }
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
     case EventKind::BombStrike:
@@ -303,6 +313,7 @@ struct Sound::Impl {
     float musicVolume{.86f};
     float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
     float engineLevel{}, wakeLevel{}, previousDepth{}, returnSpeed{};
+    float sirenGain{};
     int musicLevel{10}, effectsLevel{10};
     bool secondImpact{};
     bool muted{};
@@ -326,6 +337,7 @@ struct Sound::Impl {
             mixer->Stop(*clips[MenuStep]);
         const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
         mixer->Play(*clips[clip], false, gain * effect.volume, bus);
+        if (clip == DawnSiren) sirenGain = gain * effect.volume;
         cooldowns[effect.cooldownKey()] = effect.cooldown;
         if (effect.priority == Priority::MenuAction)
             cooldowns[MenuStep] = std::max(cooldowns[MenuStep], .075f);
@@ -334,6 +346,12 @@ struct Sound::Impl {
     }
 
     void advanceEffects(const Game& game, float dt) {
+        // Reading at the normal pace lets the distant siren die away in its own recording.
+        // Pull it out over 200 ms if the pilot skips straight to the sortie.
+        if (sirenGain > 0.f && !(game.extra && game.screen == Screen::Prologue)) {
+            sirenGain = std::max(0.f, sirenGain - DawnSirenGain * dt / .20f);
+            mixer->SetVolume(*clips[DawnSiren], sirenGain);
+        }
         quietTime = std::max(0.f, quietTime - dt);
         enemyVolleyCooldown = std::max(0.f, enemyVolleyCooldown - dt);
         for (float& cooldown : cooldowns) cooldown = std::max(0.f, cooldown - dt);
@@ -357,7 +375,8 @@ struct Sound::Impl {
             // Keep the alarm and its music duck for actual changes of attack.
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             // A shot later in this tick can break the bar and cancel the announced attack.
-            if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::CurtainWarning ||
+            if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::ObservatoryLock ||
+                 event.kind == EventKind::CurtainWarning ||
                  event.kind == EventKind::InkRelease || event.kind == EventKind::ValveOpen) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);

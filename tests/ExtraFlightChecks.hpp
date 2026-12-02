@@ -3,16 +3,44 @@
 #include "CampaignDialogue.hpp"
 #include "FlightRecord.hpp"
 #include "Music.hpp"
+#include <algorithm>
 #include <sstream>
 #include <stdexcept>
 
 namespace neon::extraFlightChecks {
+
+inline void checkDawnSiren(Pilot pilot) {
+    Game game;
+    Input select,confirm;
+    select.menu.openExtra=true;
+    confirm.menu.pilot=pilot;
+    confirm.start=true;
+    game.update(1.f/60.f,select);
+    game.update(1.f/60.f,confirm);
+    int heard=0;
+    // Hold advance for two ticks, release for one: finish typing and turn the page.
+    for(int frame=0;frame<30 && game.screen==Screen::Prologue;++frame) {
+        Input read;
+        read.advance=frame%3<2;
+        const int before=game.dialogueLine;
+        game.update(1.f/60.f,read);
+        const int count=static_cast<int>(std::count_if(game.events.begin(),game.events.end(),
+            [](const Event& e){return e.kind==EventKind::DawnSiren;}));
+        const bool openedWarning=game.screen==Screen::Prologue && game.dialogueLine!=before &&
+            pilotDialogueLine(game.scene(),game.story,pilot,game.dialogueLine).soundsFloodSiren;
+        if(count!=int(openedWarning)) throw std::runtime_error("Dawn siren did not coincide with the warning page");
+        heard+=count;
+    }
+    if(heard!=1 || game.screen!=Screen::Playing || game.pilot!=pilot)
+        throw std::runtime_error("The Extra prologue missed or repeated its siren");
+}
 
 inline void check() {
     constexpr float tick=1.f/60.f;
     const auto require=[](bool condition,const char* reason) {
         if(!condition) throw std::runtime_error(reason);
     };
+    for(Pilot pilot:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) checkDawnSiren(pilot);
     Game game;
     game.setFieldWidth(480.f);
     game.difficulty=Difficulty::Hard;
@@ -89,6 +117,8 @@ inline void check() {
     game.update(tick,{}); game.update(tick,confirm);
     require(game.extra && game.screen==Screen::Playing && game.sector==ExtraSector && game.player.score==0,
             "Extra retry started the campaign");
+    require(std::none_of(game.events.begin(),game.events.end(),[](const Event& e){return e.kind==EventKind::DawnSiren;}),
+            "An Extra retry played the morning siren over the road");
     Input pause; pause.pause=true;
     game.update(tick,pause); game.update(tick,back);
     require(game.screen==Screen::Title && !game.extra && game.difficulty==Difficulty::Hard,"Could not return from Extra");
