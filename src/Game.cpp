@@ -477,8 +477,11 @@ void Game::setFieldWidth(float width) {
     for (auto& item : pickups) item.pos.x = clampPlayerX(item.pos.x * ratio, width);
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
+        if(enemy.counter.active()) enemy.counter.refit(ratio);
+        if(enemy.partingScore.kind!=BossSignature::None) enemy.partingScore.refitWidth(ratio);
         enemy.origin.x *= ratio;
         enemy.tell.refitWidth(ratio);
+        enemy.battery.width*=ratio;
         enemy.releasedCurtain={}; // A resized field has a different firing grid.
         for (auto& funnel:enemy.funnels) {
             funnel.pos.x*=ratio;
@@ -945,6 +948,7 @@ void Game::update(float dt, const Input& input) {
             const bool emitted=boss.volley!=journal[drillIndex].volley;
             // Give the last discharge time to cross the field, including the Tide's counterattack.
             if(player.lives<3 || (emitted && boss.sequence.kind==BossSignature::None && boss.tideValve.remaining<=0.f &&
+               !boss.counter.active() && boss.partingScore.kind==BossSignature::None &&
                bullets.empty() && elapsed-bossDischarge.firedAt>=.65f)) {
                 drillResetIn=.85f;
                 break;
@@ -1432,6 +1436,8 @@ void Game::updateTidePrimer(float previous,float dt) {
 
 #include "BossNormalFlight.inl"
 
+#include "SignatureCounterFlight.inl"
+
 void Game::moveEnemies(float dt) {
     for (Enemy& e : enemies) {
         const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
@@ -1494,11 +1500,15 @@ void Game::moveEnemies(float dt) {
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
             e.sequence = {};
+            e.battery = {};
             continue;
         }
         if (e.kind==EnemyKind::Boss && sector==3 && !e.techniqueActive && e.hp>0 &&
             e.pos.y>=BossHoverY-10.f && drillIndex<0) moveFunnels(e,dt);
         e.shotTimer -= dt;
+        if(e.techniqueActive) updateCounter(e,dt);
+        if(e.partingScore.kind!=BossSignature::None) continue;
+        if(e.battery.running()) updateBattery(e,dt);
         if (e.sequence.kind != BossSignature::None) {
             const float previousAge=e.sequenceAge;
             e.sequenceAge += dt;
@@ -1517,7 +1527,13 @@ void Game::moveEnemies(float dt) {
             }
             if (progress>=1.f) {
                 fireSignatureBeat(e.sequence, e.nextBeat++);
-                if (e.nextBeat == e.sequence.beats) e.sequence = {};
+                if (e.nextBeat == e.sequence.beats) {
+                    if(e.sequence.mobileCounter) {
+                        e.partingScore=e.sequence; e.partingStep=e.partingRetries=0;
+                        e.partingWait=std::max(e.sequence.recoveryAfterLastBeat(),e.tideValve.remaining);
+                    }
+                    e.sequence = {};
+                } else cueCounter(e,e.sequence,e.nextBeat,e.sequence.delay(e.nextBeat)-e.sequence.delay(e.nextBeat-1));
             }
             if (e.sequence.kind != BossSignature::None) continue;
         }
@@ -1546,7 +1562,11 @@ void Game::moveEnemies(float dt) {
                     continue;
                 }
                 e.tell=next;
-                if(e.tell.optics.active() || e.tell.press.bar) e.shotTimer=std::max(e.shotTimer,duration);
+                if(next.pattern==AttackPattern::Signature && !next.signature.trackingRailAim())
+                    cueCounter(e,e.tell.signature,0,duration);
+                if(e.tell.optics.active() || e.tell.press.bar ||
+                   (e.tell.signature.kind!=BossSignature::None && e.tell.signature.mobileCounter))
+                    e.shotTimer=std::max(e.shotTimer,duration);
                 if((e.tell.signature.orderedPreviewCount() || e.tell.signature.trackingRailAim()) && e.shotTimer<duration-dt)
                     e.shotTimer=duration;
                 if(draw) ++routeBags_[sector-1].next;
@@ -1570,6 +1590,7 @@ void Game::moveEnemies(float dt) {
             if(e.tell.signature.trackingRailAim() && previousProgress<SignaturePlan::RailAimLock) {
                 e.tell.signature.focus=player.pos;
                 lockEncounter(e);
+                if(e.tell.progress>=SignaturePlan::RailAimLock) cueCounter(e,e.tell.signature,0,e.shotTimer);
             }
             if(e.tell.press.bar==7 && previousProgress<CathedralPress::PenLock)
                 e.tell.press.aim(player.pos);
@@ -1939,7 +1960,12 @@ void Game::fireVolley(Enemy& e) {
             e.shotTimer=std::max(e.shotTimer,e.tideValve.remaining+.08f+nextWarning);
         }
         if (e.sequence.kind==BossSignature::ValveWake) e.tideValve={};
-        if (e.nextBeat>=e.sequence.beats) e.sequence={};
+        if (e.nextBeat>=e.sequence.beats) {
+            if(e.sequence.mobileCounter) {
+                e.partingScore=e.sequence; e.partingStep=e.partingRetries=0; e.partingWait=e.sequence.recoveryAfterLastBeat();
+            }
+            e.sequence={};
+        } else cueCounter(e,e.sequence,1,e.sequence.delay(1));
         return;
     }
     const auto before = bullets.size();
@@ -1963,6 +1989,18 @@ void Game::fireVolley(Enemy& e) {
         };
         emitRays(attack.primary(),false);
         emitRays(attack.echo,true);
+        if(attack.optics.active()) {
+            const auto& optics=attack.optics;
+            for(int beat=0;beat<optics.relayBeats();++beat) {
+                const int n=optics.raysPerPort(beat,attack.count);
+                for(int port=0;port<optics.relayPorts(beat);++port) for(int i=0;i<n;++i) {
+                    auto bullet=movingRound(optics.relayRay(beat,port,i,n,attack.speed),3.5f);
+                    bullet.concealUntilRelease=true;
+                    bullet.opticalEchoMuzzle=port==0 && i==n/2;
+                    bullets.push_back(bullet);
+                }
+            }
+        }
     }
     fireFieldCurtain(attack.curtain);
     fireCrossfire(attack.crossfire);
@@ -1981,6 +2019,47 @@ void Game::fireVolley(Enemy& e) {
         events.push_back({.kind=EventKind::EnemyShot, .pos=muzzle, .value=boss ? sector : 0,
                           .enemyAttack=volleyKind(e.kind,attack.pattern), .impactTarget=e.kind, .bossPhase=phase});
     }
+    if(phase>0 && sector<=FinalSector && !e.techniqueActive) {
+        auto& rack=e.battery;
+        rack={};
+        rack.sector=sector; rack.phase=phase; rack.rank=int(difficulty);
+        rack.midboss=e.kind==EnemyKind::Midboss; rack.width=fieldWidth;
+        rack.volley=e.volley-1;
+        rack.beats=DistrictBattery::responses(rack.rank,rack.volley);
+        rack.period=e.shotTimer/(rack.beats+1);
+        if(attack.pattern==AttackPattern::Curtain)
+            rack.gateUntil=(player.pos.y+32.f)/(attack.speed*.84f)+.14f;
+    }
+}
+
+void Game::updateBattery(Enemy& enemy,float dt) {
+    auto& rack=enemy.battery;
+    rack.age+=dt;
+    if(!rack.sighted && rack.age>=rack.fireAt()-rack.lead()) {
+        rack.charge(player.pos);
+        const auto& previous=bossDischarge.attack;
+        const auto& upcoming=enemy.tell;
+        rack.guarded=false;
+        if(previous.pattern==AttackPattern::Curtain && rack.age<rack.gateUntil) {
+            rack.guard(previous.gateX-previous.gateHalfWidth,previous.gateX+previous.gateHalfWidth);
+        } else if(upcoming.pattern==AttackPattern::Curtain) {
+            rack.guard(std::min(player.pos.x,upcoming.gateX-upcoming.gateHalfWidth)-12.f,
+                       std::max(player.pos.x,upcoming.gateX+upcoming.gateHalfWidth)+12.f);
+        }
+    }
+    if(!rack.sighted || rack.age<rack.fireAt()) return;
+    for(int i=0;i<rack.count();++i) {
+        const auto path=rack.path(i);
+        auto round=movingRound(path,path.kind==BulletKind::Orb ? 4.f : 3.4f);
+        round.guardianRound=true;
+        round.batteryRound=true;
+        bullets.push_back(round);
+    }
+    events.push_back({.kind=EventKind::BatteryShot,.pos=rack.path(rack.lanes()/2).origin,.value=sector,
+                      .enemyAttack=sector==3 ? EnemyAttack::BossSpiral : EnemyAttack::BossSalvo,
+                      .impactTarget=enemy.kind,.bossPhase=rack.phase});
+    ++rack.beat;
+    rack.sighted=false;
 }
 
 void Game::lockEncounter(Enemy& enemy) {
@@ -2035,9 +2114,8 @@ void Game::fireCrossfire(const UltimateCrossfire& crossfire,BossSignature signat
     }
 }
 
-void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
-    const bool inEncounter=bossPhase>0 || midbossPhase>0;
-    if(!beat && drillIndex<0 && pendingTake_ && pendingTake_->kind==plan.kind && inEncounter) {
+void Game::recordFiringTake(BossSignature kind) {
+    if(drillIndex<0 && pendingTake_ && pendingTake_->kind==kind && (bossPhase>0 || midbossPhase>0)) {
         // A later copy of the same move may lock before an earlier bullet lands.
         // Keep the actual origin for each volley that still has projectiles on screen.
         std::erase_if(liveTakes_,[&](const auto& v){
@@ -2047,6 +2125,11 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
         liveTakes_.push_back({firingTake_,recordTechnique(journal,*pendingTake_),*pendingTake_});
         pendingTake_.reset();
     }
+}
+
+void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
+    const bool inEncounter=bossPhase>0 || midbossPhase>0;
+    if(!beat) recordFiringTake(plan.kind);
     const int count = plan.count(beat);
     for (int i=0; i<count; ++i) {
         const auto path = plan.path(beat,i);
@@ -2103,6 +2186,8 @@ void Game::cutRelay(const Enemy& relay) {
 void Game::beginTechnique(Enemy& e) {
     const int phase=phaseOf(e.kind);
     e.releasedCurtain={};
+    e.counter={}; e.partingScore={};
+    e.battery={};
     e.techniqueActive = true;
     e.volley = 0;
     e.tell = {};
@@ -2111,7 +2196,8 @@ void Game::beginTechnique(Enemy& e) {
     // sound as well as its rounds before showing the first technique warning.
     std::erase_if(events, [&](const Event& event) {
         return event.impactTarget==e.kind && event.bossPhase==phase &&
-               (event.kind==EventKind::CurtainWarning || event.kind==EventKind::EnemyShot || event.kind==EventKind::ObservatoryLock);
+               (event.kind==EventKind::CurtainWarning || event.kind==EventKind::EnemyShot ||
+                event.kind==EventKind::BatteryShot || event.kind==EventKind::ObservatoryLock);
     });
     std::erase_if(bullets, [](const EnemyBullet& bullet) { return bullet.guardianRound; });
     e.shotTimer = .18f + warningTime(difficulty, e.kind, sector, phase, 0, true);
@@ -2166,6 +2252,10 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     if (phase>0) {
         e.tideValve={};
         e.funnels.clear();
+        e.battery={};
+        std::erase_if(events,[&](const Event& event) {
+            return event.kind==EventKind::BatteryShot && event.impactTarget==e.kind && event.bossPhase==phase;
+        });
         pendingTake_.reset();
         const int bonus = phaseSeal.finish(sector, phase, difficulty);
         if (bonus > 0) {
@@ -2181,6 +2271,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         phaseSeal.begin();
         e.hp = e.maxHp = opponent.phaseHp(nextPhase);
         e.techniqueActive = false;
+        e.counter={}; e.partingScore={};
         player.resetGrazeChain();
         phaseBreak = BossPhaseBreak;
         e.volley = 0;
@@ -2408,7 +2499,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         if(b.extinguishAtBend && b.curveTime<=0.f) return true;
         // Returning scans and fountain crests can briefly leave the glass.
         // Once the authored turn has ended, normal offscreen culling resumes.
-        if (b.signature > BossSignature::Seal && b.curveTime > 0.f) return false;
+        if ((b.signature > BossSignature::Seal || b.batteryRound) && b.curveTime > 0.f) return false;
         if(b.pressRound) {
             // A chain can swing back onto the plate. A line of type can also
             // start just beyond the rim and enter on a later tick.

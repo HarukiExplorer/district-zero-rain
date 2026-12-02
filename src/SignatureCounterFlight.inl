@@ -1,0 +1,116 @@
+namespace {
+// Prefer the gun's own bearing. Try adjacent headings when the hull, a
+// shutter or a returning round still occupies that side of the old refuge.
+Vec2 counterExit(const SignaturePlan& p,int sector,int pulse,Vec2 start,const Enemy& hull,
+                 const std::vector<EnemyBullet>& rounds,float drift,float length,
+                 Vec2 arrival={},float maxReturn=1.e6f) {
+    constexpr float tau=6.2831853f;
+    const int bearing=(int(p.kind)*3+sector+p.phase+pulse*3)*p.side;
+    float best=-1.e9f; Vec2 exit=start;
+    for(int turn:{0,1,-1,2,-2,3,-3,4}) {
+        const float a=(bearing+turn)*tau/8.f;
+        const Vec2 end{std::clamp(start.x+length*std::cos(a),11.f,std::max(11.f,p.width-11.f)),
+                       std::clamp(start.y+length*std::sin(a),14.f,p.height-15.f)};
+        const float walk=SignatureCounter::distance(end,start);
+        if(walk<length*.8f || SignatureCounter::distance(end,arrival)>maxReturn) continue;
+        float room=100.f;
+        for(int sample=1;sample<=18;++sample) {
+            const float time=sample*.08f, f=std::clamp((time-.24f)*PlayerFocusSpeed/walk,0.f,1.f);
+            const Vec2 pos{std::lerp(start.x,end.x,f),std::lerp(start.y,end.y,f)};
+            const Vec2 hullAt=hull.kind==EnemyKind::Midboss ? interceptionPosition(hull.age+time,sector,p.width) :
+                Vec2{p.width*(.5f+.12f*std::sin(drift+time*guardianDriftRate(p.width))),
+                     std::min(BossHoverY,hull.pos.y+time*BossEntrySpeed)};
+            room=std::min(room,SignatureCounter::distance(pos,hullAt)-hull.radius-9.f);
+            for(const auto& b:rounds) {
+                if(time<b.holdTime || (b.extinguishAtBend && time>b.holdTime+b.curveTime)) continue;
+                const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime,b.kind,b.turnRate,b.holdTime,b.turnAspect};
+                room=std::min(room,SignatureCounter::distance(pos,path.pointAt(time))-b.radius);
+            }
+        }
+        const float score=std::min(room,20.f)-std::abs(turn)*.3f;
+        if(score>best) { best=score; exit=end; }
+        if(room>=20.f) break;
+    }
+    return best>=6.f ? exit : start;
+}
+} // namespace
+
+void Game::cueCounter(Enemy& e,const SignaturePlan& p,int beat,float seconds) {
+    if(!p.mobileCounter || p.kind==BossSignature::None || fieldWidth<46.f) return;
+    const bool entrance=beat==0;
+    const auto from=entrance ? player.pos : p.refugePoint(beat-1);
+    Vec2 exit=p.refugePoint(beat);
+    const float separation=SignatureCounter::distance(from,exit);
+    // Double receivers, shelter and the pump ride ask the pilot to hold.
+    if(!entrance && (separation<16.f || (p.kind==BossSignature::Maelstrom && beat==1))) return;
+    bool temporary=false;
+    float hold=0.f;
+    if(!entrance) {
+        // Sample the same release latch as the solid refuge bracket. Some
+        // instruments must be held for up to .72s after their previous beat.
+        for(int tick=1;tick<=32 && p.markedOpeningBeat(beat,hold/seconds)!=beat;++tick)
+            hold=seconds*tick/32.f;
+    }
+    float lead=entrance ? std::max(.30f,.68f*seconds) : seconds-.125f;
+    if(entrance && p.orderedPreviewCount()) {
+        return; // Complete the memory cards before presenting any live counter.
+    } else if(entrance && separation<30.f) {
+        const float travel=std::clamp((seconds-.62f)*PlayerFocusSpeed*.38f,17.f,42.f);
+        lead=.25f+travel/PlayerFocusSpeed;
+        const float walkBack=(seconds-lead-SignatureCounter::tail-.04f)*PlayerFocusSpeed;
+        if(walkBack<15.f) return;
+        exit=counterExit(p,sector,0,from,e,bullets,bossDriftPhase_,travel,p.refugePoint(0),walkBack);
+        temporary=true;
+    }
+    e.counter.arm(p,sector,beat,from,exit,lead,temporary);
+    if(e.counter.active()) {
+        // A focused pilot can read for fifteen frames at the release latch
+        // and still fly past the last live tooth with collision clearance.
+        const float reachable=(lead+.065f-hold-.27f)*PlayerFocusSpeed-8.f;
+        if(reachable<5.f) e.counter={};
+        else e.counter.span=std::min(e.counter.span,reachable);
+    }
+}
+
+void Game::updateCounter(Enemy& e,float dt) {
+    if(e.counter.active()) {
+        auto& s=e.counter;
+        s.age+=dt;
+        if(!s.fired && s.age>=s.windup) {
+            s.fired=true;
+            if(drillIndex<0 && e.tell.signature.kind==s.kind) recordFiringTake(s.kind);
+            for(int i=0;i<s.count();++i) {
+                const auto path=s.path(i);
+                auto b=movingRound(path,3.5f);
+                b.guardianRound=true; b.signature=s.kind; b.concealUntilRelease=true;
+                b.trainingVolley=drillIndex>=0 ? -1 : firingTake_;
+                bullets.push_back(b);
+            }
+            events.push_back({.kind=EventKind::CounterShot,.pos=s.lock,.value=sector,.impactTarget=e.kind,
+                              .signature=s.kind,.beat=s.beat,.bossPhase=phaseOf(e.kind)});
+        }
+        if(s.age>=s.windup+SignatureCounter::tail) s={};
+    }
+    if(e.partingScore.kind==BossSignature::None) return;
+    e.partingWait-=dt;
+    if(e.partingWait>0.f || e.counter.active()) return;
+    const auto& p=e.partingScore;
+    if(e.partingStep>=(p.beats<=2 || sector==ExtraSector ? 2 : 1)) {
+        e.partingScore={};
+        e.shotTimer=std::max(e.shotTimer,warningTime(difficulty,e.kind,sector,phaseOf(e.kind),e.volley,true));
+        return;
+    }
+    const float distance=42.f+3.5f*int(difficulty)+(sector==6 ? 8.f : 0.f);
+    const auto exit=counterExit(p,sector,p.beats+e.partingStep,player.pos,e,bullets,bossDriftPhase_,distance);
+    if(SignatureCounter::distance(player.pos,exit)<16.f) {
+        if(++e.partingRetries>=3) {
+            ++e.partingStep;
+            e.partingRetries=0;
+        }
+        e.partingWait=.13f;
+        return;
+    }
+    e.partingRetries=0;
+    e.counter.arm(p,sector,p.beats+e.partingStep,player.pos,exit,.76f+.035f*(4-int(difficulty)));
+    ++e.partingStep;
+}
