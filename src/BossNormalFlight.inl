@@ -44,9 +44,33 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
         const float side=echoBank ? 1.f : -1.f;
         switch(mountSector) {
         case 1: p.origin={hull.x+side*(18.f+9.f*u),hull.y+14.f}; break;
-        case 2: p.origin={hull.x+side*21.f,hull.y+8.f+12.f*u}; break;
+        case 2: {
+            // A hanging contact wire is a catenary y = a cosh(x/a).
+            // In the gun's local frame every row is a scaled copy of that
+            // cable; the two supports carry different tension and lean.
+            const float slot=2.f*u-1.f, tension=echoBank ? 1.85f : 1.40f;
+            const float sag=(std::cosh(tension)-std::cosh(tension*slot))/(std::cosh(tension)-1.f);
+            const float cross=std::sin(.5f*(bank.count-1)*bank.spacing)*slot;
+            const float along=.86f+(echoBank ? .42f : .33f)*sag;
+            const float ax=std::cos(bank.angle),ay=std::sin(bank.angle);
+            p.origin={hull.x+side*21.f,hull.y+12.f};
+            p.velocity={bank.speed*(along*ax-cross*ay),bank.speed*(along*ay+cross*ax)};
+            break;
+        }
         case 4: p.origin={hull.x+(2.f*u-1.f)*21.f,hull.y+12.f+side*5.f}; break;
-        case 5: p.origin={hull.x+16.f*dx,hull.y+14.f*dy}; break;
+        case 5: {
+            p.origin={hull.x+16.f*dx,hull.y+14.f*dy};
+            if(pattern==AttackPattern::Ring) {
+                // A die with three flat faces. In polar coordinates the
+                // distance to the nearest face is the apothem / cos(angle).
+                // Launch all grains around a small copy of that same die.
+                const float face=std::remainder(a-.17f*mountBeat,Tau/3.f);
+                const float radius=1.f/std::cos(face);
+                p.origin={hull.x+13.f*radius*dx,hull.y+13.f*radius*dy};
+                p.velocity={dx*.76f*bank.speed*radius,dy*.76f*bank.speed*radius};
+            }
+            break;
+        }
         }
         return p;
     }
@@ -75,10 +99,14 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
         break;
     }
     case 3: {
-        // The carrier is a short wavefront; its reply comes off the opposite
-        // side of the dish while destructible repeaters pick their own aim.
+        // The emitter and receiver send the same three-cycle carrier in
+        // opposition. Its live radius is r0 + v*t*(1+A*sin(3*theta+phase)).
+        // Angular alleys in the score remain between the radial pencils.
         const float rim=echoBank ? -19.f : 32.f;
-        p.origin={hull.x+dx*rim,hull.y+dy*rim*.56f};
+        const float phase=.44f*mountBeat+(echoBank ? Pi : 0.f);
+        const float pace=bank.speed*(1.f+.32f*std::sin(3.f*a-phase));
+        p.origin={hull.x+dx*rim,hull.y+dy*rim};
+        p.velocity={dx*pace,dy*pace};
         break;
     }
     case 4: {
@@ -94,12 +122,14 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
         const int nib=std::min(4,ray*5/bank.count);
         const float bearing=Tau*nib/5.f+(echoBank ? -1.f : 1.f)*mountBeat*.23f+Pi*.5f;
         p.origin={hull.x+49.f*std::cos(bearing),hull.y+24.f*std::sin(bearing)};
-        if (pattern==AttackPattern::Ring && mountBeat%8!=0) {
-            // The slower ink outlines a rosette between the faster stamps.
-            // Changing the radius along each spoke gives its lobes real gaps at range.
-            const float ornament=(echoBank ? -1.f : 1.f)*.27f*bank.speed*std::cos(5.f*a-bearing);
-            p.acceleration={dx*ornament,dy*ornament};
-            p.curveTime=.78f;
+        if (pattern==AttackPattern::Ring) {
+            // All five physical pens meet the rose window at the same
+            // instant, even though their origins are separate. The paler
+            // inner ink fits between the outer ink's five rounded petals.
+            constexpr float contact=.85f;
+            const float phase=5.f*mountBeat*.12f+(echoBank ? Pi : 0.f);
+            const float radius=20.f+contact*bank.speed*(1.f+.34f*std::cos(5.f*a-phase));
+            p.velocity={(hull.x+dx*radius-p.origin.x)/contact,(hull.y+dy*radius-p.origin.y)/contact};
         }
         break;
     }
