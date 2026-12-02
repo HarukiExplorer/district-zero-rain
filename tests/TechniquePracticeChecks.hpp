@@ -49,6 +49,11 @@ inline void check() {
     g.update(tick,pause); g.update(tick,techniques);
     require(g.screen==Screen::Playing && g.drillIndex==0 && g.practice && g.recordScore()==0 &&
             !g.bossIntro.active() && !g.player.invulnerable,"Quick retry did not start at the lock");
+    g.player.score = ExtendScoreInterval - ScorePickupValue;
+    g.pickups.push_back({.pos=g.player.pos, .kind=PickupKind::Score});
+    g.update(tick,{});
+    require(g.player.score == ExtendScoreInterval && g.player.lives == 3,
+            "A single-technique rehearsal awarded an extra ship and changed its retry condition");
     float beforeLock=0;
     while(g.enemies.front().tell.pattern!=AttackPattern::Signature && beforeLock<.5f) {
         beforeLock+=tick; g.update(tick,{});

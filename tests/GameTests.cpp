@@ -722,14 +722,15 @@ void checkItemDrops() {
     bomb.bomb = true;
     game.update(Tick, bomb);
     require(dropped(PickupKind::Power) == 3 && game.enemies.empty(), "A relay destroyed by a bomb lost its guaranteed core");
-    for (auto kind : {EnemyKind::Relay, EnemyKind::Warden}) {
-        target(kind);
+    for (int kill = 2; kill <= 16; ++kill) {
+        target(kill % 2 == 0 ? EnemyKind::Warden : EnemyKind::Relay);
         game.shots.push_back({origin, {}});
         game.update(Tick, {});
+        require(dropped(PickupKind::Power) == 2 + kill && dropped(PickupKind::Bomb) == kill / 8,
+                "Armored kills should always drop a power core and supply a bomb every eighth defeat");
     }
-    require(dropped(PickupKind::Power) == 5 && dropped(PickupKind::Bomb) == 1 &&
-            game.pickups.back().pos.x - game.pickups[game.pickups.size()-2].pos.x > 20.f,
-            "An armored supply pair was missing or stacked on the same spot");
+    require(game.pickups.back().pos.x - game.pickups[game.pickups.size()-2].pos.x > 20.f,
+            "An armored supply pair stacked both items on the same spot");
     const auto item = game.pickups.front();
     game.setFieldWidth(game.fieldWidth * .5f);
     require(std::abs(game.pickups.front().pos.x - item.pos.x * .5f) < .001f, "Resizing displaced a dropped core");
@@ -756,11 +757,14 @@ void checkItemDrops() {
     game.pickups = {{{20.f, FieldHeight + 16.f}, 1.f}};
     game.update(Tick, {});
     require(game.pickups.empty() && game.player.score == score + MaxPowerBonus, "An escaped core awarded a bonus");
-    game.player.bombs = MaxBombs - 1;
+    game.pickups.assign(5, Pickup{.pos=game.player.pos, .kind=PickupKind::Bomb});
+    game.update(Tick, {});
+    require(game.player.bombs == 7 && countEvent(game, EventKind::BombCollected) == 5,
+            "The initial three-slot loadout prevented the pilot from banking collected bombs");
     game.pickups = {{.pos=game.player.pos, .kind=PickupKind::Bomb}, {.pos=game.player.pos, .kind=PickupKind::Bomb},
                     {.pos=game.player.pos, .kind=PickupKind::Score}};
     game.update(Tick, {});
-    require(game.pickups.empty() && game.player.bombs == MaxBombs && countEvent(game, EventKind::BombCollected) == 1 &&
+    require(game.pickups.empty() && game.player.bombs == 8 && countEvent(game, EventKind::BombCollected) == 1 &&
             countEvent(game, EventKind::ScoreCollected) == 2 &&
             game.player.score == score + MaxPowerBonus + FullBombBonus + ScorePickupValue,
             "A mixed collection overfilled the bomb rack or failed to credit a score token");
@@ -773,6 +777,52 @@ void checkItemDrops() {
     game.startPractice(3);
     require(game.player.power == 1 && game.pickups.empty() && game.player.score == 0,
             "A separate drill inherited campaign power or score");
+}
+
+void checkScoreExtends() {
+    Game game = collisionFixture();
+    const auto collectChip = [&] {
+        game.pickups.push_back({.pos=game.player.pos, .kind=PickupKind::Score});
+        game.update(Tick, {});
+    };
+    require(game.player.lives == 3 && game.player.bombs == 3 &&
+            game.scoreToNextExtend() == ExtendScoreInterval, "A new flight has the wrong reserves or extend target");
+    game.player.score = ExtendScoreInterval - ScorePickupValue - 50;
+    collectChip();
+    require(game.player.lives == 3 && game.scoreToNextExtend() == 50 &&
+            countEvent(game, EventKind::LifeExtended) == 0, "A score chip granted an early extend");
+    placeNearMiss(game);
+    game.update(Tick, {});
+    require(game.player.lives == 4 && game.scoreToNextExtend() == ExtendScoreInterval &&
+            countEvent(game, EventKind::LifeExtended) == 1, "An exact graze milestone missed its extend");
+    game.update(Tick, {});
+    require(countEvent(game, EventKind::LifeExtended) == 0, "A stationary score repeated its extend");
+
+    game.player.lives = MaxLives - 1;
+    game.player.score = 2 * ExtendScoreInterval - 1;
+    collectChip();
+    require(game.player.lives == MaxLives && countEvent(game, EventKind::LifeExtended) == 1,
+            "Crossing a milestone failed to bank the eighth ship");
+    game.player.score = 3 * ExtendScoreInterval - 1;
+    collectChip();
+    require(game.player.lives == MaxLives && countEvent(game, EventKind::LifeExtended) == 0,
+            "A full hangar accepted another ship");
+    --game.player.lives;
+    collectChip();
+    require(game.player.lives == MaxLives - 1 && countEvent(game, EventKind::LifeExtended) == 0,
+            "A milestone passed at full stock was banked after a loss");
+    game.player.score = 4 * ExtendScoreInterval - 1;
+    collectChip();
+    require(game.player.lives == MaxLives, "A later milestone failed to replace a lost ship");
+
+    game.player.score = 5 * ExtendScoreInterval - ScorePickupValue;
+    game.screen = Screen::SectorClear;
+    game.update(Tick, {.start=true});
+    require(game.sector == 2 && game.sectorScore() == 0 && game.scoreToNextExtend() == ScorePickupValue,
+            "Entering a district reset progress toward the next extend");
+    game.startPractice(2);
+    require(game.player.lives == 3 && game.player.score == 0 && game.scoreToNextExtend() == ExtendScoreInterval,
+            "A fresh practice run inherited score or ships");
 }
 
 void checkPowerWeapons() {
@@ -1892,7 +1942,7 @@ void checkFullClear(float width) {
                         !game.bossIntro.active() && game.bossIntro.flightDistance() == 0.f &&
                         game.bossIntro.cameraBlend() == 0.f && game.bossIntro.flightSpeed() == 0.f &&
                         game.player.power == before.power && game.player.lives == before.lives &&
-                        game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score &&
+                        game.player.bombs == std::min(MaxBombs, before.bombs + 1) && game.player.score == before.score &&
                         game.sectorScore()==0 && game.player.pos.y>FieldHeight,
                         "Stage transition paused flight, carried the old clock or lost the player's equipment");
                 Game nextStage = game;
@@ -2097,6 +2147,7 @@ int main() {
         checkMenuFeedback();
         checkControlsAndDamage();
         checkItemDrops();
+        checkScoreExtends();
         checkPowerWeapons();
         checkPilotWeapons();
         checkPilotPreview();

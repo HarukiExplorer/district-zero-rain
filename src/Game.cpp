@@ -1097,7 +1097,7 @@ void Game::updatePickups(float dt) {
                 volleysUntilSupport_ = 0;
                 events.push_back({EventKind::PowerCollected, player.pos, player.power});
             } else {
-                player.score += MaxPowerBonus;
+                awardScore(MaxPowerBonus);
                 events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
             }
             break;
@@ -1106,12 +1106,12 @@ void Game::updatePickups(float dt) {
                 ++player.bombs;
                 events.push_back({EventKind::BombCollected, player.pos, player.bombs});
             } else {
-                player.score += FullBombBonus;
+                awardScore(FullBombBonus);
                 events.push_back({EventKind::ScoreCollected, player.pos, FullBombBonus});
             }
             break;
         case PickupKind::Score:
-            player.score += ScorePickupValue;
+            awardScore(ScorePickupValue);
             events.push_back({EventKind::ScoreCollected, player.pos, ScorePickupValue});
             break;
         }
@@ -1862,7 +1862,7 @@ void Game::cutRelay(const Enemy& relay) {
     };
     const int contacts = static_cast<int>(std::count_if(bullets.begin(), bullets.end(), visible));
     if (contacts > 0) {
-        player.score += 10 * std::min(contacts, 12);
+        awardScore(10 * std::min(contacts, 12));
         events.push_back({.kind=EventKind::RelayCut, .pos=relay.pos, .value=contacts, .relayId=relay.relayId});
     }
     // Space the sparks across the entire volley even on a screen-wide curtain.
@@ -1948,7 +1948,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         pendingTake_.reset();
         const int bonus = phaseSeal.finish(sector, phase, difficulty);
         if (bonus > 0) {
-            player.score += bonus;
+            awardScore(bonus);
             events.push_back({.kind=EventKind::PhaseDecoded, .pos=e.pos, .value=bonus, .impactTarget=e.kind, .bossPhase=phase});
         }
     }
@@ -1970,7 +1970,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         e.shotTimer = std::max(e.shotTimer, warningTime(difficulty, e.kind, sector, nextPhase, 0));
         bullets.clear();
         if (!interceptor) {
-            player.score += 1500;
+            awardScore(1500);
             dropPickup(e.pos, PickupKind::Power);
         }
         events.push_back({.kind=EventKind::BossPhase, .pos=e.pos, .impactTarget=e.kind, .bossPhase=nextPhase});
@@ -1980,7 +1980,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) {
         events.push_back({EventKind::Destroy, e.pos});
         if (source == DamageSource::Shot) {
-            player.score += player.link.addKill();
+            awardScore(player.link.addKill());
             if (player.link.count >= 2) events.push_back({EventKind::LinkStep, e.pos, player.link.count});
             if (e.kind == EnemyKind::Relay) cutRelay(e);
         }
@@ -1988,7 +1988,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {
         if (--armoredKillsUntilBomb_ == 0) {
             dropSupplyPair(e.pos);
-            armoredKillsUntilBomb_ = 3;
+            armoredKillsUntilBomb_ = ArmoredKillsPerBomb;
         } else dropPickup(e.pos, PickupKind::Power);
     } else if (e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) {
         if (--killsUntilPower_ == 0) {
@@ -1997,10 +1997,10 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         } else if (killsUntilPower_ % 2 == 1) dropPickup(e.pos, PickupKind::Score);
     }
     switch (e.kind) {
-    case EnemyKind::Scout: player.score += 120; break;
-    case EnemyKind::Lancer: player.score += 260; break;
-    case EnemyKind::Relay: player.score += 420; break;
-    case EnemyKind::Warden: player.score += 650; break;
+    case EnemyKind::Scout: awardScore(120); break;
+    case EnemyKind::Lancer: awardScore(260); break;
+    case EnemyKind::Relay: awardScore(420); break;
+    case EnemyKind::Warden: awardScore(650); break;
     case EnemyKind::Midboss:
         // The pilot yields and climbs out of the district. The road resumes at the
         // same formation and the same point in its rescue-signal window.
@@ -2012,7 +2012,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         midbossState_ = MidbossState::Cleared;
         nextFormation_ = std::max(nextFormation_, sectorTime + (sector==4 ? 2.6f : 1.f));
         bullets.clear();
-        player.score += 700 * sector;
+        awardScore(700 * sector);
         dropSupplyPair(e.pos);
         events.push_back({EventKind::MidbossDown, e.pos});
         break;
@@ -2022,7 +2022,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         pickups.clear();
         player.resetGrazeChain();
         if (!practice)
-            player.score += sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000;
+            awardScore(sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000);
         finale = BossFinale;
         wreck = e.pos;
         player.firing = false;
@@ -2161,7 +2161,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             player.bestGrazeChain = std::max(player.bestGrazeChain, player.grazeChain);
             player.chainTime = GrazeWindow;
             const int multiplier = player.grazeMultiplier();
-            player.score += 50 * multiplier;
+            awardScore(50 * multiplier);
             events.push_back({EventKind::Graze, b.pos});
             if (player.link.bridge()) events.push_back({EventKind::LinkBridge, b.pos});
             if (multiplier > previous) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
@@ -2174,6 +2174,17 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         if (b.signature > BossSignature::Seal && b.curveTime > 0.f) return false;
         return outside(b.pos, 20.f, fieldWidth);
     });
+}
+
+void Game::awardScore(int points) {
+    const int previousScore = player.score;
+    player.score += std::min(points, std::numeric_limits<int>::max() - previousScore);
+    const int crossed = player.score / ExtendScoreInterval - previousScore / ExtendScoreInterval;
+    const int gained = std::min(crossed, MaxLives - player.lives);
+    if (gained > 0 && player.lives > 0 && drillIndex < 0) {
+        player.lives += gained;
+        events.push_back({EventKind::LifeExtended, player.pos, gained});
+    }
 }
 
 void Game::hurtPlayer() {
