@@ -41,6 +41,36 @@ inline void checkShoulderTransfer() {
     if(fired!=3) throw std::runtime_error("The carbon plate lost an impression");
 }
 
+inline void checkDraws(SignaturePlan p) {
+    const auto fold=cathedralEncore::crease(p);
+    const float pitch=cathedralEncore::pitch(p)*cathedralEncore::firstSide(p);
+    // Physical columns at the receiving line, relative to the lock's handedness.
+    constexpr int openings[][3]{{1,-1,0},{1,0,-1},{0,-1,1}};
+    for(int draw=1;draw<=3;++draw) {
+        p.routeVariant=draw;
+        for(int beat=0;beat<3;++beat) {
+            const auto gap=p.refugePoint(beat);
+            const int blank=openings[draw-1][beat];
+            if(std::abs(gap.x-(fold.x+pitch*blank))>.005f || gap.y!=fold.y)
+                throw std::runtime_error("The paper feed revealed a different opening to its guide");
+            bool printed[3]{};
+            for(int ray=0;ray<p.count(beat);++ray) {
+                const auto pen=p.path(beat,ray);
+                const float crossing=(fold.y-pen.origin.y)/pen.velocity.y;
+                const float x=pen.pointAt(crossing).x;
+                for(int column=-1;column<=1;++column)
+                    printed[column+1]|=std::abs(x-(fold.x+column*pitch))<7.f;
+                if(crossing<0.f || crossing+8.f/std::abs(pen.velocity.y)>SignaturePlan::OpeningReleaseHold ||
+                   std::abs(x-gap.x)<17.f)
+                    throw std::runtime_error("Drawn type crossed the marked opening or lingered past its cue");
+            }
+            for(int column=-1;column<=1;++column)
+                if(printed[column+1]!=(column!=blank))
+                    throw std::runtime_error("The drawn plates did not punish both incorrect columns");
+        }
+    }
+}
+
 inline void check() {
     checkShoulderTransfer();
     for(auto rank:allDifficulties) for(float width:{240.f,480.f,1138.f}) {
@@ -48,6 +78,7 @@ inline void check() {
             SignaturePlan p{};
             p.kind=BossSignature::CarbonCopy; p.phase=4; p.beats=3; p.side=-1;
             p.width=width; p.height=FieldHeight; p.focus={startX,y}; p.difficulty=rank;
+            checkDraws(p);
             const auto fold=cathedralEncore::crease(p), first=p.refugePoint(0), second=p.refugePoint(1);
             if(std::abs((first.x+second.x)*.5f-fold.x)>.005f ||
                std::abs(first.x-second.x)<55.f || p.refugePoint(2).x!=fold.x)

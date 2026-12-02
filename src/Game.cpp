@@ -423,7 +423,27 @@ void AttackTell::refitWidth(float ratio) {
 }
 
 void Game::setFieldWidth(float width) {
-    if (!std::isfinite(width) || width < 1.0f || width == fieldWidth) return;
+    if (!std::isfinite(width) || width < 1.f) return;
+    pendingFieldWidth_=0.f;
+    if(width==fieldWidth) return;
+    if((screen==Screen::Playing || screen==Screen::Paused) && drillResetIn<=0.f) {
+        const auto drawn=[](const SignaturePlan& p) { return isEncore(p.kind) && p.routeVariant!=0; };
+        const auto& last=bossDischarge.attack.signature;
+        // Resizing must not move an announced opening to the other side of the
+        // ship. Keep its flight distances until the final local strokes clear.
+        const bool locked=std::any_of(enemies.begin(),enemies.end(),[&](const Enemy& e) {
+            if(e.kind!=EnemyKind::Boss || !e.techniqueActive) return false;
+            if((e.tell.pattern==AttackPattern::Signature && drawn(e.tell.signature)) || drawn(e.sequence)) return true;
+            // The volley timer already includes its measured projectile tail
+            // before the next warning. Use the same recovery in practice too.
+            return drawn(last) && last.phase==bossPhase && bossDischarge.beat==last.beats-1 &&
+                   e.shotTimer>warningTime(difficulty,e.kind,sector,bossPhase,e.volley,true);
+        });
+        if(locked) {
+            pendingFieldWidth_=width;
+            return;
+        }
+    }
     const float ratio = width / fieldWidth;
     fieldWidth = width;
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
@@ -498,11 +518,15 @@ void Game::startPractice(int number) {
 }
 
 void Game::resetFlight() {
-    const float width = fieldWidth;
+    const float width = pendingFieldWidth_>0.f ? pendingFieldWidth_ : fieldWidth;
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
     const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : difficulty;
     auto savedJournal = std::move(journal);
+    const auto bags=routeBags_;
+    const auto random=routeRandom_;
     *this = Game{};
+    routeBags_=bags;
+    routeRandom_=random;
     journal = std::move(savedJournal);
     pilot = selected;
     difficulty = selectedDifficulty;
@@ -662,6 +686,7 @@ void Game::launchBoss() {
 }
 
 void Game::update(float dt, const Input& input) {
+    if(pendingFieldWidth_>0.f && screen!=Screen::Playing) setFieldWidth(pendingFieldWidth_);
     events.clear();
     const bool launchPressed = input.start && !startHeld_;
     const bool advanceLine = input.advance && !advanceHeld_;
@@ -891,6 +916,7 @@ void Game::update(float dt, const Input& input) {
             }
         }
     }
+    if(pendingFieldWidth_>0.f) setFieldWidth(pendingFieldWidth_);
 }
 
 void Game::finishPractice() {
@@ -1417,20 +1443,24 @@ void Game::moveEnemies(float dt) {
             warningTime(difficulty, e.kind, sector, phase, e.volley, e.techniqueActive);
         if (e.shotTimer <= duration) {
             if (e.tell.pattern == AttackPattern::None) {
+                AttackTell next;
                 if(drillIndex>=0) {
-                    e.tell.pattern=AttackPattern::Signature;
-                    e.tell.duration=duration;
-                    e.tell.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
+                    next.pattern=AttackPattern::Signature;
+                    next.duration=duration;
+                    next.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
                 } else {
-                    auto next=planVolley(e,duration);
-                    // A new move can bring the pilot back across the preceding volley.
-                    // Open the full warning after its live banks clear the promised marks.
-                    if(routeOccupied(next,player.pos,bullets)) {
-                        e.shotTimer=duration+.10f;
-                        continue;
-                    }
-                    e.tell=next;
+                    next=planVolley(e,duration);
                 }
+                // A drill remembers the technique and loadout; both modes draw a
+                // fresh route. Only commit the draw when its warning can appear.
+                const bool draw=isEncore(next.signature.kind);
+                if(draw) next.signature.routeVariant=routeBags_[sector-1].peek(routeRandom_);
+                if(drillIndex<0 && routeOccupied(next,player.pos,bullets)) {
+                    e.shotTimer=duration+.10f;
+                    continue;
+                }
+                e.tell=next;
+                if(draw) ++routeBags_[sector-1].next;
                 if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
                 if (e.tell.pattern == AttackPattern::Curtain)
                     events.push_back({.kind=EventKind::CurtainWarning, .pos={e.tell.gateX, 0.f},
@@ -1453,6 +1483,18 @@ void Game::moveEnemies(float dt) {
     std::erase_if(enemies, [&](const Enemy& e) {
         return e.pos.y > FieldHeight + 40.f || (e.retreat && outside(e.pos, 64.f, fieldWidth));
     });
+}
+
+int Game::RouteBag::peek(std::minstd_rand& random) {
+    if(next==cards.size()) {
+        const int last=cards.back();
+        cards={1,2,3};
+        std::shuffle(cards.begin(),cards.end(),random);
+        if(cards.front()==last)
+            std::swap(cards.front(),cards[std::uniform_int_distribution<int>(1,2)(random)]);
+        next=0;
+    }
+    return cards[next];
 }
 
 AttackTell Game::planTechnique(const Enemy& e, int phase, float duration) const {

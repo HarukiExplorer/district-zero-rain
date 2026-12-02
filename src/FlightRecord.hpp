@@ -80,8 +80,10 @@ struct FlightRecord {
             best = std::max(best, scoreValue(score));
         }
         int count=0;
+        // Development v6 rows appended a drawn route. Import the underlying
+        // technique and let recordTechnique fold duplicates into one exercise.
         if(!(file>>format>>count) || format.size()!=13 || !format.starts_with("techniques-v") ||
-           format.back()<'1' || format.back()>'5' || count<0 || count>2048) return result;
+           format.back()<'1' || format.back()>'6' || count<0 || count>2048) return result;
         const int version=format.back()-'0';
         std::string line;
         std::getline(file,line);

@@ -72,15 +72,15 @@ During a sequence, the lights under the enemy hull advance with each volley. Whe
 
 Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
 
-On these bars, the guardian has a second move ready after the opening technique. Once you see it fire, you can replay it in technique training.
+On these bars, the guardian has a second move ready after the opening technique. Each of the five moves below can unfold three ways. In training, pick the technique and read the new warning on each attempt, just as you would in the campaign.
 
 | Guardian and bar | Follow-up | What to watch for |
 | --- | --- | --- |
-| Hasegawa · 2 | 通票交換 · Token Exchange | Slip between two trains travelling in opposite directions. Let the last carriage pass, then cross when the brackets move to the next siding. |
-| Tsubame · 2 | 風切羽の影 · Feather Wake | Follow the hollow between two curling banks of feathers through a three-beat turn. A feather still guards the next opening if you cut the corner early. |
-| Saku · 2 | 無音搬送波 · Silent Carrier | Line up with the one silent mast out of three. A different mast falls silent when the echo returns. |
-| Tomoe · 3 | 閘室注排水 · Flood Lock | Hold the middle of the shrinking ring. When it springs back out, leave through the open valve in the next wave. |
-| Haruna · 4 | 複写封緘 · Carbon Copy | Dodge the first impression, then cross the fold as the second plate stamps its mirror image. Return to the crease when both plates strike together. |
+| Hasegawa · 2 | 通票交換 · Token Exchange | Slip between the trains. Read the signal as the last carriage passes. You may need to cross to the next track, double back or stay in the siding. |
+| Tsubame · 2 | 風切羽の影 · Feather Wake | Watch the next feather tip after the first bank passes. The wake can sweep wide, cut back in or turn a right angle. |
+| Saku · 2 | 無音搬送波 · Silent Carrier | Line up with the dark mast. Watch the masts again on the echo. If yours stays dark, hold that lane. |
+| Tomoe · 3 | 閘室注排水 · Flood Lock | Hold the middle of the shrinking ring and look for the gap. The valve can send you through to the far bank, back the way you came or into a vertical channel. |
+| Haruna · 4 | 複写封緘 · Carbon Copy | When both plates stamp together, the centre crease is open. Watch the type on both sides, even on the first beat. |
 
 - **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
 - On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.
@@ -121,7 +121,7 @@ After a district boss falls, your fighter climbs out of sight and the score for 
 
 In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the two on-screen buttons to choose your starting point before confirming a district. 「道中から」 starts on the approach. 「ボス直行」 takes you straight to the guardian’s first bar with three lives, three bombs and level-three guns. Choose a difficulty and pilot next. Retry starts at the same point. Campaign flights set a separate high score for each difficulty.
 
-Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Pick an attack to start just before its warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen jumps back to that exact volley.
+Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Pick an attack to start just before its warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
 
 <details>
 <summary>Show controls</summary>

@@ -1,5 +1,5 @@
-// Haruna's carbon paper has three registration marks. The second impression
-// mirrors the entire first plate, including the type, about the middle mark.
+// Each plate strikes two of the three registration marks. The pilot reads when
+// the double impression will leave the centre fold open.
 namespace neon::cathedralEncore {
 
 inline float pitch(const SignaturePlan& p) {
@@ -35,11 +35,18 @@ inline float delay(const SignaturePlan& p,int beat) {
     return beat*1.25f*difficultyTuning(p.difficulty).warningTime;
 }
 
+inline int impression(const SignaturePlan& p,int beat) {
+    // Original, reflected and double impression. Archived sheets keep their order.
+    constexpr int orders[4][3]{{0,1,2},{0,1,2},{0,2,1},{2,1,0}};
+    return orders[std::clamp(p.routeVariant,0,3)][std::clamp(beat,0,2)];
+}
+
 inline Vec2 mark(const SignaturePlan& p,int beat) {
     auto gap=crease(p);
     const float half=pitch(p)*firstSide(p);
-    if(beat==0) gap.x+=half;
-    if(beat==1) gap.x-=half;
+    const int stamp=impression(p,beat);
+    if(stamp==0) gap.x+=half;
+    if(stamp==1) gap.x-=half;
     return gap;
 }
 
@@ -55,14 +62,15 @@ inline BarragePath path(const SignaturePlan& p,int beat,int ray) {
     const int plate=ray/perPlate, copy=ray%perPlate/9, nib=ray%9;
     // A spine, cap and crossbar stay recognisable as a group of live rounds.
     constexpr Vec2 type[]{{0,-2},{0,-1},{0,0},{0,1},{0,2},{1,-2},{2,-2},{1,0},{2,0}};
-    const float face=beat==0 ? firstSide(p) : beat==1 ? -firstSide(p) : (plate ? -1.f : 1.f);
-    const float column=beat==2 ? (plate ? 1.f : -1.f) : (plate ? -face : 0.f);
+    const int stamp=impression(p,beat);
+    const float face=stamp==0 ? firstSide(p) : stamp==1 ? -firstSide(p) : (plate ? -1.f : 1.f);
+    const float column=stamp==2 ? (plate ? 1.f : -1.f) : (plate ? -face : 0.f);
     const float scale=difficultyTuning(p.difficulty).bulletSpeed;
     const float pace=960.f*scale, feed=fold.y>p.height*.5f ? 1.f : -1.f;
     const float inkX=fold.x+column*pitch(p)+face*type[nib].x*6.f;
     const float inkY=fold.y-feed*(pace*.060f+copy*32.f)+type[nib].y*6.f;
     const float bend=.055f/scale;
-    const float skew=(beat==2 ? column : face)*6.f;
+    const float skew=(stamp==2 ? column : face)*6.f;
     // The head closes its last six units sideways before it crosses the
     // registration line, then the impression travels straight off the page.
     return {{inkX+skew,inkY},{-2.f*skew/bend,feed*pace},{2.f*skew/(bend*bend),0.f},

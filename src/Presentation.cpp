@@ -3321,7 +3321,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float originalX=originX, originalY=originY, originalZoom=zoom;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
-    const auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
+    auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
+    view.fitField(g.fieldWidth);
     const bool returning=g.bossIntro.active();
     const bool filming=returning || (g.screen==Screen::Dialogue && !g.epilogue);
     camera.blend=0;
