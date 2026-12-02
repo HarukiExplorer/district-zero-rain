@@ -397,6 +397,28 @@ inline void checkRelayReplies() {
     const auto plan=lock(flight);
     auto& boss=flight.enemies.front();
     flight.player.invulnerable=10.f;
+    auto intact=flight;
+    auto& conductor=intact.enemies.front();
+    std::array<int,3> castoffs{};
+    for(int frame=1;frame<=600 && !castoffs.back();++frame) {
+        intact.update(tick,{});
+        const auto& score=conductor.instruments;
+        for(int beat=0;beat<3;++beat) {
+            const auto& drone=score.banks[beat][0];
+            if(!drone.returning || castoffs[beat]) continue;
+            const auto& bank=score.charts.front().banks[beat];
+            const float elapsed=conductor.age-score.firedAt-bank.starts;
+            require(!drone.visible && std::abs(elapsed-drone.lastStrike)<2.1f*tick &&
+                    std::any_of(conductor.returningDrones.begin(),conductor.returningDrones.end(),[&](const auto& home){
+                        return home.age<=tick && near(home.from,drone.pose.nose);
+                    }),"A completed relay chord did not cast off immediately from its own muzzle");
+            if(beat<2) require(score.banks[beat+1][0].visible && !score.banks[beat+1][0].returning,
+                              "One returning transmitter pulled a later receiver away before its response");
+            castoffs[beat]=frame;
+        }
+    }
+    require(castoffs[0]>0 && castoffs[0]<castoffs[1] && castoffs[1]<castoffs[2],
+            "The three relay receivers did not return in their own score order");
     auto& wing=boss.instruments;
     require(plan.relayTrio() && wing.banks.size()==3,"Live Reverb did not commission its three conductors");
     const auto shootAt=[&](const InstrumentCarrier& gun,int pellets) {

@@ -28,7 +28,9 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
             const auto& gun=bank.mounts[index];
             const Vec2 at=gun.point,d=gun.direction;
             const auto* carrier=instruments ? instruments->instrument(beat,gun.rackSlot) : nullptr;
-            if(carrier && (!carrier->visible || !carrier->hp)) continue;
+            // Its returning body is rendered from the bay's tracked flight.
+            // Other receivers may still own live chords on this same beat.
+            if(carrier && (!carrier->visible || !carrier->hp || carrier->returning)) continue;
             if(sector && gun.rackSlot>=0 && !instruments) continue;
             const float unfold=carrier ? SignatureMounts::unfolding(carrier->travel) : 1.f;
             float charge=0.f,flash=0.f;

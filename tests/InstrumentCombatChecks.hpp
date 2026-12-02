@@ -46,6 +46,16 @@ inline void checkInterruptibleInstruments() {
     insist(surviving.hp==protectedHp && surviving.flash>0.f && tagged(1,true),"Protected paired star must keep emitting after a whole shot packet");
     for(int i=0;i<85;++i) binary.update(tick,{});
     insist(!tagged(0,true) && tagged(1,false),"Later stellar beats ignored interrupted/guarded slots");
+    for(int i=0;i<350 && boss.returningDrones.empty();++i) binary.update(tick,{});
+    insist(boss.returningDrones.size()==1 && boss.returningDrones.front().slot==1 && surviving.returning &&
+           !surviving.visible && first.hp==0,"Only the surviving star must recover to its carrier");
+    const auto departure=boss.returningDrones.front();
+    insist(departure.from==surviving.pose.nose && departure.launchSide==surviving.launch.side &&
+           departure.armoured && departure.age==0.f && !tagged(1,true),"Star left before its own last muzzle flash");
+    binary.update(tick,{});
+    insist(boss.returningDrones.size()==1 && boss.returningDrones.front().age>0.f,"Star vanished during recovery");
+    for(int i=0;i<60 && !boss.returningDrones.empty();++i) binary.update(tick,{});
+    insist(boss.returningDrones.empty(),"Star remained in flight after docking");
 
     auto relay=instrumentEncounter(BossSignature::RelayEcho,3,1);
     auto& chief=relay.enemies.front();

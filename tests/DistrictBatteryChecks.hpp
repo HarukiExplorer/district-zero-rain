@@ -124,12 +124,55 @@ inline void checkCarrierInterruption(int sector,int target,bool bomb) {
     });
     if(newlyLaunched!=expected || expected>=rack.count())
         throw std::runtime_error("The next salvo did not lose exactly the disabled carriage's bores");
+    if(rack.deployed() || int(boss.returningDrones.size())!=rack.carriers()-1)
+        throw std::runtime_error("A destroyed gun returned or a fired rack remained in the arena");
+    if(!boss.returningDrones.empty() && !boss.returningDrones.front().armoured)
+        throw std::runtime_error("The returning survivor lost its defence");
+}
+inline void checkRepeatSorties() {
+    Game game;
+    game.startPractice(1);
+    game.screen=Screen::Playing; game.bossIntro={}; game.enemies.clear();
+    game.difficulty=Difficulty::Ultimate; game.bossPhase=3; game.sectorTime=SectorDuration+1.f;
+    game.player.invulnerable=60.f;
+    auto& boss=game.enemies.emplace_back();
+    boss.kind=EnemyKind::Boss; boss.hp=boss.maxHp=600; boss.pos=boss.origin={240.f,98.f};
+    boss.radius=41.f; boss.shotTimer=.4f;
+    int returned=0,departures=0,previousDock=-1000;
+    for(int frame=0;frame<1400 && returned<3;++frame) {
+        const bool airborne=boss.battery.deployed();
+        game.update(1.f/60.f,{});
+        auto& rack=boss.battery;
+        if(!airborne && rack.deployed()) {
+            if(!boss.returningDrones.empty() || frame<=previousDock ||
+               rack.launchHull!=boss.pos || rack.hasFiredFromFormation())
+                throw std::runtime_error("A recurring P3 battery launched before its previous wing docked");
+            ++departures;
+        }
+        for(const auto& ev:game.events) if(ev.kind==EventKind::BatteryShot) {
+            const auto& fired=boss.releasedBattery;
+            if(!fired.deployed() || fired.sortieProgress()!=1.f)
+                throw std::runtime_error("A high-tempo salvo fired before its guns reached the bores");
+            if(fired.beat+1<fired.beats) continue;
+            if(rack.deployed() || int(boss.returningDrones.size())!=rack.carriers())
+                throw std::runtime_error("Final P3 rounds left an idle or duplicated airborne rack");
+            for(const auto& ship:boss.returningDrones) {
+                const auto pose=droneRecovery(ship.from,ship.bearing,boss.pos,false,ship.slot,ship.launchSide);
+                if(ship.age!=0.f || ship.from!=fired.headPath(ship.slot).origin ||
+                   pose.sample(1).nose!=droneBay(boss.pos,false,ship.slot,ship.launchSide))
+                    throw std::runtime_error("A returning drone lost the physical muzzle or its moving bay");
+            }
+            previousDock=frame; ++returned;
+        }
+    }
+    if(returned!=3 || departures<3) throw std::runtime_error("A district battery failed its repeating sortie cycle");
 }
 inline void check() {
     checkGeometry();
     checkCarrierInterruption(1,0,false);
     checkCarrierInterruption(1,1,true);
     checkCarrierInterruption(3,0,false);
+    checkRepeatSorties();
     // A volley viewed at the original centre contact must already have a
     // visible longitudinal silhouette, even on the narrower interception hull.
     for(int district=1;district<=5;++district) for(bool mid:{false,true}) {
@@ -186,9 +229,9 @@ inline void check() {
                 throw std::runtime_error("A secondary gun acquired its target before the player lock");
             for(const auto& event:game.events) {
                 if(event.kind==EventKind::EnemyShot && event.impactTarget==boss.kind && event.bossPhase==1) {
-                    if(departure<0 || step<=departure || !active.deployed())
+                    if(!launch && (departure<0 || step<=departure || !active.deployed()))
                         throw std::runtime_error("The primary volley fired before the carrier left its bay");
-                    if(!launch) {first=game.elapsed; interval=boss.shotTimer;}
+                    if(!launch) {first=game.elapsed-active.age; interval=3.f*active.period;}
                     ++launch;
                 }
                 if(event.kind==EventKind::BatteryShot) {
@@ -200,7 +243,7 @@ inline void check() {
                        recoil.target!=charging.target || recoil.launchHull!=charging.launchHull ||
                        std::abs(boss.batteryFiredAt-boss.age)>.0001f)
                         throw std::runtime_error("A firing battery lost its charged sockets on the release tick");
-                    for(int slot=0;slot<active.carriers();++slot)
+                    for(int slot=0;auxiliary==1 && slot<active.carriers();++slot)
                         if(!active.hasFiredFromFormation() || active.stagePoint(slot)!=recoil.headPath(slot).origin ||
                            active.stageBearing(slot)!=recoil.headPath(slot).velocity || recoil.sortieProgress()!=1.f)
                             throw std::runtime_error("A carriage lost its firing station between salvos");

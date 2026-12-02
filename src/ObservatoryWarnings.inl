@@ -21,7 +21,7 @@ void Presentation::Impl::binaryStars(const Enemy& enemy,const BossDischarge& fir
     if(!set || visibility<=0.f) return;
     for(int star=0;star<2;++star) {
         const auto* receiver=set->instrument(0,star);
-        if(!receiver || !receiver->hp || !receiver->visible) continue;
+        if(!receiver || !receiver->hp || !receiver->visible || receiver->returning) continue;
         const Vec2 at=receiver->pose.nose;
         float charge=0.f,flash=0.f;
         for(int beat=0;beat<plan->beats;++beat) for(int pulse=0;pulse<observatory::binaryPulses;++pulse) {
