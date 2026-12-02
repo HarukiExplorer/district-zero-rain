@@ -9,6 +9,21 @@ inline void check() {
     for(auto rank:allDifficulties) for(int bar:{3,5,7}) for(int volley:{0,1}) {
         CathedralPress p{bar,volley,int(rank),1.f,{240.f,485.f}};
         const auto gap=p.margin();
+        for(bool second:{false,true}) for(int i=0;i<p.count(second);++i) {
+            const auto ray=p.path(second,i);
+            require(p.sourceDuration()>=ray.hold+CathedralPress::SourceAfterglow-.0001f,
+                    "The press disappeared before its last outlet finished firing");
+            if(bar==3) {
+                const float setback=(p.typeHead()-ray.origin.x)*p.hand();
+                require(setback>=0.f && setback<=24.f && (ray.origin.y==p.lock.y || std::abs(gap.y-ray.origin.y)<=55.f),
+                        "A type slug appeared outside the carriage teeth");
+            }
+            if(bar==7 && second) {
+                const float depth=(p.lock.y-ray.origin.y)*p.vertical();
+                require(ray.origin.x==p.penColumn(i%26) && depth>=92.f && depth<=104.f,
+                        "A delayed ink stroke missed its feeder nozzle");
+            }
+        }
         for(int i=0;i<p.count(false);++i) {
             const auto shot=p.path(false,i);
             if(bar==3) require(std::abs(shot.origin.y-gap.y)>=16.f && shot.velocity.y==0.f,

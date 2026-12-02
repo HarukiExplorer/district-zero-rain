@@ -18,7 +18,7 @@ constexpr int CrossfirePalette = SignaturePalettes + 2; // Two relay bands follo
 constexpr int FirstDistrictPalette = CrossfirePalette + 1;
 constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
-            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp,
+            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket,
             FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
@@ -236,7 +236,17 @@ inline std::uint32_t craft(Tile tile, float x, float y) {
     const auto panel = [&](unsigned ink, std::initializer_list<Point> points) {
         if (inside(x, y, points)) color = (ink << 8) | 255;
     };
-    if (tile == Scout) {
+    if (tile == GunSocket) {
+        // Portable induction yoke: an armoured breech, copper winding and
+        // two open steel guides. Their tips are at +.84 in the firing axis.
+        panel(0x101923, {{0,-.86f},{.51f,-.86f},{.84f,-.57f},{.84f,-.16f},{.60f,.13f},
+                         {.53f,.84f},{.23f,.84f},{.19f,.17f},{0,.08f}});
+        panel(0x5a6b78, {{0,-.72f},{.46f,-.72f},{.66f,-.51f},{.62f,-.28f},{.35f,-.16f},{0,-.25f}});
+        panel(0xacb5b4, {{.06f,-.64f},{.45f,-.64f},{.60f,-.49f},{.33f,-.43f},{.06f,-.48f}});
+        panel(0xa47c59, {{.10f,-.29f},{.40f,-.20f},{.39f,.05f},{.10f,-.03f}});
+        panel(0x85939b, {{.39f,-.04f},{.62f,-.12f},{.49f,.78f},{.28f,.78f}});
+        panel(0xd0cfbf, {{.32f,.60f},{.49f,.60f},{.47f,.76f},{.29f,.76f}});
+    } else if (tile == Scout) {
         panel(0x142733, {{0,-.69f},{.32f,-.55f},{.72f,-.86f},{.95f,-.42f},{.75f,.26f},{.38f,.38f},{0,.92f}});
         panel(0x6e92a1, {{.17f,-.20f},{.72f,-.80f},{.86f,-.43f},{.61f,.13f},{.30f,.25f}});
         panel(0xbde2e3, {{.28f,-.16f},{.72f,-.72f},{.73f,-.55f},{.47f,-.12f}});
@@ -297,7 +307,7 @@ inline std::vector<std::uint8_t> pixels() {
             case Gem: alpha = edge(.97f - std::abs(x) - std::abs(y)); break;
             case Trail: alpha = edge(1.f - std::abs(x) - std::max(0.f, -y)*.7f) * (.5f + y*.5f); break;
             case Chev: alpha = inside(x,y,{{-.9f,-.65f},{0,-.08f},{.9f,-.65f},{.9f,-.16f},{0,.55f},{-.9f,-.16f}}) ? 1.f : 0.f; break;
-            case Scout: case Lancer: case Relay: case Fighter: case Crown: {
+            case Scout: case Lancer: case Relay: case Fighter: case Crown: case GunSocket: {
                 const unsigned rgba = craft(tile,x,y);
                 rgb = rgba >> 8; alpha = (rgba & 255)/255.f; break;
             }

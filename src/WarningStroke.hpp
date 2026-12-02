@@ -4,6 +4,35 @@
 
 namespace neon {
 
+// Expose the sleeve where the live grain first emerges from the bezel or
+// the boss gauge. A bore already on uncovered glass stays at its exact origin.
+inline Vec2 exposedSocket(const BarragePath& path,float width,float height) {
+    const auto origin=path.origin;
+    const float gaugeWidth=std::max(std::min(410.f,width-32.f),std::min(396.f,width-24.f));
+    const auto visible=[&](Vec2 p) {
+        if(p.x<0.f || p.x>width || p.y<0.f || p.y>height) return false;
+        if(std::abs(p.x-width*.5f)>gaugeWidth*.5f+2.f || p.y>=44.f) return true;
+        // Below an entering top-edge gun there is only a sliver before the
+        // gauge. Its visible flight begins underneath that gauge instead.
+        return p.y<=5.f && origin.y>=0.f;
+    };
+    if(visible(origin)) return origin;
+    float lo=path.hold;
+    for(int i=1;i<=16;++i) {
+        float hi=path.hold+i*.04f;
+        if(visible(path.pointAt(hi))) {
+            for(int n=0;n<5;++n) {
+                const float mid=std::midpoint(lo,hi);
+                if(visible(path.pointAt(mid))) hi=mid; else lo=mid;
+            }
+            return path.pointAt(hi);
+        }
+        lo=hi;
+    }
+    const float inset=std::min(3.f,width*.25f);
+    return {std::clamp(origin.x,inset,width-inset),std::clamp(origin.y,44.f,height-3.f)};
+}
+
 // Subpixel chord error in the final field viewport. Each seeded interval is
 // bounded independently, so rare extreme window sizes cannot flood the sprite queue.
 inline constexpr float WarningCurveErrorPixels=.28f;

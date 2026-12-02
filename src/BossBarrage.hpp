@@ -8,7 +8,10 @@
 
 namespace neon {
 
-struct Vec2 { float x{}, y{}; };
+struct Vec2 {
+    float x{}, y{};
+    bool operator==(const Vec2&) const = default;
+};
 enum class BulletKind { Needle, Orb, Diamond };
 enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal,
                            Interference, Backscatter, Spillway, Maelstrom, RoseWindow, Palimpsest,
@@ -99,6 +102,7 @@ struct EncounterCurtain {
     float lockX{-1.f};
     OuterFigure figure{OuterFigure::Columns};
     float height{640.f};
+    bool operator==(const EncounterCurtain&) const = default;
 
     int count() const { return rows * (beforeGap + columns - throughGap + int(lockX>=0.f)); }
     void refitWidth(float ratio) {
@@ -229,6 +233,8 @@ struct SignaturePlan {
     bool fieldControl{true};
     bool liveAmmunition{true};
     bool phrasedBanks{true};
+
+    bool operator==(const SignaturePlan&) const = default;
 
     bool hasActionVariant() const {
         using enum BossSignature;

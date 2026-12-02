@@ -485,6 +485,7 @@ void Game::setFieldWidth(float width) {
         enemy.origin.x *= ratio;
         enemy.tell.refitWidth(ratio);
         enemy.battery.width*=ratio;
+        enemy.releasedBattery.width*=ratio;
         enemy.releasedCurtain={}; // A resized field has a different firing grid.
         for (auto& funnel:enemy.funnels) {
             funnel.pos.x*=ratio;
@@ -1533,6 +1534,7 @@ void Game::moveEnemies(float dt) {
             e.tell = {};
             e.sequence = {};
             e.battery = {};
+            e.releasedBattery = {};
             continue;
         }
         if (e.kind==EnemyKind::Boss && sector==3 && !e.techniqueActive && e.hp>0 &&
@@ -2081,7 +2083,7 @@ void Game::fireVolley(Enemy& e) {
     fireCrossfire(attack.crossfire);
     if (bullets.size() != before) {
         if(attack.pattern==AttackPattern::Curtain)
-            e.releasedCurtain={elapsed,attack.gateX,attack.gateHalfWidth};
+            e.releasedCurtain={elapsed,attack.gateX,attack.gateHalfWidth,attack.curtainRows};
         const bool boss = phase>0;
         for (auto index = before; index < bullets.size(); ++index) {
             bullets[index].guardianRound = boss;
@@ -2133,6 +2135,8 @@ void Game::updateBattery(Enemy& enemy,float dt) {
     events.push_back({.kind=EventKind::BatteryShot,.pos=rack.path(rack.lanes()/2).origin,.value=sector,
                       .enemyAttack=sector==3 ? EnemyAttack::BossSpiral : EnemyAttack::BossSalvo,
                       .impactTarget=enemy.kind,.bossPhase=rack.phase});
+    enemy.releasedBattery=rack;
+    enemy.batteryFiredAt=enemy.age;
     ++rack.beat;
     rack.sighted=false;
 }
@@ -2217,8 +2221,9 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
         if(inEncounter && drillIndex<0) bullet.trainingVolley=firingTake_;
         bullets.push_back(bullet);
     }
-    fireFieldCurtain(plan.fieldCurtain(sector,beat),plan.kind);
     AttackTell attack;
+    attack.curtain=plan.fieldCurtain(sector,beat);
+    fireFieldCurtain(attack.curtain,plan.kind);
     attack.pattern = AttackPattern::Signature;
     attack.progress=1.f;
     attack.signature = plan;
@@ -2265,6 +2270,7 @@ void Game::beginTechnique(Enemy& e) {
     e.releasedCurtain={};
     e.counter={}; e.aperture={}; e.partingScore={};
     e.battery={};
+    e.releasedBattery={};
     e.techniqueActive = true;
     e.volley = 0;
     e.tell = {};
@@ -2330,6 +2336,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         e.tideValve={};
         e.funnels.clear();
         e.battery={};
+        e.releasedBattery={};
         std::erase_if(events,[&](const Event& event) {
             return event.kind==EventKind::BatteryShot && event.impactTarget==e.kind && event.bossPhase==phase;
         });

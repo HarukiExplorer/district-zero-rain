@@ -1,12 +1,37 @@
-void Presentation::Impl::pressGuide(const CathedralPress& p,float charge,float age) {
+void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float charge,float age) {
     const bool live=age>=0.f;
-    const float light=live ? .87f : .53f+.40f*ease(charge);
+    const float light=live ? .94f*ease((p.sourceDuration()-age)/CathedralPress::SourceAfterglow) : .61f+.34f*ease(charge);
+    // Carriages leave the hull as a compact assembly, then open at the
+    // locked coordinates. Once seated, their jaws are fixed world objects.
+    const float deployed=live ? 1.f : ease(charge/.40f);
+    const auto place=[&](Vec2 local) {
+        const auto target=p.paper(local);
+        return Vec2{std::lerp(hull.x,target.x,deployed),std::lerp(hull.y,target.y,deployed)-18.f*std::sin(Pi*deployed)};
+    };
+    const auto rail=[&](Vec2 a,Vec2 b,int ink,float weight) {
+        a=place(a); b=place(b);
+        line(a.x,a.y,b.x,b.y,weight+2.8f,Ink,light*.95f);
+        line(a.x,a.y,b.x,b.y,weight,ink,light*.78f);
+    };
+    const auto socket=[&](Vec2 local,int ink,float ready) {
+        const auto at=place(local);
+        shape(art::Gem,at.x,at.y,7.f,7.f,Ink,light);
+        shape(art::Disc,at.x,at.y,2.5f+ready,2.5f+ready,ink,light*(.65f+.35f*ready));
+    };
     const auto inkLine=[&](Vec2 a,Vec2 b,float w,int ink,float alpha) {
         a=p.paper(a); b=p.paper(b); line(a.x,a.y,b.x,b.y,w,ink,alpha*light);
     };
     const auto gap=p.margin();
     if(p.bar==3) {
-        const float start=std::clamp(p.lock.x-p.hand()*145.f,6.f,474.f);
+        const float start=p.typeHead(), back=start-p.hand()*24.f;
+        rail({back,gap.y-55.f},{back,gap.y+55.f},0xa38e81,2.4f);
+        for(float side:{-1.f,1.f}) for(int letter=0;letter<6;++letter) {
+            const float y=gap.y+side*(17.f+7.f*letter);
+            rail({back,y},{start+p.hand()*2.f,y},Gold,1.5f);
+            socket({start,y},Gold,charge);
+        }
+        rail({back,p.lock.y},{start,p.lock.y},Gold,1.5f);
+        socket({start,p.lock.y},Paper,charge);
         const float lead=live ? start+p.hand()*age*272.f : std::lerp(start,p.lock.x,charge);
         for(float edge:{-1.f,1.f}) {
             const float y=gap.y+edge*14.f;
@@ -19,20 +44,47 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,float charge,float a
     } else if(p.bar==5) {
         const float sign=p.hand(), duration=p.swingTime();
         const float position=live ? (age<=duration ? age/duration : 1.f-std::clamp((age-duration-p.Rest)/duration,0.f,1.f))
-                                  : std::clamp(charge,0.f,1.f);
+                                  : 0.f;
         const float angle=sign*p.arc()*(2.f*position-1.f);
         const auto pin=p.pivot(), bob=p.weight(p.arm(),angle), end=p.weight(p.arm(),p.hand()*p.arc());
         for(int i=0;i<24;++i) {
             const float a=p.arc()*(i/12.f-1.f), b=a+p.arc()/12.f;
             inkLine(p.weight(p.arm(),a),p.weight(p.arm(),b),1.1f,Gold,.66f);
         }
-        inkLine(pin,bob,1.7f,Gold,.94f);
-        shape(art::Rim,p.paper(pin).x,pin.y,7,7,Paper,light);
-        shape(art::Rim,p.paper(bob).x,bob.y,11,11,Gold,light);
+        // Both stops are visible before release. Late links emerge from
+        // the parked rack even while the first links are already swinging.
+        for(float stop:{-sign*p.arc(),sign*p.arc()}) {
+            rail(p.weight(14.f,stop),p.weight(p.arm()+8.f,stop),0xaa877b,1.35f);
+            socket(p.weight(p.arm()+8.f,stop),Gold,charge);
+        }
+        rail(pin,bob,Gold,2.f);
+        socket(pin,Paper,charge);
+        const auto weight=place(bob);
+        shape(art::Rim,weight.x,weight.y,11,11,Gold,light);
         inkLine({end.x-5,end.y-2},{end.x+5,end.y+2},2.f,Paper,1.f);
     } else {
         const bool fixed=live || charge>=CathedralPress::PenLock;
         const float x=p.lock.x, y=p.lock.y, sign=p.hand();
+        const float quill=p.penHead(), rear=quill-sign*16.f;
+        for(float edge:{-1.f,1.f}) {
+            const auto inkY=[&](float col){return y+(col-x)*.17f*sign+8.5f*edge;};
+            rail({rear,inkY(rear)},{quill,inkY(quill)},Red,1.6f);
+        }
+        rail({quill,y+(quill-x)*.17f*sign-9.f},{quill,y+(quill-x)*.17f*sign+9.f},Gold,2.f);
+        socket({quill,y+(quill-x)*.17f*sign},Paper,charge);
+        const float rackY=y-p.vertical()*104.f, lipY=y-p.vertical()*92.f;
+        const int columns=std::min(26,p.count(true));
+        float left=x,right=x;
+        for(int i=0;i<columns;++i) {
+            const float col=p.penColumn(i);
+            left=std::min(left,col); right=std::max(right,col);
+        }
+        rail({left,rackY},{right,rackY},0xb49577,2.f);
+        for(int i=0;i<columns;++i) {
+            const float col=p.penColumn(i);
+            rail({col,rackY},{col,lipY},Gold,1.4f);
+            socket({col,lipY},Gold,live ? ease(age/.55f) : charge*.55f);
+        }
         inkLine({x-88.f*sign,y-15.f},{x+79.f*sign,y+13.4f},fixed ? 1.7f : 1.f,Red,.86f);
         const auto head=p.paper(p.lock);
         shape(art::Rim,head.x,head.y,fixed?9.f:16.f,fixed?9.f:16.f,Paper,light);

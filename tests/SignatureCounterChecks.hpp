@@ -198,6 +198,12 @@ inline void checkFlights() {
                 }
                 game.update(dt,input);
                 for(const auto& event:game.events) {
+                    if(event.kind==EventKind::EnemyShot && event.signature!=BossSignature::None) {
+                        const auto& release=game.bossDischarge;
+                        const auto bank=release.attack.signature.fieldCurtain(sector,release.beat);
+                        if(release.attack.curtain!=bank)
+                            throw std::runtime_error("An outer flight lost its mounted launch positions at release");
+                    }
                     if(event.kind==EventKind::CriticalContact || event.kind==EventKind::PlayerHit) hit=true;
                     if(event.kind==EventKind::SignatureWarning && warning>=0) complete=true;
                 }

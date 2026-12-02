@@ -39,6 +39,7 @@ struct UltimateCrossfire {
     // Retain the overlapping marks, not an empty strip across the whole screen.
     std::array<Vec2,4> marks{};
     int markCount{};
+    bool operator==(const UltimateCrossfire&) const = default;
 
     int count() const { return 4*wing; }
     int guideRay(int bank) const { return bank*2*wing+wing; }
