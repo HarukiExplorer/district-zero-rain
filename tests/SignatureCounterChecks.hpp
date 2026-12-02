@@ -53,6 +53,32 @@ inline void checkGeometry() {
 
 inline void checkStreamFlight() {
     for(int district=1;district<=ExtraSector;++district) {
+        for(bool mid:{false,true}) {
+            SignaturePlan score;
+            score.kind=encounterTechnique(district,1,0,mid);
+            score.phase=1; score.beats=score.authoredBeats(); score.width=FieldWidth;
+            score.height=FieldHeight; score.focus={240.f,490.f}; score.side=1;
+            SignatureAperture current,archived;
+            current.arm(score,district,0,.9f,true);
+            score.phrasedBanks=false;
+            archived.arm(score,district,0,.9f,true);
+            int changed=0;
+            for(int edge=0;edge<4;++edge) for(int i=0;i<current.edgeCount(edge);++i) {
+                const auto ray=current.path(edge,i), previous=archived.path(edge,i);
+                const int group=district==1 ? 4 : district==3 ? 3 : 5;
+                const float oldDelay=archived.releaseDelay(edge)+(district==3 ? .040f*(i%group) :
+                    district==5 ? .034f*(i/group%4) : .020f*(i%group));
+                if(std::abs(previous.hold-oldDelay)>.0001f)
+                    throw std::runtime_error("An archived field gun lost its original cadence");
+                const auto now=ray.pointAt(.50f),then=previous.pointAt(.50f);
+                if(std::hypot(now.x-then.x,now.y-then.y)>16.f) ++changed;
+                for(float age: {ray.hold,ray.hold+.25f,ray.hold+ray.curveTime,ray.hold+1.3f}) {
+                    if(current.contains(ray.pointAt(age)))
+                        throw std::runtime_error("A shaped field gun entered its advertised passage");
+                }
+            }
+            if(changed<2) throw std::runtime_error("A live hull lost its named bank figure");
+        }
         SignaturePlan p;
         p.kind=encounterTechnique(district,1,0,false);
         p.width=FieldWidth; p.height=FieldHeight; p.focus={240.f,470.f};

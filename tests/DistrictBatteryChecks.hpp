@@ -47,6 +47,21 @@ inline void checkGeometry() {
 }
 inline void check() {
     checkGeometry();
+    // A volley viewed at the original centre contact must already have a
+    // visible longitudinal silhouette, even on the narrower interception hull.
+    for(int district=1;district<=5;++district) for(bool mid:{false,true}) {
+        DistrictBattery rack{};
+        rack.sector=district; rack.midboss=mid; rack.phase=2; rack.rank=4;
+        rack.charge({240.f,490.f});
+        float low=1000.f,high=-1000.f;
+        for(int lane=0;lane<rack.lanes();++lane) {
+            const auto at=rack.path(lane).pointAt(rack.passageTime());
+            const float depth=rack.broadside() ? at.x : at.y;
+            low=std::min(low,depth); high=std::max(high,depth);
+        }
+        if(high-low<19.f)
+            throw std::runtime_error("A district's normal battery collapsed to a flat front");
+    }
     constexpr float dt=1.f/60.f;
     for(int sector=1;sector<=5;++sector) for(bool mid:{false,true}) {
         Game game;
