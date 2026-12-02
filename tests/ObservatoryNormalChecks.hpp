@@ -16,6 +16,29 @@ inline float missDistance(const BarragePath& shot,Vec2 target) {
     return std::hypot(x-time*v.x,y-time*v.y);
 }
 
+inline void checkRimReflections() {
+    OpticalNormal optics;
+    optics.figure=OpticalNormal::Figure::Alignment;
+    optics.first={210.f,460.f};
+    for(int volley=0;volley<4;++volley) {
+        optics.volley=volley;
+        const bool vertical=volley%2==0;
+        for(int beat=0;beat<2;++beat) {
+            const bool nearEdge=(beat==0)==(volley<2);
+            for(int i:{0,6,12}) {
+                const auto ray=optics.relayRay(beat,0,i,13,300.f);
+                const float arrival=ray.hold+ray.curveTime;
+                const auto a=ray.pointAt(arrival),b=ray.pointAt(arrival+.20f);
+                const float lateral=vertical?a.x:a.y, extent=vertical?480.f:640.f;
+                const float margin=nearEdge ? lateral : extent-lateral;
+                require(margin>=6.9f && margin<=61.1f &&
+                        std::abs(vertical ? b.x-a.x : b.y-a.y)<.001f && range(a,b)>45.f,
+                        "A triple-mirror reflection failed to reach and skim its advertised edge");
+            }
+        }
+    }
+}
+
 inline void live(bool mid,int bar) {
     constexpr float dt=1.f/60.f;
     Game game;
@@ -141,6 +164,7 @@ inline void live(bool mid,int bar) {
 }
 
 inline void check() {
+    checkRimReflections();
     using enum OpticalNormal::Figure;
     for(bool mid:{true,false}) for(int phase=1;phase<=(mid?5:10);++phase) {
         live(mid,phase);

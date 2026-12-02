@@ -184,8 +184,32 @@ struct OpticalNormal {
         const int charge=figure==Figure::Prism ? 2*initialCount-2 : initialCount;
         return std::max(7,(charge/relayPorts(beat))|1);
     }
+    bool skimsRim(int station) const { return figure==Figure::Alignment && station==0; }
+    // One joint follows the reflected sight while its partner sends a train
+    // along the frame of the instrument. The train bends onto the border,
+    // then keeps the tangent it had when it reached that border.
+    BarragePath rimReflection(int beat,Vec2 source,int index,int count,float speed) const {
+        const bool vertical=volley%2==0;
+        const float sign=(beat ? -1.f : 1.f)*(volley%4<2 ? -1.f : 1.f);
+        const float slot=float(index)/(count-1);
+        const float depth=7.f+slot*54.f;
+        const float across=sign<0.f ? depth : (vertical?480.f:640.f)-depth;
+        const float along=vertical ? source.y : source.x;
+        const float length=vertical ? 640.f : 480.f;
+        const float direction=along<length*.5f ? 1.f : -1.f;
+        const float transit=1.04f+.32f*slot;
+        const float landing=along+direction*(15.f+slot*55.f);
+        const Vec2 end=vertical ? Vec2{across,landing} : Vec2{landing,across};
+        const float skim=direction*(.82f+.4f*slot)*speed;
+        const Vec2 tangent=vertical ? Vec2{0,skim} : Vec2{skim,0};
+        const Vec2 launch{2.f*(end.x-source.x)/transit-tangent.x,2.f*(end.y-source.y)/transit-tangent.y};
+        return {.origin=field(source),.velocity=field(launch),
+                .acceleration=field({(tangent.x-launch.x)/transit,(tangent.y-launch.y)/transit}),
+                .curveTime=transit,.kind=BulletKind::Needle,.hold=relayDelay(beat)};
+    }
     BarragePath relayRay(int beat,int station,int index,int count,float speed) const {
         const auto source=port(relayPort(beat,station)),target=relayTarget(beat);
+        if(skimsRim(station)) return rimReflection(beat,source,index,count,speed);
         const float x=target.x-source.x,y=target.y-source.y;
         const float distance=std::hypot(x,y),slot=2.f*index/(count-1)-1.f;
         const float axis=std::atan2(y,x),spread=std::atan2(surveyor() ? 78.f : 108.f,std::max(58.f,distance));
