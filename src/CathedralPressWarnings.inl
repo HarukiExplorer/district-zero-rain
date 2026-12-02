@@ -100,11 +100,20 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
             const float progress=std::clamp(1.f-remaining/sweepTime,0.f,1.f);
             socket(port,i==0 ? Paper : Gold,progress);
             if(deployed<.99f) continue;
-            if(remaining<0.f) {
-                const float flash=std::max(0.f,1.f+remaining/.10f);
-                if(flash>0.f) shape(art::Halo,shot.origin.x,shot.origin.y,13.f,13.f,Gold,flash*.8f);
-                continue;
+            if(live) {
+                float lastFired=-1.f;
+                for(bool second:{false,true}) {
+                    for(int row=i;row<p.count(second);row+=teeth) {
+                        const float release=p.path(second,row).hold;
+                        if(release>age) break;
+                        lastFired=std::max(lastFired,release);
+                    }
+                }
+                if(lastFired>=0.f && age-lastFired<.065f)
+                    shape(art::Halo,shot.origin.x,shot.origin.y,12.f,12.f,Gold,
+                          .76f*(1.f-(age-lastFired)/.065f));
             }
+            if(remaining<0.f) continue;
             if(i==0 || i==outerLow || i==outerHigh || i==innerLow || i==innerHigh) {
                 // Trace only as far as the plane that the pilot saw at lock.
                 const auto landing=p.paper(p.penLanding(i));
