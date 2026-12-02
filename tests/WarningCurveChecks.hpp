@@ -8,6 +8,14 @@
 namespace neon::warning_curve_tests {
 
 inline void check() {
+    const BarragePath openPort{{12.f,19.f},{0.f,175.f}};
+    if(exposedSocket(openPort,480.f,640.f)!=openPort.origin)
+        throw std::runtime_error("An uncovered upper muzzle moved away from its real bore");
+    const BarragePath underGauge{{240.f,20.f},{58.f,200.f},{32.f,0.f},.4f,BulletKind::Orb,0.f,.18f};
+    const auto entry=exposedSocket(underGauge,480.f,640.f);
+    const auto expected=underGauge.pointAt(underGauge.hold+(44.f-20.f)/200.f);
+    if(entry.y<44.f || std::hypot(entry.x-expected.x,entry.y-expected.y)>.35f)
+        throw std::runtime_error("The boss gauge conceals the muzzle or separates it from the outgoing curve");
     using Segment=std::pair<Vec2,Vec2>;
     const auto verify=[](const auto& segments,const auto& point,float begin,float end,float scale) {
         if(segments.empty()) throw std::runtime_error("A curved warning disappeared");

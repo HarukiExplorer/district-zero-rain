@@ -102,6 +102,7 @@ struct EncounterCurtain {
     float lockX{-1.f};
     OuterFigure figure{OuterFigure::Columns};
     float height{640.f};
+    bool operator==(const EncounterCurtain&) const = default;
 
     int count() const { return rows * (beforeGap + columns - throughGap + int(lockX>=0.f)); }
     void refitWidth(float ratio) {

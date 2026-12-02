@@ -25,6 +25,10 @@ inline void checkGeometry() {
                 // leaves the charge plus the real flight of the leading tooth.
                 for(int i=0;i<rack.count();++i) {
                     const auto ray=rack.path(i);
+                    const int port=(i%rack.lanes())%rack.portsPerRow();
+                    const auto bore=rack.path(i/rack.lanes()*rack.lanes()+port);
+                    if(ray.origin!=bore.origin)
+                        throw std::runtime_error("A district battery released a round outside its drilled row");
                     const auto a=ray.pointAt(ray.curveTime), b=ray.pointAt(ray.curveTime+.2f);
                     if(ray.extinguishAtBend || std::hypot(b.x-a.x,b.y-a.y)<8.f)
                         throw std::runtime_error("A secondary battery round stopped at the end of its burn");
@@ -85,6 +89,7 @@ inline void check() {
         int launch=0,auxiliary=0;
         float first=-1.f,interval=0.f;
         for(int step=0;step<600 && launch<2;++step) {
+            const auto charging=boss.battery;
             game.update(dt,{});
             for(const auto& event:game.events) {
                 if(event.kind==EventKind::EnemyShot && event.impactTarget==boss.kind && event.bossPhase==1) {
@@ -95,6 +100,13 @@ inline void check() {
                     ++auxiliary;
                     if(launch!=1 || std::abs(game.elapsed-first-auxiliary*interval/3.f)>dt+.0003f)
                         throw std::runtime_error("The secondary mount missed its third of the district beat");
+                    const auto& recoil=boss.releasedBattery;
+                    if(!charging.sighted || !recoil.sighted || recoil.beat!=charging.beat ||
+                       recoil.target!=charging.target || std::abs(boss.batteryFiredAt-boss.age)>.0001f)
+                        throw std::runtime_error("A firing battery lost its charged sockets on the release tick");
+                    for(int i=0;i<recoil.count();++i)
+                        if(recoil.path(i).origin!=charging.path(i).origin)
+                            throw std::runtime_error("A battery muzzle moved between charge and recoil");
                 }
             }
         }

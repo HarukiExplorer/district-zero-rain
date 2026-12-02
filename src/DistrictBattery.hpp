@@ -33,6 +33,13 @@ struct DistrictBattery {
     int lanes() const { return (midboss ? 5 : 7)+2*rank+2*std::min(phase/2,3); }
     int rows() const { return 2+int(rank>=3); }
     int count() const { return lanes()*rows(); }
+    // Repeating lanes aim from the same drilled bore. The later rows sit
+    // further back on the mount and therefore have their own set of bores.
+    int portsPerRow() const {
+        if(guarded || sector==4 || (sector==1 && midboss)) return lanes();
+        return sector==2 ? 2 : sector==5 ? 5 : 3;
+    }
+    static constexpr float recoilTime=.19f;
     float passageTime() const { return .73f-.05f*rank+(sector==4 ? .09f : 0.f); }
 
     void charge(Vec2 pilot) {
