@@ -1351,17 +1351,20 @@ void Presentation::Impl::cockpitSurround(const FlightLayout& view,float screenW,
     if (opacity<=0.f) return;
     zoom=1; originX=originY=0;
     rect(0,0,screenW,screenH,Ink);
+    cover(Key,0,0,screenW,screenH,.54f,.48f,1.03f,view.sidePanels?.19f:.12f);
     if(view.sidePanels) {
-        cover(Key,0,0,screenW,screenH,.54f,.48f,1.03f,.19f);
         rect(0,0,view.field.x,screenH,Ink,.42f);
         rect(view.right.x,0,view.right.width,screenH,Ink,.72f);
-        const float strokeWidth=std::max(1.f,view.scale());
-        stroke(view.field.x-strokeWidth,view.field.y-strokeWidth,view.field.width+2*strokeWidth,
-               view.field.height+2*strokeWidth,Ice,.62f);
-        for(const float edge : {view.field.x-2*strokeWidth,view.field.x+view.field.width}) {
-            rect(edge,view.field.y-strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
-            rect(edge,view.field.y+view.field.height-27*strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
-        }
+    } else {
+        const auto& hud=view.topHud;
+        rect(hud.x,hud.y,hud.width,hud.height,Ink,.80f);
+    }
+    const float strokeWidth=std::max(1.f,view.scale());
+    stroke(view.field.x-strokeWidth,view.field.y-strokeWidth,view.field.width+2*strokeWidth,
+           view.field.height+2*strokeWidth,Ice,.62f);
+    for(const float edge : {view.field.x-2*strokeWidth,view.field.x+view.field.width}) {
+        rect(edge,view.field.y-strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
+        rect(edge,view.field.y+view.field.height-27*strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
     }
     if(!maskField) return;
     // During the shot the city extends behind the cockpit. Reveal the glass
@@ -3389,8 +3392,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float originalX=originX, originalY=originY, originalZoom=zoom;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
-    auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
-    view.fitField(g.fieldWidth);
+    const auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
     const bool returning=g.bossIntro.active();
     const bool filming=returning || (g.screen==Screen::Dialogue && !g.epilogue);
     camera.blend=0;

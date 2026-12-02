@@ -1,11 +1,63 @@
 #pragma once
 
 #include "FlightLayout.hpp"
+#include <array>
 #include <stdexcept>
+#include <utility>
 
 namespace neon::drawnResizeTests {
 
+inline void checkWindowSizes() {
+    static_assert(FieldWidth == 480.f && FieldHeight == 640.f);
+    Game reference(241);
+    reference.startPractice(1);
+    if(reference.fieldWidth!=FieldWidth || reference.player.pos.x!=FieldWidth*.5f)
+        throw std::runtime_error("The ship did not start in the centre of the standard playing field");
+    reference.bossPhase=2;
+    reference.player.invulnerable=20.f;
+    auto& boss=reference.enemies.emplace_back();
+    boss.kind=EnemyKind::Boss;
+    boss.pos=boss.origin={FieldWidth*.5f,98.f};
+    boss.maxHp=bossFor(1).phaseHp(2);
+    boss.hp=boss.maxHp/2; boss.volley=1; boss.techniqueActive=true; boss.shotTimer=.8f;
+    Game resized=reference;
+    const std::array sizes{std::pair{921,720},std::pair{922,720},std::pair{1024,768},
+                           std::pair{540,960},std::pair{3440,1440},std::pair{1280,720}};
+    const auto near=[](Vec2 a,Vec2 b){return std::abs(a.x-b.x)<.01f && std::abs(a.y-b.y)<.01f;};
+    bool sawWarning=false,sawBullet=false;
+    for(int frame=0;frame<270;++frame) {
+        const auto [w,h]=sizes[(frame/11)%sizes.size()];
+        const auto view=flightLayout(w,h);
+        // Also exercise callers which still derive their simulation width from the visible rectangle.
+        resized.setFieldWidth(view.worldWidth());
+        Input input;
+        input.moveX=frame%120<60 ? 1.f : -1.f;
+        input.focus=frame%90<45;
+        reference.update(1.f/60.f,input);
+        resized.update(1.f/60.f,input);
+        if(!near(reference.player.pos,resized.player.pos) || reference.bullets.size()!=resized.bullets.size())
+            throw std::runtime_error("Resizing changed ship movement or the volley released for identical input");
+        const auto& planned=reference.enemies.front().tell;
+        const auto& other=resized.enemies.front().tell;
+        if(planned.pattern!=other.pattern)
+            throw std::runtime_error("The window aspect changed when a warning appeared");
+        if(planned.pattern==AttackPattern::Signature) {
+            sawWarning=true;
+            if(planned.signature.routeVariant!=other.signature.routeVariant ||
+               !near(planned.signature.refugePoint(0),other.signature.refugePoint(0)))
+                throw std::runtime_error("A window resize moved the marked safe passage");
+        }
+        for(std::size_t i=0;i<reference.bullets.size();++i) {
+            sawBullet=true;
+            if(!near(reference.bullets[i].pos,resized.bullets[i].pos))
+                throw std::runtime_error("The window aspect changed a live projectile path");
+        }
+    }
+    if(!sawWarning || !sawBullet) throw std::runtime_error("No drawn warning and release were exercised");
+}
+
 inline void check() {
+    checkWindowSizes();
     constexpr float dt=1.f/60.f;
     for(bool cancel:{false,true}) {
         Game game(241);
@@ -70,15 +122,6 @@ inline void check() {
         }
         if(!firstWarning || !resized || releases!=2 || game.fieldWidth!=(cancel?240.f:795.f))
             throw std::runtime_error("The latest resize did not settle after the final pulse");
-    }
-    for(auto original:{flightLayout(320,900),flightLayout(1440,900)}) for(float logical:{240.f,795.f}) {
-        auto view=original;
-        view.fitField(logical);
-        if(std::abs(view.worldWidth()-logical)>.01f || view.field.width>original.field.width+.01f ||
-           view.field.height>original.field.height+.01f ||
-           std::abs(view.field.x+.5f*view.field.width-original.field.x-.5f*original.field.width)>.01f ||
-           std::abs(view.field.y+.5f*view.field.height-original.field.y-.5f*original.field.height)>.01f)
-            throw std::runtime_error("A window resize clipped or stretched the held playing field");
     }
 }
 } // namespace neon::drawnResizeTests

@@ -1,5 +1,4 @@
 #include "Game.hpp"
-#include "FlightLayout.hpp"
 #include "FlightRecord.hpp"
 #include "Menu.hpp"
 #include "Presentation.hpp"
@@ -160,9 +159,6 @@ private:
 
     void OnUpdate(EngineAPI&, float dt) override {
         const auto& input = *context_.inputSystem;
-        const auto layout = neon::flightLayout(context_.window->GetWidth(), context_.window->GetHeight());
-        const float fieldWidth = layout.worldWidth();
-        game_.setFieldWidth(fieldWidth);
         Tsukino::i32 mouseX{}, mouseY{};
         input.GetMousePosition(&mouseX, &mouseY);
         const bool techniqueSelect=game_.screen==Screen::TechniqueSelect;

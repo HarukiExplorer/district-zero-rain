@@ -35,6 +35,7 @@
 namespace {
 using namespace neon;
 constexpr float Tick = 1.0f / 60.0f;
+constexpr float WideTestField = FieldHeight * 16.0f / 9.0f;
 // Includes all five approaches, radio handoffs and the longer late guardian duels.
 constexpr int CampaignTickLimit = 1800 * 60;
 constexpr std::array<music::Track, FinalSector> RoadThemes{
@@ -1969,8 +1970,8 @@ void checkFullClear(float width) {
                 require(conversations[stage] == 1 && game.bossPhase == ++phases[stage],
                         "Boss phase order skipped or repeated a phase");
                 require(game.phaseBreak > 1.0f && game.bullets.empty(), "Boss phase transition did not clear the field");
-                if (game.bossPhase == 1 && width == FieldWidth) checkBossWait(game);
-                if (width == FieldWidth) checkBossTell(game);
+                if (game.bossPhase == 1 && width == WideTestField) checkBossWait(game);
+                if (width == WideTestField) checkBossTell(game);
             }
             if (event.kind == EventKind::BossDown) {
                 ++defeats[stage];
@@ -2020,7 +2021,7 @@ void checkFullClear(float width) {
     require(sentinel[2].peak > roads[0].peak && sentinel.back().peak > sentinel[2].peak &&
             sentinel.back().median > sentinel.front().median,
             "The late normal barrages no longer escalate beyond the opening volleys");
-    if (width == FieldWidth)
+    if (width == WideTestField)
         require(bosses.back().median >= 65 && bosses.back().peak >= 155, "Final combat lost its sustained overlapping volleys");
     std::cout << "Cleared in " << game.elapsed << " s with " << game.player.lives
               << " lives, " << game.player.grazes << " grazes and " << game.player.score << " points.\n";
@@ -2187,10 +2188,10 @@ int main() {
         neon::late_barrage_tests::checkRepeatedWarnings();
         neon::midboss_tests::check();
         checkStoryBranches();
-        checkSignalRoute(FieldWidth, {});
-        checkSignalRoute(480.0f, {true, false});
-        checkSignalRoute(480.0f, {false, true});
-        checkSignalRoute(FieldWidth, {true, true});
+        checkSignalRoute(WideTestField, {});
+        checkSignalRoute(FieldWidth, {true, false});
+        checkSignalRoute(FieldWidth, {false, true});
+        checkSignalRoute(WideTestField, {true, true});
         checkDialogueReveal();
         checkRadioCameraEntry();
         checkEarlyRadioReturn();
@@ -2200,8 +2201,8 @@ int main() {
         neon::difficulty_combat_tests::check();
         neon::flight_record_tests::check();
         checkPilotSelection();
+        checkFullClear(WideTestField);
         checkFullClear(FieldWidth);
-        checkFullClear(480.0f);
     } catch (const std::exception& error) {
         std::cerr << "Gameplay test failed: " << error.what() << '\n';
         return 1;

@@ -48,9 +48,10 @@ inline void check() {
     if (std::abs(oldSpoke.turnRate-2.52f)>.001f || newSpoke.turnRate<=oldSpoke.turnRate)
         throw std::runtime_error("An older recorded whirlpool lost its original tangent speed");
     struct Field { float width; Difficulty rank; };
+    constexpr float wideField = FieldHeight * 16.f / 9.f;
     for (const auto [width,rank] : {Field{320.f,Difficulty::Hard},Field{360.f,Difficulty::Hard},
-                                   Field{480.f,Difficulty::Normal},Field{FieldWidth,Difficulty::Normal},
-                                   Field{FieldWidth,Difficulty::Ultimate}}) {
+                                   Field{FieldWidth,Difficulty::Normal},Field{wideField,Difficulty::Normal},
+                                   Field{wideField,Difficulty::Ultimate}}) {
         for (int sector=1; sector<=FinalSector; ++sector) {
             const auto& guardian = bossFor(sector);
             double previousRate = 0;
