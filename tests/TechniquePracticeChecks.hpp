@@ -135,7 +135,7 @@ inline void check() {
             "A saved margin drill acquired the new sequence on loading");
     auto revised=margins.journal.front();
     revised.revisedSteps=true;
-    require(recordTechnique(margins.journal,revised)==1 && margins.journal[0].part()!=revised.part(),
+    require(recordTechnique(margins.journal,revised)==1 && margins.journal[0].archivedSteps() && !revised.archivedSteps(),
             "The new margin drill replaced or resembled its archived entry in the journal");
     std::stringstream savedMargins; margins.write(savedMargins);
     require(FlightRecord::read(savedMargins)==margins,"The original and revised sequences did not survive saving together");
@@ -183,9 +183,9 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    const auto heading=damaged.find("techniques-v4 9");
+    const auto heading=damaged.find("techniques-v5 9");
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,15,"techniques-v4 12");
+    damaged.replace(heading,15,"techniques-v5 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

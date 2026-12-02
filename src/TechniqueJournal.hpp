@@ -27,7 +27,7 @@ struct TechniqueTake {
 
     bool hasStepVariants() const {
         using enum BossSignature;
-        return kind==RouteSwitch || kind==RavenSlip || kind==Doppler ||
+        return kind==RouteSwitch || kind==RavenSlip || kind==Doppler || kind==PhaseKey ||
                kind==Breakwater || kind==Palimpsest || kind==Coda;
     }
 
@@ -57,9 +57,8 @@ struct TechniqueTake {
     std::string_view name() const {
         return legacy ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
     }
-    std::string_view part() const {
-        return legacy || (hasStepVariants() && !revisedSteps) ? "旧記録" : techniquePart(kind,phase,beats,score().reprise);
-    }
+    std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
+    bool archivedSteps() const { return hasStepVariants() && !revisedSteps; }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
         return id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&
