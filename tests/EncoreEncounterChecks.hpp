@@ -6,6 +6,28 @@
 
 namespace neon::encoreEncounterTests {
 
+inline void checkResizedWarning(const TechniqueTake& take) {
+    Game game;
+    game.setFieldWidth(480.f);
+    auto& tell=game.enemies.emplace_back().tell;
+    tell.pattern=AttackPattern::Signature;
+    tell.signature=take.plan(game.fieldWidth,FieldHeight);
+    tell.signature.difficulty=Difficulty::Hard;
+    tell.curtain=tell.signature.fieldCurtain(take.sector,0);
+    for(float width:{795.f,240.f}) {
+        game.setFieldWidth(width);
+        const auto released=tell.signature.fieldCurtain(take.sector,0);
+        if(tell.curtain.count()!=released.count() || tell.curtain.safeLeft!=released.safeLeft ||
+           tell.curtain.safeRight!=released.safeRight)
+            throw std::runtime_error("Resizing a signature warning changed its firing grid without updating the guide");
+        for(int i=0;i<released.count();++i) {
+            const auto shown=tell.curtain.path(i).pointAt(.5f), fired=released.path(i).pointAt(.5f);
+            if(std::hypot(shown.x-fired.x,shown.y-fired.y)>.01f)
+                throw std::runtime_error("A resized curtain fires outside its warning");
+        }
+    }
+}
+
 inline void check() {
     constexpr float tick=1.f/60.f;
     constexpr std::array bars{2,2,2,3,4};
@@ -45,6 +67,7 @@ inline void check() {
            game.journal[1].beats!=releases || game.journal[1].midboss() ||
            game.journal[1].name()!=techniqueName(reply,releases))
             throw std::runtime_error("A new boss movement failed to return to its opener or enter practice");
+        checkResizedWarning(game.journal[1]);
 
         // Before these replies existed the odd-numbered salvo also played the opener.
         FlightRecord record;
