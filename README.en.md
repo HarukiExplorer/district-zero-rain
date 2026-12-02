@@ -82,6 +82,8 @@ During a sequence, the lights under the enemy hull advance with each volley. Whe
 
 In the campaign, other gun ports take aim while you dodge the main gun. Move off the locked line and look for the next lit port. During a technique, watch for two banks of shots turning toward the gap you just used. Move through the next opening before those shots cross.
 
+When an edge lights up during a technique, a row of shots is about to sweep inward from that side. Watch which row moves first and turn into the passage it leaves open.
+
 Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
 
 On these bars, the guardian has a second move ready after the opening technique. Each of the five moves below can unfold three ways. In training, pick the technique and read the new warning on each attempt, just as you would in the campaign.

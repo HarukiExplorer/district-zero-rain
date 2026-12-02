@@ -18,6 +18,29 @@ inline void require(bool ok, const char* message) {
 inline bool near(Vec2 a, Vec2 b, float tolerance=.012f) {
     return std::hypot(a.x-b.x,a.y-b.y) < tolerance;
 }
+inline EnemyBullet releasedRound(const Game& g,const BarragePath& path) {
+    const auto it=std::find_if(g.bullets.begin(),g.bullets.end(),[&](const auto& b) {
+        return !b.fieldRound && !b.crossfireRound && b.kind==path.kind &&
+               near(b.pos,path.pointAt(tick)) && near(b.velocity,path.velocityAt(tick),.03f);
+    });
+    require(it!=g.bullets.end(),"A lit barrel did not release its announced round");
+    return *it;
+}
+// Edge guns can release on the same tick as a primary beat. Check every
+// edge shot against its displayed muzzle, then inspect the primary score.
+inline void checkEdgeShots(Game& g,const SignatureAperture& prior) {
+    std::size_t index=0;
+    if(prior.active() && !prior.fired && prior.age+tick>=prior.windup) {
+        for(int edge=0;edge<4;++edge) for(int port=0;port<prior.edgeCount(edge);++port) {
+            const auto path=prior.path(edge,port);
+            require(index<g.bullets.size() && g.bullets[index].fieldRound &&
+                    g.bullets[index].extinguishAtBend && near(g.bullets[index].pos,path.pointAt(tick),.025f),
+                    "An outer gun missed its displayed stroke");
+            ++index;
+        }
+        g.bullets.erase(g.bullets.begin(),g.bullets.begin()+index);
+    }
+}
 inline Game encounter(int sector, int phase, Difficulty difficulty, float width, Vec2 player) {
     Game g;
     g.setFieldWidth(width);
@@ -102,7 +125,9 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
         move.moveX=frame<70 ? 1.f : -.25f;
         const bool tracking=!beat && plan.trackingRailAim() && g.enemies.front().tell.progress<SignaturePlan::RailAimLock;
         g.bullets.clear();  // Compare only the newly emitted beat with its original, frozen score.
+        const auto edgeGuns=g.enemies.front().aperture;
         g.update(tick,move);
+        checkEdgeShots(g,edgeGuns);
         if(tracking) plan.focus=g.player.pos;
         for (const auto& event:g.events) {
             if (event.kind==EventKind::SignatureWarning) {
@@ -174,7 +199,9 @@ inline void checkLateRepertoire() {
         int beats=0;
         for (int frame=0;frame<250 && beats<plan.beats;++frame) {
             g.bullets.clear();
+            const auto edgeGuns=g.enemies.front().aperture;
             g.update(tick,{});
+            checkEdgeShots(g,edgeGuns);
             for (const auto& event:g.events) {
                 if (event.kind!=EventKind::EnemyShot || event.enemyAttack!=EnemyAttack::Signature) continue;
                 require(event.signature==plan.kind && event.beat==beats &&
@@ -207,7 +234,7 @@ inline void checkLateRepertoire() {
     const auto vortex=lock(flight);
     reachFirstBeat(flight);
     const auto path=vortex.path(0,3);
-    const auto shot=flight.bullets.at(3);
+    const auto shot=releasedRound(flight,path);
     flight.enemies.clear(); flight.bullets.assign(1,shot);
     for (int frame=2;frame<=74;++frame) {
         if (frame==21) flight.setFieldWidth(960.f);
@@ -368,7 +395,7 @@ inline void check() {
                     path.acceleration.x==0.f && path.acceleration.y==0.f,
                     "The folded Raven wing missed its locked flight line");
         }
-        const auto feather=flight.bullets.at(ray);
+        const auto feather=releasedRound(flight,path);
         flight.enemies.clear(); flight.bullets.assign(1,feather);
         for(int frame=2;frame<=55 && path.pointAt(frame*tick).y<FieldHeight;++frame) {
             flight.update(tick,{});

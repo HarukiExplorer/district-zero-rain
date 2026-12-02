@@ -6,6 +6,7 @@
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "SignatureCounter.hpp"
+#include "SignatureAperture.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 #include "TechniqueJournal.hpp"
@@ -284,6 +285,7 @@ struct Enemy {
     CurtainContact releasedCurtain{};
     DistrictBattery battery{};
     SignatureCounter counter{};
+    SignatureAperture aperture{};
     SignaturePlan partingScore{};
     float partingWait{};
     int partingStep{}, partingRetries{};

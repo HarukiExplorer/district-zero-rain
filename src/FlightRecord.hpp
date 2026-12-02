@@ -4,12 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <istream>
 #include <iomanip>
 #include <limits>
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <string_view>
 
 namespace neon {
 
@@ -84,9 +86,12 @@ struct FlightRecord {
         int count=0;
         // Development v6 rows appended a drawn route. Import the underlying
         // technique and let recordTechnique fold duplicates into one exercise.
-        if(!(file>>format>>count) || format.size()!=13 || !format.starts_with("techniques-v") ||
-           format.back()<'1' || format.back()>'9' || count<0 || count>2048) return result;
-        const int version=format.back()-'0';
+        constexpr std::string_view prefix="techniques-v";
+        if(!(file>>format>>count) || !format.starts_with(prefix) || count<0 || count>2048) return result;
+        int version{};
+        const char* end=format.data()+format.size();
+        const auto parsed=std::from_chars(format.data()+prefix.size(),end,version);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=end || version<1 || version>10) return result;
         std::string line;
         std::getline(file,line);
         for(int i=0;i<count && std::getline(file,line);++i) {
@@ -96,7 +101,7 @@ struct FlightRecord {
             if(!(row>>kind>>rank>>pilot>>t.sector>>t.phase>>t.beats>>t.side>>t.volley>>t.power
                     >>t.focusX>>t.focusY>>t.playerX>>t.playerY>>t.bossY>>t.drift>>t.warning)) continue;
             t.legacy=true;
-            t.fullField=t.crossfireEnabled=t.revisedSteps=t.distinctFigures=t.authoredActions=t.mobileCounter=false;
+            t.fullField=t.crossfireEnabled=t.revisedSteps=t.distinctFigures=t.authoredActions=t.mobileCounter=t.fieldControl=false;
             if(version>=2 && !(row>>t.legacy)) continue;
             if(version>=3 && !(row>>t.fullField)) continue;
             if(version>=4 && !(row>>t.crossfireEnabled)) continue;
@@ -104,6 +109,7 @@ struct FlightRecord {
             if(version>=7 && !(row>>t.distinctFigures)) continue;
             if(version>=8 && !(row>>t.authoredActions)) continue;
             if(version>=9 && !(row>>t.mobileCounter)) continue;
+            if(version>=10 && !(row>>t.fieldControl)) continue;
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
             t.pilot=static_cast<Pilot>(pilot);
@@ -120,13 +126,13 @@ struct FlightRecord {
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
-        file << "techniques-v9 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
+        file << "techniques-v10 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
         for(const auto& t:journal)
             file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
                 <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
                 <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<' '<<int(t.revisedSteps)<<' '<<int(t.distinctFigures)<<' '
-                <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<'\n';
+                <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<'\n';
         file<<"extra-best-v1 "<<extraBest<<'\n';
     }
 };

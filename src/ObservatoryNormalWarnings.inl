@@ -129,8 +129,13 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
             if(flash) shape(art::Halo,p.x,p.y,24.f*cue,24.f*cue,Paper,relayLight*cue);
             else for(int i:{0,rays/2,rays-1}) {
                 const auto ray=opt.relayRay(beat,socket,i,rays,tell.speed);
-                guideSweep(ray,{delay+.01f,delay+.32f},4,opt.width,cue,i==rays/2 ? Ice : tint,
-                           (i==rays/2 ? .78f : .49f)*relayLight,Paper);
+                if(opt.skimsRim(socket)) {
+                    // Show the actual bend and the direction of travel along
+                    // the exposed edge, including to a pilot already there.
+                    if(i!=rays/2) guideSweep(ray,{delay+.02f,delay+ray.curveTime+.38f},12,opt.width,cue,
+                                             tint,.60f*relayLight,Paper);
+                } else guideSweep(ray,{delay+.01f,delay+.32f},4,opt.width,cue,i==rays/2 ? Ice : tint,
+                                  (i==rays/2 ? .78f : .49f)*relayLight,Paper);
             }
         }
     }

@@ -51,6 +51,10 @@ Vec2 counterExit(const SignaturePlan& p,int sector,int pulse,Vec2 start,const En
 
 void Game::cueCounter(Enemy& e,const SignaturePlan& p,int beat,float seconds) {
     if(!p.mobileCounter || p.kind==BossSignature::None || fieldWidth<46.f) return;
+    // Ordered cards get the screen to themselves. The guns join the recall
+    // once the last required direction has already been shown.
+    if(!e.aperture.active() && beat>=std::max(0,p.orderedPreviewCount()-1))
+        e.aperture.arm(p,sector,beat,std::max(.64f,seconds));
     const bool entrance=beat==0;
     const auto from=entrance ? player.pos : p.refugePoint(beat-1);
     Vec2 exit=p.refugePoint(beat);
@@ -93,6 +97,21 @@ void Game::cueCounter(Enemy& e,const SignaturePlan& p,int beat,float seconds) {
 }
 
 void Game::updateCounter(Enemy& e,float dt) {
+    auto& field=e.aperture;
+    if(field.active()) {
+        field.age+=dt;
+        if(!field.fired && field.age>=field.windup) {
+            field.fired=true;
+            if(drillIndex<0 && e.tell.signature.kind==field.kind) recordFiringTake(field.kind);
+            for(int edge=0;edge<4;++edge) for(int port=0;port<field.edgeCount(edge);++port) {
+                auto b=movingRound(field.path(edge,port),SignatureAperture::bulletRadius);
+                b.guardianRound=true; b.fieldRound=true; b.signature=field.kind; b.concealUntilRelease=true;
+                b.trainingVolley=drillIndex>=0 ? -1 : firingTake_;
+                bullets.push_back(b);
+            }
+        }
+        if(field.age>=field.windup+field.duration()) field={};
+    }
     if(e.counter.active()) {
         auto& s=e.counter;
         s.age+=dt;
@@ -116,6 +135,7 @@ void Game::updateCounter(Enemy& e,float dt) {
     if(e.partingWait>0.f || e.counter.active()) return;
     const auto& p=e.partingScore;
     if(e.partingStep>=(p.beats<=2 || sector==ExtraSector ? 2 : 1)) {
+        if(e.aperture.active()) return;
         e.partingScore={};
         e.shotTimer=std::max(e.shotTimer,warningTime(difficulty,e.kind,sector,phaseOf(e.kind),e.volley,true));
         return;
@@ -124,8 +144,13 @@ void Game::updateCounter(Enemy& e,float dt) {
     // it pass and shorten the handoff to stay within that narrow corridor.
     const float distance=(42.f+3.5f*int(difficulty)+(sector==ExtraSector ? 8.f : 0.f))*
                          (e.partingRetries>=3 ? .63f : 1.f);
-    const auto exit=counterExit(p,sector,p.beats+e.partingStep,player.pos,e,bullets,bossDriftPhase_,distance);
-    if(SignatureCounter::distance(player.pos,exit)<16.f) {
+    const float lead=.76f+.035f*(4-int(difficulty));
+    SignatureAperture closing;
+    closing.arm(p,sector,p.beats-1,lead);
+    const bool withinCourse=!closing.active() || closing.contains(player.pos,12.f) || e.aperture.contains(player.pos,12.f);
+    const Vec2 lock=withinCourse ? player.pos : p.refugePoint(p.beats-1);
+    const auto exit=counterExit(p,sector,p.beats+e.partingStep,lock,e,bullets,bossDriftPhase_,distance);
+    if(SignatureCounter::distance(lock,exit)<16.f) {
         if(++e.partingRetries>=6) {
             ++e.partingStep;
             e.partingRetries=0;
@@ -134,6 +159,10 @@ void Game::updateCounter(Enemy& e,float dt) {
         return;
     }
     e.partingRetries=0;
-    e.counter.arm(p,sector,p.beats+e.partingStep,player.pos,exit,.76f+.035f*(4-int(difficulty)));
+    e.counter.arm(p,sector,p.beats+e.partingStep,lock,exit,lead);
+    if(e.counter.active() && (!e.aperture.active() || e.aperture.fired)) {
+        if(closing.active()) closing.protectHandoff(lock,exit);
+        e.aperture=closing;
+    }
     ++e.partingStep;
 }

@@ -69,6 +69,35 @@ inline Vec2 followWarnings(const Game& game,const Enemy& e,Vec2 previous) {
     return score.refugePoint(score.markedOpeningBeat(e.nextBeat,score.beatProgress(e.nextBeat,e.sequenceAge)));
 }
 
+inline Game startHalfBar(int sector,bool mid,int bar,int volley,Vec2 start) {
+    constexpr float dt=1.f/60.f;
+    Game game(241);
+    game.screen=Screen::Playing;
+    game.extra=sector==ExtraSector;
+    game.sector=sector;
+    game.difficulty=Difficulty::Ultimate;
+    if(mid) {
+        game.sectorTime=game.interceptionTime()-.5f*dt;
+        game.update(dt,{});
+        if(!game.midbossActive()) throw std::runtime_error("Missing real midboss encounter");
+        game.screen=Screen::Playing; game.bossIntro={}; game.enemies.clear();
+    }
+    game.bossPhase=mid?0:bar;
+    game.midbossPhase=mid?bar:0;
+    game.player.pos=start;
+    game.player.invulnerable=0.f;
+    auto& enemy=game.enemies.emplace_back();
+    enemy.kind=mid?EnemyKind::Midboss:EnemyKind::Boss;
+    enemy.radius=mid?28.f:41.f;
+    enemy.pos=enemy.origin={FieldWidth*.5f,98.f};
+    enemy.maxHp=(mid?midbossFor(sector):bossFor(sector)).phaseHp(bar);
+    enemy.hp=enemy.maxHp/2;
+    enemy.volley=volley;
+    enemy.techniqueActive=true;
+    enemy.shotTimer=1.4f;
+    return game;
+}
+
 // Same encounter and seed for both pilots. One moves to its first shelter
 // and parks; the other flies the advertised transfers through one whole cast.
 // Primary bullets, hulls, hitboxes and valve timing are all live.
@@ -77,20 +106,8 @@ inline void checkFlights() {
     for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) {
         const auto& boss=mid ? midbossFor(sector) : bossFor(sector);
         for(int bar=1;bar<=boss.phases;++bar) for(int volley=0;volley<=1;++volley) for(bool move:{false,true}) {
-            Game game(241); game.screen=Screen::Playing;
-            game.extra=sector==ExtraSector; game.sector=sector; game.difficulty=Difficulty::Ultimate;
-            if(mid) {
-                game.sectorTime=game.interceptionTime()-.5f*dt;
-                game.update(dt,{});
-                if(!game.midbossActive()) throw std::runtime_error("Missing real midboss encounter");
-                game.screen=Screen::Playing; game.bossIntro={}; game.enemies.clear();
-            }
-            game.bossPhase=mid?0:bar; game.midbossPhase=mid?bar:0;
-            game.player.pos={FieldWidth*.5f,545.f}; game.player.invulnerable=0.f;
-            auto& e=game.enemies.emplace_back();
-            e.kind=mid?EnemyKind::Midboss:EnemyKind::Boss; e.radius=mid?28.f:41.f;
-            e.pos=e.origin={FieldWidth*.5f,98.f}; e.maxHp=boss.phaseHp(bar);
-            e.hp=e.maxHp/2; e.volley=volley; e.techniqueActive=true; e.shotTimer=1.4f;
+            Game game=startHalfBar(sector,mid,bar,volley,{FieldWidth*.5f,545.f});
+            const auto& e=game.enemies.front();
             int warning=-1;
             Vec2 shelter=game.player.pos;
             bool hit=false,complete=false;
@@ -116,5 +133,64 @@ inline void checkFlights() {
         }
     }
 }
-inline void check() {checkGeometry(); checkFlights();}
+// These legal cruise inputs formerly cleared a cast without following it.
+// The observatory's two-star case first flies the real marked transfers for
+// three seconds, then tries to abandon its working area on a straight diagonal.
+inline void checkPerimeterEscape() {
+    struct Trial { int sector,bar,volley; bool mid; Vec2 start; int guidedFrames; };
+    constexpr Trial cases[]{
+        {1,1,0,false,{240,545},0}, {2,2,0,true,{240,545},0},
+        {3,2,1,false,{240,545},0}, {4,3,0,true,{240,545},0},
+        {5,1,0,false,{240,545},0}, {6,3,0,false,{136,396},0},
+        {6,2,0,false,{240,545},180}
+    };
+    constexpr std::array<Vec2,4> corners{{{15,181},{465,181},{465,614},{15,614}}};
+    constexpr float dt=1.f/60.f;
+    for(const auto& run:cases) {
+        Game game=startHalfBar(run.sector,run.mid,run.bar,run.volley,run.start);
+        const auto& enemy=game.enemies.front();
+        int warning=-1,corner=2,dx=1,dy=-1;
+        Vec2 target=run.start;
+        bool blindFlight=false,hit=false;
+        for(int frame=0;frame<900 && !hit;++frame) {
+            Input in;
+            const auto pos=game.player.pos;
+            if(warning>=0) {
+                const int age=frame-warning;
+                if(age<run.guidedFrames) {
+                    target=followWarnings(game,enemy,target);
+                    in.focus=true;
+                    if(age>=15) {
+                        in.moveX=(target.x-pos.x)/(PlayerFocusSpeed*dt);
+                        in.moveY=(target.y-pos.y)/(PlayerFocusSpeed*dt);
+                    }
+                } else if(run.guidedFrames) {
+                    blindFlight=true;
+                    if(pos.x<=16.f) dx=1;
+                    if(pos.x>=464.f) dx=-1;
+                    if(pos.y<=187.f) dy=1;
+                    if(pos.y>=608.f) dy=-1;
+                    in.moveX=.84f*dx; in.moveY=.5426f*dy;
+                } else {
+                    blindFlight=true;
+                    if(std::hypot(pos.x-corners[corner].x,pos.y-corners[corner].y)<.01f)
+                        corner=(corner+1)%4;
+                    in.moveX=(corners[corner].x-pos.x)/(PlayerCruiseSpeed*dt);
+                    in.moveY=(corners[corner].y-pos.y)/(PlayerCruiseSpeed*dt);
+                }
+            }
+            game.update(dt,in);
+            for(const auto& ev:game.events) {
+                if(ev.kind==EventKind::CriticalContact || ev.kind==EventKind::PlayerHit) hit=true;
+                if(ev.kind==EventKind::SignatureWarning) {
+                    if(warning>=0) throw std::runtime_error("Perimeter flight cleared a whole technique in district "+
+                        std::to_string(run.sector)+" bar "+std::to_string(run.bar));
+                    warning=frame;
+                }
+            }
+        }
+        if(!blindFlight || !hit) throw std::runtime_error("Escape regression missed the challenged movement");
+    }
+}
+inline void check() {checkGeometry(); checkFlights(); checkPerimeterEscape();}
 }
