@@ -2049,7 +2049,18 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
         const int tint=signatureInk(plan.kind);
         const float hand=plan.anchor(beat).x<x ? -1.f : 1.f;
         feed(34.f*hand,9.f,tint,charge);
-        if(plan.kind>=BossSignature::GateLatch) {
+        if(isObservatoryArt(plan.kind)) {
+            const auto target=plan.anchor(beat);
+            const float bearing=std::atan2(target.y-y,target.x-x);
+            const bool surveyor=e.kind==EnemyKind::Midboss;
+            const float radius=surveyor ? 18.f : 27.f;
+            const float sweep=(1.f-charge)*.8f*hand;
+            for(float side:{-1.f,1.f})
+                arc(x,y,radius,radius*.68f,bearing+sweep+side*.50f,.25f,1.5f,Gold,light);
+            if(!surveyor) rotor(radius*.63f,bearing-sweep,tint,3);
+            const float mark=radius*(1.f+.22f*discharge);
+            shape(art::Gem,x+std::cos(bearing)*mark,y+std::sin(bearing)*mark,4,7,Paper,.9f*light);
+        } else if(plan.kind>=BossSignature::GateLatch) {
             if(sector==1 || sector==2) {
                 feed(-34.f*hand,9.f,tint,charge);
                 const float jaw=8.f+6.f*(1.f-light);
@@ -2113,6 +2124,18 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
             feed(side*27.f,7.f,ink,charge);
         }
         break;
+    case ExtraSector: {
+        const bool surveyor=e.kind==EnemyKind::Midboss;
+        const float radius=surveyor?15.f:24.f;
+        const float turn=attack.angle+(1.f-light)*.85f;
+        for(int i=0;i<(surveyor?2:3);++i) {
+            const float arm=turn+i*(2.f*Pi/(surveyor?2.f:3.f));
+            const float dx=std::cos(arm),dy=std::sin(arm)*.72f;
+            line(x+dx*(radius-5.f),y+dy*(radius-5.f),x+dx*radius,y+dy*radius,1.6f,Gold,light);
+            shape(art::Halo,x+dx*radius,y+dy*radius,8.f,6.f,ink,.75f*light);
+        }
+        break;
+    }
     case FinalSector:
         if(attack.pattern==AttackPattern::Ring) {
             // Two independently indexed lobes follow the two outgoing helices.
