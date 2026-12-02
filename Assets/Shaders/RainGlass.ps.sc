@@ -58,9 +58,16 @@ vec3 yardSurface(vec2 ground,float sector,float t)
         float water=smoothstep(.014,.072,paint.g-paint.r);
         float wave=sin(uv.y*148.0+sin(uv.x*24.0)+t*1.6)*cos(uv.x*47.0-t*.8);
         surface+=vec3(.006,.032,.030)*water*wave*wetness;
-    } else {
+    } else if (sector<5.5) {
         float brass=smoothstep(.016,.095,paint.r-paint.b);
         surface+=vec3(.036,.019,.008)*brass*wetness;
+    } else {
+        // A grazing dawn reflection travels around the inlaid brass azimuth ring.
+        float brass=smoothstep(.014,.088,paint.r-paint.b);
+        vec2 radial=(uv-.5)*2.0;
+        vec2 direction=vec2(cos(t*.16),sin(t*.16));
+        float reflection=pow(max(dot(radial,direction)/max(.04,length(radial)),0.0),12.0);
+        surface+=vec3(.13,.066,.019)*brass*wetness*(.18+.82*reflection);
     }
     return surface;
 }

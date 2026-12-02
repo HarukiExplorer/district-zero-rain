@@ -5,12 +5,13 @@ struct WreckRig {
     std::array<float,4> seam;
     float portX,portY,spread,lift,spin;
 };
-constexpr std::array<WreckRig,FinalSector> wreckRigs{{
+constexpr std::array<WreckRig,ExtraSector> wreckRigs{{
     {{{.36f,.34f,.345f,.37f}},.30f,.03f,36.f, 32.f,.54f}, // barrier shutters
     {{{.30f,.325f,.285f,.25f}},.33f,.01f,86.f,-38.f,1.16f}, // swept wings
     {{{.39f,.335f,.335f,.38f}},.32f,-.04f,46.f,-20.f,1.40f}, // aerial dishes
     {{{.31f,.345f,.35f,.32f}},.27f,.07f,38.f,18.f,.63f}, // pump housings
-    {{{.375f,.348f,.375f,.415f}},.31f,-.065f,73.f,-26.f,.91f} // crown feathers
+    {{{.375f,.348f,.375f,.415f}},.31f,-.065f,73.f,-26.f,.91f}, // crown feathers
+    {{{.37f,.305f,.295f,.43f}},.255f,-.07f,82.f,-18.f,1.24f} // separated armillary mounts
 }};
 }
 
@@ -65,6 +66,13 @@ void Presentation::Impl::rupturePlume(int sector,Vec2 p,int side,float t) {
                 prev=tip;
             }
             shape(art::Needle,prev.x+side*7.f*t,prev.y+10.f*t,2.5f,7.f,Ice,ignite,-side*.57f);
+        }
+        break;
+    case ExtraSector: // Two brass arcs peel away from their broken gimbal.
+        for(int ring=0;ring<2;++ring) {
+            const float radius=8.f+ring*6.f+u*(39.f+9.f*ring);
+            arc(p.x+side*u*12.f,p.y-u*(10.f+6.f*ring),radius,radius*(.43f+.16f*ring),
+                side*.7f+side*(t*2.8f+ring*Pi),1.8f,2.1f,ring?Gold:Ice,ignite);
         }
         break;
     default: // The crown sheds splinters along the ribs of a stained-glass fan.
@@ -140,6 +148,14 @@ void Presentation::Impl::wreckBurst(int sector,Vec2 p,float t) {
         }
         break;
     }
+    case ExtraSector:
+        for(int ring=0;ring<3;++ring) {
+            const float radius=18.f+expansion*(88.f+ring*22.f);
+            const float start=t*(ring==1?-2.1f:1.6f)+ring*2.1f;
+            arc(p.x,p.y-15.f*expansion,radius,radius*(.29f+.12f*ring),start,1.85f,2.3f,ring==1?Ice:Gold,fade);
+        }
+        jet(p,-Pi*.5f,72.f+88.f*expansion,25.f,Paper,fade);
+        break;
     default: // The hot core fires up through the torn crown. The two banks
         // refract its light in rose and amber as the last halo breaks in flight.
         jet(p,-Pi*.5f,64.f+87.f*expansion,35.f,Paper,fade);

@@ -24,8 +24,8 @@ inline constexpr float YardPeriod = YardRows * YardRowSpacing;
 inline float yardTravelPhase(double totalDistance) {
     return static_cast<float>(std::fmod(totalDistance, static_cast<double>(YardPeriod)));
 }
-inline float yardCameraTravel(float sectorTime) {
-    const float t=std::clamp((sectorTime-MidbossTime+YardApproachSeconds)/YardApproachSeconds,0.f,1.f);
+inline float yardCameraTravel(float sectorTime,float interception=MidbossTime) {
+    const float t=std::clamp((sectorTime-interception+YardApproachSeconds)/YardApproachSeconds,0.f,1.f);
     return -940.f*(1.f-t)*(1.f-t)*(1.f+2.f*t);
 }
 
@@ -53,14 +53,15 @@ struct FlightCamera {
         // The same blend brings the lens, aim and boom back to the exact overhead pose.
         struct CameraPose { float yaw, tilt, boom, lateralAim; };
         struct DistrictShot { CameraPose entry, pursuit; };
-        static constexpr std::array<DistrictShot,FinalSector> shots{{
+        static constexpr std::array<DistrictShot,ExtraSector> shots{{
             {{ .19f,1.15f,495.f, 14.f},{ .055f,1.24f,450.f, 24.f}}, // pass a crossing signal
             {{-.19f,1.26f,470.f,-32.f},{-.080f,1.29f,422.f,-18.f}}, // track along the elevated rail
             {{-.16f,1.28f,448.f,-18.f},{ .085f,1.18f,505.f, 16.f}}, // climb past the relay dishes
             {{ .18f,1.12f,520.f, 26.f},{ .045f,1.23f,465.f,  8.f}}, // descend along the lock
-            {{ .04f,1.17f,510.f,  6.f},{  0.f,1.29f,430.f,  0.f}}  // push down the centre of the nave
+            {{ .04f,1.17f,510.f,  6.f},{  0.f,1.29f,430.f,  0.f}}, // push down the centre of the nave
+            {{-.17f,1.29f,475.f,-22.f},{ .10f,1.24f,460.f, 12.f}}  // cross the observatory's meridian
         }};
-        const auto& shot=shots[std::clamp(game.sector,1,FinalSector)-1];
+        const auto& shot=shots[std::clamp(game.sector,1,ExtraSector)-1];
         const float settle=std::min(2.f*progress,1.f);
         const float yaw=blend*std::lerp(shot.entry.yaw,shot.pursuit.yaw,settle);
         const float pitch=blend*std::lerp(shot.entry.tilt,shot.pursuit.tilt,settle);
@@ -295,6 +296,19 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                         box(2,px,roof+5,towerZ,radius*1.75f,1.7f,2.3f);
                         box(2,px,roof+5,towerZ,2.3f,1.8f,radius*1.75f);
                     }
+                } else if (sector==ExtraSector) {
+                    // The tracking cage rides directly on the roof's azimuth bearing.
+                    const float deck=tall*.55f;
+                    tier(1,curbHeight,1.f,deck,.78f);
+                    tier(3,deck,.85f,deck+4.f,.85f);
+                    const float r=std::min(towerW,towerD)*.30f;
+                    const float3 pivot(towerX,deck+4.f+r,towerZ);
+                    const float3 meridian(.55f,0.f,side*.835f);
+                    const float3 equator(0.f,.52f,.854f);
+                    rim(GateBrass,pivot,meridian,up,r,2.6f,16);
+                    rim(3,pivot,horizontal,equator,r*.83f,2.1f,14);
+                    beam(2,pivot-up*r,pivot+up*(r*.82f),2.f);
+                    box(GuideLamp,towerX,deck+2.f+r,towerZ,5,5,5);
                 } else {
                     // The raised drum carries a hollow bell chamber. Its
                     // lancets are openings through the thickness of the wall.
@@ -447,6 +461,27 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
                     const float3 arm=(horizontal*std::cos(a)+up*std::sin(a))*9.f;
                     beam(GateBrass,hub-arm,hub+arm,1.7f);
                 }
+            } else if (sector==ExtraSector) {
+                // A tilted interferometer mirror and its receiver share a fork mount.
+                const float plinth=18.f+float(seed%17);
+                foundation(x,z,38,44);
+                box(5,x,curbHeight,z,38,plinth-curbHeight,44);
+                const float3 pivot(x,plinth+22.f,z);
+                const float3 slope(0.f,.62f,side*.785f);
+                const float3 normal(0.f,.785f,-side*.62f);
+                for(int arm:{-1,1}) {
+                    beam(2,{x+arm*13.f,plinth,z},pivot+horizontal*(arm*15.f),3.8f);
+                }
+                rim(GateBrass,pivot,horizontal,slope,25.f,1.6f,14);
+                for(int rib=0;rib<12;++rib) {
+                    const float a=turn*rib/12, b=turn*(rib+1)/12;
+                    const float3 da=horizontal*std::cos(a)+slope*std::sin(a);
+                    const float3 db=horizontal*std::cos(b)+slope*std::sin(b);
+                    const float3 inner=pivot-normal*5.f;
+                    surface(Reflector,inner+da*4.f,pivot+da*24.f,pivot+db*24.f,inner+db*4.f,normal,14,23);
+                    if(rib%4==0) beam(2,pivot+da*23.f,pivot+normal*14.f,1.2f);
+                }
+                beam(GuideLamp,pivot+normal*12.f,pivot+normal*16.f,2.f);
             } else if (sector==5) {
                 const float rise=59.f+float(seed%32);
                 foundation(x,z,35,48);
