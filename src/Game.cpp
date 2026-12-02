@@ -2178,6 +2178,10 @@ void Game::fireVolley(Enemy& e) {
     }
     if(phase>0 && sector<=FinalSector && !e.techniqueActive) {
         auto& rack=e.battery;
+        // The cathedral's main press and shutters have their own score. Their
+        // next stroke can sound while a previously issued wing is still firing.
+        const bool independentPress=sector==FinalSector && e.kind==EnemyKind::Boss;
+        if(independentPress && rack.running()) return;
         rack.sector=sector; rack.phase=phase; rack.rank=int(difficulty);
         rack.midboss=e.kind==EnemyKind::Midboss; rack.width=fieldWidth;
         rack.volley=e.volley-1;
@@ -2190,7 +2194,8 @@ void Game::fireVolley(Enemy& e) {
         if(rack.beats) {
             const float flightLeft=std::max(0.f,DistrictBattery::MinSortieTime-std::max(0.f,rack.flightAge));
             rack.age=std::min(0.f,rack.period-rack.dockingLeft-flightLeft);
-            e.shotTimer=std::max(e.shotTimer,rack.beats*rack.period-rack.age+1.f/30.f);
+            if(!independentPress)
+                e.shotTimer=std::max(e.shotTimer,rack.beats*rack.period-rack.age+1.f/30.f);
         }
         if(attack.pattern==AttackPattern::Curtain)
             rack.gateUntil=rack.age+(player.pos.y+32.f)/(attack.speed*.84f)+.14f;
