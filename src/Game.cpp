@@ -2409,6 +2409,17 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         // Returning scans and fountain crests can briefly leave the glass.
         // Once the authored turn has ended, normal offscreen culling resumes.
         if (b.signature > BossSignature::Seal && b.curveTime > 0.f) return false;
+        if(b.pressRound) {
+            // A chain can swing back onto the plate. A line of type can also
+            // start just beyond the rim and enter on a later tick.
+            if(b.curveTime>0.f) return false;
+            const auto inbound=[](float pos,float speed,float limit) {
+                if(pos < -20.f) return speed>0.f;
+                if(pos > limit+20.f) return speed<0.f;
+                return true;
+            };
+            return !inbound(b.pos.x,b.velocity.x,fieldWidth) || !inbound(b.pos.y,b.velocity.y,FieldHeight);
+        }
         return outside(b.pos, 20.f, fieldWidth);
     });
 }

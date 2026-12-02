@@ -1419,6 +1419,7 @@ void checkBossTell(Game game) {
         }
         if (tell.pattern == AttackPattern::None) continue;
         if (warningTicks == 0) locked = tell;
+        if(tell.press.bar==7 && previous<CathedralPress::PenLock) locked.press=tell.press;
         ++warningTicks;
         require(tell.angle == locked.angle && tell.echo.angle == locked.echo.angle && tell.gateX == locked.gateX,
                 "Enemy retargeted while displaying its warning");
@@ -1427,7 +1428,8 @@ void checkBossTell(Game game) {
         previous = tell.progress;
     }
     require(warningTicks >= 23 && !game.bullets.empty(), "Boss fired without a readable warning or never fired");
-    const bool curtain = game.sector == 4 || (game.sector == FinalSector && phase >= 3);
+    const bool engraved=CathedralPress::uses(game.sector,phase);
+    const bool curtain = game.sector == 4 || (game.sector == FinalSector && phase >= 3 && !engraved);
     const bool ring = game.sector == 3 || (game.sector == FinalSector && phase == 2);
     const auto pattern = curtain ? AttackPattern::Curtain : ring ? AttackPattern::Ring : AttackPattern::Fan;
     require(locked.pattern == pattern && curtainCues == int(curtain),
@@ -1446,21 +1448,27 @@ void checkBossTell(Game game) {
         require(shot == game.bullets.size(), "Unexpected projectile inside the safe opening");
     } else {
         const bool layered = ((game.sector == 2 || game.sector == 3) && phase >= 2) || game.sector == FinalSector;
-        require((locked.echo.count > 0) == layered &&
-                int(game.bullets.size()) == locked.count + locked.echo.count, "Volley layers or shape disagreed with its warning");
-        int shot = 0;
+        require((locked.echo.count > 0) == layered && bool(locked.press.bar)==engraved,
+                "Volley layers or shape disagreed with its warning");
+        size_t shot = 0;
         for (bool echo : {false,true}) {
             const auto rays=echo ? locked.echo : locked.primary();
             for (int i = 0; i < rays.count; ++i) {
-                const auto& bullet = game.bullets[shot++];
                 const auto path=locked.rayPath(game.enemies.front().pos,echo,i);
                 const auto position=path.pointAt(Tick), velocity=path.velocityAt(Tick);
-                require(bullet.kind==rays.kind &&
+                // Type wholly beyond the paper and travelling away leaves immediately.
+                if(engraved && !path.extinguishAtBend &&
+                   ((position.x < -20 && velocity.x<=0) || (position.x>game.fieldWidth+20 && velocity.x>=0) ||
+                    (position.y < -20 && velocity.y<=0) || (position.y>FieldHeight+20 && velocity.y>=0))) continue;
+                require(shot<game.bullets.size(),"A telegraphed projectile was missing at launch");
+                const auto& bullet = game.bullets[shot++];
+                require(bullet.kind==path.kind &&
                         std::hypot(bullet.velocity.x-velocity.x,bullet.velocity.y-velocity.y)<.015f &&
                         std::hypot(bullet.pos.x-position.x,bullet.pos.y-position.y)<.015f,
                         "Projectile did not follow its telegraphed mount and first flight step");
             }
         }
+        require(shot==game.bullets.size(),"A guardian fired extra shots outside its published flight paths");
         if (phase == 1 && game.sector == FinalSector) {
             const auto origin = game.enemies.front().pos;
             const float currentAim = std::atan2(game.player.pos.y - origin.y, game.player.pos.x - origin.x);

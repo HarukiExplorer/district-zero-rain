@@ -293,11 +293,13 @@ inline void check() {
                     std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){ return b.crossfireRound && b.guardianRound; })==tell.crossfire.count(),
                     "Intersecting banks appeared at the wrong rank or failed to follow their warning");
             int index = 0;
-            for (const auto bank : {tell.primary(), tell.echo}) {
+            for (bool echo : {false,true}) {
+                const auto bank=echo ? tell.echo : tell.primary();
                 for (int i = 0; i < bank.count; ++i) {
                     const Vec2 v = game.bullets[index++].velocity;
-                    require(std::abs(v.x - std::cos(bank.angleAt(i))*bank.speed) < .01f &&
-                            std::abs(v.y - std::sin(bank.angleAt(i))*bank.speed) < .01f,
+                    const auto launch=tell.rayPath(game.enemies.front().pos,echo,i);
+                    const auto expected=launch.velocityAt(tick);
+                    require(std::abs(v.x - expected.x) < .01f && std::abs(v.y - expected.y) < .01f,
                             "A difficulty-adjusted spoke diverged from its warning");
                 }
             }
