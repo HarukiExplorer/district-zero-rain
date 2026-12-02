@@ -1,30 +1,21 @@
 // The powered terminals lift from the carrier. The intermediate scales
 // and mirror facets are the existing optical warning, not extra enemies.
-void Presentation::Impl::opticalDrones(const AttackTell& tell,Vec2 hull,float travelSeconds,float age) {
+void Presentation::Impl::opticalDrones(const AttackTell& tell,const Enemy& enemy,float age) {
+    const auto* set=enemy.instrumentSet(tell.instrumentId);
+    if(!set) return;
     const auto& optical=tell.optics;
-    const bool live=age>=0.f;
-    const float charge=live ? 1.f : tell.progress;
-    const float visibility=live ? 1.f-ease((age-optical.releaseTail()+.16f)/.16f) : 1.f;
+    const bool fired=age>=0.f;
+    const float visibility=fired ? 1.f-ease((age-optical.releaseTail()+.16f)/.16f) : 1.f;
     for(int slot=0;slot<(optical.twoSources() ? 2 : 1);++slot) {
-        const bool echo=slot!=0;
-        const float departure=travelSeconds-slot*.065f;
-        if(departure<0.f) continue;
-        const int count=echo ? tell.echo.count : tell.count;
-        const auto volley=optical.ray(echo,count/2,count,echo ? tell.echo.speed : tell.speed,echo ? tell.echo.kind : tell.kind);
-        const auto station=optical.field(optical.node(optical.emitter(echo),charge));
-        const float since=age-(echo ? optical.echoDelay() : 0.f);
-        const float flash=live && since>=0.f ? 1.f-ease(since/.17f) : 0.f;
-        const float travel=live ? 1.f : std::clamp(departure/.36f,0.f,1.f);
-        auto& launch=opticalLaunches[slot];
-        // A previously fired terminal can still be discharging while its
-        // replacement leaves. That old lamp does not own the new launch.
-        if(!live) launch.observe(hull,station,slot,travel);
-        deployedDrone(ExtraSector,optical.surveyor(),live ? hull : launch.hull,station,volley.velocity,slot,
-                      travel,charge,flash,visibility,32.f,live ? 0 : launch.side);
+        const auto* receiver=set->instrument(0,slot);
+        if(!receiver) continue;
+        const float since=age-(slot ? optical.echoDelay() : 0.f);
+        const float flash=fired && since>=0.f ? 1.f-ease(since/.17f) : 0.f;
+        weaponDrone(ExtraSector,optical.surveyor(),*receiver,fired ? 1.f : tell.progress,flash,visibility);
     }
 }
 
-void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float age) {
+void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float age,const InstrumentSet* devices) {
     using enum OpticalNormal::Figure;
     const auto& opt=tell.optics;
     const bool live=age>=0.f;
@@ -32,6 +23,11 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
     const float relayLight=live ? 1.f-ease((age-opt.releaseTail()+.18f)/.18f) : .63f+.33f*charge;
     const float opacity=live ? relayLight*(.64f+.36f*(1.f-ease((age-opt.echoDelay())/.18f))) : relayLight;
     const int count=opt.nodes();
+    const auto intact=[&](int node) {
+        const int slot=node==opt.emitter(false) ? 0 : opt.twoSources() && node==opt.emitter(true) ? 1 : -1;
+        const auto* carrier=devices ? devices->instrument(0,slot) : nullptr;
+        return !carrier || carrier->hp>0;
+    };
     const auto at=[&](int i){return opt.field(opt.node(i,charge));};
     std::array<float,6> lamps{};
     // A single bead carries the light to its receiver. A spent relay goes
@@ -118,6 +114,7 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
     }
     for(int i=0;i<count;++i) {
         const Vec2 p=at(i);
+        if(!intact(i)) continue;
         const float lit=lamps[i], edge=opacity*(.45f+.55f*lit);
         if(opt.surveyor()) {
             shape(art::Rim,p.x,p.y,14.f,14.f,tint,edge);
@@ -149,7 +146,9 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
         if(!preview && !flash) continue;
         const float cue=flash ? 1.f-(age-delay)/.13f : live ? std::clamp(1.f-(delay-age)/.32f,0.f,1.f) : ease(charge);
         for(int socket=0;socket<opt.relayPorts(beat);++socket) {
-            const auto p=opt.field(opt.port(opt.relayPort(beat,socket)));
+            const int port=opt.relayPort(beat,socket);
+            if(port%2==0 && !intact(port/2)) continue;
+            const auto p=opt.field(opt.port(port));
             const int rays=opt.raysPerPort(beat,tell.count);
             shape(art::Rim,p.x,p.y,18.f+8.f*cue,18.f+8.f*cue,flash ? Paper : tint,.84f*relayLight);
             if(flash) shape(art::Halo,p.x,p.y,24.f*cue,24.f*cue,Paper,relayLight*cue);
@@ -170,7 +169,7 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
     if(live) return;
     for(bool echo:{false,true}) {
         const auto bank=echo ? tell.echo : tell.primary();
-        if(!bank.count) continue;
+        if(!bank.count || !intact(opt.emitter(echo))) continue;
         const float reveal=opt.figure==Parallax && echo ? OpticalNormal::capture : .40f;
         const float reading=std::clamp((charge-reveal)/(1.f-reveal),0.f,1.f);
         if(reading==0.f) continue;
