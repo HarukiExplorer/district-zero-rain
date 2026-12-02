@@ -90,7 +90,10 @@ struct UltimateCrossfire {
         }
         // A fan is narrower upstream. Reserve room for the entire marked step
         // when the echo wants the pilot to walk toward a broadcaster.
-        const float margin=clearance+depth*.25f;
+        // These banks are composed on 480 units. A ship's hit radius and the
+        // three actual receiver pads keep their world size in narrow layouts.
+        const float receiverClearance=movement==BossSignature::RelayMute ? clearance/std::min(1.f,aspect) : clearance;
+        const float margin=receiverClearance+depth*.25f;
         const float pitch=(midboss?23.f:21.f)+(bank?3.f:0.f);
         const float offset=edge*(reach+margin+rank*pitch);
 
