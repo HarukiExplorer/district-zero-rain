@@ -10,6 +10,81 @@
 
 namespace neon::boss_pattern_tests {
 
+inline void checkFramedEngravings() {
+    constexpr float dt=1.f/60.f,tau=6.2831853f;
+    for(float width:{180.f,320.f,480.f,720.f}) for(bool mid:{false,true}) for(auto rank:allDifficulties) {
+        Game game;
+        game.startPractice(5);
+        game.setFieldWidth(width); game.difficulty=rank;
+        if(mid) {
+            game.sectorTime=game.interceptionTime()-.5f*dt;
+            game.update(dt,{});
+            game.midbossPhase=1; game.bossPhase=0;
+        } else {
+            game.sectorTime=SectorDuration+1.f; game.bossPhase=2;
+        }
+        game.screen=Screen::Playing; game.bossIntro={}; game.enemies.clear(); game.bullets.clear();
+        auto& boss=game.enemies.emplace_back();
+        boss.kind=mid ? EnemyKind::Midboss : EnemyKind::Boss;
+        boss.radius=mid ? 28.f : 41.f; boss.pos=boss.origin={width*.5f,98.f};
+        boss.hp=boss.maxHp=500; boss.shotTimer=.55f;
+        // Use positive volley indices too: the second engraving has turned.
+        boss.volley=mid ? 3 : 4;
+        game.player.pos={width*.5f,586.f}; game.player.invulnerable=20.f;
+        while(game.bossDischarge.attack.engravingWidth==0.f && game.elapsed<4.f) game.update(dt,{});
+        const auto shot=game.bossDischarge.attack;
+        if(!shot.releaseHull || shot.engravingWidth!=width)
+            throw std::runtime_error("A live fifth-district spiral failed to present its complete figure");
+        for(int frame=1;frame<51;++frame) game.update(dt,{});
+        const int faces=mid ? 3 : 5, n=shot.count+shot.echo.count;
+        if(int(game.bullets.size())<n) throw std::runtime_error("The engraving disappeared before opening");
+        Vec2 hub{};
+        for(int i=0;i<n;++i) {
+            const auto& live=game.bullets[i]; const auto p=live.pos;
+            const bool reply=i>=shot.count;
+            const auto ray=shot.rayPath(*shot.releaseHull,reply,reply?i-shot.count:i);
+            const auto promised=ray.pointAt(.85f),tail=ray.velocityAt(1.25f);
+            if(!live.guardianRound || live.fieldRound || live.crossfireRound || live.batteryRound ||
+               std::hypot(p.x-promised.x,p.y-promised.y)>.09f || ray.extinguishAtBend || tail.y<45.f ||
+               p.x<6.f || p.x>width-6.f || p.y<12.f || p.y>FieldHeight-90.f)
+                throw std::runtime_error("A live crest clipped the plate, stalled or missed the firing guide");
+            hub.x+=p.x/n; hub.y+=p.y/n;
+        }
+        if(hub.y-shot.releaseHull->y<145.f)
+            throw std::runtime_error("The crest opened behind the guardian");
+        const float pitch=tau/faces,cosine=std::cos(pitch),sine=std::sin(pitch);
+        std::vector<float> exits;
+        for(bool reply:{false,true}) {
+            const int count=reply?shot.echo.count:shot.count,offset=reply?shot.count:0;
+            if(!count) continue;
+            const int teeth=count/faces;
+            if(count%faces!=0 || teeth<3)
+                throw std::runtime_error("A live face is missing its tip or opposite flank");
+            for(int i=0;i<count;++i) {
+                const auto p=game.bullets[offset+i].pos,q=game.bullets[offset+(i+teeth)%count].pos;
+                const float x=p.x-hub.x,y=p.y-hub.y;
+                if(std::hypot(x*cosine-y*sine+hub.x-q.x,x*sine+y*cosine+hub.y-q.y)>.09f)
+                    throw std::runtime_error("A real firing pen missed a rotated copy of its face");
+                if(!reply && i%teeth==teeth/2) exits.push_back(std::atan2(y,x)+pitch*.5f);
+            }
+        }
+        // Each seam must actually admit the focused ship between both inks.
+        for(const float exit:exits) for(int i=0;i<n;++i) {
+            const Vec2 p=game.bullets[i].pos;
+            const float x=p.x-hub.x,y=p.y-hub.y,cs=std::cos(exit),sn=std::sin(exit);
+            if(x*cs+y*sn>0.f && std::abs(y*cs-x*sn)<=game.bullets[i].radius+3.f)
+                throw std::runtime_error("A framed engraving's passage is narrower than the ship");
+        }
+        auto tiny=shot;
+        tiny.refitWidth(1.f/width);
+        for(int i:{0,tiny.count/2,tiny.count-1}) {
+            const auto p=tiny.rayPath(*tiny.releaseHull,false,i).pointAt(.85f);
+            if(!std::isfinite(p.x) || !std::isfinite(p.y) || p.x<0.f || p.x>1.f)
+                throw std::runtime_error("An engraving refitted below its rim margin became invalid");
+        }
+    }
+}
+
 inline void checkGeometricVolleys() {
     const Vec2 hull{240.f,100.f};
     constexpr float tau=6.2831853f;
@@ -61,6 +136,7 @@ inline void checkGeometricVolleys() {
 inline void check() {
     checkRelayFunnels();
     checkGeometricVolleys();
+    checkFramedEngravings();
     constexpr float tick = 1.f / 60.f;
     const auto require = [](bool ok, const char* message) {
         if (!ok) throw std::runtime_error(message);

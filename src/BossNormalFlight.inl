@@ -16,16 +16,19 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
         constexpr float contact=.85f,thrust=158.f;
         const int faces=interceptionMount ? 3 : 5,perFace=bank.count/faces;
         const float outer=std::min(152.f,engravingWidth*.415f);
-        const Vec2 hub{std::clamp(hull.x,outer+7.f,engravingWidth-outer-7.f),
+        const float rimRoom=std::min(7.f,engravingWidth*.07f);
+        const Vec2 hub{std::clamp(hull.x,outer+rimRoom,engravingWidth-outer-rimRoom),
                        std::clamp(hull.y+192.f,outer+14.f,FieldHeight-outer-108.f)};
         const int face=ray/perFace,grain=ray%perFace;
         const float pitch=Tau/faces;
         const float phase=(interceptionMount ? .17f : .12f)*mountBeat;
         // Leave the same five (or three) narrow radial aisles in both inks.
         // Every petal or corner still has its tip, two flanks and neighbour.
-        const float gap=std::max(.29f,22.f/(outer*.42f));
+        const float gap=std::min(.55f*pitch,std::max(.29f,22.f/(outer*.42f)));
         const float centre=phase+pitch*face+(interceptionMount ? .5f*pitch : 0.f);
-        const float bearing=centre+(float(grain)/(perFace-1)-.5f)*(pitch-gap);
+        const int tip=perFace/2;
+        const float flank=float(grain-tip)/(grain<tip ? tip : perFace-1-tip);
+        const float bearing=centre+.5f*flank*(pitch-gap);
         const float dx=std::cos(bearing),dy=std::sin(bearing);
         Vec2 muzzle{};
         float radius{};

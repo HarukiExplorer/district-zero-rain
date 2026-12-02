@@ -1761,16 +1761,17 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             tell.interceptionMount=e.kind==EnemyKind::Midboss;
             if(sector==5 && fieldWidth>=180.f && pattern==AttackPattern::Ring &&
                (tell.interceptionMount ? n%3==0 : n%4==0)) {
-                // An odd number of samples per face gives every tip a real
-                // shot at every rank. The remaining beats keep their groups.
-                const int rank=int(difficulty);
+                // Spend the difficulty's existing round budget on complete
+                // repeating faces. The remaining beats keep their groups.
                 const int faces=tell.interceptionMount ? 3 : 5;
+                const int total=std::lround(float(tell.count+tell.echo.count)/faces);
+                const int front=std::max(3,int(std::lround(float(tell.count)/faces)));
                 tell.engravingWidth=fieldWidth;
-                tell.count=faces*(5+2*rank+(tell.interceptionMount ? 2*(spentBars/2) : 0));
+                tell.count=faces*front;
                 tell.spacing=Tau/tell.count;
                 tell.group={};
                 if(tell.echo.count) {
-                    tell.echo.count=faces*(3+2*rank);
+                    tell.echo.count=faces*std::max(3,total-front);
                     tell.echo.spacing=Tau/tell.echo.count;
                     tell.echo.group={};
                 }
