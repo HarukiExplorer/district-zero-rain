@@ -1485,6 +1485,16 @@ static void recallBatteryWing(Enemy& enemy) {
     rack.stationed=false;
 }
 
+static bool aimedWingFor(const AttackTell& tell,Difficulty rank) {
+    if(tell.pattern!=AttackPattern::Fan || tell.interceptionMount) return false;
+    if(tell.mountSector==2) return true; // Raven's aimed feather banks.
+    if(tell.mountSector!=1) return false;
+    // Keep the signal lamps on their fixed rail when a neighbouring stroke
+    // needs the crossing. A guarded shutter must not inherit a hunting wing.
+    return !shiftsFieldGate(rank,EnemyKind::Boss,1,tell.mountBeat+1) &&
+           !shiftsFieldGate(rank,EnemyKind::Boss,1,tell.mountBeat-1);
+}
+
 void Game::moveEnemies(float dt) {
     for (Enemy& e : enemies) {
         for(auto& returning:e.returningDrones) returning.age+=dt;
@@ -1578,8 +1588,10 @@ void Game::moveEnemies(float dt) {
         if(e.battery.deployed()) e.battery.flightAge+=dt;
         else if(e.battery.issued && e.battery.dockingLeft==0.f &&
                 (e.battery.running() || (e.tell.pattern!=AttackPattern::None &&
-                 DistrictBattery::responses(int(difficulty),e.volley)>0)))
-            e.battery.launch(e.pos);
+                 DistrictBattery::responses(int(difficulty),e.volley)>0))) {
+            if(!e.battery.running()) e.battery.aimedWing=aimedWingFor(e.tell,difficulty);
+            e.battery.launch(e.pos,player.pos);
+        }
         if(e.techniqueActive) updateCounter(e,dt);
         if(e.partingScore.kind!=BossSignature::None) continue;
         if(e.battery.running()) updateBattery(e,dt);
@@ -1647,7 +1659,8 @@ void Game::moveEnemies(float dt) {
                     auto& rack=e.battery;
                     rack.sector=sector; rack.phase=phase; rack.rank=int(difficulty);
                     rack.midboss=e.kind==EnemyKind::Midboss; rack.width=fieldWidth;
-                    rack.launch(e.pos);
+                    rack.aimedWing=aimedWingFor(next,difficulty);
+                    rack.launch(e.pos,player.pos);
                 }
                 if(next.pattern==AttackPattern::Signature && !next.signature.trackingRailAim())
                     cueCounter(e,e.tell.signature,0,duration);
@@ -2182,6 +2195,7 @@ void Game::fireVolley(Enemy& e) {
         // next stroke can sound while a previously issued wing is still firing.
         const bool independentPress=sector==FinalSector && e.kind==EnemyKind::Boss;
         if(independentPress && rack.running()) return;
+        rack.aimedWing=aimedWingFor(attack,difficulty);
         rack.sector=sector; rack.phase=phase; rack.rank=int(difficulty);
         rack.midboss=e.kind==EnemyKind::Midboss; rack.width=fieldWidth;
         rack.volley=e.volley-1;

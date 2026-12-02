@@ -82,7 +82,7 @@ inline void checkCarrierInterruption(int sector,int target,bool bomb) {
     boss.radius=41.f; boss.hp=boss.maxHp=400; boss.shotTimer=8.f;
     auto& rack=boss.battery;
     rack.sector=sector; rack.phase=1; rack.rank=4; rack.width=FieldWidth;
-    rack.period=1.f; rack.beats=2; rack.launch(boss.pos); rack.flightAge=1.f; rack.age=.99f;
+    rack.period=1.f; rack.beats=2; rack.launch(boss.pos,game.player.pos); rack.flightAge=1.f; rack.age=.99f;
     rack.charge(game.player.pos);
     game.update(dt,{});
     if(rack.beat!=1 || !rack.hasFiredFromFormation())
@@ -128,6 +128,88 @@ inline void checkCarrierInterruption(int sector,int target,bool bomb) {
         throw std::runtime_error("A destroyed gun returned or a fired rack remained in the arena");
     if(!boss.returningDrones.empty() && !boss.returningDrones.front().armoured)
         throw std::runtime_error("The returning survivor lost its defence");
+}
+inline void checkAimedPlacement() {
+    for(int sector:{1,2}) for(float width:{320.f,480.f,720.f}) {
+        DistrictBattery left{},mid{},right{};
+        for(auto* rack:{&left,&mid,&right}) {
+            rack->sector=sector; rack->rank=4; rack->phase=2; rack->width=width;
+            rack->aimedWing=true;
+        }
+        const Vec2 hull{width*.5f,98.f},sight{width*.5f,432.f};
+        left.launch(hull,{width*.08f,480.f}); mid.launch(hull,sight); right.launch(hull,{width*.92f,480.f});
+        const float sign=sector==1 ? 1.f : -1.f;
+        if(left.flank*sign>-.99f || mid.flank!=0.f || right.flank*sign<.99f)
+            throw std::runtime_error("The lamps or raven selected the wrong pursuit shoulder");
+        for(int slot:{0,1}) {
+            const float lead=(right.stagePoint(slot).x-left.stagePoint(slot).x)/left.aspect();
+            if(sign*lead<95.f || std::abs(left.stagePoint(slot).y-right.stagePoint(slot).y)<40.f)
+                throw std::runtime_error("The deployment read did not change the actual station layout");
+        }
+        for(auto* rack:{&left,&mid,&right}) {
+            const float frozen=rack->flank;
+            for(float targetX:{.02f,.5f,.98f}) {
+                rack->charge({width*targetX,432.f});
+                if(rack->flank!=frozen) throw std::runtime_error("The later firing lock swung the deployed formation");
+                const auto a=rack->headPath(0),b=rack->headPath(1);
+                if(a.origin.x<1.f || b.origin.x<1.f || std::max(a.origin.x,b.origin.x)>width-1.f ||
+                   std::abs(a.origin.x-b.origin.x)/rack->aspect()<36.f)
+                    throw std::runtime_error("Baiting from the edge collapsed or hid a pair of occupied muzzles");
+                const auto hit=rack->path(rack->lanes()/2).pointAt(rack->passageTime());
+                if(std::hypot(hit.x-width*targetX,hit.y-432.f)>.003f)
+                    throw std::runtime_error("The adaptive deployment lost the announced crossing");
+                const Vec2 start{width*targetX,432.f}, refuge=rack->fieldPoint(rack->escapeStep(),0.f);
+                const float distance=std::abs(refuge.x-start.x);
+                for(int i=0;i<rack->count();++i) {
+                    const auto ray=rack->path(i);
+                    for(int frame=0;frame<150;++frame) {
+                        const float time=frame/60.f;
+                        const auto live=ray.pointAt(time);
+                        const float x=std::lerp(start.x,refuge.x,std::min(1.f,(time+.02f)*PlayerFocusSpeed/distance));
+                        if(std::hypot(x-live.x,start.y-live.y)<7.2f)
+                            throw std::runtime_error("An aimed wing closed its advertised focus-speed exit");
+                    }
+                }
+            }
+            rack->charge(sight);
+        }
+        if(sign*(right.headPath(0).origin.x-left.headPath(0).origin.x)/left.aspect()<94.f)
+            throw std::runtime_error("The ship moved but the detached firing bore ignored its flank");
+        if(left.escapeStep()*right.escapeStep()>=0.f)
+            throw std::runtime_error("The pursued and intercepted approaches left the same escape route");
+        left.guard(width*.33f,width*.64f);right.guard(width*.33f,width*.64f);
+        for(int i=0;i<left.count();++i) if(left.path(i).origin!=right.path(i).origin)
+            throw std::runtime_error("A shutter guard inherited a player's pursuit bait");
+        right.launch(hull,{width*.08f,400.f});
+        if(right.flank!=left.flank) throw std::runtime_error("A later sortie ignored the pilot's new flank");
+    }
+    // Check the live dispatch, not just the bank math. Hold fire and park in
+    // the left gutter: every fixed flight must stay neutral on the same input.
+    for(int district=1;district<=5;++district) for(bool mid:{false,true}) {
+        Game game; game.startPractice(district);
+        if(mid) {
+            game.sectorTime=game.interceptionTime()-1.f/120.f;
+            game.update(1.f/60.f,{});
+        }
+        game.screen=Screen::Playing; game.bossIntro={}; game.enemies.clear();
+        game.difficulty=Difficulty::Ultimate;
+        if(!mid) game.sectorTime=SectorDuration+1.f;
+        game.bossPhase=mid ? 0 : 1; game.midbossPhase=mid ? 1 : 0;
+        game.player.invulnerable=60.f; game.player.pos={24.f,465.f};
+        auto& e=game.enemies.emplace_back();
+        e.kind=mid ? EnemyKind::Midboss : EnemyKind::Boss; e.pos=e.origin={240.f,98.f};
+        e.radius=mid ? 28.f : 41.f; e.hp=e.maxHp=600; e.shotTimer=.4f;
+        bool sampled=false;
+        for(int f=0;f<200 && !sampled;++f) {
+            game.update(1.f/60.f,{});
+            if(e.battery.deployed()) {
+                sampled=true;
+                if(bool(e.battery.flank)!=(!mid && (district==1 || district==2)))
+                    throw std::runtime_error("A fixed track or unattached pattern acquired a player's shoulder");
+            }
+        }
+        if(!sampled) throw std::runtime_error("The deployment scope test missed its first primary cue");
+    }
 }
 inline void checkRepeatSorties(int sector,int phase) {
     Game game;
@@ -187,6 +269,7 @@ inline void checkRepeatSorties(int sector,int phase) {
 }
 inline void check() {
     checkGeometry();
+    checkAimedPlacement();
     checkCarrierInterruption(1,0,false);
     checkCarrierInterruption(1,1,true);
     checkCarrierInterruption(3,0,false);
