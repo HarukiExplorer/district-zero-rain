@@ -1784,6 +1784,7 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
     if(e.kind==EnemyKind::Boss && CathedralPress::uses(sector,phase)) {
         AttackTell tell;
         tell.press={phase,n,int(difficulty),fieldWidth/FieldWidth};
+        tell.press.cruiseReach=(1.f-CathedralPress::PenLock)*duration*PlayerCruiseSpeed;
         tell.press.aim(player.pos);
         tell.pattern=AttackPattern::Fan; tell.kind=BulletKind::Diamond;
         // Leave the return swing or second pen stroke time to clear the page.

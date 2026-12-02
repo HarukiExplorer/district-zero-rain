@@ -7,16 +7,17 @@ struct CathedralPress {
     int bar{}, volley{}, rank{};
     float aspect{1.f};
     Vec2 lock{};
-    float cadence{2.f}, plateWidth{480.f};
+    float cadence{2.f}, plateWidth{480.f}, cruiseReach{240.f};
     static bool uses(int sector,int phase) { return sector==5 && (phase==3 || phase==5 || phase==7); }
     float hand() const { return volley%2 ? -1.f : 1.f; }
     void aim(Vec2 pos) { lock={pos.x/aspect,pos.y}; }
     Vec2 paper(Vec2 pos) const { return {pos.x*aspect,pos.y}; }
     Vec2 margin() const {
+        if(bar==7) return penGate(1.f);
         const float depth=lock.y<98.f || lock.y>=320.f ? -1.f : 1.f;
         float row=std::clamp(lock.y+depth*39.f,12.f,628.f);
         if(lock.y<51.f) row=lock.y<29.f ? 49.f : 12.f;
-        return {lock.x+(bar==7 ? (lock.x<240.f ? 44.f : -44.f) : 0.f),row};
+        return {lock.x,row};
     }
     float arm() const { return volley%2 ? 102.f : 74.f; }
     float arc() const { return volley%2 ? 1.08f : .72f; }
@@ -24,40 +25,50 @@ struct CathedralPress {
     static constexpr float Rest=.19f, PenLock=.43f;
     float vertical() const { return lock.y<320.f ? -1.f : 1.f; }
     float typeHead() const { return std::clamp(lock.x-hand()*145.f,6.f,474.f); }
-    float penHead() const { return std::clamp(lock.x-hand()*115.f,3.f,477.f); }
-    float penColumn(int glyph) const {
-        if(!glyph) return lock.x;
-        const float gap=margin().x;
-        // Keep every physical bore on the plate. At a margin, assign the remaining
-        // teeth to the longer side instead of stacking them against the rim.
-        const int left=std::max(0,1+int(std::floor((gap-4.f-19.f)/7.f)));
-        const int right=std::max(0,1+int(std::floor((476.f-gap-19.f)/7.f)));
-        const int pairs=std::min(left,right),index=glyph-1;
-        const float side=index<2*pairs ? (index%2 ? -1.f : 1.f) : (left<right ? 1.f : -1.f);
-        const int step=index<2*pairs ? index/2 : index-pairs;
-        return gap+side*(19.f+7.f*step);
+    // When a pilot can cross the roof lip before firing, the opposite wall
+    // provides a longer run. Either mount stays in place after the aim locks.
+    static constexpr float RoofLip=62.f;
+    bool penWall() const { return lock.y<RoofLip+cruiseReach+10.f; }
+    int penTeeth() const { return 15+4*rank; }
+    float penWaveLead(bool second) const { return second ? .50f-.025f*rank : 0.f; }
+    float penAcross() const { return penWall() ? lock.y : lock.x; }
+    float penExtent() const { return penWall() ? 640.f : 480.f; }
+    float penLip() const { return penWall() ? (lock.x>=240.f ? 10.f : 470.f) : RoofLip; }
+    Vec2 penPoint(float across,float depth) const {
+        return penWall() ? Vec2{depth,across} : Vec2{across,depth};
     }
-    int penReturnTeeth() const { return 10+4*rank; }
-    int penReturnCount() const { return penReturnTeeth()*(rank>=2 ? 2 : 1); }
-    float penReturnLead() const { return .18f-.025f*rank; }
-    Vec2 penReturnMuzzle(int index) const {
-        const int tooth=index%penReturnTeeth();
-        const int glyph=(tooth*25+(penReturnTeeth()-1)/2)/(penReturnTeeth()-1);
-        return {penColumn(glyph),lock.y-vertical()*104.f};
+    Vec2 penGate(float fraction) const {
+        const float across=penAcross(),extent=penExtent();
+        const float flank=across<extent*.5f ? 1.f : -1.f;
+        const float start=std::clamp(across+flank*25.f,penWall() ? 116.f : 70.f,extent-70.f);
+        return penPoint(std::lerp(start,across+flank*44.f,fraction),
+                        std::lerp(penLip(),penWall() ? lock.x : lock.y,fraction));
     }
-    BarragePath penReturnPath(int index) const {
-        const auto muzzle=penReturnMuzzle(index);
-        const int tooth=index%penReturnTeeth(),wave=index/penReturnTeeth();
-        const float offset=muzzle.x-margin().x;
-        // The central back bore keeps a straight witness through the recorded x.
-        // Outside the dry margin the upper face opens like a pair of nibs.
-        const float spread=std::clamp((std::abs(offset)-19.f)/85.f,0.f,1.f);
-        const float slope=tooth==0 ? 0.f : std::copysign(spread*(.225f+.044f*rank+.035f*wave),offset);
-        const float speed=450.f+42.f*rank-32.f*wave;
-        return {.origin=paper(muzzle),.velocity={aspect*speed*slope,-vertical()*speed},
-                .kind=wave ? BulletKind::Diamond : BulletKind::Needle,
-                .hold=penReturnLead()+.16f*wave,.turnAspect=aspect};
+    // Distribute the type on the available paper, keeping a real opening
+    // between its two hinged arms even when the pilot locks at the edge.
+    Vec2 penTooth(int tooth,bool landing) const {
+        const bool wall=penWall();
+        const float depth=landing ? (wall ? lock.x : lock.y) : penLip();
+        const float low=landing || !wall ? 4.f : RoofLip,high=penExtent()-4.f;
+        if(tooth==0) return penPoint(std::clamp(penAcross(),low,high),depth);
+        const auto gate=penGate(landing ? 1.f : 0.f),end=penGate(1.f);
+        const float centre=wall ? gate.y : gate.x,target=wall ? end.y : end.x;
+        const float halfGap=(landing ? 21.f : 25.f)-rank;
+        const float reach=(landing ? 94.f : 126.f)+6.f*rank;
+        const float reachAtTarget=94.f+6.f*rank,halfAtTarget=21.f-rank;
+        const float left=std::min(reachAtTarget,target-4.f)-halfAtTarget;
+        const float right=std::min(reachAtTarget,high-target)-halfAtTarget;
+        const int total=penTeeth()-1;
+        const int leftCount=std::clamp(int(std::round(total*left/(left+right))),1,total-1);
+        const bool onLeft=tooth<=leftCount;
+        const int number=onLeft ? leftCount : total-leftCount;
+        const int index=onLeft ? tooth-1 : tooth-leftCount-1;
+        const float span=std::min(reach,onLeft ? centre-low : high-centre);
+        const float spacing=std::lerp(halfGap,span,float(index)/std::max(1,number-1));
+        return penPoint(centre+(onLeft ? -spacing : spacing),depth);
     }
+    Vec2 penMuzzle(int tooth) const { return penTooth(tooth,false); }
+    Vec2 penLanding(int tooth) const { return penTooth(tooth,true); }
     static constexpr float SourceAfterglow=.14f;
     float sourceDuration() const {
         // The pendulum remains mounted through the return stroke. Type and
@@ -78,9 +89,7 @@ struct CathedralPress {
         const float extra=(std::clamp(plateWidth,320.f,1140.f)-480.f)*breadth[rank]/20.f;
         const float rate=bar==3 ? print[rank] : (bar==5 ? swing[rank] : pen[rank])+extra;
         const int total=int(std::round(rate*cadence));
-        // Turn a share of the delayed forward cartridges around in the same
-        // rack. The reverse face changes the geometry within this bar's budget.
-        if(bar==7) return second ? std::max(1,total-total/3-penReturnCount()) : total/3+penReturnCount();
+        if(bar==7) return second ? total-total/3 : total/3;
         return (total+1)/2;
     }
     BarragePath path(bool second,int i) const {
@@ -110,19 +119,15 @@ struct CathedralPress {
             ray.hold=(second ? swingTime()+Rest : 0.f)+.12f*trail/std::max(1,(count(second)-1)/links);
             ray.extinguishAtBend=true;
             ray.kind=t>.76f ? BulletKind::Orb : BulletKind::Diamond;
-        } else if(!second) {
-            const int nibCount=count(false)-penReturnCount();
-            if(i>=nibCount) return penReturnPath(i-nibCount);
-            const float x=penHead()-sign*((i%3)*8.f);
-            const float thickness=i==0 ? 0.f : ((i%12)/11.f-.5f)*17.f;
-            ray.origin={x,lock.y+(x-lock.x)*.17f*sign+thickness};
-            ray.hold=.04f*(i/12);
-            ray.velocity={350.f*sign,59.5f}; ray.kind=BulletKind::Needle;
         } else {
-            const int glyph=i%26;
-            const float x=penColumn(glyph);
-            ray.origin={x,lock.y-vertical()*(92.f+(i%3)*6.f)};
-            ray.velocity={0.f,vertical()*286.f}; ray.hold=.55f+.065f*(i/26); ray.kind=BulletKind::Diamond;
+            const int teeth=penTeeth(),tooth=i%teeth,row=i/teeth;
+            ray.origin=penMuzzle(tooth);
+            const auto target=penLanding(tooth);
+            const float run=std::abs((penWall() ? lock.x : lock.y)-penLip());
+            const float flight=std::max(.1f,run/(410.f+30.f*rank-(second ? 32.f : 0.f)));
+            ray.velocity={(target.x-ray.origin.x)/flight,(target.y-ray.origin.y)/flight};
+            ray.hold=penWaveLead(second)+.071f*row+.010f*tooth/(teeth-1);
+            ray.kind=second ? BulletKind::Diamond : BulletKind::Needle;
         }
         ray.origin=paper(ray.origin); ray.velocity.x*=aspect; ray.turnAspect=aspect;
         return ray;
