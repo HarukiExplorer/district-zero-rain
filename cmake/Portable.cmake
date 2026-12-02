@@ -49,8 +49,8 @@ set(runtime_component DistrictZeroRainRuntime)
 install(TARGETS DistrictZeroRain RUNTIME DESTINATION . COMPONENT ${runtime_component})
 install(FILES "${TSUKINO_ASSIMP_RUNTIME_DLL}" DESTINATION . COMPONENT ${runtime_component})
 install(FILES ${cooked_art} DESTINATION Assets/Art COMPONENT ${runtime_component})
-install(DIRECTORY Assets/Audio Assets/Shaders DESTINATION Assets COMPONENT ${runtime_component}
-    FILES_MATCHING PATTERN "*.flac" PATTERN "*.wav" PATTERN "*.bin")
+install(DIRECTORY Assets/Audio DESTINATION Assets COMPONENT ${runtime_component} FILES_MATCHING PATTERN "*.flac")
+install(DIRECTORY Assets/Shaders DESTINATION Assets COMPONENT ${runtime_component} FILES_MATCHING PATTERN "*.bin")
 install(DIRECTORY "${engine_dir}/Tsukino.BuiltIn/Assets/" DESTINATION Tsukino.BuiltIn/Assets
     COMPONENT ${runtime_component} FILES_MATCHING
     PATTERN "*.bin" PATTERN "*.dfont" PATTERN "*.otf" PATTERN "*.obj" PATTERN "*.txt")

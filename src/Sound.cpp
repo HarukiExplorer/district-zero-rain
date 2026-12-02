@@ -1,5 +1,4 @@
 #include "Sound.hpp"
-#include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
 #include "MusicTransition.hpp"
@@ -43,11 +42,10 @@ enum EffectClip : Clip {
     ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
-    "skyline.flac", "celtic-danmaku.flac",
-    "core-1.flac", "core-2.flac", "core-3.flac", "sunrise.flac", "aftermath.flac",
-    "stage-01.wav", "stage-02.wav", "stage-03.wav", "stage-04.wav", "stage-05.wav", "extra-observatory.flac",
+    "celtic-danmaku.flac",
+    "stage-01.flac", "stage-02.flac", "stage-03.flac", "stage-04.flac", "stage-05.flac", "extra-observatory.flac",
     "boss-01.flac", "boss-02.flac", "boss-03.flac", "boss-04.flac", "boss-05.flac", "boss-observatory.flac",
-    "ending-rollcall.wav", "ending-voices.wav", "ending-knocks.wav", "ending-first-train.wav",
+    "ending-rollcall.flac", "ending-voices.flac", "ending-knocks.flac", "ending-first-train.flac",
     "pulse.wav", "shatter.wav", "near-miss.wav", "overload.wav",
     "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
     "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav",
@@ -75,17 +73,6 @@ constexpr std::array<const char*, ClipCount> Files{
 
 bool isBossMusic(Clip clip) {
     return clip >= music::BossOldQuarter && clip <= music::BossObservatory;
-}
-
-music::Track legacyTrack(music::Track track, const Game& game) {
-    if (track >= music::RollCallMusic && track <= music::FirstTrainMusic) return music::Sunrise;
-    if (isBossMusic(track) && game.sector == FinalSector) {
-        const int bars = bossFor(game.sector).phases;
-        const int position = std::clamp(game.bossPhase, 1, bars) - 1;
-        return static_cast<music::Track>(music::Core1 + position * 3 / bars);
-    }
-    if (track >= music::OldQuarter && track <= music::BossObservatory) return music::CelticDanmaku;
-    return track;
 }
 
 enum class Priority { None, Weapon, Contact, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
@@ -488,8 +475,8 @@ struct Sound::Impl {
             } else if (isBossMusic(desired) && ready(music::StageTracks.at(game.sector-1))) {
                 next = music::StageTracks.at(game.sector-1);
             } else {
-                next = legacyTrack(desired, game);
-                if (next == desired || !ready(next)) return;
+                next = existing != music::TrackCount ? existing : music::CelticDanmaku;
+                if (!ready(next)) return;
             }
         }
         if (score.needsStart(next)) {
@@ -524,15 +511,7 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
 #endif
     for (std::size_t i = 0; i < Files.size(); ++i) {
         auto path = directory / Files[i];
-        if ((i == SlacklineSnap || i == CarriageContactor) && !Tsukino::IO::FileSystem::Exists(path)) {
-            impl_->clips[i] = impl_->clips[i == SlacklineSnap ? WireTension : MenuBack];
-            continue;
-        }
-        if (i >= music::OldQuarter && i <= music::FirstTrainMusic && !Tsukino::IO::FileSystem::Exists(path)) {
-            if (isBossMusic(i)) continue;
-            path.replace_extension(".flac");
-            if (!Tsukino::IO::FileSystem::Exists(path)) continue;
-        }
+        if (i < music::TrackCount && !Tsukino::IO::FileSystem::Exists(path)) continue;
         const auto handle = context.assetManager->Load(path);
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
         if (i < music::TrackCount && impl_->clips[i] && path.extension() == ".flac")

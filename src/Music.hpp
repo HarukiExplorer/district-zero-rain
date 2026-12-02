@@ -8,7 +8,7 @@
 namespace neon::music {
 
 enum Track : std::size_t {
-    Skyline, CelticDanmaku, Core1, Core2, Core3, Sunrise, Aftermath,
+    CelticDanmaku,
     OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral, Observatory,
     BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral, BossObservatory,
     RollCallMusic, VoicesMusic, KnocksMusic, FirstTrainMusic, TrackCount
@@ -20,10 +20,10 @@ inline constexpr std::array<Track, ExtraSector> BossTracks{BossOldQuarter, BossV
 inline Track selectedTrack(const Game& game) {
     if(game.extra) {
         switch(game.screen) {
-        case Screen::SectorClear: case Screen::Victory: return Sunrise;
-        case Screen::Dialogue: return game.epilogue ? Sunrise : Observatory;
+        case Screen::SectorClear: case Screen::Victory: return RollCallMusic;
+        case Screen::Dialogue: return game.epilogue ? RollCallMusic : Observatory;
         case Screen::Playing: case Screen::Paused:
-            if(game.finale>0.f || game.departure>0.f) return Sunrise;
+            if(game.finale>0.f || game.departure>0.f) return RollCallMusic;
             if(game.midbossPhase>0) return BossRelay;
             break;
         default: break;
@@ -44,9 +44,9 @@ inline Track selectedTrack(const Game& game) {
     case Screen::PilotSelect:
     case Screen::Prologue:
     case Screen::TechniqueSelect:
-    case Screen::PracticeSelect: return Skyline;
-    case Screen::Victory: return Sunrise;
-    case Screen::GameOver: return Aftermath;
+    case Screen::PracticeSelect: return CelticDanmaku;
+    case Screen::Victory: return RollCallMusic;
+    case Screen::GameOver: return VoicesMusic;
     case Screen::Dialogue:
     case Screen::PracticeClear: return StageTracks.at(game.sector - 1);
     case Screen::SectorClear:
@@ -55,7 +55,7 @@ inline Track selectedTrack(const Game& game) {
         // Phase one starts on the last radio click, while the camera is still returning.
         return (game.bossPhase > 0 ? BossTracks : StageTracks).at(game.sector - 1);
     }
-    return Skyline;
+    return CelticDanmaku;
 }
 
 }  // namespace neon::music
