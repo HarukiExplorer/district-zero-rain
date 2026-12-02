@@ -272,6 +272,7 @@ struct RelayFunnel {
     static constexpr float Radius = 13.f;
     Vec2 pos{}, target{}, launchHull{};
     Vec2 returnFrom{},returnBearing{};
+    Vec2 patrolAnchor{}; // Normalized field position captured on this sortie, separate from firing aim.
     int launchSide{};
     float dockWait{};
     bool redeployed{}, persistent{};

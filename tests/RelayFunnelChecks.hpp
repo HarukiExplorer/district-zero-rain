@@ -27,6 +27,44 @@ inline void checkRelayFunnels() {
         return g;
     };
     for (auto rank:allDifficulties) {
+        // Fly opposite sides during the same carrier entry. The lock is a formation
+        // decision at dispatch, well before each separate aimed fan is painted.
+        const auto approach=[&](float direction) {
+            auto route=encounter(rank,2);
+            route.enemies.front().pos.y=-70.f;
+            for(int frame=0;frame<160 && route.enemies.front().funnels.empty();++frame)
+                route.update(tick,{.moveX=direction});
+            return route;
+        };
+        auto fromLeft=approach(-1.f),fromRight=approach(1.f);
+        const auto& lhs=fromLeft.enemies.front().funnels;
+        const auto& rhs=fromRight.enemies.front().funnels;
+        require(!lhs.empty() && lhs.size()==rhs.size(),"Mirrored legal approaches did not launch the same formation");
+        for(int i=0;i<int(lhs.size());++i) {
+            require(std::abs(lhs[i].target.x+rhs[i].target.x-fromLeft.fieldWidth)<.02f &&
+                    std::abs(lhs[i].target.y-rhs[i].target.y)<.02f &&
+                    std::abs(lhs[i].target.x-rhs[i].target.x)>60.f,
+                    "Pilot lane did not move each physical Spire station to its mirrored sortie");
+            require(lhs[i].target.x>35.f && rhs[i].target.x<fromRight.fieldWidth-35.f &&
+                    std::max(lhs[i].target.y,rhs[i].target.y)<FieldHeight*.43f,
+                    "Edge bait placed a relay at the rim or closed the lower flight corridor");
+            if(i>0) require(std::hypot(lhs[i].target.x-lhs.front().target.x,lhs[i].target.y-lhs.front().target.y)>65.f,
+                            "Spire gun sites overlapped after an edge bait");
+        }
+        const Vec2 anchor=lhs.front().patrolAnchor,landing=lhs.front().target;
+        for(int i=0;i<22;++i) fromLeft.update(tick,{.moveX=1.f});
+        require(lhs.front().patrolAnchor==anchor && lhs.front().target==landing,
+                "Crossing during a launch dragged the already assigned turret");
+        fromLeft.setFieldWidth(600.f);
+        require(lhs.front().patrolAnchor==anchor && std::abs(lhs.front().target.x-landing.x*1.25f)<.01f,
+                "Resizing changed a baited lane instead of scaling its committed landing site");
+        auto high=encounter(rank,2);
+        high.player.pos={.24f*high.fieldWidth,FieldHeight*.33f};
+        high.update(tick,{});
+        for(const auto& gun:high.enemies.front().funnels)
+            require(std::hypot(gun.target.x-high.player.pos.x,gun.target.y-high.player.pos.y)>=82.f &&
+                    gun.target.y<=FieldHeight*.405f,"A high approach placed a relay directly on its pilot");
+
         auto g=encounter(rank,2);
         g.update(tick,{});
         auto& boss=g.enemies.front();
