@@ -137,6 +137,23 @@ CUES = (
     cue("bomb-echo-link-3", .240, -21, -7,
         Take(1703610, .116, .186, speed=1.38, band=(980, 7600), release=.065),
         Take(1141091, .009, .061, -8, at=.026, band=(2000, 7100))),
+    # A new observatory mark can arrive only 0.7 s before the next shot.
+    # Keep both movements of each instrument inside that shorter warning.
+    cue("extra-focus", .452, -19.5, -5,
+        Take(199904, .097, .145, band=(420, 6200), release=.022),
+        Take(199904, .639, .170, at=.254, band=(420, 6200), release=.032)),
+    cue("extra-gear", .602, -18, -4.5,
+        Take(1697389, .410, .364, band=(105, 4100), release=.048),
+        Take(1697389, 1.013, .274, at=.321, band=(95, 4600), attack=.012, release=.044)),
+    # The first falling ring has its own metal impact before the reactor bursts.
+    cue("extra-ring-fall", .829, -16, -3,
+        Take(814089, .008, .803, speed=.91, band=(90, 6600), release=.124)),
+    cue("extend", .738, -20, -5,
+        Take(1071583, .016, .724, band=(280, 5300), release=.112)),
+    cue("bomb-reload", .353, -20, -5.5,
+        Take(823743, .037, .310, band=(210, 5900), release=.046)),
+    cue("dawn-siren", 2.650, -24, -10,
+        Take(108078, .26, 2.650, band=(180, 2100), attack=.21, release=.68)),
     # Small dry menu controls can repeat without obscuring the page-turn sound.
     cue("menu-step", .062, -34, -15,
         Take(400840, .106, .056, band=(600, 6300), release=.018),
