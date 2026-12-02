@@ -145,13 +145,19 @@ float warningTime(Difficulty difficulty, EnemyKind kind, int sector, int phase, 
     const auto technique = techniqueActive ? encounterTechnique(sector,phase,volley,kind==EnemyKind::Midboss) : BossSignature::None;
     if (technique != BossSignature::None) {
         if (hasOrderedPreview(technique)) return 2.26f * tuning.warningTime;
+        if (technique==BossSignature::TicketPunch || (technique==BossSignature::WingDive && phase==1))
+            return 1.62f*tuning.warningTime;
         constexpr std::array lead{.98f, 1.10f, 1.02f, 1.15f, 1.08f};
         // Side launchers and the low spillway can be close to the ship. Reserve
         // a full reading window even at the fastest setting.
         const float seconds = technique > BossSignature::Seal ? 1.28f : lead[sector-1];
         return seconds * tuning.warningTime;
     }
+    if(sector==ExtraSector && (kind==EnemyKind::Midboss || kind==EnemyKind::Boss))
+        return OpticalNormal::warningLength(kind==EnemyKind::Midboss,phase);
     if(shiftsFieldGate(difficulty,kind,sector,volley)) return difficulty==Difficulty::Ultimate ? .84f : .94f;
+    if(kind==EnemyKind::Boss && CathedralPress::uses(sector,phase))
+        return (phase==7 ? 1.55f : 1.18f)*tuning.warningTime;
     if (kind == EnemyKind::Warden) return (volley % 2 == 0 ? .82f : .66f) * tuning.warningTime;
     const bool relayGate = kind == EnemyKind::Relay && sector == 4;
     const bool bossGate = kind == EnemyKind::Boss && (sector == 4 || (sector == FinalSector && phase >= 3));
@@ -405,6 +411,8 @@ float BossIntro::shotProgress() const {
 }
 
 void AttackTell::refitWidth(float ratio) {
+    press.aspect*=ratio;
+    if(optics.active()) optics.width*=ratio;
     if(releaseHull) releaseHull->x*=ratio;
     if (pattern == AttackPattern::Signature) {
         signature.refitWidth(ratio);
@@ -495,7 +503,8 @@ void Game::setFieldWidth(float width) {
         shot.nextScan = 0.f;
     }
     for (auto& bullet : bullets) {
-        if (bullet.signature == BossSignature::None && !bullet.fieldRound && !bullet.crossfireRound && bullet.curveTime==0.f)
+        if (bullet.signature == BossSignature::None && !bullet.fieldRound && !bullet.crossfireRound &&
+            !bullet.opticalRound && !bullet.pressRound && bullet.curveTime==0.f)
             refitShot(bullet);
         else {
             bullet.pos.x *= ratio;
@@ -1494,6 +1503,11 @@ void Game::moveEnemies(float dt) {
             const float previousAge=e.sequenceAge;
             e.sequenceAge += dt;
             const float progress=e.sequence.beatProgress(e.nextBeat,e.sequenceAge);
+            if(signalWater::active(e.sequence) && e.nextBeat==1) {
+                const float open=signalWater::openingTime(e.sequence);
+                if(previousAge<open && e.sequenceAge>=open)
+                    events.push_back({.kind=EventKind::InstrumentOpening,.pos=e.sequence.anchor(0),.signature=e.sequence.kind});
+            }
             if (isObservatoryArt(e.sequence.kind)) {
                 const float previous=e.sequence.beatProgress(e.nextBeat,previousAge);
                 if (e.sequence.markedOpeningBeat(e.nextBeat,previous)!=e.sequence.markedOpeningBeat(e.nextBeat,progress)) {
@@ -1532,7 +1546,8 @@ void Game::moveEnemies(float dt) {
                     continue;
                 }
                 e.tell=next;
-                if(e.tell.signature.orderedPreviewCount() && e.shotTimer<duration-dt)
+                if(e.tell.optics.active() || e.tell.press.bar) e.shotTimer=std::max(e.shotTimer,duration);
+                if((e.tell.signature.orderedPreviewCount() || e.tell.signature.trackingRailAim()) && e.shotTimer<duration-dt)
                     e.shotTimer=duration;
                 if(draw) ++routeBags_[sector-1].next;
                 if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) lockEncounter(e);
@@ -1552,6 +1567,21 @@ void Game::moveEnemies(float dt) {
             }
             const float previousProgress=e.tell.progress;
             e.tell.progress=std::clamp(1.f-e.shotTimer/duration,0.f,1.f);
+            if(e.tell.signature.trackingRailAim() && previousProgress<SignaturePlan::RailAimLock) {
+                e.tell.signature.focus=player.pos;
+                lockEncounter(e);
+            }
+            if(e.tell.press.bar==7 && previousProgress<CathedralPress::PenLock)
+                e.tell.press.aim(player.pos);
+            if(e.tell.optics.figure==OpticalNormal::Figure::Parallax && previousProgress<OpticalNormal::capture)
+                e.tell.optics.second=e.tell.optics.plate(player.pos);
+            if(e.tell.optics.active()) {
+                const auto& optics=e.tell.optics;
+                const float lock=optics.figure==OpticalNormal::Figure::Parallax ? OpticalNormal::capture : .83f;
+                if(previousProgress<lock && e.tell.progress>=lock)
+                    events.push_back({.kind=EventKind::ObservatoryLock,.pos=optics.field(optics.node(optics.emitter(false))),
+                                      .value=sector,.impactTarget=e.kind,.bossPhase=phase});
+            }
             if (e.tell.signature.orderedPreviewCount()) {
                 const int beat=orderExposure(e.tell.progress).beat;
                 // The initial warning voices the first card. Subsequent clicks
@@ -1620,6 +1650,20 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
     auto tuning = difficultyTuning(difficulty);
     const int phase=phaseOf(e.kind);
     if (e.techniqueActive) return planTechnique(e,phase,duration);
+    if(e.kind==EnemyKind::Boss && CathedralPress::uses(sector,phase)) {
+        AttackTell tell;
+        tell.press={phase,n,int(difficulty),fieldWidth/FieldWidth};
+        tell.press.aim(player.pos);
+        tell.pattern=AttackPattern::Fan; tell.kind=BulletKind::Diamond;
+        // Leave the return swing or second pen stroke time to clear the page.
+        tell.interval=(phase==5 ? 2*tell.press.swingTime()+CathedralPress::Rest+.18f :
+                       phase==7 ? 1.22f : 1.14f)+duration;
+        tell.press.cadence=tell.interval;
+        tell.press.plateWidth=fieldWidth;
+        tell.duration=duration; tell.count=tell.press.count(false); tell.speed=272.f;
+        tell.echo={tell.press.count(true),BulletKind::Diamond,0.f,0.f,230.f};
+        return tell;
+    }
     if(fieldWidth>=180.f && shiftsFieldGate(difficulty,e.kind,sector,n)) {
         const float step=sector==1 ? 70.f : 76.f;
         const int cycle=sector==1 ? n/4 : n/5;
@@ -1660,17 +1704,20 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
     };
     if(sector==6 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss)) {
         const bool astrolabe=e.kind==EnemyKind::Midboss;
-        const int spoke=astrolabe ? 18 : 24;
-        const float rotation=n*(astrolabe ? .19f : -.24f);
-        if((n+phase)%3==1) {
-            // A bright pair of sight wires measures the old position; the
-            // fainter spectrum sweeps back across the opposite shoulder.
-            const float side=n%2 ? 1.f : -1.f;
-            return radial(AttackPattern::Fan,BulletKind::Needle,astrolabe?9:13,aim+side*.25f,.115f,265.f,1.07f,
-                          {astrolabe?7:11,BulletKind::Diamond,aim-side*.40f,.125f,207.f,{2,.05f}});
-        }
-        return radial(AttackPattern::Ring,BulletKind::Orb,spoke,rotation,Tau/spoke,217.f,.92f,
-                      {spoke-4,BulletKind::Diamond,-rotation+.13f,Tau/(spoke-4),164.f});
+        OpticalNormal optics{OpticalNormal::chart(astrolabe,phase),n,fieldWidth};
+        optics.first=optics.second=optics.plate(player.pos);
+        AttackTell tell{};
+        tell.pattern=AttackPattern::Fan;
+        tell.kind=astrolabe ? BulletKind::Needle : BulletKind::Diamond;
+        tell.count=2*(astrolabe ? 6+phase : 8+phase)+1;
+        tell.duration=duration;
+        tell.speed=(astrolabe ? 305.f : 331.f)+phase*5.f;
+        // Finish the far mirror and its launch flash before feeding the next lamp.
+        tell.interval=duration+.31f+optics.echoDelay();
+        if(optics.twoSources() || optics.figure==OpticalNormal::Figure::Prism)
+            tell.echo={tell.count-2, BulletKind::Orb,0.f,0.f,tell.speed*.86f};
+        tell.optics=optics;
+        return tell;
     }
     switch (e.kind) {
     case EnemyKind::Warden: {
@@ -1696,14 +1743,22 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         case 2: {
             // Highwire lays angled strands in two weights across the railway.
             const float lean=phase>=2 && n%4>=2 ? .50f : .34f;
+            if(phase>=3 && n%3==2) {
+                auto knots=radial(AttackPattern::Fan,BulletKind::Needle,6,Pi*.5f+side*.19f,.145f,230.f,1.21f,
+                                  {6,BulletKind::Orb,Pi*.5f+side*.19f,.145f,139.f});
+                knots.chasingKnots=true;
+                return knots;
+            }
             return radial(AttackPattern::Fan, BulletKind::Needle, 6, Pi * .5f + side * lean, .125f, 212.f, 1.12f,
                           {5, BulletKind::Orb, Pi * .5f - side * lean, .16f, 134.f});
         }
         case 3: {
             // One tuning pulse overtakes the slower response from the previous beat.
             const int winding=phase>=3 ? (n%8<=4 ? n%8 : 8-n%8) : n;
-            return radial(AttackPattern::Ring, BulletKind::Orb, 16, winding * .18f, Tau / 16.f, 182.f, 1.32f,
+            auto vibration=radial(AttackPattern::Ring, BulletKind::Orb, 16, winding * .18f, Tau / 16.f, 182.f, 1.32f,
                           {12, BulletKind::Diamond, -winding * .14f + .2f, Tau / 12.f, 114.f});
+            vibration.tuningTines=true;
+            return vibration;
         }
         case 4:
             // Buoy's staggered wave leaves an aisle on alternating sides of its target.
@@ -1897,11 +1952,13 @@ void Game::fireVolley(Enemy& e) {
                     bullets.push_back({{x, y}, {0.0f, speed}, attack.kind, 4.0f});
             }
         }
-    } else if (!overlaps(player.pos, e.pos, 70.0f)) {
+    } else if (attack.optics.active() || attack.press.bar || !overlaps(player.pos, e.pos, 70.0f)) {
         auto emitRays = [&](const VolleyRays& rays,bool echoBank) {
-            const float radius = rays.kind == BulletKind::Orb ? 4.2f : 3.5f;
             for (int i = 0; i < rays.count; ++i) {
-                bullets.push_back(movingRound(attack.rayPath(e.pos,echoBank,i),radius));
+                const auto ray=attack.rayPath(e.pos,echoBank,i);
+                bullets.push_back(movingRound(ray,ray.kind==BulletKind::Orb ? 4.2f : 3.5f));
+                bullets.back().concealUntilRelease=attack.tuningTines || attack.optics.active() || attack.press.bar;
+                bullets.back().opticalEchoMuzzle=echoBank && i==0 && attack.optics.twoSources();
             }
         };
         emitRays(attack.primary(),false);
@@ -1915,16 +1972,24 @@ void Game::fireVolley(Enemy& e) {
         const bool boss = phase>0;
         for (auto index = before; index < bullets.size(); ++index) {
             bullets[index].guardianRound = boss;
+            bullets[index].opticalRound = attack.optics.active();
+            bullets[index].pressRound = attack.press.bar!=0;
             bullets[index].relayId = e.relayId;
         }
         if (boss) bossDischarge = {attack, elapsed};
-        events.push_back({.kind=EventKind::EnemyShot, .pos=e.pos, .value=boss ? sector : 0,
+        const Vec2 muzzle=attack.optics.active() ? attack.optics.field(attack.optics.node(attack.optics.emitter(false))) : e.pos;
+        events.push_back({.kind=EventKind::EnemyShot, .pos=muzzle, .value=boss ? sector : 0,
                           .enemyAttack=volleyKind(e.kind,attack.pattern), .impactTarget=e.kind, .bossPhase=phase});
     }
 }
 
 void Game::lockEncounter(Enemy& enemy) {
     auto& tell=enemy.tell;
+    if(tell.press.bar) {
+        tell.releaseHull=enemy.pos;
+        return;
+    }
+    if(tell.optics.active()) return; // The mounted instruments carry their own fixed positions and telegraphs.
     float left=player.pos.x,right=player.pos.x;
     const bool shift=tell.curtain.lockX>=0.f;
     if(!shift && tell.pattern==AttackPattern::Curtain) {
@@ -1987,6 +2052,7 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
         const auto path = plan.path(beat,i);
         auto bullet=movingRound(path,path.kind==BulletKind::Orb ? 4.2f : 3.5f);
         bullet.signature = plan.kind;
+        bullet.concealUntilRelease=plan.authoredActions && (plan.kind==BossSignature::Bobline || sealWorkshop::used(plan));
         bullet.guardianRound = inEncounter;
         if(inEncounter && drillIndex<0) bullet.trainingVolley=firingTake_;
         bullets.push_back(bullet);
@@ -2045,7 +2111,7 @@ void Game::beginTechnique(Enemy& e) {
     // sound as well as its rounds before showing the first technique warning.
     std::erase_if(events, [&](const Event& event) {
         return event.impactTarget==e.kind && event.bossPhase==phase &&
-               (event.kind==EventKind::CurtainWarning || event.kind==EventKind::EnemyShot);
+               (event.kind==EventKind::CurtainWarning || event.kind==EventKind::EnemyShot || event.kind==EventKind::ObservatoryLock);
     });
     std::erase_if(bullets, [](const EnemyBullet& bullet) { return bullet.guardianRound; });
     e.shotTimer = .18f + warningTime(difficulty, e.kind, sector, phase, 0, true);
@@ -2078,7 +2144,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         std::erase_if(events, [&](const Event& event) {
             return event.kind == EventKind::CurtainWarning && event.relayId == e.relayId;
         });
-    } else if (phase>0 && (e.tell.pattern == AttackPattern::Signature || isObservatoryArt(e.sequence.kind))) {
+    } else if (phase>0 && (e.tell.pattern == AttackPattern::Signature || isObservatoryArt(e.sequence.kind) || e.tell.optics.active())) {
         std::erase_if(events, [&](const Event& event) {
             return (event.kind==EventKind::SignatureWarning || event.kind==EventKind::SignaturePreview ||
                     event.kind==EventKind::ObservatoryLock) &&
@@ -2278,7 +2344,12 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             b.holdTime -= waiting;
             moving -= waiting;
             b.activeFraction = moving / dt;
-            if (b.holdTime == 0.f && !b.crossfireRound && !releasedInk) {
+            if(b.holdTime==0.f && b.opticalEchoMuzzle) {
+                events.push_back({.kind=EventKind::EnemyShot,.pos=b.pos,.value=ExtraSector,.enemyAttack=EnemyAttack::BossSalvo,
+                                  .impactTarget=midbossPhase ? EnemyKind::Midboss : EnemyKind::Boss,
+                                  .bossPhase=midbossPhase ? midbossPhase : bossPhase});
+            }
+            if (b.holdTime == 0.f && !b.crossfireRound && !b.concealUntilRelease && !releasedInk) {
                 events.push_back({EventKind::InkRelease, b.pos});
                 releasedInk = true;
             }

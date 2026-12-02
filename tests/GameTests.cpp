@@ -10,7 +10,10 @@
 #include "RailWingEncoreChecks.hpp"
 #include "SpireTideEncoreChecks.hpp"
 #include "ObservatoryBarrageChecks.hpp"
+#include "ObservatoryNormalChecks.hpp"
 #include "CathedralEncoreChecks.hpp"
+#include "CathedralPressChecks.hpp"
+#include "RailActionChecks.hpp"
 #include "InterceptionJournalChecks.hpp"
 #include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
@@ -2179,7 +2182,10 @@ int main() {
         neon::railWingEncoreTests::check();
         neon::spireTideEncoreTests::check();
         neon::observatoryTests::check();
+        neon::observatoryNormalTests::check();
         neon::cathedralEncoreTests::check();
+        neon::cathedralPressTests::check();
+        neon::rail_action_tests::check();
         neon::interception_journal_tests::check();
         neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();

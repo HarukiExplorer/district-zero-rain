@@ -46,8 +46,8 @@ inline void check() {
     }
     struct Example { int sector, phase, volley, primaryGroup, echoGroup; };
     for (const Example example : {Example{1,1,2,3,1}, {2,1,2,2,1}, {2,2,2,2,2}, {3,1,2,3,1}, {3,2,2,3,3},
-                                   {4,1,3,3,1}, {4,2,3,3,1}, {5,1,3,3,2}, {5,2,2,4,3}, {5,3,3,4,4},
-                                   {5,4,3,4,4}, {5,5,3,4,4}, {5,6,3,4,4}, {5,7,3,4,4}, {5,8,3,4,4}}) {
+                                   {4,1,3,3,1}, {4,2,3,3,1}, {5,1,3,3,2}, {5,2,2,4,3},
+                                   {5,4,3,4,4}, {5,6,3,4,4}, {5,8,3,4,4}}) {
         Game game = encounter(example.sector, example.phase, example.volley, 240.f, 480.f);
         AttackTell tell;
         Vec2 firstHull{};
@@ -154,7 +154,7 @@ inline void check() {
     }
     for (float width : {360.f, 795.f, 1680.f}) {
         for (const auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
-            for (const auto stage : {Example{4,1,2,0,0}, {4,2,4,0,0}, {5,3,2,0,0}}) {
+            for (const auto stage : {Example{4,1,2,0,0}, {4,2,4,0,0}, {5,4,2,0,0}}) {
                 for (float startX : {11.f, width * .5f, width - 11.f}) {
                     Game game = encounter(stage.sector, stage.phase, stage.volley, startX, width);
                     game.pilot = pilot;
@@ -184,7 +184,7 @@ inline void check() {
     }
     // Two pilots start in the same closed column. Both react after 250 ms and stay
     // focused; one reads the warning and the other waits for the first row to launch.
-    Game early = encounter(5, 3, 2, 243.f, 480.f);
+    Game early = encounter(5, 4, 2, 243.f, 480.f);
     Game late = early;
     AttackTell finalGate;
     int warningFrames=0, flightFrames=0, frontArrival=0, rearArrival=0;

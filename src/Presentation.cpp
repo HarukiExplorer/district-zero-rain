@@ -577,8 +577,13 @@ struct Presentation::Impl {
     void orderCard(const SignaturePlan& plan,int beat,float progress);
     void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
     void normalGuides(const AttackTell& tell,float width,float charge);
+    void opticalGuide(const AttackTell& tell,float charge,float age=-1.f);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
+    void pressGuide(const CathedralPress& p,float charge,float age=-1.f);
+    void sealGuide(const SignaturePlan& plan,int beat,float charge,float age=-1.f);
+    void railGuide(const SignaturePlan& plan,int beat,float charge);
     void shutterGuide(const SignaturePlan& plan,int beat,float light,bool impact);
+    void signalWaterGuide(const SignaturePlan& plan,int beat,float charge,float age);
     void encoreGuide(const SignaturePlan& plan,int beat,float charge);
     void observatoryGuide(const SignaturePlan& plan,int beat,float charge);
     void pathLine(const BarragePath& path,float begin,float end,float thickness,int ink,float alpha);
@@ -856,7 +861,8 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.legacy && (!take.distinctFigures || take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
+            if(!take.legacy && (!take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
+               take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?"旧記録":"  /  旧記録";
             return part;
         };
@@ -2034,9 +2040,20 @@ void Presentation::Impl::wardenCraft(const Enemy& e) {
 void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& attack,float charge,float discharge,int beat) {
     const float light=std::max(charge,discharge);
     if (light<=0.f || attack.pattern==AttackPattern::None) return;
+    if(attack.optics.active() || attack.press.bar) return; // These emitters sit out in the field.
     const float x=e.pos.x,y=e.pos.y;
     const int ink=bulletInk(attack.kind);
     const int echoInk=bulletInk(attack.echo.kind);
+    if(attack.tuningTines) {
+        for(bool echo:{false,true}) {
+            const auto tip=attack.rayPath(e.pos,echo,0).origin;
+            const float frequency=echo?3.f:2.f, side=echo?1.f:-1.f;
+            const float tremor=std::sin(charge*2.f*Pi*frequency)*3.5f;
+            line(x+side*12.f,y-13.f,tip.x+tremor,tip.y,2.f,echo?echoInk:ink,light);
+            shape(art::Rim,tip.x,tip.y,11.f+std::abs(tremor),11.f,Paper,light);
+        }
+        return;
+    }
     const auto feed=[&](float px,float py,int tint,float phase) {
         // A moving contact on the hull connects each capacitor to the central firing core.
         const float travel=discharge>0.f ? discharge : phase;
@@ -2054,7 +2071,21 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
         const int tint=signatureInk(plan.kind);
         const float hand=plan.anchor(beat).x<x ? -1.f : 1.f;
         feed(34.f*hand,9.f,tint,charge);
-        if(isObservatoryArt(plan.kind)) {
+        if(plan.trackingRailAim() && plan.kind==BossSignature::WingDive) {
+            const float fold=ease(std::min(1.f,attack.progress/SignaturePlan::RailAimLock));
+            for(int side:{-1,1}) {
+                const float wing=x+side*std::lerp(48.f,22.f,fold);
+                const float sweep=y+std::lerp(-7.f,21.f,fold);
+                line(x+side*9.f,y-4.f,wing,sweep,2.2f,tint,light);
+                line(wing,sweep,x+side*17.f,y+13.f,1.3f,Paper,light);
+            }
+        } else if(plan.trackingRailAim() && plan.kind==BossSignature::TicketPunch) {
+            const float opening=13.f-8.f*ease(std::min(1.f,attack.progress/SignaturePlan::RailAimLock));
+            for(int side:{-1,1}) {
+                line(x+side*17.f,y+2.f,x+side*opening,y+13.f,2.3f,tint,light);
+                line(x+side*opening,y+13.f,x+side*opening,y+19.f,1.5f,Paper,light);
+            }
+        } else if(isObservatoryArt(plan.kind)) {
             const auto target=plan.anchor(beat);
             const float bearing=std::atan2(target.y-y,target.x-x);
             const bool surveyor=e.kind==EnemyKind::Midboss;
@@ -2185,7 +2216,10 @@ void Presentation::Impl::openWave(Vec2 origin,float angle,float halfGap,float ra
     }
 }
 
+#include "RailActionWarnings.inl"
+
 void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float charge) {
+    if(plan.railAction()) {railGuide(plan,beat,charge); return;}
     if(plan.kind>=BossSignature::GateLatch) { lateGuide(plan,beat,charge); return; }
     const int tint=signatureInk(plan.kind);
     const float power=.54f+.46f*ease(charge);
@@ -2368,6 +2402,8 @@ void Presentation::Impl::guideSweep(const BarragePath& path,WarningStroke stroke
 #include "EncoreWarnings.inl"
 #include "ObservatoryWarnings.inl"
 
+#include "CathedralPressWarnings.inl"
+
 void Presentation::Impl::shutterGuide(const SignaturePlan& plan,int beat,float light,bool impact) {
     const auto shutter=scoreGeometry::oculusShutter(plan,beat);
     const auto mark=plan.readPoint(beat);
@@ -2388,7 +2424,14 @@ void Presentation::Impl::shutterGuide(const SignaturePlan& plan,int beat,float l
     shape(art::Halo,lamp.x,lamp.y,impact ? 30.f : 16.f,impact ? 30.f : 16.f,Paper,.60f*light);
 }
 
+#include "SignalWaterGuides.inl"
+
 void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float charge) {
+    if(sealWorkshop::used(plan)) { sealGuide(plan,beat,charge); return; }
+    if(signalWater::active(plan)) {
+        signalWaterGuide(plan,0,charge,beat ? charge*plan.delay(1) : -1.f);
+        return;
+    }
     if(isObservatoryArt(plan.kind)) {
         observatoryGuide(plan,beat,charge);
         return;
@@ -2912,8 +2955,19 @@ void Presentation::Impl::beatLights(Vec2 hull,const SignaturePlan& plan,int beat
     }
 }
 
+#include "ObservatoryNormalWarnings.inl"
+
 void Presentation::Impl::normalGuides(const AttackTell& tell,float width,float charge) {
+    if(tell.press.bar) { pressGuide(tell.press,charge); return; }
     if(!tell.releaseHull) return;
+    if(tell.chasingKnots) {
+        const float meet=.30f*tell.speed/(tell.speed-tell.echo.speed);
+        for(int i=0;i<tell.echo.count;++i) {
+            const auto leader=tell.rayPath(*tell.releaseHull,true,i);
+            const auto splice=leader.pointAt(meet);
+            shape(art::Rim,splice.x,splice.y,6.f,6.f,Paper,.4f+.4f*charge);
+        }
+    }
     for(bool echo:{false,true}) {
         const auto bank=echo?tell.echo:tell.primary();
         const int samples=std::min(bank.count,echo?2:4);
@@ -2931,6 +2985,11 @@ void Presentation::Impl::normalGuides(const AttackTell& tell,float width,float c
 void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,float width) {
     constexpr float contactTime=.05f;
     const float age=elapsed-fired.firedAt;
+    if(fired.attack.optics.active()) {
+        if(age>=0.f && age<fired.attack.optics.echoDelay()+.18f)
+            opticalGuide(fired.attack,1.f,age);
+        return;
+    }
     if(age<0.f || age>=contactTime || fired.attack.pattern==AttackPattern::None) return;
     // On the firing tick the wind-up has already advanced to the following beat.
     // Show the completed sweep at its endpoint with the newly released rounds.
@@ -2950,12 +3009,18 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
         if(e.nextBeat>=e.sequence.orderedPreviewCount()) {
             fieldCurtainGuide(e.sequence.fieldCurtain(sector,e.nextBeat),progress);
             crossfireGuide(signatureCrossfire(e.sequence,sector,e.nextBeat),progress,width);
-            signatureGuide(e.sequence,e.nextBeat,progress);
+            if(!sealWorkshop::used(e.sequence) || e.sequenceAge-e.sequence.delay(e.nextBeat-1)>=.56f)
+                signatureGuide(e.sequence,e.nextBeat,progress);
         }
         beatLights(e.pos,e.sequence,e.nextBeat,progress);
     }
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
+    if(tell.press.bar) { pressGuide(tell.press,tell.progress); return; }
+    if(tell.optics.active()) {
+        opticalGuide(tell,tell.progress);
+        return;
+    }
     if(tell.signature.orderedPreviewCount()) {
         const auto card=orderExposure(tell.progress);
         if(card.beat>=0) orderCard(tell.signature,card.beat,card.progress);
@@ -3006,7 +3071,8 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
             const int tint=e.relayId?pigment:bulletInk(bank.kind);
             for(int ray=0;ray<bank.count;++ray) {
                 const auto path=tell.rayPath(e.pos,echoBank,ray);
-                pathLine(path,near/bank.speed,far/bank.speed,1.2f,tint,glow);
+                const float launch=tell.tuningTines?path.hold:0.f;
+                pathLine(path,launch+near/bank.speed,launch+far/bank.speed,1.2f,tint,glow);
             }
         };
         rays(tell.primary(),false,tell.mountSector?12.f:boss?43.f:warden?25.f:13.f);
@@ -3437,6 +3503,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
     bool hasCurtain=false, hasCrossfire=false;
     for(const auto& b:game.bullets) {
+        if(b.concealUntilRelease && b.holdTime>0.f) continue;
         if(b.fieldRound) {
             hasCurtain=true;
             if(b.holdTime<=0.f) continue;
@@ -3493,6 +3560,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     seenRounds.clear();
     seenAt=clock;
     for(const auto& b:game.bullets) {
+        if(b.concealUntilRelease && b.holdTime>0.f) continue;
         int ink=0xc9d8e1; // Field columns leave in the steel of their shells.
         if(!b.fieldRound)
             ink=b.crossfireRound?art::crossfireInk(b.kind):
@@ -3654,6 +3722,18 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
         projectActor(aircraft,e.pos,77.f);
+        if(armed) {
+            const float age=g.elapsed-fired.firedAt;
+            const auto& press=fired.attack.press;
+            const float duration=press.bar==5 ? 2.f*press.swingTime()+press.Rest : press.bar==7 ? .91f : .48f;
+            if(press.bar && age>=0.f && age<duration) pressGuide(press,1.f,age);
+            if(sealWorkshop::used(fired.attack.signature) && age>=0.f && age<.56f)
+                sealGuide(fired.attack.signature,fired.beat,1.f,age);
+        }
+        if(armed && fired.beat==1 && signalWater::active(fired.attack.signature)) {
+            const float age=g.elapsed-fired.firedAt;
+            if(age>=0.f && age<.66f) signalWaterGuide(fired.attack.signature,1,1.f,age);
+        }
         if(armed && fired.attack.signature.kind==BossSignature::Maelstrom &&
            fired.attack.signature.distinctFigures && fired.beat==1) {
             const float age=g.elapsed-fired.firedAt;

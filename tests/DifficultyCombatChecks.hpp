@@ -313,7 +313,7 @@ inline void check() {
     }
 
     for (Difficulty difficulty : allDifficulties) {
-        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 3, 3, 480.f);
+        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 4, 3, 480.f);
         for (int frame = 0; frame < 100 && grouped.enemies.front().tell.pattern == AttackPattern::None; ++frame)
             grouped.update(tick, {});
         const auto& fan = grouped.enemies.front().tell;
@@ -326,7 +326,7 @@ inline void check() {
         for (float width : {360.f, 795.f, 1680.f}) {
             for (int sector : {4, 5}) {
                 for (float x : {11.f, width * .5f, width - 11.f}) {
-                    Game game = encounter(difficulty, EnemyKind::Boss, sector, sector == 5 ? 3 : 2, 2, width);
+                    Game game = encounter(difficulty, EnemyKind::Boss, sector, sector == 5 ? 4 : 2, 2, width);
                     game.player.pos = {x, 20.f};
                     int warningFrames = 0;
                     float gate = 0.f;

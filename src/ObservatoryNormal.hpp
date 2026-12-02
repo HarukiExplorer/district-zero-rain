@@ -1,0 +1,179 @@
+#pragma once
+
+#include "BossBarrage.hpp"
+
+#include <array>
+
+namespace neon {
+
+// Positions are designed on the 480-wide plate. Keeping the observations on
+// that plate also preserves an already captured bearing during a viewport resize.
+struct OpticalNormal {
+    enum class Figure { None, Scales, Parallax, Transit, Prism, Vernier,
+                        Relay, Occulted, Wind, Balance, Distance, Rotor, Alignment, Horizon };
+    Figure figure{};
+    int volley{};
+    float width{480.f};
+    Vec2 first{}, second{};
+    static constexpr float capture=.48f;
+
+    static Figure chart(bool surveyor,int bar) {
+        using enum Figure;
+        constexpr std::array survey{Scales,Parallax,Transit,Prism,Vernier};
+        constexpr std::array mirrors{Relay,Occulted,Relay,Wind,Balance,Distance,Rotor,Alignment,Relay,Horizon};
+        return surveyor ? survey[std::clamp(bar,1,5)-1] : mirrors[std::clamp(bar,1,10)-1];
+    }
+    bool active() const { return figure!=Figure::None; }
+    bool surveyor() const { return active() && figure<=Figure::Vernier; }
+    bool twoSources() const { return figure==Figure::Parallax || figure==Figure::Distance; }
+    bool rulers() const { return figure==Figure::Scales || figure==Figure::Vernier; }
+    float hand() const { return volley%2 ? -1.f : 1.f; }
+    Vec2 field(Vec2 p) const { return {p.x*(width/480.f),p.y}; }
+    Vec2 plate(Vec2 p) const { return {p.x*(480.f/width),p.y}; }
+    static float smooth(float x) {
+        x=std::clamp(x,0.f,1.f);
+        return x*x*(3.f-2.f*x);
+    }
+    float row(float y) const { return first.y<320.f ? 640.f-y : y; }
+    int nodes() const {
+        using enum Figure;
+        switch(figure) {
+        case Distance: case Balance: case Rotor: case Alignment: return 3;
+        case Wind: return 4;
+        case Horizon: return 6;
+        default: return 2;
+        }
+    }
+    Vec2 pivot() const {
+        const float x=std::clamp(first.x<240.f ? first.x+99.f : first.x-99.f,25.f,455.f);
+        return {x,first.y+(first.y<320.f ? 56.f : -56.f)};
+    }
+    Vec2 prismSeam() const {
+        return {first.x+(first.x<240.f ? 40.f : -40.f),first.y};
+    }
+    // These are the moving objects rendered in the warning. Outgoing rounds
+    // always use the same function at contact, when an instrument stops.
+    Vec2 node(int i,float progress=1.f) const {
+        using enum Figure;
+        const float h=hand(), rest=1.f-smooth(progress/.85f);
+        auto station=[&](float x,float y){return Vec2{240.f+h*x,row(y)};};
+        if(rulers()) {
+            const float open=first.y<320.f ? 1.f : -1.f;
+            const float travel=figure==Vernier ? (i ? 84.f : 0.f) : (i ? 32.f : 66.f);
+            return {i ? 466.f : 14.f,std::clamp(first.y+open*rest*travel*(i ? 1.f : -1.f),8.f,632.f)};
+        }
+        switch(figure) {
+        case Parallax: return station(i ? 155.f : -155.f,i ? 225.f : 143.f);
+        case Transit: {
+            const Vec2 hub=pivot();
+            if(!i) return hub;
+            const float angle=(first.y<320.f ? -1.f : 1.f)*1.5707963f+h*rest*1.6f;
+            return {hub.x+56.f*std::cos(angle),hub.y+56.f*std::sin(angle)};
+        }
+        case Prism: {
+            const Vec2 prism{std::clamp(first.x-h*30.f,20.f,460.f),first.y+(first.y<320.f ? 153.f : -153.f)};
+            return i ? prism : Vec2{std::clamp(prism.x-56.f*h,12.f,468.f),prism.y+(first.y<320.f ? 65.f : -65.f)};
+        }
+        case Occulted: return station(i ? 95.f : 95.f-110.f*(1.f-rest),i ? 110.f : 136.f);
+        case Wind: return station(-156.f+104.f*i,103.f+34.f*i);
+        case Balance:
+            if(i==0) return station(0.f,155.f);
+            return station(i==1 ? -107.f : 107.f,155.f+(i==1 ? -1.f : 1.f)*(31.f-51.f*rest));
+        case Distance:
+            if(i==0) return station(-44.f,132.f);
+            return i==1 ? station(16.f,170.f) : station(161.f,107.f);
+        case Rotor: {
+            const float a=(i+volley%3)*2.0943951f+h*(.48f-1.6f*rest);
+            return {240.f+139.f*std::cos(a),row(176.f+66.f*std::sin(a))};
+        }
+        case Alignment: return station(-129.f+129.f*i,116.f+25.f*i+(i==2 ? 78.f*rest : 0.f));
+        case Horizon: {
+            // The relay traces a semicircle, then bounces to the antipodal mirror.
+            const float a=i==5 ? .08f : 3.14159265f*i*.25f+.08f;
+            return station(169.f*std::cos(a),167.f-85.f*std::sin(a)+(i==5 ? 12.f : 0.f));
+        }
+        default: return station(i ? 115.f : -96.f,i ? 184.f : 120.f);
+        }
+    }
+    int emitter(bool echo) const {
+        if(rulers()) return volley%2;
+        if(figure==Figure::Parallax) return int(echo);
+        if(figure==Figure::Distance) return echo ? 2 : 1;
+        if(figure==Figure::Rotor) return (volley+1)%3;
+        if(figure==Figure::Balance) return first.y<320.f ? 1 : 2;
+        return nodes()-1;
+    }
+    float facetAngle(int i,float progress) const {
+        // At the lock the facet bisects the incident and outgoing travel
+        // vectors. It therefore points at the next relay (or the actual shot).
+        const int source=emitter(false);
+        const bool terminal=i==source || (figure==Figure::Distance && i==2);
+        const int previous=figure==Figure::Distance || figure==Figure::Balance ? 0 :
+                           figure==Figure::Rotor ? (i+2)%3 : std::max(0,i-1);
+        const auto center=field(node(i)), before=field(node(previous));
+        const auto after=field(terminal ? first : node((i+1)%nodes()));
+        const float a=std::atan2(center.y-before.y,center.x-before.x);
+        const float b=std::atan2(after.y-center.y,after.x-center.x);
+        const float tangent=a+.5f*std::remainder(b-a,6.2831853f);
+        const float turn=figure==Figure::Alignment ? .91f*(i+1) : figure==Figure::Rotor ? 1.52f : .32f;
+        return tangent+hand()*turn*(1.f-smooth(progress/.85f));
+    }
+    float echoDelay() const {
+        if(figure==Figure::Distance) {
+            const auto lamp=node(0), nearNode=node(1), farNode=node(2);
+            return (std::hypot(farNode.x-lamp.x,farNode.y-lamp.y)-std::hypot(nearNode.x-lamp.x,nearNode.y-lamp.y))/360.f;
+        }
+        return figure==Figure::Parallax ? .25f : 0.f;
+    }
+    static float warningLength(bool surveyor,int phase) {
+        if(surveyor) return phase==2 || phase==5 ? 1.32f : 1.10f;
+        return phase==10 ? 1.43f : phase==4 || phase==8 ? 1.27f : 1.05f;
+    }
+    BarragePath ray(bool echo,int index,int count,float speed,BulletKind ink) const {
+        using enum Figure;
+        const float slot=count>1 ? 2.f*index/(count-1)-1.f : 0.f;
+        const Vec2 origin=node(emitter(echo));
+        const auto target=(echo && figure==Parallax) ? second : first;
+        float azimuth=std::atan2(target.y-origin.y,target.x-origin.x);
+        float hold=echo ? echoDelay() : 0.f;
+        float splay=.81f;
+        if(rulers() || figure==Transit) {
+            const float direction=rulers() ? (emitter(false) ? -1.f : 1.f) : (target.x<origin.x ? -1.f : 1.f);
+            azimuth=direction>0.f ? 0.f : 3.14159265f;
+            splay=.034f;
+            hold=.024f*(index%5);
+        } else if(figure==Prism) {
+            // One cone cuts through the original aim. The equally refracted
+            // companion leaves both sides of the displaced seam visible.
+            const auto seam=prismSeam();
+            const float axis=std::atan2(seam.y-origin.y,seam.x-origin.x);
+            const float bevel=std::remainder(azimuth-axis,6.2831853f);
+            azimuth=axis+(echo ? -bevel : bevel);
+            splay=.49f*std::abs(bevel);
+        } else if(figure==Parallax || figure==Distance) {
+            splay=echo ? .55f : .68f;
+        } else if(figure==Wind) {
+            splay=.59f;
+        } else if(figure==Rotor) {
+            splay=.67f;
+        }
+        float bearing=slot;
+        float train=0.f;
+        if(!rulers() && figure!=Transit && figure!=Prism) {
+            // Resolve each spoke into a short pencil of fast and slow slivers.
+            // Keep distinct passages even beside a mirror, where filling the
+            // entire fan evenly would turn it into an unavoidable solid cone.
+            const float distance=std::hypot(target.x-origin.x,target.y-origin.y);
+            const int groups=std::clamp(int(distance*splay/30.f),1,std::max(1,count/5));
+            const float station=std::round(slot*groups);
+            train=slot*groups-station;
+            bearing=(station+.20f*train)/groups;
+        }
+        const float angle=azimuth+bearing*splay;
+        const float pace=speed*(1.f-.16f*std::abs(slot)+.18f*train);
+        return {.origin=field(origin),.velocity=field({pace*std::cos(angle),pace*std::sin(angle)}),
+                .kind=ink,.hold=hold};
+    }
+};
+
+} // namespace neon

@@ -20,6 +20,7 @@ inline float spacing(BossSignature kind) {
 }
 
 inline Vec2 refuge(const SignaturePlan& p,int beat) {
+    if(sealWorkshop::used(p)) return sealWorkshop::refuge(p,beat);
     using enum BossSignature;
     float x=0.f,y=0.f;
     switch(p.kind) {
@@ -106,6 +107,7 @@ inline bool verticalStaff(const SignaturePlan& p,int beat) {
 }
 
 inline Vec2 source(const SignaturePlan& p,int beat) {
+    if(sealWorkshop::used(p)) return sealWorkshop::source(p,beat);
     using enum BossSignature;
     const auto gap=refuge(p,beat);
     const float floor=forward(p)>0.f ? p.height-5.f : 5.f;
@@ -141,6 +143,7 @@ inline Vec2 source(const SignaturePlan& p,int beat) {
 }
 
 inline int rayCount(const SignaturePlan& p,int beat) {
+    if(sealWorkshop::used(p)) return sealWorkshop::count(p);
     using enum BossSignature;
     const int rank=int(p.difficulty);
     switch(p.kind) {
@@ -466,6 +469,7 @@ inline BarragePath staffNote(const SignaturePlan& p,int beat,int ray,float betwe
 }
 
 inline BarragePath projectile(const SignaturePlan& p,int beat,int ray) {
+    if(sealWorkshop::used(p)) return sealWorkshop::path(p,beat,ray);
     using enum BossSignature;
     switch(p.kind) {
     case GateLatch: return latch(p,beat,ray);
