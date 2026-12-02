@@ -12,7 +12,7 @@
 namespace neon::art {
 
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
-constexpr int SignaturePalettes = static_cast<int>(BossSignature::WickFlame) + 1;
+constexpr int SignaturePalettes = static_cast<int>(BossSignature::CarbonCopy) + 1;
 constexpr int CrossfirePalette = SignaturePalettes + 2; // Two relay bands follow the signature colours.
 constexpr int ProjectilePalettes = CrossfirePalette + 1;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
@@ -48,7 +48,8 @@ constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
         0xffb966,0x9cddff,
         0xffa865,0xff8267,0xffcd75,0xffce78,0xffbc91,0xffa766,
         0xa7dfff,0x9ac9ff,0xffbb88,0xe6adff,0xc0adff,0xfa92d4,
-        0xc0e391,0x8ed3fa,0xffcb87,0xffa582,0xfa927f,0xffbf67
+        0xc0e391,0x8ed3fa,0xffcb87,0xffa582,0xfa927f,0xffbf67,
+        0xffa653,0xffce83,0xd3a3ff,0x77ceff,0xff9eb9
     };
     if(signature==BossSignature::ScissorDive && kind==BulletKind::Needle) return 0xff776c;
     if(signature==BossSignature::ValveWake && kind==BulletKind::Diamond) return 0x91f0cd;
@@ -86,6 +87,7 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
     if (signature == BossSignature::RoseWindow || signature == BossSignature::Oculus || signature==BossSignature::Signet)
         edge = std::max(ay, .87f*ax + .50f*ay);
     else if (signature == BossSignature::Palimpsest || signature == BossSignature::PhaseKey ||
+             signature == BossSignature::CarbonCopy || signature == BossSignature::BlockToken ||
              signature == BossSignature::Quire || signature == BossSignature::Rubric || signature == BossSignature::Coda ||
              (signature>=BossSignature::TicketPunch && signature<=BossSignature::FareFold))
         edge = std::max({ax,ay,.73f*(ax+ay)});
@@ -106,6 +108,16 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
             paint=shell;
         else if (signature == BossSignature::RoseWindow && core>.42f && x>.19f)
             paint = mixRgb(paint,0xe74968,.56f);
+        else if (signature==BossSignature::BlockToken && ay<.13f && ax<.49f)
+            paint=shell;
+        else if (signature==BossSignature::WakeShadow && std::abs(y-.40f+.8f*ax)<.11f)
+            paint=0xfff4cf;
+        else if (signature==BossSignature::RelayMute && std::abs(core-.45f)<.09f)
+            paint=shell;
+        else if (signature==BossSignature::FloodLock && std::abs(ay-.32f)<.08f)
+            paint=0xc9f8ff;
+        else if (signature==BossSignature::CarbonCopy && (std::abs(x+.32f)<.08f || std::abs(y-.32f)<.08f))
+            paint=shell;
         else if (signature == BossSignature::Palimpsest && y > .42f)
             paint = mixRgb(paint,0x571f41,.58f);
         else if ((signature == BossSignature::Doppler || signature == BossSignature::PhaseKey) && std::abs(y+.39f)<.09f)

@@ -170,7 +170,7 @@ inline UltimateCrossfire normalCrossfire(Difficulty difficulty,int sector,bool m
 
 inline UltimateCrossfire signatureCrossfire(const SignaturePlan& s,int sector,int beat) {
     if(!s.crossfireEnabled || !s.fullField || s.legacyRecording || s.kind==BossSignature::None) return {};
-    const bool midboss=s.kind>=BossSignature::TicketPunch;
+    const bool midboss=isMidbossSignature(s.kind);
     auto p=normalCrossfire(s.difficulty,sector,midboss,s.phase,beat,s.width,s.focus);
     if(!p.count()) return {};
     p.height=s.height; p.movement=s.kind;

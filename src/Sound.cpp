@@ -152,6 +152,11 @@ GuardianSound guardianSound(const Event& event) {
     case WaxDrip:      return {TypeRegister, event.beat == 0 ? ArmorSeam : EnemyFan};
     case Signet:       return {RegisterSeal, event.beat == 0 ? EchoQuery : FanCenter};
     case WickFlame:    return {VortexIntake, event.beat == 0 ? BossSpiral : FanWings};
+    case BlockToken:   return {CrossingBell, event.beat == 0 ? GateKnocks : CarriageContactor};
+    case WakeShadow:   return {WireTension, event.beat == 0 ? RavenWingbanks : FanWings};
+    case RelayMute:    return {RelayTriplet, event.beat == 0 ? RelayTransmit : EchoQuery};
+    case FloodLock:    return {ValveIntake, event.beat == 0 ? TidePressure : PressureReversal};
+    case CarbonCopy:   return {TypeRegister, event.beat == 2 ? RegisterSeal : FanRack};
     default:           return GuardianSounds[event.value-1];
     }
 }
