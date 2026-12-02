@@ -226,9 +226,12 @@ inline BarragePath palimpsest(const SignaturePlan& p, int beat, int ray) {
 
 #include "GuardianFinalBarrage.inl"
 #include "GuardianDuets.inl"
+#include "SealWorkshop.inl"
+#include "RailActions.inl"
 #include "DistrictSignalBarrage.inl"
 #include "EncoreScore.inl"
 #include "ObservatoryBarrage.inl"
+#include "SignalWaterBarrage.inl"
 
 namespace neon {
 
@@ -256,6 +259,9 @@ inline int SignaturePlan::authoredBeats() const {
 }
 
 inline float SignaturePlan::scoreDelay(int beat) const {
+    if(sealWorkshop::used(*this)) return beat*1.16f*difficultyTuning(difficulty).warningTime;
+    if(signalWater::active(*this)) return beat*1.22f;
+    if(railAction()) return beat*(kind==BossSignature::Slackline ? .88f : .96f);
     if(isObservatoryArt(kind)) return beat*observatory::chart(*this).period;
     if(isEncore(kind)) return encoreScore(kind).delay(*this,beat);
     if(revisedSteps && (kind==BossSignature::RouteSwitch || kind==BossSignature::RavenSlip)) {
@@ -303,6 +309,8 @@ inline Vec2 SignaturePlan::pumpOffset() const {
 }
 
 inline Vec2 SignaturePlan::readPoint(int beat) const {
+    if(signalWater::active(*this)) return signalWater::mark(*this,beat);
+    if(railAction()) return railMark(beat);
     if(isObservatoryArt(kind)) return observatory::mark(*this,beat);
     if(isEncore(kind)) return encoreScore(kind).mark(*this,beat);
     if (kind>=BossSignature::GateLatch) return districtSignal::refuge(*this,beat);
@@ -399,7 +407,7 @@ inline Vec2 SignaturePlan::refugePoint(int beat) const {
         }
         return {best,focus.y};
     }
-    if (kind != BossSignature::Interference) return readPoint(beat);
+    if (kind != BossSignature::Interference || signalWater::active(*this)) return readPoint(beat);
     // Both carriers are still in flight when the second warning appears.
     // Their open lanes overlap here for the full passage of both combs.
     const auto first = readPoint(0), second = readPoint(1);
@@ -485,6 +493,7 @@ inline float SignaturePlan::recoveryAfterLastBeat() const {
 }
 
 inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
+    if(signalWater::active(*this)) return signalWater::anchor(*this,beat);
     if(isObservatoryArt(kind)) return observatory::path(*this,beat,0).origin;
     if(isEncore(kind)) return encoreScore(kind).anchor(*this,beat);
     if (kind>=BossSignature::GateLatch) return districtSignal::source(*this,beat);
@@ -530,6 +539,7 @@ inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
 }
 
 inline int SignaturePlan::scoreCount(int beat) const {
+    if(signalWater::active(*this)) return signalWater::count(*this,beat);
     if(isObservatoryArt(kind)) return observatory::count(*this);
     if(isEncore(kind)) return encoreScore(kind).count(*this,beat);
     if (kind>=BossSignature::GateLatch) return districtSignal::rayCount(*this,beat);
@@ -557,6 +567,7 @@ inline int SignaturePlan::scoreCount(int beat) const {
 }
 
 inline BarragePath SignaturePlan::scorePath(int beat,int ray) const {
+    if(signalWater::active(*this)) return signalWater::path(*this,beat,ray);
     if(isObservatoryArt(kind)) return observatory::path(*this,beat,ray);
     if(isEncore(kind)) return encoreScore(kind).path(*this,beat,ray);
     if (kind>=BossSignature::GateLatch) return districtSignal::projectile(*this,beat,ray);

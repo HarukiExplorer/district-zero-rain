@@ -224,8 +224,32 @@ struct SignaturePlan {
     bool revisedSteps{true}; // New flights use the revised sequence of openings.
     int routeVariant{}; // Chosen at the warning and held for every beat. Zero is the undrawn score.
     bool distinctFigures{true};
+    bool authoredActions{true}; // A recorded exercise keeps the geometry and cue timing it was learned with.
+
+    bool hasActionVariant() const {
+        using enum BossSignature;
+        switch(kind) {
+        case WingDive: return phase==1;
+        case TicketPunch: case FareFold: case Tightrope: case Slackline:
+        case ForkProngs: case Overtone: case Interference: case Bobline: case Mooring:
+        case WaxDrip: case WickFlame: return true;
+        default: return false;
+        }
+    }
 
     int orderedPreviewCount() const { return distinctFigures && beats>=3 && hasOrderedPreview(kind) ? 3 : 0; }
+    bool trackingRailAim() const {
+        return authoredActions && (kind==BossSignature::TicketPunch || (kind==BossSignature::WingDive && phase==1));
+    }
+    static constexpr float RailAimLock=.40f;
+    bool railAction() const {
+        using enum BossSignature;
+        return trackingRailAim() || (authoredActions && (kind==FareFold || kind==Tightrope || kind==Slackline));
+    }
+    Vec2 railMark(int beat) const;
+    Vec2 railSource(int beat) const;
+    int railCount() const;
+    BarragePath railPath(int beat,int ray) const;
 
     void setReprise(int volley) {
         reprise = phase==1 && volley>0 && (kind==BossSignature::RelayEcho ||
@@ -260,6 +284,14 @@ struct SignaturePlan {
             return progress*(delay(beat)-delay(beat-1))<.45f ? beat-1 : beat;
         float hold=0.f;
         switch(kind) {
+        case BossSignature::TicketPunch: hold=railAction() ? .23f : 0.f; break;
+        case BossSignature::Slackline: hold=railAction() ? .25f : 0.f; break;
+        case BossSignature::ForkProngs: case BossSignature::Interference:
+        case BossSignature::Bobline: case BossSignature::Mooring: case BossSignature::Overtone:
+            if(authoredActions && distinctFigures) hold=kind==BossSignature::Overtone?.43f:.31f;
+            break;
+        case BossSignature::WaxDrip: hold=authoredActions ? .31f : 0.f; break;
+        case BossSignature::WickFlame: hold=authoredActions ? .34f : 0.f; break;
         case BossSignature::Oculus: hold=distinctFigures ? .47f : 0.f; break;
         case BossSignature::Maelstrom:
             if(distinctFigures && beat==1) return 0; // Stand upstream until the pressure arrives.
@@ -312,6 +344,7 @@ struct SignaturePlan {
         return std::clamp(focus.y + shift, gap + 6.f, height - gap - 6.f);
     }
     Vec2 anchor(int beat) const {
+        if(railAction()) return railSource(beat);
         if (kind >= BossSignature::Interference) return scoreAnchor(beat);
         const float bank = (beat == 0 ? 1.f : -1.f) * side;
         switch (kind) {
@@ -373,6 +406,7 @@ struct SignaturePlan {
     float waterPitch() const { return 21.f / difficultyTuning(difficulty).rayCount; }
     int upperRows(int beat) const { return 1 + int((gateY(beat) - gateHalfHeight() - 6.f) / waterPitch()); }
     int count(int beat) const {
+        if(railAction()) return railCount();
         if (kind >= BossSignature::Interference) return scoreCount(beat);
         const int rank = int(difficulty);
         switch (kind) {
@@ -386,6 +420,7 @@ struct SignaturePlan {
         }
     }
     BarragePath path(int beat, int ray) const {
+        if(railAction()) return railPath(beat,ray);
         if (kind >= BossSignature::Interference) return scorePath(beat,ray);
         constexpr float tau = 6.2831853f;
         const auto center = anchor(beat);

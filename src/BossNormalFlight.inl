@@ -1,12 +1,35 @@
 // The gun mounting and trajectory are shared by the warning marks and live rounds.
 BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
+    if(press.bar) return press.path(echoBank,ray);
+    if(optics.active()) {
+        const auto bank=echoBank ? echo : primary();
+        return optics.ray(echoBank,ray,bank.count,bank.speed,bank.kind);
+    }
     hull=releaseHull.value_or(hull);
     const auto bank=echoBank ? echo : primary();
     const float a=bank.angleAt(ray);
     const float dx=std::cos(a), dy=std::sin(a);
     BarragePath p{hull,{dx*bank.speed,dy*bank.speed},{},0.f,bank.kind};
+    if(chasingKnots) {
+        // The slow knot leaves first; its pursuer detaches along the very
+        // same cable. Their heads meet at the white splice on that cable.
+        p.origin={hull.x+24.f*dx,hull.y+24.f*dy};
+        if(!echoBank) p.hold=.30f;
+        return p;
+    }
     const float u=bank.count>1 ? float(ray)/(bank.count-1) : .5f;
     const float hand=mountBeat%2 ? -1.f : 1.f;
+    if(tuningTines) {
+        // Two vibrating rods radiate their own wavefronts. The higher
+        // partials leave each tip between its fundamental pulses.
+        const float side=echoBank?1.f:-1.f;
+        p.origin={hull.x+side*23.f,hull.y+16.f};
+        p.hold=(echoBank?.10f:0.f)+(ray%3)*(echoBank?.045f:.025f);
+        const float resonance=std::sin((echoBank?3.f:2.f)*a)*bank.speed*.42f;
+        p.acceleration={dx*resonance,dy*resonance};
+        p.curveTime=.30f;
+        return p;
+    }
     switch (mountSector) {
     case 1: {
         // The crossing keeper lowers a row of signal lamps. Grouped replies rake
@@ -57,15 +80,6 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
             const float ornament=(echoBank ? -1.f : 1.f)*.27f*bank.speed*std::cos(5.f*a-bearing);
             p.acceleration={dx*ornament,dy*ornament};
             p.curveTime=.78f;
-        }
-        break;
-    }
-    case 6: {
-        const float dial=mountBeat*.46f+Tau*u+(echoBank?Pi:0.f);
-        p.origin= {hull.x+(echoBank?27.f:48.f)*std::cos(dial),hull.y+17.f*std::sin(dial)};
-        if(pattern==AttackPattern::Ring) {
-            p.turnRate=(echoBank ? -.58f : .76f)*hand;
-            p.curveTime=.54f;
         }
         break;
     }

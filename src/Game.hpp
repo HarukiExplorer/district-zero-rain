@@ -1,7 +1,9 @@
 #pragma once
 
 #include "UltimateCrossfire.hpp"
+#include "ObservatoryNormal.hpp"
 #include "PhaseSeal.hpp"
+#include "CathedralPress.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 #include "TechniqueJournal.hpp"
@@ -148,6 +150,10 @@ struct AttackTell {
     VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
     int mountSector{}, mountBeat{};
     std::optional<Vec2> releaseHull; // Firing position locked when a guardian's normal volley is announced.
+    bool chasingKnots{};
+    bool tuningTines{};
+    CathedralPress press{};
+    OpticalNormal optics{};
     BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
@@ -169,7 +175,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
-                       LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview };
+                       LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -293,6 +299,10 @@ struct EnemyBullet {
     bool crossfireRound{};
     bool extinguishAtBend{}; // The closed shutter absorbs its own exposure.
     float endFraction{1.f}; // Last active instant of the current collision step.
+    bool opticalRound{}; // The plate coordinate system also applies while a ray is in flight.
+    bool pressRound{};
+    bool concealUntilRelease{}; // The instrument draws its own tell while this round is unarmed.
+    bool opticalEchoMuzzle{}; // The first ray of the delayed receiver voices that physical muzzle once.
 };
 
 enum class ShotKind { Lance, Fan, Seeker };

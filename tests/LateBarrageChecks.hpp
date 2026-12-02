@@ -248,8 +248,12 @@ inline void fly(const SignaturePlan& plan) {
     for (int frame=0;frame<219;++frame) {
         const float time=frame*dt;
         const bool shutter=plan.kind==BossSignature::Oculus && plan.distinctFigures;
-        if (visibleBeat+1<plan.beats && time>=warning+plan.delay(visibleBeat)+(shutter ? .47f : 0.f))
-            goal=plan.refugePoint(++visibleBeat);
+        if (visibleBeat+1<plan.beats && time>=warning+plan.delay(visibleBeat)+(shutter ? .47f : 0.f)) {
+            const float progress=plan.beatProgress(visibleBeat+1,time-warning);
+            if(!plan.authoredActions || !plan.hasActionVariant() ||
+               plan.markedOpeningBeat(visibleBeat+1,progress)==visibleBeat+1)
+                goal=plan.refugePoint(++visibleBeat);
+        }
         const Vec2 previous=pilot;
         const float left=distance(goal,pilot);
         if (time>=.25f && left>0.f) {
@@ -261,10 +265,12 @@ inline void fly(const SignaturePlan& plan) {
             const float age=time-emission.release;
             if (age+dt<=p.hold) continue;
             const float start=std::max(age,p.hold);
-            const auto first=p.pointAt(start),last=p.pointAt(age+dt);
-            const float active=std::min(1.f,(age+dt-start)/dt);
-            const Vec2 a{first.x-pilot.x+active*(pilot.x-previous.x),first.y-pilot.y+active*(pilot.y-previous.y)};
-            const Vec2 b{last.x-pilot.x,last.y-pilot.y};
+            const float finish=p.extinguishAtBend ? std::min(age+dt,p.hold+p.curveTime) : age+dt;
+            if(start>=finish) continue;
+            const auto first=p.pointAt(start),last=p.pointAt(finish);
+            const float from=std::clamp((start-age)/dt,0.f,1.f),to=std::clamp((finish-age)/dt,0.f,1.f);
+            const Vec2 a{first.x-std::lerp(previous.x,pilot.x,from),first.y-std::lerp(previous.y,pilot.y,from)};
+            const Vec2 b{last.x-std::lerp(previous.x,pilot.x,to),last.y-std::lerp(previous.y,pilot.y,to)};
             const float dx=b.x-a.x,dy=b.y-a.y,sq=dx*dx+dy*dy;
             const float along=sq>0.f ? std::clamp(-(a.x*dx+a.y*dy)/sq,0.f,1.f) : 0.f;
             const float hit=PlayerHitRadius+(p.kind==BulletKind::Orb ? 4.2f : 3.5f);
@@ -512,7 +518,85 @@ inline void checkSignalContactAndPump() {
     }
 }
 
+inline void checkSignalAndWaterActions() {
+    using enum BossSignature;
+    for(auto rank:allDifficulties) for(int side:{-1,1}) {
+        SignaturePlan p;
+        p.width=480.f; p.height=640.f; p.focus={240.f,506.f}; p.side=side; p.phase=2; p.difficulty=rank;
+        for(auto kind:{ForkProngs,Overtone,Interference,Bobline,Mooring}) {
+            p.kind=kind; p.beats=p.authoredBeats();
+            auto archived=p; archived.authoredActions=false;
+            require(!signalWater::active(archived) && p.delay(1)>archived.delay(1),
+                    "A saved version-seven drill acquired the live instrument");
+            const auto first=p.refugePoint(0),second=p.refugePoint(1);
+            require(distance(first,second)>35.f && p.markedOpeningBeat(1,.10f)==0 && p.markedOpeningBeat(1,.55f)==1,
+                    "The route lost its wait or the transfer through the opening");
+            bool catchesWait=false;
+            for(int ray=0;ray<p.count(1);++ray) {
+                const auto path=p.path(1,ray);
+                for(int tick=0;tick<120;++tick) {
+                    const float age=tick/120.f;
+                    if(age>=path.hold && age<path.hold+path.curveTime && distance(path.pointAt(age),first)<6.f)
+                        catchesWait=true;
+                }
+            }
+            require(catchesWait,"A pilot could camp at the first reading through both exposures");
+        }
+        p.kind=Interference;
+        const auto crest=p.path(0,0),trough=p.path(0,1),neighbor=p.path(0,2);
+        require(crest.extinguishAtBend && trough.extinguishAtBend && crest.curveTime==trough.curveTime &&
+                distance(crest.pointAt(crest.curveTime),trough.pointAt(trough.curveTime))<.01f &&
+                neighbor.curveTime>crest.curveTime+.4f,"The null cut more than the cancelling pair");
+        p.kind=ForkProngs;
+        require(p.path(0,0).curveTime>.85f && p.path(0,1).curveTime<.30f &&
+                p.path(0,0).velocity.y!=p.path(0,1).velocity.y,"The muted tine never separated from the sounding one");
+        p.kind=Overtone;
+        const auto hub=signalWater::ringHub(p), near=p.refugePoint(0),far=p.refugePoint(1);
+        const auto inner=signalWater::direction(hub,near),outer=signalWater::direction(hub,far);
+        require(distance(hub,far)>distance(hub,near)+15.f && inner.x*outer.x+inner.y*outer.y<.83f,
+                "The two harmonic gaps collapsed onto the same radial line");
+        p.kind=Bobline;
+        require(p.path(0,12).curveTime<p.path(0,17).curveTime &&
+                p.path(0,37).hold<p.path(0,42).hold && p.path(0,17).origin.y==p.path(0,42).origin.y,
+                "The sinking buoy did not reappear at its own slot after the transfer");
+        p.kind=Mooring;
+        const int edge=p.count(0)/3;
+        const auto buoy=signalWater::mooringVertex(p,2,0.f),adrift=signalWater::mooringVertex(p,2,1.22f);
+        require(distance(buoy,adrift)>19.f && distance(signalWater::mooringVertex(p,0,0.f),signalWater::mooringVertex(p,0,1.22f))<.01f &&
+                p.path(0,edge+edge/2).curveTime<.3f && p.path(0,edge/2).curveTime>1.f &&
+                p.path(0,2*edge+edge/2).curveTime>1.f,"A taut mooring line opened with the slack edge");
+    }
+    for(auto kind:{Interference,ForkProngs,Overtone,Bobline,Mooring}) {
+        Game g;
+        g.startPractice(kind==Bobline || kind==Mooring ? 4:3);
+        g.bossPhase=2; g.player.invulnerable=2.f;
+        auto& boss=g.enemies.emplace_back();
+        boss.kind=EnemyKind::Boss; boss.pos=boss.origin={240.f,98.f};
+        boss.maxHp=600; boss.hp=280; boss.techniqueActive=true; boss.shotTimer=10.f; boss.nextBeat=1;
+        auto& p=boss.sequence;
+        p.kind=kind; p.width=480.f; p.height=640.f; p.focus=g.player.pos; p.phase=2; p.beats=p.authoredBeats();
+        const float opens=signalWater::openingTime(p);
+        int sounds=0;
+        for(int tick=0;tick<54;++tick) {
+            g.update(1.f/60.f,{});
+            for(const auto& event:g.events) if(event.kind==EventKind::InstrumentOpening) {
+                require(event.signature==kind && std::abs((tick+1)/60.f-opens)<.018f,
+                        "An instrument accent sounded outside its real opening tick");
+                ++sounds;
+            }
+        }
+        require(sounds==1,"The instrument opening was silent or doubled");
+    }
+    AttackTell fork{};
+    fork.tuningTines=true; fork.pattern=AttackPattern::Ring; fork.count=16; fork.speed=182.f;
+    fork.spacing=.3926991f; fork.echo={12,BulletKind::Diamond,.2f,.5235988f,114.f};
+    const auto bass=fork.rayPath({240,100},false,1), high=fork.rayPath({240,100},true,1);
+    require(bass.origin.x+40.f<high.origin.x && high.hold>bass.hold+.08f &&
+            bass.acceleration.x!=high.acceleration.x,"Both branches of the tuning fork used one pulse");
+}
+
 inline void check() {
+    checkSignalAndWaterActions();
     checkIndividualFigures();
     checkSignalContactAndPump();
     checkCrossfireRoutes();

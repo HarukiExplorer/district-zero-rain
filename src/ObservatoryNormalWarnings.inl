@@ -1,0 +1,125 @@
+void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float age) {
+    using enum OpticalNormal::Figure;
+    const auto& opt=tell.optics;
+    const bool live=age>=0.f;
+    const int tint=opt.surveyor() ? Ice : Gold;
+    const float opacity=live ? 1.f-ease((age-opt.echoDelay())/.18f) : .63f+.33f*charge;
+    const int count=opt.nodes();
+    const auto at=[&](int i){return opt.field(opt.node(i,charge));};
+    std::array<float,6> lamps{};
+    // A single bead carries the light to its receiver. A spent relay goes
+    // dark; the terminal mirror stays lit for the final reading interval.
+    const auto lightPath=[&](int from,int to,float progress) {
+        const auto a=at(from), b=at(to);
+        const float t=std::clamp(progress,0.f,1.f);
+        const bool carrying=progress>=0.f && progress<=1.f;
+        line(a.x,a.y,b.x,b.y,3.8f,Ink,opacity*(carrying?.78f:.38f));
+        line(a.x,a.y,b.x,b.y,carrying?1.9f:1.25f,tint,opacity*(carrying?.86f:progress<0.f?.34f:.46f));
+        if(progress>=0.f && progress<=1.f) {
+            const auto x=std::lerp(a.x,b.x,t),y=std::lerp(a.y,b.y,t);
+            shape(art::Halo,x,y,20,14,tint,.85f*opacity);
+            shape(art::Gem,x,y,7,5,Paper,opacity);
+            lamps[from]=std::max(lamps[from],1.f-t);
+            lamps[to]=std::max(lamps[to],t);
+        }
+    };
+    const auto sight=[&](Vec2 pos,float strength) {
+        const Vec2 a=opt.field(pos);
+        shape(art::Rim,a.x,a.y,16,16,Ice,strength*opacity);
+        line(a.x-11,a.y,a.x-5,a.y,1.2f,Paper,strength*opacity);
+        line(a.x+5,a.y,a.x+11,a.y,1.2f,Paper,strength*opacity);
+    };
+    const int nozzle=opt.emitter(false);
+    if(opt.rulers()) {
+        for(int i=0;i<2;++i) {
+            const Vec2 a=at(i);
+            const float x=a.x, sign=i ? -1.f : 1.f;
+            const float top=std::max(8.f,opt.first.y-85.f),bottom=std::min(632.f,opt.first.y+85.f);
+            line(x,top,x,bottom,4.f,Ink,.76f*opacity);
+            line(x,top,x,bottom,1.9f,Ice,.85f*opacity);
+            for(float y=top;y<=bottom;y+=12.f)
+                line(x,y,x+sign*6.f,y,1.35f,Ice,.73f*opacity);
+            line(x,a.y,x+sign*13.f,a.y,2.5f,Paper,opacity);
+        }
+        const auto a=at(0),b=at(1);
+        line(a.x,a.y,b.x,b.y,3.f,Ink,.58f*opacity);
+        line(a.x,a.y,b.x,b.y,1.45f,Ice,opacity*(.38f+.32f*charge));
+    } else if(opt.figure==Parallax) {
+        for(int i=0;i<2;++i) {
+            const auto a=at(i),target=i?opt.second:opt.first,b=opt.field(target);
+            const float light=i==0 || charge>=OpticalNormal::capture ? .80f : .38f;
+            line(a.x,a.y,b.x,b.y,3.4f,Ink,.78f*light*opacity);
+            line(a.x,a.y,b.x,b.y,1.6f,i ? Teal : Ice,.80f*light*opacity);
+            sight(target,light); lamps[i]=light;
+        }
+    } else if(opt.figure==Transit) {
+        const auto hub=at(0), arm=at(1),end=opt.field(opt.node(1));
+        const float scale=opt.width/480.f;
+        arc(hub.x,hub.y,56.f*scale,56.f,0.f,2.f*Pi,1.f,Ice,.35f*opacity);
+        line(hub.x,hub.y,arm.x,arm.y,2.f,Paper,opacity);
+        line(end.x-7,end.y,end.x+7,end.y,1.4f,Ice,opacity);
+    } else if(opt.figure==Distance) {
+        const float offset=opt.echoDelay();
+        const auto origin=opt.node(0),nearNode=opt.node(1);
+        const float nearTravel=std::hypot(nearNode.x-origin.x,nearNode.y-origin.y)/360.f;
+        const float elapsed=nearTravel+(live ? age : (charge-1.f)*tell.duration);
+        lightPath(0,1,elapsed/nearTravel);
+        lightPath(0,2,elapsed/(nearTravel+offset));
+        if(elapsed<0) lamps[0]=.9f;
+    } else if(opt.figure==Balance || opt.figure==Rotor) {
+        const auto a=at(1),b=at(2);
+        if(opt.figure==Balance) line(a.x,a.y,b.x,b.y,2.f,Muted,opacity);
+        else {
+            for(int i=0;i<3;++i) {
+                const auto s=at(i),t=at((i+1)%3);
+                line(s.x,s.y,t.x,t.y,1.f,Muted,.41f*opacity);
+            }
+        }
+        lightPath(opt.figure==Balance ? 0 : (nozzle+2)%3,nozzle,charge/.82f);
+    } else {
+        const float progress=opt.figure==Occulted ? std::clamp((charge-.27f)/.56f,0.f,1.f) :
+                             opt.figure==Alignment ? std::min(charge/.90f,1.f) : std::min(charge/.79f,1.f);
+        const float travel=progress*(count-1);
+        for(int i=1;i<count;++i) lightPath(i-1,i,travel-(i-1));
+    }
+    if(charge>=.83f && opt.figure!=Distance) lamps[nozzle]=1.f;
+    if(live) {
+        lamps[nozzle]=std::max(0.f,1.f-age/.16f);
+        if(opt.twoSources() && age>=opt.echoDelay())
+            lamps[opt.emitter(true)]=std::max(0.f,1.f-(age-opt.echoDelay())/.16f);
+    }
+    for(int i=0;i<count;++i) {
+        const Vec2 p=at(i);
+        const float lit=lamps[i], edge=opacity*(.45f+.55f*lit);
+        if(opt.surveyor()) {
+            shape(art::Rim,p.x,p.y,14.f,14.f,tint,edge);
+            if(opt.figure==Prism && i==1) {
+                line(p.x,p.y-11,p.x-9,p.y+8,1.5f,Teal,opacity);
+                line(p.x-9,p.y+8,p.x+9,p.y+8,1.5f,Ice,opacity);
+                line(p.x+9,p.y+8,p.x,p.y-11,1.5f,Paper,opacity);
+            }
+        } else {
+            const float tilt=opt.facetAngle(i,charge),dx=10.f*std::cos(tilt),dy=10.f*std::sin(tilt);
+            shape(art::Gem,p.x,p.y,26.f,13.f,Ink,.95f*opacity,tilt);
+            shape(art::Gem,p.x,p.y,20.f,8.f,tint,edge,tilt);
+            line(p.x-dx,p.y-dy,p.x+dx,p.y+dy,2.25f,Paper,edge);
+        }
+        if(lit>0.f) shape(art::Halo,p.x,p.y,11.f+17.f*lit,11.f+17.f*lit,tint,lit*opacity);
+    }
+    // Mark the actual outgoing vectors. Keep the connecting optical feed
+    // pale and reserve travelling arrowheads for the dangerous rays.
+    if(live) return;
+    for(bool echo:{false,true}) {
+        const auto bank=echo ? tell.echo : tell.primary();
+        if(!bank.count) continue;
+        const float reveal=opt.figure==Parallax && echo ? OpticalNormal::capture : .40f;
+        const float reading=std::clamp((charge-reveal)/(1.f-reveal),0.f,1.f);
+        if(reading==0.f) continue;
+        for(int ray:{0,bank.count/2,bank.count-1}) {
+            const auto path=tell.rayPath({},echo,ray);
+            const float reach=opt.rulers() ? .62f : .38f;
+            guideSweep(path,{path.hold,path.hold+reach},5,opt.width,reading,
+                       echo ? Teal : tint,opacity*(ray==bank.count/2?.85f:.55f),Paper);
+        }
+    }
+}

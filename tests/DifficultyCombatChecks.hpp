@@ -293,11 +293,13 @@ inline void check() {
                     std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){ return b.crossfireRound && b.guardianRound; })==tell.crossfire.count(),
                     "Intersecting banks appeared at the wrong rank or failed to follow their warning");
             int index = 0;
-            for (const auto bank : {tell.primary(), tell.echo}) {
+            for (bool echo : {false,true}) {
+                const auto bank=echo ? tell.echo : tell.primary();
                 for (int i = 0; i < bank.count; ++i) {
                     const Vec2 v = game.bullets[index++].velocity;
-                    require(std::abs(v.x - std::cos(bank.angleAt(i))*bank.speed) < .01f &&
-                            std::abs(v.y - std::sin(bank.angleAt(i))*bank.speed) < .01f,
+                    const auto launch=tell.rayPath(game.enemies.front().pos,echo,i);
+                    const auto expected=launch.velocityAt(tick);
+                    require(std::abs(v.x - expected.x) < .01f && std::abs(v.y - expected.y) < .01f,
                             "A difficulty-adjusted spoke diverged from its warning");
                 }
             }
@@ -313,7 +315,7 @@ inline void check() {
     }
 
     for (Difficulty difficulty : allDifficulties) {
-        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 3, 3, 480.f);
+        auto grouped = encounter(difficulty, EnemyKind::Boss, 5, 4, 3, 480.f);
         for (int frame = 0; frame < 100 && grouped.enemies.front().tell.pattern == AttackPattern::None; ++frame)
             grouped.update(tick, {});
         const auto& fan = grouped.enemies.front().tell;
@@ -326,7 +328,7 @@ inline void check() {
         for (float width : {360.f, 795.f, 1680.f}) {
             for (int sector : {4, 5}) {
                 for (float x : {11.f, width * .5f, width - 11.f}) {
-                    Game game = encounter(difficulty, EnemyKind::Boss, sector, sector == 5 ? 3 : 2, 2, width);
+                    Game game = encounter(difficulty, EnemyKind::Boss, sector, sector == 5 ? 4 : 2, 2, width);
                     game.player.pos = {x, 20.f};
                     int warningFrames = 0;
                     float gate = 0.f;

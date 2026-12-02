@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 namespace neon::boss_signature_tests {
 
@@ -82,7 +83,7 @@ inline void reachFirstBeat(Game& g) {
 inline void verifyScore(int sector, int phase, Difficulty difficulty, float width) {
     auto g=encounter(sector,phase,difficulty,width,{width*.48f,530.f});
     g.player.invulnerable=30.f;
-    const auto plan=lock(g);
+    auto plan=lock(g);
     require(plan.phase==phase && plan.kind==guardianTechnique(sector,phase,g.enemies.front().volley) &&
             plan.beats==plan.authoredBeats(), "Wrong district or phase score");
     int beat=0, started=-1;
@@ -95,8 +96,10 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
     for (int frame=1; frame<=deadline; ++frame) {
         Input move;
         move.moveX=frame<70 ? 1.f : -.25f;
+        const bool tracking=!beat && plan.trackingRailAim() && g.enemies.front().tell.progress<SignaturePlan::RailAimLock;
         g.bullets.clear();  // Compare only the newly emitted beat with its original, frozen score.
         g.update(tick,move);
+        if(tracking) plan.focus=g.player.pos;
         for (const auto& event:g.events) {
             if (event.kind==EventKind::SignatureWarning) {
                 const auto& next=g.enemies.front().tell;
@@ -344,20 +347,30 @@ inline void check() {
             for (auto rank:allDifficulties)
                 for (float width:{360.f,795.f}) verifyScore(sector,phase,rank,width);
 
-    auto flight=encounter(2,1,Difficulty::Ultimate,480.f,{240.f,590.f});
-    flight.player.invulnerable=30.f;
-    const auto wings=lock(flight);
-    reachFirstBeat(flight);
-    const int ray=wings.count(0)/2;
-    const auto path=wings.path(0,ray);
-    require(path.velocity.x*(path.velocity.x+path.acceleration.x*path.curveTime)<0.f,
-            "The curved Raven dive lost its hook");
-    const auto feather=flight.bullets.at(ray);
-    flight.enemies.clear(); flight.bullets.assign(1,feather);
-    for(int frame=2;frame<=55;++frame) {
-        flight.update(tick,{});
-        require(flight.bullets.size()==1 && near(flight.bullets.front().pos,path.pointAt(frame*tick),.04f),
-                "Feather diverged from the warned curve after turning");
+    for(bool archive:{false,true}) {
+        auto flight=archive ? replaySecondBar(BossSignature::WingDive,2,Difficulty::Ultimate,480.f,{240.f,590.f})
+                            : encounter(2,1,Difficulty::Ultimate,480.f,{240.f,590.f});
+        flight.player.invulnerable=30.f;
+        const auto wings=lock(flight);
+        reachFirstBeat(flight);
+        const int ray=wings.count(0)/2;
+        const auto path=wings.path(0,ray);
+        if(archive) {
+            require(!wings.railAction() && path.velocity.x*(path.velocity.x+path.acceleration.x*path.curveTime)<0.f,
+                    "The archived Raven dive lost its hook");
+        } else {
+            const float arrival=(wings.focus.y-path.origin.y)/path.velocity.y;
+            require(wings.trackingRailAim() && near(path.pointAt(arrival),wings.focus) &&
+                    path.acceleration.x==0.f && path.acceleration.y==0.f,
+                    "The folded Raven wing missed its locked flight line");
+        }
+        const auto feather=flight.bullets.at(ray);
+        flight.enemies.clear(); flight.bullets.assign(1,feather);
+        for(int frame=2;frame<=55 && path.pointAt(frame*tick).y<FieldHeight;++frame) {
+            flight.update(tick,{});
+            require(flight.bullets.size()==1 && near(flight.bullets.front().pos,path.pointAt(frame*tick),.04f),
+                    "The Raven feather diverged from its warning");
+        }
     }
 
     auto interrupted=encounter(5,2,Difficulty::Ultimate,480.f,{240.f,540.f});

@@ -201,7 +201,7 @@ inline UltimateCrossfire signatureCrossfire(const SignaturePlan& s,int sector,in
         Vec2 mark=s.refugePoint(i);
         if(s.kind==BossSignature::RelayEcho) {
             mark=s.echoTarget(i);
-        } else if(s.kind==BossSignature::WingDive) {
+        } else if(s.kind==BossSignature::WingDive && !s.railAction()) {
             mark={s.focus.x+inward*31.f,s.focus.y};
         } else if(s.kind==BossSignature::Counterflow) mark={s.focus.x,s.gateY(i)};
         else if(s.kind==BossSignature::Seal) {

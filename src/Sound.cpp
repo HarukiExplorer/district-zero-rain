@@ -189,6 +189,7 @@ Effect enemyVolley(const Event& event) {
         if (bossSector < 1 || bossSector > static_cast<int>(GuardianSounds.size())) return {};
         return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
     case EnemyAttack::BossSalvo:
+        if(bossSector==ExtraSector) return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : FanWings, HeavyVolley, .72f, .18f};
         if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
         if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
         return {BossSalvo, HeavyVolley, .71f, .25f};
@@ -253,9 +254,20 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
     case EventKind::SignaturePreview:
         return {EchoLink1 + Clip(std::clamp(event.beat,0,2)), Warning, .68f, .08f, .055f};
+    case EventKind::InstrumentOpening:
+        switch(event.signature) {
+        case BossSignature::Interference: return {RelayCutoff,Notice,.68f,.10f};
+        case BossSignature::ForkProngs: return {EchoQuery,Notice,.56f,.10f};
+        case BossSignature::Overtone: return {EchoLink3,Notice,.54f,.10f};
+        case BossSignature::Bobline: return {PressureReversal,Notice,.57f,.10f};
+        case BossSignature::Mooring: return {SlacklineSnap,Notice,.65f,.10f};
+        default: return {};
+        }
     case EventKind::ObservatoryLock:
     case EventKind::SignatureWarning: {
         if (event.value < 1 || event.value > static_cast<int>(GuardianSounds.size())) return {};
+        if(event.kind==EventKind::ObservatoryLock && event.signature==BossSignature::None && event.value==ExtraSector)
+            return {event.impactTarget==EnemyKind::Midboss ? ObservatoryFocus : ObservatoryGear, Warning, .77f, .19f, .09f};
         const auto clip = guardianSound(event).warning;
         // Only the two physical instruments have a fresh audible lock on each marked opening.
         if (event.kind == EventKind::ObservatoryLock && clip != ObservatoryFocus && clip != ObservatoryGear) return {};
@@ -365,7 +377,7 @@ struct Sound::Impl {
             if (event.kind == EventKind::BossPhase && game.bossIntro.active()) continue;
             // A shot later in this tick can break the bar and cancel the announced attack.
             if ((event.kind == EventKind::SignatureWarning || event.kind == EventKind::SignaturePreview ||
-                 event.kind == EventKind::ObservatoryLock ||
+                 event.kind == EventKind::ObservatoryLock || event.kind == EventKind::InstrumentOpening ||
                  event.kind == EventKind::CurtainWarning ||
                  event.kind == EventKind::InkRelease || event.kind == EventKind::ValveOpen) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
