@@ -96,8 +96,8 @@ float ease(float t) {
 float districtCardY(float width) {
     return FieldHeight*std::lerp(.47f,.34f,ease((width-346.f)/48.f));
 }
-int bulletInk(BulletKind kind) {
-    return kind==BulletKind::Orb ? Pink : kind==BulletKind::Diamond ? Gold : 0xeaa3ff;
+int bulletInk(BulletKind kind,int sector) {
+    return art::districtInk(kind,sector);
 }
 int signatureInk(BossSignature kind) {
     return kind==BossSignature::None ? Paper : art::projectileInk(BulletKind::Orb,kind);
@@ -571,14 +571,14 @@ struct Presentation::Impl {
     void escortCar(const Game& game,bool rainGlass);
     Image bossArtwork(EnemyKind kind,int sector);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
-    void wardenCraft(const Enemy& enemy);
+    void wardenCraft(const Enemy& enemy,int sector);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
     void signatureGuide(const SignaturePlan& plan,int beat,float charge);
     void counterGuide(const Enemy& enemy,float width);
     void apertureGuide(const Enemy& enemy);
     void orderCard(const SignaturePlan& plan,int beat,float progress);
     void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
-    void normalGuides(const AttackTell& tell,float width,float charge);
+    void normalGuides(const AttackTell& tell,float width,float charge,int sector);
     void batteryGuide(const DistrictBattery& rack);
     void opticalGuide(const AttackTell& tell,float charge,float age=-1.f);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
@@ -594,7 +594,7 @@ struct Presentation::Impl {
     void guideTrace(const BarragePath& path,float begin,float end,int segments,int ink,float alpha);
     void guideSweep(const BarragePath& path,WarningStroke stroke,int segments,float width,float progress,
                     int ink,float alpha,int arrowInk);
-    void landedGuide(const BossDischarge& fired,float elapsed,float width);
+    void landedGuide(const BossDischarge& fired,float elapsed,float width,int sector);
     void signatureFlash(const SignaturePlan& plan,int beat,float light);
     void openWave(Vec2 origin,float angle,float halfGap,float radius,int tint,float opacity);
     void fieldCurtainGuide(const EncounterCurtain& curtain,float charge);
@@ -865,7 +865,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.legacy && (!take.liveAmmunition || !take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
+            if(!take.legacy && (!take.phrasedBanks || !take.liveAmmunition || !take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
                take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?"旧記録":"  /  旧記録";
             return part;
@@ -1966,7 +1966,7 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         return;
     }
     if(e.kind==EnemyKind::Warden) {
-        wardenCraft(e);
+        wardenCraft(e,sector);
         return;
     }
     const bool scout=e.kind==EnemyKind::Scout, relay=e.kind==EnemyKind::Relay;
@@ -2003,7 +2003,7 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
     }
 }
 
-void Presentation::Impl::wardenCraft(const Enemy& e) {
+void Presentation::Impl::wardenCraft(const Enemy& e,int sector) {
     const float x=e.pos.x,y=e.pos.y;
     constexpr float span=67.f;
     const float bank=.045f*std::sin(e.age*1.35f+e.variant*.7f);
@@ -2024,12 +2024,12 @@ void Presentation::Impl::wardenCraft(const Enemy& e) {
         };
         if(tell.echo.count) {
             const int hand=std::cos(tell.angle)<std::cos(tell.echo.angle)?-1:1;
-            contact(hand*11.5f,21.5f,bulletInk(tell.kind));
-            contact(-hand*11.5f,21.5f,bulletInk(tell.echo.kind));
+            contact(hand*11.5f,21.5f,bulletInk(tell.kind,sector));
+            contact(-hand*11.5f,21.5f,bulletInk(tell.echo.kind,sector));
         } else {
-            contact(0,3.f,bulletInk(tell.kind));
+            contact(0,3.f,bulletInk(tell.kind,sector));
             for(int side:{-1,1}) {
-                line(x+side*3.f,y+4,x+side*11.5f,y+21.5f,1.2f,bulletInk(tell.kind),.66f*charge);
+                line(x+side*3.f,y+4,x+side*11.5f,y+21.5f,1.2f,bulletInk(tell.kind,sector),.66f*charge);
             }
         }
     }
@@ -2047,8 +2047,8 @@ void Presentation::Impl::bossWeapon(const Enemy& e,int sector,const AttackTell& 
     if(attack.optics.active() || attack.press.bar) return; // These emitters sit out in the field.
     if(attack.signature.kind==BossSignature::BinaryStar && attack.signature.liveAmmunition) return;
     const float x=e.pos.x,y=e.pos.y;
-    const int ink=bulletInk(attack.kind);
-    const int echoInk=bulletInk(attack.echo.kind);
+    const int ink=bulletInk(attack.kind,sector);
+    const int echoInk=bulletInk(attack.echo.kind,sector);
     if(attack.tuningTines) {
         for(bool echo:{false,true}) {
             const auto tip=attack.rayPath(e.pos,echo,0).origin;
@@ -2964,7 +2964,7 @@ void Presentation::Impl::beatLights(Vec2 hull,const SignaturePlan& plan,int beat
 
 #include "ObservatoryNormalWarnings.inl"
 
-void Presentation::Impl::normalGuides(const AttackTell& tell,float width,float charge) {
+void Presentation::Impl::normalGuides(const AttackTell& tell,float width,float charge,int sector) {
     if(tell.press.bar) { pressGuide(tell.press,charge); return; }
     if(!tell.releaseHull) return;
     if(tell.chasingKnots) {
@@ -2983,13 +2983,13 @@ void Presentation::Impl::normalGuides(const AttackTell& tell,float width,float c
             const int ray=(2*i+1)*bank.count/(2*samples);
             const auto path=tell.rayPath(*tell.releaseHull,echo,ray);
             const float reach=std::min(echo?.58f:.82f,(echo?115.f:158.f)/bank.speed);
-            guideSweep(path,{path.hold+.035f,path.hold+reach},6,width,charge,bulletInk(bank.kind),
-                       (echo?.46f:.66f)+.22f*charge,echo?bulletInk(bank.kind):Paper);
+            guideSweep(path,{path.hold+.035f,path.hold+reach},6,width,charge,bulletInk(bank.kind,sector),
+                       (echo?.46f:.66f)+.22f*charge,echo?bulletInk(bank.kind,sector):Paper);
         }
     }
 }
 
-void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,float width) {
+void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,float width,int sector) {
     constexpr float contactTime=.05f;
     const float age=elapsed-fired.firedAt;
     if(fired.attack.optics.active()) {
@@ -3005,7 +3005,7 @@ void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,fl
         const auto& plan=fired.attack.signature;
         if(fired.beat<plan.orderedPreviewCount()) orderCard(plan,fired.beat,1.f);
         else signatureGuide(plan,fired.beat,fired.attack.progress);
-    } else normalGuides(fired.attack,width,1.f);
+    } else normalGuides(fired.attack,width,1.f,sector);
     crossfireGuide(fired.attack.crossfire,fired.attack.progress,width);
     fadeSpritesFrom(first,1.f-age/contactTime);
 }
@@ -3182,7 +3182,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     const float x=e.pos.x,y=e.pos.y;
     const bool boss=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
     const bool warden=e.kind==EnemyKind::Warden;
-    const int pigment=e.relayId?art::relayBody(e.relayId):bulletInk(tell.kind);
+    const int pigment=e.relayId?art::relayBody(e.relayId):bulletInk(tell.kind,sector);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
         const float strength=.46f+.51f*ease(u);
@@ -3211,16 +3211,16 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
             if (bank.count==0) return;
             const float near=inner+3*(1-u);
             const float far=inner+5+(boss?.12f*bank.speed:warden?19.f:9.f)*u;
-            const int tint=e.relayId?pigment:bulletInk(bank.kind);
+            const int tint=e.relayId?pigment:bulletInk(bank.kind,sector);
             for(int ray=0;ray<bank.count;++ray) {
                 const auto path=tell.rayPath(e.pos,echoBank,ray);
-                const float launch=tell.tuningTines?path.hold:0.f;
+                const float launch=path.hold;
                 pathLine(path,launch+near/bank.speed,launch+far/bank.speed,1.2f,tint,glow);
             }
         };
         rays(tell.primary(),false,tell.mountSector?12.f:boss?43.f:warden?25.f:13.f);
         rays(tell.echo,true,tell.mountSector?12.f:boss?28.f:warden?25.f:20.f);
-        if(boss) normalGuides(tell,width,u);
+        if(boss) normalGuides(tell,width,u,sector);
     }
     if(!boss && !warden) {
         shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
@@ -3642,6 +3642,9 @@ void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
 }
 
 void Presentation::Impl::enemyBullets(const Game& game) {
+    const auto tileFor=[&](const EnemyBullet& b){
+        return art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound,game.sector);
+    };
     // Draw all soft wakes first. A later round's wake must never paint over the
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
     bool hasCurtain=false, hasCrossfire=false;
@@ -3653,8 +3656,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         }
         hasCrossfire|=b.crossfireRound;
         const bool orb=b.kind==BulletKind::Orb;
-        const int ink=b.crossfireRound?art::crossfireInk(b.kind):
-                      b.relayId?art::relayBody(b.relayId):art::projectileInk(b.kind,b.signature);
+        const int ink=art::projectileTileInk(tileFor(b));
         const float r=b.radius, x=b.pos.x, y=b.pos.y;
         const float px=x-game.player.pos.x, py=y-game.player.pos.y;
         const float room=.46f+.54f*ease((px*px+py*py-400.f)/6000.f);
@@ -3691,11 +3693,11 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         const float angle=orb?0.f:std::atan2(b.velocity.y,b.velocity.x)-Pi*.5f;
         const float w=b.radius*(orb?3.35f:gem?3.65f:2.94f);
         const float h=b.radius*(orb?3.35f:gem?4.25f:4.45f);
-        shape(art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
+        shape(tileFor(b),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
     };
     // A signature keeps its silhouette as it cuts across the supporting volleys.
     if(hasCurtain) for(const auto& b:game.bullets)
-        if(b.fieldRound && b.holdTime<=0.f) shell(b,0xc9d8e1);
+        if(b.fieldRound && b.holdTime<=0.f) shell(b,b.concealUntilRelease ? 0xe2e6ee : 0xc9d8e1);
     if(hasCrossfire) for(const auto& b:game.bullets)
         if(b.crossfireRound && b.holdTime<=0.f) shell(b,0xffffff);
     for(const auto& b:game.bullets)
@@ -3705,9 +3707,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     for(const auto& b:game.bullets) {
         if(b.concealUntilRelease && b.holdTime>0.f) continue;
         int ink=0xc9d8e1; // Field columns leave in the steel of their shells.
-        if(!b.fieldRound)
-            ink=b.crossfireRound?art::crossfireInk(b.kind):
-                b.relayId?art::relayBody(b.relayId):art::projectileInk(b.kind,b.signature);
+        if(!b.fieldRound || b.concealUntilRelease) ink=art::projectileTileInk(tileFor(b));
         seenRounds.push_back({b.pos,b.radius,ink,b.guardianRound});
     }
 }
@@ -3822,7 +3822,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const auto& fired=g.bossDischarge;
         const float burst=ease(1.f-(g.elapsed-fired.firedAt)/.23f);
         if (fired.attack.signature.kind==BossSignature::Spillway && burst>0.f) {
-            landedGuide(fired,g.elapsed,width);
+            landedGuide(fired,g.elapsed,width,sector);
             signatureFlash(fired.attack.signature,0,burst);
         }
     }
@@ -3905,11 +3905,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         }
         if (discharge>0.f && fired.attack.pattern==AttackPattern::Signature)
             signatureFlash(fired.attack.signature,fired.beat,discharge);
-        if(armed) landedGuide(fired,g.elapsed,width);
+        if(armed) landedGuide(fired,g.elapsed,width,sector);
         const auto& curtain=e.releasedCurtain;
         const float contactAge=g.elapsed-curtain.at;
         if(!filming && g.phaseBreak==0.f && !e.retreat && contactAge>=0.f && contactAge<.05f)
-            curtainContacts(curtain.gateX,curtain.halfWidth,width,e.relayId?art::relayBody(e.relayId):bulletInk(BulletKind::Diamond),
+            curtainContacts(curtain.gateX,curtain.halfWidth,width,e.relayId?art::relayBody(e.relayId):bulletInk(BulletKind::Diamond,sector),
                             1.f,1.f-contactAge/.05f);
         // The current instrument stays mounted until its last exposed splice
         // fires. Painting the next mirrored assembly here would falsely move
