@@ -722,14 +722,15 @@ void checkItemDrops() {
     bomb.bomb = true;
     game.update(Tick, bomb);
     require(dropped(PickupKind::Power) == 3 && game.enemies.empty(), "A relay destroyed by a bomb lost its guaranteed core");
-    for (auto kind : {EnemyKind::Relay, EnemyKind::Warden}) {
-        target(kind);
+    for (int kill = 2; kill <= 16; ++kill) {
+        target(kill % 2 == 0 ? EnemyKind::Warden : EnemyKind::Relay);
         game.shots.push_back({origin, {}});
         game.update(Tick, {});
+        require(dropped(PickupKind::Power) == 2 + kill && dropped(PickupKind::Bomb) == kill / 8,
+                "Armored kills should always drop a power core and supply a bomb every eighth defeat");
     }
-    require(dropped(PickupKind::Power) == 5 && dropped(PickupKind::Bomb) == 1 &&
-            game.pickups.back().pos.x - game.pickups[game.pickups.size()-2].pos.x > 20.f,
-            "An armored supply pair was missing or stacked on the same spot");
+    require(game.pickups.back().pos.x - game.pickups[game.pickups.size()-2].pos.x > 20.f,
+            "An armored supply pair stacked both items on the same spot");
     const auto item = game.pickups.front();
     game.setFieldWidth(game.fieldWidth * .5f);
     require(std::abs(game.pickups.front().pos.x - item.pos.x * .5f) < .001f, "Resizing displaced a dropped core");
@@ -756,11 +757,14 @@ void checkItemDrops() {
     game.pickups = {{{20.f, FieldHeight + 16.f}, 1.f}};
     game.update(Tick, {});
     require(game.pickups.empty() && game.player.score == score + MaxPowerBonus, "An escaped core awarded a bonus");
-    game.player.bombs = MaxBombs - 1;
+    game.pickups.assign(5, Pickup{.pos=game.player.pos, .kind=PickupKind::Bomb});
+    game.update(Tick, {});
+    require(game.player.bombs == 7 && countEvent(game, EventKind::BombCollected) == 5,
+            "The initial three-slot loadout prevented the pilot from banking collected bombs");
     game.pickups = {{.pos=game.player.pos, .kind=PickupKind::Bomb}, {.pos=game.player.pos, .kind=PickupKind::Bomb},
                     {.pos=game.player.pos, .kind=PickupKind::Score}};
     game.update(Tick, {});
-    require(game.pickups.empty() && game.player.bombs == MaxBombs && countEvent(game, EventKind::BombCollected) == 1 &&
+    require(game.pickups.empty() && game.player.bombs == 8 && countEvent(game, EventKind::BombCollected) == 1 &&
             countEvent(game, EventKind::ScoreCollected) == 2 &&
             game.player.score == score + MaxPowerBonus + FullBombBonus + ScorePickupValue,
             "A mixed collection overfilled the bomb rack or failed to credit a score token");
@@ -1892,7 +1896,7 @@ void checkFullClear(float width) {
                         !game.bossIntro.active() && game.bossIntro.flightDistance() == 0.f &&
                         game.bossIntro.cameraBlend() == 0.f && game.bossIntro.flightSpeed() == 0.f &&
                         game.player.power == before.power && game.player.lives == before.lives &&
-                        game.player.bombs == std::min(3, before.bombs + 1) && game.player.score == before.score &&
+                        game.player.bombs == std::min(MaxBombs, before.bombs + 1) && game.player.score == before.score &&
                         game.sectorScore()==0 && game.player.pos.y>FieldHeight,
                         "Stage transition paused flight, carried the old clock or lost the player's equipment");
                 Game nextStage = game;

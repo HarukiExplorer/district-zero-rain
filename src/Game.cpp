@@ -1988,7 +1988,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {
         if (--armoredKillsUntilBomb_ == 0) {
             dropSupplyPair(e.pos);
-            armoredKillsUntilBomb_ = 3;
+            armoredKillsUntilBomb_ = ArmoredKillsPerBomb;
         } else dropPickup(e.pos, PickupKind::Power);
     } else if (e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) {
         if (--killsUntilPower_ == 0) {

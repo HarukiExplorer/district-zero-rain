@@ -32,7 +32,8 @@ inline constexpr float GrazeWindow = 2.0f;
 inline constexpr float DeathbombWindow = 0.11f;
 inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
-inline constexpr int MaxBombs = 3;
+inline constexpr int StartingBombs = 3;
+inline constexpr int MaxBombs = 8;
 inline constexpr int ScorePickupValue = 200;
 inline constexpr int FullBombBonus = 600;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
@@ -204,7 +205,7 @@ struct SignalLink {
 
 struct Player {
     Vec2 pos{FieldWidth * 0.5f, 550.0f};
-    int lives{3}, bombs{MaxBombs}, score{}, grazes{};
+    int lives{3}, bombs{StartingBombs}, score{}, grazes{};
     int power{1};
     float invulnerable{};
     bool focused{}, firing{};
@@ -374,7 +375,8 @@ private:
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};
     int killsUntilPower_{1};
-    int armoredKillsUntilBomb_{3};
+    static constexpr int ArmoredKillsPerBomb = 8;
+    int armoredKillsUntilBomb_{ArmoredKillsPerBomb};
     int volleysUntilSupport_{};
     float nextFormation_{}, fireTimer_{}, bossDriftPhase_{};
     float signalGrace_{};
