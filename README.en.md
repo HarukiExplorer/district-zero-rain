@@ -64,15 +64,17 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ### Reading the Guardians
 
-Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The district guardians have 28 named techniques and the midbosses have 15. Each new bar starts full, with a more intense ordinary pattern.
+Watch for one, two, then three white notches beside an opening. Remember where each appeared. After the third mark goes dark, there is a short pause before the shots arrive in the same order. Line up with the first opening, then move as each volley passes.
+
+Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The campaign guardians have 30 techniques, the midbosses have 15, and Extra adds another 15. Each new bar starts full, with a more intense ordinary pattern.
 
 | Pilot | What to watch for |
 | --- | --- |
-| Hasegawa · Hound | Step sideways off the track lit by the bell. In the last switchback, slip vertically past the closing barrier, then cut back to your original track as the two diagonal lines converge. |
+| Hasegawa · Hound | Step sideways off the track lit by the bell. For the signal arm, watch the trackside lamp. When it reaches the ring or double dash, the row with the matching symbol fires. |
 | Tsubame · Raven | Slip inside the first wing. Hold that opening while the opposite wing passes. On the third beat both wings fold in on you, leaving your original lane open again. |
 | Saku · Reverb | Listen for the reply. Late in the fight, two pulses share the same receiver. Let the close echo pass before you move sideways into the next frequency. |
-| Tomoe · Undertow | Remember the first watermark, change level for the wave from the opposite bank, then return to the first mark. If you fly behind the hull, the sluice turns and opens a sideways passage out along the wing. |
-| Haruna · Sentinel | Enter the blank row in her printing attack and slide along it to the next empty column. Her final signature develops that turn over four strokes. Follow the nibs through the closing flourish. |
+| Tomoe · Undertow | Her pump can carry your ship downstream. Line up on the upstream side, read the current, and let it carry you clear of the crossing jets. |
+| Haruna · Sentinel | Two skylights take turns firing through the same shutter. Rounds stop where they hit the plate. When the other lamp opens, move into the new shadow. |
 
 During a sequence, the lights under the enemy hull advance with each volley. When a move marks an opening, teal brackets show the current gap. A hollow diamond shows the next one. A second pair of ticks beside the brackets means you can hold that gap for another beat.
 
@@ -88,7 +90,7 @@ On these bars, the guardian has a second move ready after the opening technique.
 | Tomoe · 3 | 閘室注排水 · Flood Lock | Hold the middle of the shrinking ring and look for the gap. The valve can send you through to the far bank, back the way you came or into a vertical channel. |
 | Haruna · 4 | 複写封緘 · Carbon Copy | When both plates stamp together, the centre crease is open. Watch the type on both sides, even on the first beat. |
 
-- **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
+- **Saku** sends two diagonal combs across the field. The opening shifts sideways as the signals cross. Her next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
 - On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.
 - **Tomoe**'s ordinary pattern alternates a fast wall with one open gate and a pressure burst of triplets. From her second bar, slow needles drift down the alleys between the triplets: the undertow. Each bar adds a strand, and on the fifth they pull to one side of every alley, switching sides with each burst. Check where the last needles are before you cross to the next gate.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch stays open. Her printing attack lays down dormant type, then lights and releases it in rows. Watch the columns as you clear the horizontal lines. The last stroke runs vertically.
