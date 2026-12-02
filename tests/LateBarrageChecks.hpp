@@ -350,7 +350,11 @@ inline void checkRepeatedWarnings() {
             const auto& enemy=game.enemies.front();
             if(enemy.tell.pattern==AttackPattern::Signature && frame-warnedAt>=15)
                 goal=enemy.tell.signature.refugePoint(0);
-            if(enemy.sequence.kind!=BossSignature::None) goal=enemy.sequence.refugePoint(enemy.nextBeat);
+            if(enemy.sequence.kind!=BossSignature::None) {
+                const auto& plan=enemy.sequence;
+                const float progress=plan.beatProgress(enemy.nextBeat,enemy.sequenceAge);
+                goal=plan.refugePoint(plan.markedOpeningBeat(enemy.nextBeat,progress));
+            }
             Input input;
             input.focus=true;
             input.moveX=(goal.x-game.player.pos.x)/(dt*PlayerFocusSpeed);

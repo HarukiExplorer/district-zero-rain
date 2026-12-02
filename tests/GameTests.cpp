@@ -4,6 +4,10 @@
 #include "BossPatternTests.hpp"
 #include "BossHealthChecks.hpp"
 #include "HalfBarChecks.hpp"
+#include "EncoreEncounterChecks.hpp"
+#include "RailWingEncoreChecks.hpp"
+#include "SpireTideEncoreChecks.hpp"
+#include "CathedralEncoreChecks.hpp"
 #include "InterceptionJournalChecks.hpp"
 #include "PhaseSealChecks.hpp"
 #include "BossSignatureChecks.hpp"
@@ -2165,6 +2169,10 @@ int main() {
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
         neon::half_bar_tests::check();
+        neon::encoreEncounterTests::check();
+        neon::railWingEncoreTests::check();
+        neon::spireTideEncoreTests::check();
+        neon::cathedralEncoreTests::check();
         neon::interception_journal_tests::check();
         neon::phase_seal_tests::check();
         neon::boss_signature_tests::check();
