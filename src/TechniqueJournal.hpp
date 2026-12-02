@@ -27,6 +27,7 @@ struct TechniqueTake {
     bool distinctFigures{true};
     bool authoredActions{true};
     bool mobileCounter{true};
+    bool fieldControl{true};
 
     bool hasStepVariants() const {
         using enum BossSignature;
@@ -42,6 +43,7 @@ struct TechniqueTake {
                legacy==b.legacy && aPlan.fullField==bPlan.fullField && aPlan.reprise==bPlan.reprise &&
                aPlan.distinctFigures==bPlan.distinctFigures &&
                aPlan.mobileCounter==bPlan.mobileCounter &&
+               aPlan.fieldControl==bPlan.fieldControl &&
                (!aPlan.hasActionVariant() || aPlan.authoredActions==bPlan.authoredActions) &&
                aPlan.crossfireEnabled==bPlan.crossfireEnabled && (!hasStepVariants() || revisedSteps==b.revisedSteps);
     }
@@ -53,6 +55,7 @@ struct TechniqueTake {
         p.distinctFigures=distinctFigures && !legacy;
         p.authoredActions=authoredActions && p.distinctFigures;
         p.mobileCounter=mobileCounter && !legacy;
+        p.fieldControl=fieldControl && p.mobileCounter;
         p.fullField=fullField && !legacy;
         p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
         if(!legacy) p.setReprise(volley);
