@@ -41,6 +41,51 @@ inline void check() {
             require(second.hold>=.5f && std::abs(second.origin.x-gap.x)>=18.f,
                     "The wet diagonal and second pen stroke lost their dry margin");
         }
+        if(bar==7) {
+            // P7, 61% through the warning: the pilot can cross the entire gold
+            // rack before release at cruise speed. Its back bores must still
+            // reach that escape while the focus-speed diagonal remains open.
+            for(float flank:{182.146f,297.854f}) for(float height:{233.424f,406.576f}) {
+                auto pen=p;pen.lock={flank,height};
+                const auto gap=pen.margin();
+                const float direction=pen.vertical();
+                const Vec2 start{flank+(flank<240.f ? 4.729f : -4.729f),height+direction*15.687f};
+                const float gapLength=distance(start,gap);
+                const int firstBack=pen.count(false)-pen.penReturnCount();
+                float oldShortcut=999.f,shortcut=999.f,oldBehind=999.f,behind=999.f,dry=999.f;
+                for(bool echo:{false,true}) for(int i=0;i<pen.count(echo);++i) {
+                    const auto shot=pen.path(echo,i);
+                    const bool back=!echo && i>=firstBack;
+                    if(back) {
+                        const auto tooth=pen.penReturnMuzzle(i-firstBack);
+                        require(tooth.x>=4.f && tooth.x<=476.f && shot.origin==pen.paper(tooth) &&
+                                shot.velocity.y*direction<0.f && shot.hold>=pen.penReturnLead(),
+                                "A counterstroke missed the announced back face of the nib");
+                    }
+                    for(int frame=0;frame<=145;++frame) {
+                        const float t=frame/120.f;
+                        if(t<shot.hold) continue;
+                        const auto ink=shot.pointAt(t);
+                        const float travel=.533f+t;
+                        const Vec2 blind{start.x,std::clamp(start.y-direction*PlayerCruiseSpeed*travel,14.f,625.f)};
+                        const Vec2 parked{start.x,start.y-direction*std::min(PlayerCruiseSpeed*travel,147.687f)};
+                        const float progress=std::min(1.f,travel*PlayerFocusSpeed/gapLength);
+                        const Vec2 aimed{std::lerp(start.x,gap.x,progress),std::lerp(start.y,gap.y,progress)};
+                        const float d=distance(ink,blind);
+                        const float parkedDistance=distance(ink,parked);
+                        if(!back) {
+                            oldShortcut=std::min(oldShortcut,d);
+                            oldBehind=std::min(oldBehind,parkedDistance);
+                        }
+                        shortcut=std::min(shortcut,d);
+                        behind=std::min(behind,parkedDistance);
+                        dry=std::min(dry,distance(ink,aimed));
+                    }
+                }
+                require(oldShortcut>10.f && shortcut<6.5f && oldBehind>10.f && behind<6.5f && dry>8.5f,
+                        "Blind reverse escape or marked precision exit disagreed with the Cathedral pen");
+            }
+        }
         if(bar==5) {
             // The end of the chain sweeps the same patch of floor twice.
             // A pilot can cross its footprint between those passes.
