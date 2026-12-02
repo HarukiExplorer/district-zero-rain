@@ -13,6 +13,8 @@ inline constexpr BossSignature guardianTechnique(int sector, int phase, int voll
     constexpr std::array tide{Counterflow, Spillway, Maelstrom, Siphon, Breakwater};
     constexpr std::array core{Seal, RoseWindow, Palimpsest, Quire, Pendulum, Oculus, Rubric, Coda};
     if (phase < 1) return None;
+    if(sector==6 && phase<=10)
+        return static_cast<BossSignature>(static_cast<int>(Meridian)+phase-1);
     if(includeEncore && volley%2==1) {
         constexpr std::array bars{2,2,2,3,4};
         constexpr std::array replies{BlockToken,WakeShadow,RelayMute,FloodLock,CarbonCopy};
@@ -48,6 +50,8 @@ inline constexpr std::array<std::array<BossSignature,3>,5> interceptionScore{{
 }};
 
 inline constexpr BossSignature midbossTechnique(int sector,int phase) {
+    if(sector==6 && phase>=1 && phase<=5)
+        return static_cast<BossSignature>(static_cast<int>(BossSignature::SightWire)+phase-1);
     if (sector<1 || sector>int(interceptionScore.size()) || phase<1 || phase>int(interceptionScore.front().size()))
         return BossSignature::None;
     return interceptionScore[sector-1][phase-1];

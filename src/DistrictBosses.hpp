@@ -24,7 +24,10 @@ inline constexpr std::array<DistrictBoss, 5> districtBosses{{
     {"センチネル", "SENTINEL", "榛名", 6560, 8, 0xff7ac2}
 }};
 
+inline constexpr DistrictBoss observatoryGuardian{"天球儀","ORRERY","冴",10600,10,0xffc083};
+
 inline constexpr const DistrictBoss& bossFor(int sector) {
+    if(sector==6) return observatoryGuardian;
     return districtBosses[std::clamp(sector, 1, static_cast<int>(districtBosses.size())) - 1];
 }
 

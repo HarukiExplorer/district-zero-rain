@@ -60,6 +60,15 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
         }
         break;
     }
+    case 6: {
+        const float dial=mountBeat*.46f+Tau*u+(echoBank?Pi:0.f);
+        p.origin= {hull.x+(echoBank?27.f:48.f)*std::cos(dial),hull.y+17.f*std::sin(dial)};
+        if(pattern==AttackPattern::Ring) {
+            p.turnRate=(echoBank ? -.58f : .76f)*hand;
+            p.curveTime=.54f;
+        }
+        break;
+    }
     }
     return p;
 }

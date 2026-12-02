@@ -26,9 +26,15 @@ inline constexpr std::array signatureEntries{
     SignatureEntry{4,"浮沈列"}, SignatureEntry{4,"測深錘"}, SignatureEntry{4,"係留索"},
     SignatureEntry{5,"落蝋"}, SignatureEntry{5,"小印環"}, SignatureEntry{5,"灯芯"},
     SignatureEntry{1,"通票交換"}, SignatureEntry{2,"風切羽の影"}, SignatureEntry{3,"無音搬送波"},
-    SignatureEntry{4,"閘室注排水"}, SignatureEntry{5,"複写封緘"}
+    SignatureEntry{4,"閘室注排水"}, SignatureEntry{5,"複写封緘"},
+    SignatureEntry{6,"照準糸"}, SignatureEntry{6,"二点視差"}, SignatureEntry{6,"子午儀通過"},
+    SignatureEntry{6,"分光稜鏡"}, SignatureEntry{6,"欠け星の目録"},
+    SignatureEntry{6,"零時子午線"}, SignatureEntry{6,"食変光星"}, SignatureEntry{6,"掩蔽の瞳"},
+    SignatureEntry{6,"太陽風境界"}, SignatureEntry{6,"秤動の庭"}, SignatureEntry{6,"遠日点反転"},
+    SignatureEntry{6,"極軸歳差"}, SignatureEntry{6,"三天体会合"}, SignatureEntry{6,"サロスの回廊"},
+    SignatureEntry{6,"暁光第一接触"}
 };
-static_assert(signatureEntries.size() == static_cast<unsigned>(BossSignature::CarbonCopy) + 1);
+static_assert(signatureEntries.size() == static_cast<unsigned>(BossSignature::FirstLight) + 1);
 
 // One name follows a bar from the cockpit through the seal result and into training.
 inline constexpr std::array<std::array<std::string_view,8>,5> guardianArtNames{{
@@ -38,6 +44,7 @@ inline constexpr std::array<std::array<std::string_view,8>,5> guardianArtNames{{
     {"交差印章","薔薇窓","余白転写","折丁の翼","振り香炉","天窓の瞳","朱線校閲","最後の署名"}
 }};
 inline constexpr std::string_view phaseTitle(int sector,int phase,bool midboss=false) {
+    if(sector==6) return signatureEntries[static_cast<unsigned>(encounterTechnique(sector,phase,0,midboss))].name;
     if(sector<1 || sector>static_cast<int>(guardianArtNames.size()) || phase<1)
         return {};
     if(midboss) {

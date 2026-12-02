@@ -14,7 +14,7 @@ struct CrossfireBank {
 
 struct CrossfirePair { CrossfireBank lead, answer; };
 
-inline constexpr std::array<CrossfirePair,10> crossfireVoices{{
+inline constexpr std::array<CrossfirePair,12> crossfireVoices{{
     {{{40,159},220,.28f, 42,BulletKind::Diamond},{{436,200},282,.28f,-42,BulletKind::Needle}}, // Ticket jaws
     {{{70, 48},318,.82f,  0,BulletKind::Needle}, {{468,428},221,.85f,  0,BulletKind::Diamond}}, // Crossing rails
     {{{84, 30},237,.81f, 25,BulletKind::Orb},    {{453,226},307,.18f,-60,BulletKind::Needle}}, // Cable and weight
@@ -24,7 +24,9 @@ inline constexpr std::array<CrossfirePair,10> crossfireVoices{{
     {{{95, 29},304,.70f,  0,BulletKind::Needle}, {{462,370},224,.43f, 63,BulletKind::Orb}}, // Sounding and swell
     {{{14,404},256,.72f, 66,BulletKind::Orb},    {{418, 73},327,.25f,-74,BulletKind::Diamond}}, // Cross-current
     {{{93, 42},214,.14f, 68,BulletKind::Orb},    {{455,303},316,.85f,  0,BulletKind::Diamond}}, // Wax and stamp
-    {{{13,449},291,.68f, 28,BulletKind::Diamond},{{284, 32},348,.48f,-36,BulletKind::Needle}}  // Horizontal and vertical nibs
+    {{{13,449},291,.68f, 28,BulletKind::Diamond},{{284, 32},348,.48f,-36,BulletKind::Needle}}, // Horizontal and vertical nibs
+    {{{54,113},306,.61f,48,BulletKind::Diamond},{{417,246},358,.68f,-33,BulletKind::Needle}},  // Twin sights
+    {{{39,210},338,.74f,65,BulletKind::Orb},{{424,82},365,.58f,-56,BulletKind::Diamond}}       // Equatorial mounts
 }};
 
 struct UltimateCrossfire {
@@ -158,11 +160,11 @@ struct UltimateCrossfire {
 };
 
 inline UltimateCrossfire normalCrossfire(Difficulty difficulty,int sector,bool midboss,int phase,int volley,float width,Vec2 focus) {
-    if(difficulty!=Difficulty::Ultimate || sector<1 || sector>5 || phase<1 || width<100.f) return {};
+    if(difficulty!=Difficulty::Ultimate || sector<1 || sector>6 || phase<1 || width<100.f) return {};
     UltimateCrossfire p;
     p.sector=sector; p.phase=phase; p.pulse=volley; p.midboss=midboss; p.width=width; p.focus=focus;
     p.clearance=std::max(22.f,16.f*480.f/width);
-    p.wing=(midboss?5:6)+std::min(phase,6)/2;
+    p.wing=(midboss?5:6)+std::min(phase,6)/2+(sector==6 ? 2 : 0);
     // At the edge, change the handedness before asking for a lateral step.
     const float side=focus.x<55.f ? 1.f : focus.x>width-55.f ? -1.f : (volley%2 ? -1.f : 1.f);
     const float vertical=focus.y<65.f ? 1.f : focus.y>575.f ? -1.f : (volley/2%2 ? 1.f : -1.f);
@@ -172,6 +174,9 @@ inline UltimateCrossfire normalCrossfire(Difficulty difficulty,int sector,bool m
 }
 
 inline UltimateCrossfire signatureCrossfire(const SignaturePlan& s,int sector,int beat) {
+    // The observatory's tracking pins and four live optical banks have their
+    // own guides. Overlaying a second improvised inner fan obstructs the sight.
+    if(isObservatoryArt(s.kind)) return {};
     if(!s.crossfireEnabled || !s.fullField || s.legacyRecording || s.kind==BossSignature::None) return {};
     const bool midboss=isMidbossSignature(s.kind);
     auto p=normalCrossfire(s.difficulty,sector,midboss,s.phase,beat,s.width,s.focus);

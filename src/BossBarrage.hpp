@@ -16,14 +16,22 @@ enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Sea
                            ScissorDive, ValveWake, GateLatch, RouteSwitch, RavenSlip,
                            TicketPunch, Perforation, FareFold, Tightrope, Slackline, Counterweight,
                            ForkProngs, BeatNote, Overtone, Bobline, Sounding, Mooring, WaxDrip, Signet, WickFlame,
-                           BlockToken, WakeShadow, RelayMute, FloodLock, CarbonCopy };
+                           BlockToken, WakeShadow, RelayMute, FloodLock, CarbonCopy,
+                           SightWire, ParallaxFix, TransitClock, SplitPrism, Catalogue,
+                           Meridian, BinaryStar, Occultation, SolarWind, Libration,
+                           Apsis, Precession, Syzygy, Saros, FirstLight };
+
+constexpr bool isObservatoryArt(BossSignature kind) {
+    return kind>=BossSignature::SightWire && kind<=BossSignature::FirstLight;
+}
 
 constexpr bool isEncore(BossSignature kind) {
     return kind>=BossSignature::BlockToken && kind<=BossSignature::CarbonCopy;
 }
 
 constexpr bool isMidbossSignature(BossSignature kind) {
-    return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame;
+    return (kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame) ||
+           (kind>=BossSignature::SightWire && kind<=BossSignature::Catalogue);
 }
 
 // Acceleration ends at the bend. A warning can therefore sample the entire
@@ -115,7 +123,7 @@ inline EncounterCurtain encounterCurtain(Difficulty rank,int sector,int pulse,fl
         {0,0,1,0.f,0.f}, {12,1,3,66.f,156.f}, {18,1,1,54.f,164.f},
         {25,2,1,42.f,177.f}, {34,3,1,31.f,190.f}
     }};
-    const auto s=ranks[difficultyIndex(rank)];
+    const auto s=sector==6 ? Settings{39,3,1,32.f,217.f} : ranks[difficultyIndex(rank)];
     if(s.rows==0) return {};
     EncounterCurtain c;
     c.sector=sector; c.pulse=pulse; c.width=width; c.pace=s.pace;
@@ -168,6 +176,8 @@ struct SignaturePlan {
     static constexpr float OpeningReleaseHold = .20f;
     int markedOpeningBeat(int beat,float progress) const {
         if(beat<=0 || !revisedSteps) return beat;
+        if(isObservatoryArt(kind))
+            return progress*(delay(beat)-delay(beat-1))<.45f ? beat-1 : beat;
         float hold=0.f;
         switch(kind) {
         case BossSignature::BlockToken: hold=.40f; break;
