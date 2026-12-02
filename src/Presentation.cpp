@@ -3647,7 +3647,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     };
     // Draw all soft wakes first. A later round's wake must never paint over the
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
-    bool hasCurtain=false, hasCrossfire=false;
+    bool hasCurtain=false, hasCrossfire=false, hasSignature=false;
     for(const auto& b:game.bullets) {
         if(b.concealUntilRelease && b.holdTime>0.f) continue;
         if(b.fieldRound) {
@@ -3655,6 +3655,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
             if(b.holdTime<=0.f) continue;
         }
         hasCrossfire|=b.crossfireRound;
+        hasSignature|=!b.fieldRound && !b.crossfireRound && b.signature!=BossSignature::None && b.holdTime<=0.f;
         const bool orb=b.kind==BulletKind::Orb;
         const int ink=art::projectileTileInk(tileFor(b));
         const float r=b.radius, x=b.pos.x, y=b.pos.y;
@@ -3695,13 +3696,18 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         const float h=b.radius*(orb?3.35f:gem?4.25f:4.45f);
         shape(tileFor(b),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
     };
-    // A signature keeps its silhouette as it cuts across the supporting volleys.
+    // A new escort shot can cross an older rosette. Its shell belongs behind
+    // the rosette even when it was appended to the simulation later.
     if(hasCurtain) for(const auto& b:game.bullets)
         if(b.fieldRound && b.holdTime<=0.f) shell(b,b.concealUntilRelease ? 0xe2e6ee : 0xc9d8e1);
     if(hasCrossfire) for(const auto& b:game.bullets)
         if(b.crossfireRound && b.holdTime<=0.f) shell(b,0xffffff);
     for(const auto& b:game.bullets)
-        if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f) shell(b,0xffffff);
+        if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f && b.signature==BossSignature::None)
+            shell(b,0xffffff);
+    if(hasSignature) for(const auto& b:game.bullets)
+        if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f && b.signature!=BossSignature::None)
+            shell(b,0xffffff);
     seenRounds.clear();
     seenAt=clock;
     for(const auto& b:game.bullets) {

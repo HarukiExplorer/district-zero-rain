@@ -30,6 +30,7 @@
 #include "MenuChecks.hpp"
 #include "MidbossChecks.hpp"
 #include "PilotPreviewChecks.hpp"
+#include "SpriteAtlas.hpp"
 
 #include <algorithm>
 #include <array>
@@ -52,6 +53,24 @@ constexpr std::array<music::Track, FinalSector> BossThemes{
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkDistrictBulletShells() {
+    const auto brightness=[](unsigned rgba) {
+        return (54*((rgba>>24)&255)+183*((rgba>>16)&255)+19*((rgba>>8)&255))/256;
+    };
+    for(int district=1;district<=6;++district) {
+        for(auto kind:{BulletKind::Orb,BulletKind::Diamond,BulletKind::Needle}) {
+            const auto tile=art::projectileTile(kind,BossSignature::None,0,false,district);
+            const auto core=art::projectilePixel(tile,0.f,0.f);
+            const auto rim=art::projectilePixel(tile,0.f,.86f);
+            require(art::projectileTileInk(tile)==art::districtInk(kind,district),
+                    "The shell and its district's gun lamp disagree");
+            require((core&255)==255 && (rim&255)==255 && brightness(core)>brightness(rim)+140,
+                    "A district bullet lost the luminous core or dark outline that separates overlapping banks");
+            require(art::projectilePixel(tile,0.f,1.1f)==0,"A district bullet paints outside its outline");
+        }
+    }
 }
 
 void checkMusicLoopMetadata() {
@@ -2195,6 +2214,7 @@ void checkPilotSelection() {
 int main() {
     try {
         checkMusicLoopMetadata();
+        checkDistrictBulletShells();
         neon::extraFlightChecks::check();
         checkMusicTransitions();
         checkMenuGeometry();
