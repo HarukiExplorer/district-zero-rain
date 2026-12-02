@@ -599,7 +599,7 @@ struct Presentation::Impl {
     void opticalGuide(const AttackTell& tell,float charge,float age,const InstrumentSet* devices);
     void opticalDrones(const AttackTell& tell,const Enemy& enemy,float age);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
-    void pressGuide(const CathedralPress& p,Vec2 hull,float charge,float age=-1.f);
+    void pressGuide(const CathedralPress& p,Vec2 hull,float charge,float windup,float age=-1.f);
     void sealGuide(const SignaturePlan& plan,int beat,float charge,float age=-1.f);
     void railGuide(const SignaturePlan& plan,int beat,float charge);
     void shutterGuide(const SignaturePlan& plan,int beat,float light,bool impact);
@@ -3514,7 +3514,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     }
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
-    if(tell.press.bar) { pressGuide(tell.press,e.pos,tell.progress); return; }
+    if(tell.press.bar) { pressGuide(tell.press,e.pos,tell.progress,tell.duration); return; }
     if(tell.optics.active()) {
         opticalGuide(tell,tell.progress,-1.f,e.instrumentSet(tell.instrumentId));
         return;
@@ -4263,7 +4263,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                                       e.instrumentSet(e.tell.instrumentId));
             }
             const auto& press=fired.attack.press;
-            if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,age);
+            if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,fired.attack.duration,age);
             if(sealWorkshop::used(fired.attack.signature) && age>=0.f && age<.56f)
                 sealGuide(fired.attack.signature,fired.beat,1.f,age);
         }
