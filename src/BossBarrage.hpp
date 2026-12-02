@@ -225,6 +225,19 @@ struct SignaturePlan {
     int routeVariant{}; // Chosen at the warning and held for every beat. Zero is the undrawn score.
     bool distinctFigures{true};
 
+    bool authoredActions{true}; // A recorded exercise keeps the geometry and cue timing it was learned with.
+
+    bool hasActionVariant() const {
+        using enum BossSignature;
+        switch(kind) {
+        case WingDive: return phase==1;
+        case TicketPunch: case FareFold: case Tightrope: case Slackline:
+        case ForkProngs: case Overtone: case Interference: case Bobline: case Mooring:
+        case WaxDrip: case WickFlame: return true;
+        default: return false;
+        }
+    }
+
     int orderedPreviewCount() const { return distinctFigures && beats>=3 && hasOrderedPreview(kind) ? 3 : 0; }
 
     void setReprise(int volley) {
