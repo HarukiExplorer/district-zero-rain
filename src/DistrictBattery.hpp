@@ -119,8 +119,9 @@ struct DistrictBattery {
         const auto landing=fieldPoint(contact,0.f);
         const Vec2 accel=broadside() ? Vec2{0.f,bend} : Vec2{bend*aspect(),0.f};
         const Vec2 velocity{(landing.x-start.x)/t-.5f*accel.x*t,(landing.y-start.y)/t-.5f*accel.y*t};
-        return {.origin=start,.velocity=velocity,.acceleration=accel,.curveTime=t+.32f,
-                .kind=ink,.extinguishAtBend=true};
+        // Past the aimed crossing the round keeps its tangent and leaves
+        // the plate. This is the motor's burn time, not a projectile lifetime.
+        return {.origin=start,.velocity=velocity,.acceleration=accel,.curveTime=t+.32f,.kind=ink};
     }
 };
 } // namespace neon

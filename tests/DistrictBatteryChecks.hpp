@@ -25,10 +25,13 @@ inline void checkGeometry() {
                 // leaves the charge plus the real flight of the leading tooth.
                 for(int i=0;i<rack.count();++i) {
                     const auto ray=rack.path(i);
-                    for(int frame=0;frame<=90;++frame) {
+                    const auto a=ray.pointAt(ray.curveTime), b=ray.pointAt(ray.curveTime+.2f);
+                    if(ray.extinguishAtBend || std::hypot(b.x-a.x,b.y-a.y)<8.f)
+                        throw std::runtime_error("A secondary battery round stopped at the end of its burn");
+                    for(int frame=0;frame<=300;++frame) {
                         const float t=frame/60.f;
-                        if(t>ray.curveTime) break;
                         const auto live=ray.pointAt(t);
+                        if(t>ray.curveTime && (live.x<0.f || live.x>width || live.y<0.f || live.y>FieldHeight)) break;
                         const float length=std::hypot(refuge.x-start.x,refuge.y-start.y);
                         const float progress=std::min(1.f,(t+.02f)*PlayerFocusSpeed/length);
                         const Vec2 pilot{std::lerp(start.x,refuge.x,progress),std::lerp(start.y,refuge.y,progress)};

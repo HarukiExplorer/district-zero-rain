@@ -187,6 +187,7 @@ Effect enemyVolley(const Event& event) {
     case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
     case EnemyAttack::Signature:
         if (bossSector < 1 || bossSector > static_cast<int>(GuardianSounds.size())) return {};
+        if(event.signature==BossSignature::BinaryStar) return {EchoLink3,HeavyVolley,.61f,.07f};
         return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
     case EnemyAttack::BossSalvo:
         if(bossSector==ExtraSector) return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : FanWings, HeavyVolley, .64f, .08f};
@@ -228,6 +229,10 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
         return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
     case EventKind::EnemyShot: return enemyVolley(event);
+    case EventKind::StellarShot:
+        // Cool rings carry a short echo. The amber fan answers with a dry
+        // attack so both muzzles remain distinct over the boss music.
+        return {event.value ? EnemyNeedle : EchoLink3, HeavyVolley, event.value ? .50f : .53f, .07f};
     case EventKind::BatteryShot: {
         // The answering mounts have shorter attacks than the main cannons.
         // Keep their rhythm audible under the next lock and the player's fire.
@@ -397,7 +402,8 @@ struct Sound::Impl {
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
             // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
             if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
-            if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot || event.kind==EventKind::CounterShot) {
+            if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot ||
+                event.kind==EventKind::CounterShot || event.kind==EventKind::StellarShot) {
                 // The Warden cuts through ordinary fire. Guardians and gate releases still take precedence.
                 if (effect.priority == Priority::EnemyVolley && enemyVolleyCooldown > 0.f) continue;
                 if (effect.priority > volley.priority || (effect.priority == volley.priority && event.enemyAttack > strongest)) {

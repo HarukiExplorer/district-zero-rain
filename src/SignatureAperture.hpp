@@ -4,15 +4,14 @@
 
 namespace neon {
 
-// Guns on opposing sides of the field discharge towards the open passage.
-// The ends of their strokes lie outside the instrument's own route. Both
-// the sight lines and the live rounds use these same trajectories.
+// Surface guns lay streams alongside the instrument's route. Historical
+// practice scores keep their short-lived inward exposures.
 struct SignatureAperture {
     BossSignature kind{};
     int beat{}, sector{}, rank{}, hand{1};
     float age{}, windup{}, width{}, height{}, xScale{1.f};
     float left{}, right{}, top{}, bottom{};
-    bool fired{};
+    bool fired{}, flowing{}, alongHeight{};
 
     bool active() const { return kind!=BossSignature::None; }
     bool contains(Vec2 at,float grace=0.f) const {
@@ -26,11 +25,32 @@ struct SignatureAperture {
         left=std::min({left,from.x-guard,to.x-guard}); right=std::max({right,from.x+guard,to.x+guard});
         top=std::min({top,from.y-guard,to.y-guard}); bottom=std::max({bottom,from.y+guard,to.y+guard});
     }
-    void arm(const SignaturePlan& p,int district,int pulse,float warning) {
+    void arm(const SignaturePlan& p,int district,int pulse,float warning,bool handoff=false) {
         *this={};
         if(!p.mobileCounter || !p.fieldControl || p.legacyRecording || !p.fullField ||
            p.kind==BossSignature::None || p.width<120.f || p.beats<1) return;
+        if(p.liveAmmunition && p.kind==BossSignature::BinaryStar) return;
+        if(p.liveAmmunition && !handoff) {
+            // These moves supply their own moving objects or require the
+            // pilot to memorize a sequence. Leave the scene to those guns;
+            // the guard on the outgoing route can still release on the coda.
+            using enum BossSignature;
+            switch(p.kind) {
+            case RelayEcho: case RelayMute: case RouteSwitch: case RavenSlip:
+            case Spillway: case ValveWake: case GateLatch: case Quire:
+            case Oculus: case Catalogue: case Syzygy: case Saros:
+            case Bobline: case WaxDrip: case SplitPrism: return;
+            default: break;
+            }
+        }
         kind=p.kind; sector=district; beat=pulse; rank=int(p.difficulty); hand=p.side;
+        flowing=p.liveAmmunition;
+        // Signals run across the line, raven feathers and stamped leaves
+        // descend, sluices pump upward. Radio and optical mounts exchange
+        // axes with the receiving instrument.
+        alongHeight=sector==2 || sector==4 || sector==5 ||
+                    ((sector==3 || sector==6) && (beat+int(kind))%2==0);
+        if(handoff && flowing) alongHeight=!alongHeight;
         width=p.width; height=p.height; windup=warning;
         const auto station=p.refugePoint(beat);
         left=right=station.x; top=bottom=station.y;
@@ -51,15 +71,17 @@ struct SignatureAperture {
         left-=margin; right+=margin; top-=margin; bottom+=margin;
     }
     float releaseDelay(int edge) const {
+        if(flowing) return (edge%2==int(hand>0) ? .12f : 0.f);
         const bool side=edge<2;
         const bool leadSide=(sector+beat+int(isMidbossSignature(kind)))%2==0;
         const float pair=side==leadSide ? 0.f : .16f;
         return pair+((edge%2==int(hand>0)) ? .065f : 0.f);
     }
-    float travelTime() const { return .58f+.06f*(4-rank); }
-    float duration() const { return .225f+travelTime(); }
+    float travelTime() const { return flowing ? .74f+.08f*(4-rank) : .58f+.06f*(4-rank); }
+    float duration() const { return (flowing ? .38f : .225f)+travelTime(); }
     static constexpr float bulletRadius=4.6f;
     bool enabled(int edge) const {
+        if(flowing && (edge<2)!=alongHeight) return false;
         switch(edge) {
         case 0: return left>10.f*xScale;
         case 1: return right<width-10.f*xScale;
@@ -69,9 +91,48 @@ struct SignatureAperture {
     }
     int edgeCount(int edge) const {
         if(!enabled(edge)) return 0;
+        if(flowing) {
+            const float bank=edge==0 ? left/xScale : edge==1 ? (width-right)/xScale : edge==2 ? top : height-bottom;
+            const float pitch=sector==1 ? 15.f : sector==4 ? 14.f : 16.f;
+            return std::clamp(1+int(bank/pitch),2,64);
+        }
         return 1+int(std::ceil(std::min(256.f,(edge<2 ? height : width/xScale)/10.f)));
     }
+    BarragePath stream(int edge,int tooth) const {
+        const bool side=edge<2, high=edge%2;
+        const float border=side ? width/xScale : height;
+        const float length=side ? height : width/xScale;
+        const float inner=edge==0 ? left/xScale : edge==1 ? right/xScale : edge==2 ? top : bottom;
+        const float low=high ? inner : 2.f, upper=high ? border-2.f : inner;
+        const int teeth=edgeCount(edge);
+        const float lane=std::lerp(low,upper,(tooth+.5f)/teeth);
+        const int group=sector==1 ? 4 : sector==3 ? 3 : 5;
+        const float lamp=std::lerp(low,upper,std::clamp((tooth/group*group+group*.5f)/teeth,0.f,1.f));
+        const float tx=travelTime();
+        const float direction=sector==4 ? -1.f : sector==5 ? 1.f :
+                              (high==(hand>0) ? -1.f : 1.f);
+        const float start=direction>0.f ? -7.f : length+7.f;
+        // Knots fan apart in their own outer bank. At the end of the bend,
+        // lateral velocity reaches zero and the grains leave the far rim.
+        const float bend=sector==2 ? .92f : sector==3 ? .60f : sector==4 ? .33f : sector==6 ? .76f : .12f;
+        const float startLane=std::lerp(lane,lamp,bend);
+        const float taper=.51f*tx;
+        const float spread=2.f*(lane-startLane)/taper;
+        const float pace=direction*(length+25.f)/tx*(1.f+.035f*(tooth%group));
+        const float thrust=sector==4 ? .52f : sector==2 ? .24f : 0.f;
+        const auto field=[&](float cross,float along) {
+            return side ? Vec2{cross*xScale,along} : Vec2{along*xScale,cross};
+        };
+        const float delay=releaseDelay(edge)+(sector==3 ? .040f*(tooth%group) :
+            sector==5 ? .034f*(tooth/group%4) : .020f*(tooth%group));
+        const auto ink=sector==3 || sector==4 ? BulletKind::Orb :
+                       sector==1 || sector==2 ? BulletKind::Needle : BulletKind::Diamond;
+        return {.origin=field(startLane,start),.velocity=field(spread,pace*(1.f-thrust)),
+                .acceleration=field(-spread/taper,thrust*pace/taper),
+                .curveTime=taper,.kind=ink,.hold=delay};
+    }
     BarragePath path(int edge,int tooth) const {
+        if(flowing) return stream(edge,tooth);
         const float u=float(tooth)/(edgeCount(edge)-1);
         const float sign=edge%2 ? -1.f : 1.f;
         const bool side=edge<2;

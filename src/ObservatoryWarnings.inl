@@ -1,3 +1,67 @@
+void Presentation::Impl::binaryStars(const Enemy& enemy,const BossDischarge& fired,float elapsed) {
+    const auto live=[](const SignaturePlan& p) {return p.liveAmmunition && p.kind==BossSignature::BinaryStar;};
+    const SignaturePlan* plan=nullptr;
+    float seconds=0.f,visibility=1.f;
+    if(live(enemy.tell.signature)) {
+        plan=&enemy.tell.signature;
+        seconds=-enemy.shotTimer;
+        visibility=ease((enemy.tell.duration+seconds)/.26f);
+    } else if(live(enemy.sequence)) {
+        plan=&enemy.sequence;
+        seconds=enemy.sequenceAge;
+    } else if(live(fired.attack.signature)) {
+        plan=&fired.attack.signature;
+        seconds=plan->delay(fired.beat)+elapsed-fired.firedAt;
+    } else return;
+    const float last=plan->delay(plan->beats-1)+observatory::binaryRelease(1,observatory::binaryPulses-1);
+    visibility*=1.f-ease((seconds-last-.10f)/.38f);
+    if(visibility<=0.f) return;
+    for(int star=0;star<2;++star) {
+        const Vec2 at=observatory::binaryPosition(*plan,star,seconds);
+        float charge=0.f,flash=0.f;
+        for(int beat=0;beat<plan->beats;++beat) for(int pulse=0;pulse<observatory::binaryPulses;++pulse) {
+            const float since=seconds-plan->delay(beat)-observatory::binaryRelease(star,pulse);
+            if(since<0.f) charge=std::max(charge,ease(1.f+since/.14f));
+            else flash=std::max(flash,1.f-ease(since/.18f));
+        }
+        const int tint=art::projectileInk(star?BulletKind::Diamond:BulletKind::Orb,BossSignature::BinaryStar);
+        const float radius=star?10.5f:13.f;
+        // The short, tapering wake traces the source's actual orbit behind
+        // it. No line across the playfield predicts an outgoing shot.
+        Vec2 previous=at;
+        for(int i=1;i<=6;++i) {
+            const auto tail=observatory::binaryPosition(*plan,star,seconds-i*.045f);
+            const float u=(7.f-i)/6.f;
+            line(previous.x,previous.y,tail.x,tail.y,1.4f+3.f*u,tint,.33f*u*visibility);
+            previous=tail;
+        }
+        const float corona=radius*(3.5f+.4f*charge+1.4f*flash);
+        shape(art::Halo,at.x,at.y,corona,corona,tint,visibility*(.66f+.3f*flash));
+        shape(art::Disc,at.x,at.y,radius*1.70f,radius*1.70f,Ink,.90f*visibility);
+        const float spin=seconds*(star?-2.3f:1.8f)+star*Pi*.6f;
+        for(int jaw=0;jaw<2;++jaw)
+            arc(at.x,at.y,radius,radius,spin+jaw*Pi,2.42f,1.8f,tint,.91f*visibility);
+        if(star) {
+            for(int tongue=0;tongue<3;++tongue) {
+                const float azimuth=spin+tongue*(2.f*Pi/3.f);
+                arc(at.x,at.y,radius+3.f,radius+3.f,azimuth,.60f,2.f,tint,.70f*visibility);
+            }
+        } else {
+            // A cold lens seen edge-on has a split equatorial ring. The
+            // two source silhouettes stay distinct between firing flashes.
+            arc(at.x,at.y,1.45f*radius,.48f*radius,0.f,Pi*.83f,1.55f,Ice,.82f*visibility);
+            arc(at.x,at.y,1.45f*radius,.48f*radius,Pi,Pi*.83f,1.55f,Ice,.64f*visibility);
+        }
+        const float core=radius*(.84f+.20f*charge+.38f*flash);
+        shape(star?art::Gem:art::Disc,at.x,at.y,core,core,tint,visibility,star?spin:0.f);
+        shape(art::Disc,at.x,at.y,core*.48f,core*.48f,Paper,visibility);
+        if(flash>.02f) {
+            shape(art::Needle,at.x,at.y,1.8f,2.8f*radius*flash,Paper,visibility*flash,spin);
+            shape(art::Needle,at.x,at.y,2.f,4.6f*radius*flash,tint,visibility*.78f*flash,spin+Pi*.5f);
+        }
+    }
+}
+
 // Hazard strokes sample live projectile paths. Thin pale strokes connect an
 // optical assembly (e.g. two telescopes), and never mark a damaging collider.
 void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,float charge) {

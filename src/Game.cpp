@@ -1530,7 +1530,7 @@ void Game::moveEnemies(float dt) {
             if (progress>=1.f) {
                 fireSignatureBeat(e.sequence, e.nextBeat++);
                 if (e.nextBeat == e.sequence.beats) {
-                    if(e.sequence.mobileCounter) {
+                    if(e.sequence.mobileCounter && !(e.sequence.liveAmmunition && e.sequence.kind==BossSignature::BinaryStar)) {
                         e.partingScore=e.sequence; e.partingStep=e.partingRetries=0;
                         e.partingWait=std::max(e.sequence.recoveryAfterLastBeat(),e.tideValve.remaining);
                     }
@@ -1966,7 +1966,7 @@ void Game::fireVolley(Enemy& e) {
         }
         if (e.sequence.kind==BossSignature::ValveWake) e.tideValve={};
         if (e.nextBeat>=e.sequence.beats) {
-            if(e.sequence.mobileCounter) {
+            if(e.sequence.mobileCounter && !(e.sequence.liveAmmunition && e.sequence.kind==BossSignature::BinaryStar)) {
                 e.partingScore=e.sequence; e.partingStep=e.partingRetries=0; e.partingWait=e.sequence.recoveryAfterLastBeat();
             }
             e.sequence={};
@@ -2134,13 +2134,15 @@ void Game::recordFiringTake(BossSignature kind) {
 
 void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
     const bool inEncounter=bossPhase>0 || midbossPhase>0;
+    const bool binary=plan.kind==BossSignature::BinaryStar && plan.liveAmmunition;
     if(!beat) recordFiringTake(plan.kind);
     const int count = plan.count(beat);
     for (int i=0; i<count; ++i) {
         const auto path = plan.path(beat,i);
         auto bullet=movingRound(path,path.kind==BulletKind::Orb ? 4.2f : 3.5f);
         bullet.signature = plan.kind;
-        bullet.concealUntilRelease=plan.authoredActions && (plan.kind==BossSignature::Bobline || sealWorkshop::used(plan));
+        bullet.concealUntilRelease=binary || (plan.authoredActions && (plan.kind==BossSignature::Bobline || sealWorkshop::used(plan)));
+        if(binary && path.hold>0.f && i%observatory::binaryRays==0) bullet.stellarEmitter=i/observatory::binaryRays%2;
         bullet.guardianRound = inEncounter;
         if(inEncounter && drillIndex<0) bullet.trainingVolley=firingTake_;
         bullets.push_back(bullet);
@@ -2153,7 +2155,7 @@ void Game::fireSignatureBeat(const SignaturePlan& plan, int beat) {
     attack.crossfire=signatureCrossfire(plan,sector,beat);
     fireCrossfire(attack.crossfire,plan.kind);
     bossDischarge = {attack, elapsed, beat};
-    events.push_back({.kind=EventKind::EnemyShot, .pos=plan.anchor(beat), .value=sector,
+    events.push_back({.kind=EventKind::EnemyShot, .pos=binary ? plan.path(beat,0).origin : plan.anchor(beat), .value=sector,
                       .enemyAttack=EnemyAttack::Signature, .impactTarget=midbossPhase>0 ? EnemyKind::Midboss : EnemyKind::Boss,
                       .signature=plan.kind, .beat=beat, .bossPhase=inEncounter ? plan.phase : 0});
 }
@@ -2444,6 +2446,10 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
                 events.push_back({.kind=EventKind::EnemyShot,.pos=b.pos,.value=ExtraSector,.enemyAttack=EnemyAttack::BossSalvo,
                                   .impactTarget=midbossPhase ? EnemyKind::Midboss : EnemyKind::Boss,
                                   .bossPhase=midbossPhase ? midbossPhase : bossPhase});
+            }
+            if(b.holdTime==0.f && b.stellarEmitter>=0) {
+                events.push_back({.kind=EventKind::StellarShot,.pos=b.pos,.value=b.stellarEmitter,
+                                  .impactTarget=EnemyKind::Boss,.signature=b.signature,.bossPhase=bossPhase});
             }
             if (b.holdTime == 0.f && !b.crossfireRound && !b.concealUntilRelease && !releasedInk) {
                 events.push_back({EventKind::InkRelease, b.pos});
