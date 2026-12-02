@@ -285,7 +285,7 @@ struct Sound::Impl {
     std::array<std::shared_ptr<AudioAsset>, ClipCount> clips{};
     std::array<std::optional<music::LoopPoints>, Pulse> musicLoops{};
     music::Transition score;
-    std::array<bool, FinalSector> bossQueued{};
+    std::array<bool, music::TrackCount> bossQueued{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
     float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
@@ -431,12 +431,13 @@ struct Sound::Impl {
 
     void advanceMusic(const Game& game, float dt) {
         const auto desired = music::selectedTrack(game);
-        if (desired >= music::OldQuarter && desired <= music::BossCathedral) {
-            const auto sector = game.sector - 1;
-            const auto boss = music::BossTracks.at(sector);
-            if (!bossQueued[sector] && clips[boss]) {
+        if ((desired >= music::OldQuarter && desired <= music::BossCathedral) ||
+            (game.extra && desired==music::CelticDanmaku)) {
+            const auto boss = game.extra ? (game.midbossCleared() ? music::BossCathedral : music::BossRelay)
+                                         : music::BossTracks.at(game.sector-1);
+            if (!bossQueued[boss] && clips[boss]) {
                 // Warm this district's score during its approach, before the final click.
-                bossQueued[sector] = true;
+                bossQueued[boss] = true;
                 mixer->Prepare(*clips[boss]);
             }
         }
@@ -448,8 +449,8 @@ struct Sound::Impl {
                 // A real destination is still preparing. Keep the audible
                 // score until it can start, without introducing a fallback.
                 next = existing;
-            } else if (isBossMusic(desired) && ready(music::StageTracks.at(game.sector - 1))) {
-                next = music::StageTracks.at(game.sector - 1);
+            } else if (isBossMusic(desired) && ready(game.extra ? music::CelticDanmaku : music::StageTracks.at(game.sector-1))) {
+                next = game.extra ? music::CelticDanmaku : music::StageTracks.at(game.sector-1);
             } else {
                 next = legacyTrack(desired, game);
                 if (next == desired || !ready(next)) return;
