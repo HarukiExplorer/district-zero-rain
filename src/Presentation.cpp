@@ -570,6 +570,7 @@ struct Presentation::Impl {
     void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
     void normalGuides(const AttackTell& tell,float width,float charge);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
+    void encoreGuide(const SignaturePlan& plan,int beat,float charge);
     void pathLine(const BarragePath& path,float begin,float end,float thickness,int ink,float alpha);
     void guideTrace(const BarragePath& path,float begin,float end,int segments,int ink,float alpha);
     void guideSweep(const BarragePath& path,WarningStroke stroke,int segments,float width,float progress,
@@ -2290,6 +2291,8 @@ void Presentation::Impl::guideSweep(const BarragePath& path,WarningStroke stroke
     shape(art::Chev,p.x,p.y,11,9,arrowInk,alpha,std::atan2(tangent.y,tangent.x)-Pi*.5f);
 }
 
+#include "EncoreWarnings.inl"
+
 void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float charge) {
     const int tint=signatureInk(plan.kind), count=plan.count(beat);
     const float alpha=.58f+.42f*ease(charge);
@@ -2324,6 +2327,10 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
             for(int side:{-1,1})
                 line(currentRefuge.x+side*14,currentRefuge.y-3,currentRefuge.x+side*14,currentRefuge.y+3,1.5f,Ice,alpha*.82f);
         }
+    }
+    if(isEncore(plan.kind)) {
+        encoreGuide(plan,beat,charge);
+        return;
     }
     switch (plan.kind) {
     case BossSignature::Interference: {
@@ -3788,15 +3795,17 @@ void Presentation::Impl::warningBand(float width,float y,float halfHeight,float 
 
 void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
     const bool training=g.drillIndex>=0;
-    if(!enemy.techniqueActive || (!training && enemy.volley!=0)) return;
     const auto& tell=enemy.tell;
+    const bool newMove=isEncore(tell.signature.kind);
+    if(!enemy.techniqueActive || (!training && enemy.volley!=0 && !(newMove && enemy.volley==1))) return;
     const float age=tell.progress*tell.duration;
     const float left=tell.duration-age;
-    const float alpha=ease(age/.10f)*ease((left-.17f)/.16f);
+    const float alpha=ease(age/.10f)*ease((left-.17f)/.16f)*(newMove?ease((.63f-age)/.17f):1.f);
     if(alpha<=0.f) return;
     const bool interceptor=enemy.kind==EnemyKind::Midboss;
     const auto& contact=interceptor?midbossFor(g.sector):bossFor(g.sector);
-    const auto name=training?g.journal[g.drillIndex].name():phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor);
+    const auto name=training ? g.journal[g.drillIndex].name() : newMove ? techniqueName(tell.signature.kind,tell.signature.beats) :
+                    phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor);
     auto* face=display?display.get():japanese.get();
     if(!face || name.empty()) return;
     const float width=g.fieldWidth, y=FieldHeight*.34f;

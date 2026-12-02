@@ -32,7 +32,7 @@ struct TechniqueTake {
     }
 
     bool operator==(const TechniqueTake&) const = default;
-    bool midboss() const { return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame; }
+    bool midboss() const { return isMidbossSignature(kind); }
     bool sameExercise(const TechniqueTake& b) const {
         const auto aPlan=score(), bPlan=b.score();
         return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
@@ -55,7 +55,7 @@ struct TechniqueTake {
         return p;
     }
     std::string_view name() const {
-        return legacy ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
+        return legacy || isEncore(kind) ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
     }
     std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
     bool archivedSteps() const { return hasStepVariants() && !revisedSteps; }
@@ -67,7 +67,8 @@ struct TechniqueTake {
                (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&
                (side==1 || side==-1) &&
                volley>=0 && volley<1000000 &&
-               (legacy ? kind<=BossSignature::ValveWake : encounterTechnique(sector,phase,volley,midboss())==kind) &&
+               (legacy ? kind<=BossSignature::ValveWake : encounterTechnique(sector,phase,volley,midboss())==kind ||
+                (!midboss() && guardianTechnique(sector,phase,volley,false)==kind)) &&
                power>=1 && power<=4 &&
                focusX>=0.f && focusX<=1.f && playerX>=0.f && playerX<=1.f &&
                focusY>=0.f && focusY<=640.f && playerY>=0.f && playerY<=640.f &&

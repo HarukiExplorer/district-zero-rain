@@ -15,7 +15,16 @@ enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Sea
                            Doppler, PhaseKey, Siphon, Breakwater, Quire, Pendulum, Oculus, Rubric, Coda,
                            ScissorDive, ValveWake, GateLatch, RouteSwitch, RavenSlip,
                            TicketPunch, Perforation, FareFold, Tightrope, Slackline, Counterweight,
-                           ForkProngs, BeatNote, Overtone, Bobline, Sounding, Mooring, WaxDrip, Signet, WickFlame };
+                           ForkProngs, BeatNote, Overtone, Bobline, Sounding, Mooring, WaxDrip, Signet, WickFlame,
+                           BlockToken, WakeShadow, RelayMute, FloodLock, CarbonCopy };
+
+constexpr bool isEncore(BossSignature kind) {
+    return kind>=BossSignature::BlockToken && kind<=BossSignature::CarbonCopy;
+}
+
+constexpr bool isMidbossSignature(BossSignature kind) {
+    return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame;
+}
 
 // Acceleration ends at the bend. A warning can therefore sample the entire
 // flight, including the straight descent after a Raven feather has turned.
@@ -157,11 +166,21 @@ struct SignaturePlan {
     // the previous gap until the tail clears the ship, even on Easy.
     static constexpr float OpeningReleaseHold = .20f;
     int markedOpeningBeat(int beat,float progress) const {
-        if(revisedSteps && (((kind==BossSignature::Doppler || kind==BossSignature::RavenSlip) && beat==2) ||
-                            (kind==BossSignature::Breakwater && beat>0)) &&
-           progress*(delay(beat)-delay(beat-1))<OpeningReleaseHold)
-            return beat-1;
-        return beat;
+        if(beat<=0 || !revisedSteps) return beat;
+        float hold=0.f;
+        switch(kind) {
+        case BossSignature::BlockToken: hold=.40f; break;
+        case BossSignature::FloodLock: hold=.72f; break;
+        case BossSignature::Doppler: case BossSignature::RavenSlip:
+            if(beat==2) hold=OpeningReleaseHold;
+            break;
+        case BossSignature::Breakwater: case BossSignature::WakeShadow:
+        case BossSignature::CarbonCopy: case BossSignature::RelayMute:
+            hold=OpeningReleaseHold;
+            break;
+        default: return beat;
+        }
+        return progress*(delay(beat)-delay(beat-1))<hold ? beat-1 : beat;
     }
     EncounterCurtain fieldCurtain(int sector,int beat) const;
     float scoreDelay(int beat) const;

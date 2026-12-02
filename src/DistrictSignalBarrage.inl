@@ -23,7 +23,12 @@ inline Vec2 refuge(const SignaturePlan& p,int beat) {
     using enum BossSignature;
     float x=0.f,y=0.f;
     switch(p.kind) {
-    case GateLatch: y=56.f; break;
+    case GateLatch:
+        // The upper two sidings stay above the signalman's patrol. Alternating
+        // the row here keeps the next token exchange clear of the locomotive.
+        if(p.focus.y<98.f) return {p.focus.x,p.focus.y<31.f ? 48.f : 14.f};
+        y=56.f;
+        break;
     case RouteSwitch:
         if(p.revisedSteps && p.focus.y<148.f) {
             // The top track runs over the roof of the signal box. Alternate

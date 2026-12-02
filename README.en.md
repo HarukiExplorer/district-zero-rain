@@ -58,7 +58,7 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ### Reading the Guardians
 
-Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The district guardians have 23 named techniques and the midbosses have 15. Each new bar starts full, with a more intense ordinary pattern.
+Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The district guardians have 28 named techniques and the midbosses have 15. Each new bar starts full, with a more intense ordinary pattern.
 
 | Pilot | What to watch for |
 | --- | --- |
@@ -71,6 +71,16 @@ Watch the centre mark on each midboss and guardian HP bar. At half health, ordin
 During a sequence, the lights under the enemy hull advance with each volley. When a move marks an opening, teal brackets show the current gap. A hollow diamond shows the next one. A second pair of ticks beside the brackets means you can hold that gap for another beat.
 
 Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
+
+On these bars, the guardian has a second move ready after the opening technique. Once you see it fire, you can replay it in technique training.
+
+| Guardian and bar | Follow-up | What to watch for |
+| --- | --- | --- |
+| Hasegawa · 2 | 通票交換 · Token Exchange | Slip between two trains travelling in opposite directions. Let the last carriage pass, then cross when the brackets move to the next siding. |
+| Tsubame · 2 | 風切羽の影 · Feather Wake | Follow the hollow between two curling banks of feathers through a three-beat turn. A feather still guards the next opening if you cut the corner early. |
+| Saku · 2 | 無音搬送波 · Silent Carrier | Line up with the one silent mast out of three. A different mast falls silent when the echo returns. |
+| Tomoe · 3 | 閘室注排水 · Flood Lock | Hold the middle of the shrinking ring. When it springs back out, leave through the open valve in the next wave. |
+| Haruna · 4 | 複写封緘 · Carbon Copy | Dodge the first impression, then cross the fold as the second plate stamps its mirror image. Return to the crease when both plates strike together. |
 
 - **Saku** sends two diagonal combs across the field. Move to the teal mark and hold there until both have passed. The next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
 - On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.

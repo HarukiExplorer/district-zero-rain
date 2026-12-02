@@ -24,9 +24,11 @@ inline constexpr std::array signatureEntries{
     SignatureEntry{2,"一本渡り"}, SignatureEntry{2,"たわみ綱"}, SignatureEntry{2,"釣合錘"},
     SignatureEntry{3,"双叉共鳴"}, SignatureEntry{3,"うなり音"}, SignatureEntry{3,"倍音環"},
     SignatureEntry{4,"浮沈列"}, SignatureEntry{4,"測深錘"}, SignatureEntry{4,"係留索"},
-    SignatureEntry{5,"落蝋"}, SignatureEntry{5,"小印環"}, SignatureEntry{5,"灯芯"}
+    SignatureEntry{5,"落蝋"}, SignatureEntry{5,"小印環"}, SignatureEntry{5,"灯芯"},
+    SignatureEntry{1,"通票交換"}, SignatureEntry{2,"風切羽の影"}, SignatureEntry{3,"無音搬送波"},
+    SignatureEntry{4,"閘室注排水"}, SignatureEntry{5,"複写封緘"}
 };
-static_assert(signatureEntries.size() == static_cast<unsigned>(BossSignature::WickFlame) + 1);
+static_assert(signatureEntries.size() == static_cast<unsigned>(BossSignature::CarbonCopy) + 1);
 
 // One name follows a bar from the cockpit through the seal result and into training.
 inline constexpr std::array<std::array<std::string_view,8>,5> guardianArtNames{{

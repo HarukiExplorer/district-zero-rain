@@ -7,12 +7,17 @@
 namespace neon {
 
 // Each bar opens with ordinary fire. Only its lower half reads this score.
-inline constexpr BossSignature guardianTechnique(int sector, int phase, int volley) {
+inline constexpr BossSignature guardianTechnique(int sector, int phase, int volley, bool includeEncore=true) {
     using enum BossSignature;
     constexpr std::array spire{RelayEcho, Interference, Backscatter, Doppler};
     constexpr std::array tide{Counterflow, Spillway, Maelstrom, Siphon, Breakwater};
     constexpr std::array core{Seal, RoseWindow, Palimpsest, Quire, Pendulum, Oculus, Rubric, Coda};
     if (phase < 1) return None;
+    if(includeEncore && volley%2==1) {
+        constexpr std::array bars{2,2,2,3,4};
+        constexpr std::array replies{BlockToken,WakeShadow,RelayMute,FloodLock,CarbonCopy};
+        if(sector>=1 && sector<=int(bars.size()) && phase==bars[sector-1]) return replies[sector-1];
+    }
     switch (sector) {
     case 1: {
         constexpr std::array hound{Crossing, GateLatch, RouteSwitch};
