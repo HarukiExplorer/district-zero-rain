@@ -1848,9 +1848,24 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         }
         const int count = 10 + sector * 4;
         const float twist = n * 0.24f;
-        return radial(AttackPattern::Ring, BulletKind::Orb, count, Pi * 0.5f + twist, Tau / count,
-                      112.0f + 9.0f * sector, 1.65f,
-                      {count / 2, BulletKind::Diamond, -twist, Tau / (count / 2), 93.0f + sector * 5.0f});
+        auto tell=radial(AttackPattern::Ring, BulletKind::Orb, count, Pi * 0.5f + twist, Tau / count,
+                         112.0f + 9.0f * sector, 1.65f,
+                         {count / 2, BulletKind::Diamond, -twist, Tau / (count / 2), 93.0f + sector * 5.0f});
+        if(sector==3 || sector==5 || sector==ExtraSector) {
+            // Spend the original density budget in complete rotationally
+            // symmetric sets. Every lobe gets the same number of spokes.
+            const int outerFold=sector==3 ? 3 : sector==5 ? 6 : 2;
+            const int innerFold=sector==ExtraSector ? 2 : 3;
+            const int total=(tell.count+tell.echo.count)/innerFold*innerFold;
+            tell.count=outerFold*((tell.count+outerFold/2)/outerFold);
+            tell.echo.count=total-tell.count;
+            tell.spacing=Tau/tell.count;
+            tell.echo.spacing=Tau/tell.echo.count;
+            const float axis=tell.patrol.ringAxis();
+            tell.angle=axis+.5f*(tell.count-1)*tell.spacing;
+            tell.echo.angle=axis+Pi/outerFold+.5f*(tell.echo.count-1)*tell.echo.spacing;
+        }
+        return tell;
     }
     case EnemyKind::Boss:
         if (sector == 1) {

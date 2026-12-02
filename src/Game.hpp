@@ -141,6 +141,7 @@ struct VolleyRays {
 struct PatrolSalvo {
     int district{}, hand{1}, pulse{};
     bool splitJaws{};
+    float ringAxis() const;
     BarragePath path(Vec2 hull,const VolleyRays& bank,AttackPattern pattern,bool reply,int ray) const;
 };
 struct AttackTell {

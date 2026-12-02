@@ -200,6 +200,113 @@ inline void checkShiftingGate() {
     }
 }
 
+// Let the locked gun release through the game, then fly its own bullets in
+// an empty field so offscreen culling or the next wing cannot spoil the sample.
+inline void checkLivePatrolGeometry(Game approach, const Enemy& emitter) {
+    const AttackTell tell=emitter.tell;
+    approach.enemies={emitter};
+    approach.bullets.clear();
+    for(int frame=0;approach.bullets.empty() && frame<90;++frame) approach.update(tick,{});
+    require(approach.bullets.size()==static_cast<size_t>(tell.count+tell.echo.count),
+            "The patrol changed the number of spokes between the lock and the live volley");
+    const Vec2 source=approach.enemies.front().pos;
+    Game flight;
+    flight.screen=Screen::Playing;
+    flight.player.invulnerable=3.f;
+    flight.bullets=approach.bullets;
+    const Vec2 centre{flight.fieldWidth*.5f,FieldHeight*.5f};
+    for(auto& b:flight.bullets) { b.pos.x+=centre.x-source.x; b.pos.y+=centre.y-source.y; }
+    const auto arm=[&](int i){const auto p=flight.bullets[i].pos; return Vec2{p.x-centre.x,p.y-centre.y};};
+    for(int frame=1;frame<=61;++frame) {
+        if(frame>1) flight.update(tick,{});
+        if(frame!=12 && frame!=36 && frame!=61) continue;
+        require(flight.bullets.size()==approach.bullets.size(),"Live patrol silhouette lost a spoke during flight");
+        if(tell.patrol.district==1) {
+            const float c=std::cos(tell.angle),s=std::sin(tell.angle);
+            const Vec2 outer=arm(0);
+            const float nose=std::hypot(arm(tell.count/2).x,arm(tell.count/2).y);
+            const float slope=(nose-(outer.x*c+outer.y*s))/std::abs(-outer.x*s+outer.y*c);
+            for(int i=0;i<tell.count;++i) {
+                const Vec2 p=arm(i),q=arm(tell.count-1-i);
+                require(std::abs(p.x*c+p.y*s+slope*std::abs(-p.x*s+p.y*c)-nose)<.025f &&
+                        std::abs((-p.x*s+p.y*c)+(-q.x*s+q.y*c))<.025f,
+                        "A live signal wing left the two mirrored straight arms of its chevron");
+            }
+            continue;
+        }
+        if(tell.patrol.district==2) {
+            // Compare the two feathers in their own launch frames. Their
+            // different speeds change their lengths, but the arcs reflect.
+            const auto local=[&](int i,float angle) {
+                const Vec2 p=arm(i);
+                const float len=std::hypot(p.x,p.y),c=std::cos(angle),s=std::sin(angle);
+                return Vec2{(p.x*c+p.y*s)/len,(-p.x*s+p.y*c)/len};
+            };
+            for(bool last:{false,true}) {
+                const int ray=last ? tell.count-1 : 0,reply=last ? tell.echo.count-1 : 0;
+                const Vec2 fast=local(ray,tell.primary().angleAt(ray));
+                const Vec2 slow=local(tell.count+reply,tell.echo.angleAt(reply));
+                require(std::abs(fast.x-slow.x)<.001f && std::abs(fast.y+slow.y)<.001f &&
+                        std::abs(fast.y)>.03f,"The two live viaduct banks lost their mirrored feather arcs");
+            }
+            continue;
+        }
+        if(tell.patrol.district==4) {
+            // Remove each nozzle's own offset and the shared fall. Samples
+            // of a sine wave at equal phases obey the same second recurrence.
+            const float age=frame*tick;
+            const auto radius=[&](int i) {
+                const auto path=tell.rayPath({},false,i);
+                const float bend=std::min(age,path.curveTime);
+                auto p=arm(i);
+                p.x-=path.origin.x;
+                p.y-=path.acceleration.y*bend*(age-.5f*bend);
+                return std::hypot(p.x,p.y);
+            };
+            const float phaseStep=2.f*3.14159265f/(tell.count-1);
+            const auto recurrence=[&](int i) {
+                return radius(i-1)+radius(i+1)-2.f*std::cos(phaseStep)*radius(i);
+            };
+            require(std::abs(radius(0)-radius(tell.count-1))<.025f &&
+                    radius(tell.count/2)>radius(0)*1.2f,"The sluice no longer sampled a complete flowing crest");
+            for(int i=2;i<tell.count-1;++i)
+                require(std::abs(recurrence(i)-recurrence(1))<.035f,"The live nozzle rounds left their shared sine wave");
+            continue;
+        }
+        const int outerFold=tell.patrol.district==3 ? 3 : tell.patrol.district==5 ? 6 : 2;
+        const int innerFold=tell.patrol.district==ExtraSector ? 2 : 3;
+        for(bool echo:{false,true}) {
+            const int fold=echo ? innerFold : outerFold;
+            const int start=echo ? tell.count : 0,count=echo ? tell.echo.count : tell.count;
+            require(count%fold==0,"A lobe lost its matching spoke in the adjacent sector");
+            const float turn=2.f*3.14159265f/fold,c=std::cos(turn),s=std::sin(turn);
+            for(int i=0;i<count;++i) {
+                const Vec2 p=arm(start+i),q=arm(start+(i+count/fold)%count);
+                require(std::hypot(p.x*c-p.y*s-q.x,p.x*s+p.y*c-q.y)<.025f,
+                        "Live patrol rounds lost the rotational symmetry of the locked figure");
+            }
+            if(tell.patrol.district!=ExtraSector) continue;
+            // Fit the two semiaxes from real positions, then check every
+            // other point against x²/a² + y²/b² = 1 in that moving frame.
+            const Vec2 tip=arm(start),nearMinor=arm(start+count/4);
+            const float major=std::hypot(tip.x,tip.y),ux=tip.x/major,uy=tip.y/major;
+            const float majorTerm=(nearMinor.x*ux+nearMinor.y*uy)/major;
+            const float minor=std::abs(-nearMinor.x*uy+nearMinor.y*ux)/std::sqrt(1.f-majorTerm*majorTerm);
+            require(major>1.4f*minor,"The observatory's orbital path collapsed into a circle");
+            for(int i=0;i<count;++i) {
+                const Vec2 p=arm(start+i);
+                const float x=(p.x*ux+p.y*uy)/major,y=(-p.x*uy+p.y*ux)/minor;
+                require(std::abs(x*x+y*y-1.f)<.001f,"A live road projectile left its advancing ellipse");
+            }
+        }
+        if(tell.patrol.district==ExtraSector) {
+            const auto p=arm(0),q=arm(tell.count);
+            require(std::abs(p.x*q.x+p.y*q.y)<.001f*std::hypot(p.x,p.y)*std::hypot(q.x,q.y),
+                    "The two observatory ellipses lost their right angle during precession");
+        }
+    }
+}
+
 inline void checkPatrolFigures() {
     for(int sector=1;sector<=ExtraSector;++sector) {
         Game game;
@@ -245,7 +352,9 @@ inline void checkPatrolFigures() {
                     require(lobes==(sector==3 ? 3 : sector==5 ? 6 : 2),
                             "The spire, cathedral or observatory lost the silhouette of its relay pulse");
                 } else continue;
+                checkLivePatrolGeometry(game,e);
                 witnessed=true;
+                break;
             }
         }
         require(witnessed,"A road did not present its district's volley figure during the actual approach");

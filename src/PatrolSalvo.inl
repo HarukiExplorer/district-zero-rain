@@ -1,3 +1,9 @@
+float PatrolSalvo::ringAxis() const {
+    if(district==3) return hand*(.19f+.14f*pulse);
+    if(district==5) return .22f-.06f*pulse;
+    return hand*.36f+.17f*pulse;
+}
+
 // Shape a bank around its locked centre, so scaling the difficulty changes
 // the sampling of the same figure and the open angles remain legible.
 BarragePath PatrolSalvo::path(Vec2 hull,const VolleyRays& bank,AttackPattern pattern,bool reply,int ray) const {
@@ -12,9 +18,15 @@ BarragePath PatrolSalvo::path(Vec2 hull,const VolleyRays& bank,AttackPattern pat
     Vec2 port=hull;
     switch(district) {
     case 1:
-        // The middle signal leads. Neighbouring lamps reach successively
-        // shorter distances, drawing clean chevrons in the rain.
-        reach=ring ? 1.f+.13f*std::cos(4.f*angle) : 1.12f-.30f*edge;
+        if(ring) reach=1.f+.13f*std::cos(4.f*angle);
+        else if(bank.count>1) {
+            // Intersect each ray with the two straight signal arms:
+            // axial distance + slope * absolute lateral distance = height.
+            const float halfArc=.5f*(bank.count-1)*bank.spacing;
+            const float slope=(1.32f-std::cos(halfArc))/std::sin(halfArc);
+            const float offset=angle-bank.angle;
+            reach=1.12f/(std::cos(offset)+slope*std::abs(std::sin(offset)));
+        }
         break;
     case 2:
         // Both wings bank inward. Their faster feathers peel away while
@@ -26,23 +38,26 @@ BarragePath PatrolSalvo::path(Vec2 hull,const VolleyRays& bank,AttackPattern pat
     case 3:
         // A three-lobed standing wave. The return opens in the troughs
         // of the carrier instead of tracing a smaller copy of its crest.
-        reach=1.f+.22f*accent*std::cos(ring ? 3.f*angle-hand*pulse*.42f : Pi*slot);
+        reach=1.f+.22f*accent*std::cos(ring ? 3.f*(angle-ringAxis()) : Pi*slot);
         turn=.23f*phrase*accent;
         bend=.49f;
         break;
     case 4:
         // A travelling crest rolls across each valve; the thin return
         // climbs underneath before both layers fall with the current.
-        reach=.98f+.22f*std::cos(slot*Pi*.88f+phrase*.70f);
+        reach=.98f+.22f*accent*std::cos(slot*Pi+phrase*(Pi*.25f));
         port.x+=11.f*slot;
         drift=reply ? 48.f : 82.f;
         bend=.72f;
         break;
     case 5: {
-        // Pointed lancets in the forward bank. Radial relays cut six
-        // scallops into stained glass, rotating the inner pane by half a petal.
+        // Six outer lancets bracket a smaller trefoil. Each inner tip
+        // sits between two of the six outer tips.
         float pane;
-        if(ring) pane=std::abs(std::cos(3.f*angle+pulse*.18f+(reply?Pi*.5f:0.f)));
+        if(ring) {
+            const float phase=3.f*(angle-ringAxis());
+            pane=reply ? .5f+.5f*std::sin(phase) : std::abs(std::cos(phase));
+        }
         else {
             // One sharp nave between two lower arches. The reply picks up
             // the two shoulders while the leading central spire pulls away.
@@ -52,13 +67,16 @@ BarragePath PatrolSalvo::path(Vec2 hull,const VolleyRays& bank,AttackPattern pat
         reach=.78f+.40f*pane;
         break;
     }
-    default:
-        // The slow orbit tilts through the quick one. On a relay this
-        // produces concentric, tilted ellipses; the escort shows their arcs.
-        reach=1.f+.18f*std::cos(2.f*angle+.76f*hand*accent+pulse*.29f);
-        turn=accent*phrase*(ring ? .40f : .33f);
+    default: {
+        // Polar radius of an ellipse about its centre. The two relay rings
+        // precess together, preserving their common centre and right angle.
+        const float offset=angle-ringAxis()-(reply ? Pi*.5f : 0.f);
+        const float major=1.22f,minor=.80f;
+        reach=1.f/std::hypot(std::cos(offset)/major,std::sin(offset)/minor);
+        turn=phrase*(ring ? .40f : accent*.33f);
         bend=.77f;
         break;
+    }
     }
     // Armoured escorts bracket their aim with two jaws. Any regional bend
     // opens those banks outward, preserving the slit between them in flight.
