@@ -215,6 +215,8 @@ inline EncounterCurtain encounterCurtain(Difficulty rank,int sector,int pulse,fl
     return c;
 }
 
+enum class SealStroke { Paired, Reading, Down, Up };
+
 struct SignaturePlan {
     BossSignature kind{};
     int beats{}, phase{}, side{1};
@@ -236,6 +238,7 @@ struct SignaturePlan {
     bool relayReplies{true};
     bool ruledSeal{true};
     float sealSightY{-1.f}; // Actual writing target; the ceremonial stamp retains its place on the plate.
+    SealStroke sealStroke{SealStroke::Reading};
 
     bool operator==(const SignaturePlan&) const = default;
 
@@ -276,7 +279,13 @@ struct SignaturePlan {
     bool rulesMargin() const { return kind==BossSignature::Seal && phase==1 && ruledSeal && !legacyRecording; }
     Vec2 sealSight() const { return {focus.x,rulesMargin() && sealSightY>=0.f ? sealSightY : focus.y}; }
     int ribbonCount() const { return 5*(5+int(difficulty)+2*scoreLevel()); }
-    int marginDrops(int beat) const { return rulesMargin() && beat==1 ? 2*(1+(int(difficulty)+1)/2) : 0; }
+    static constexpr float SealLock=.55f, SealMuzzleY=58.f;
+    void lockSealStroke(float pilotY,float velocityY,float untilStrike) {
+        const float intercept=pilotY+velocityY*untilStrike;
+        sealStroke=intercept<SealMuzzleY ? SealStroke::Up : SealStroke::Down;
+    }
+    int marginTips() const { return sealStroke==SealStroke::Paired ? 2 : 1; }
+    int marginDrops(int beat) const { return rulesMargin() && beat==1 ? marginTips()*(1+(int(difficulty)+1)/2) : 0; }
     int authoredBeats() const;
     Vec2 pumpOffset() const;
     static float pumpStroke(float age) {
@@ -510,11 +519,12 @@ struct SignaturePlan {
         // phases stamp a broken ring on that same point after the second stroke.
         const auto sight=sealSight();
         if(ray>=ribbonCount() && marginDrops(beat)) {
-            // Two tips of the registration pen rule one column in opposite directions.
-            // The upper tip reaches the ceiling; a single sidestep clears every stroke.
+            // The pen follows one half of the marked column. A v14 recording
+            // still prints both sides, with its original paired pulse timing.
             const int tip=ray-ribbonCount();
-            return {{sight.x,58.f},{0.f,(tip%2 ? -365.f : 445.f)*speed},{},0.f,BulletKind::Needle,
-                    0.f,.105f*(tip/2)};
+            const bool up=sealStroke==SealStroke::Up || (sealStroke==SealStroke::Paired && tip%2);
+            return {{sight.x,SealMuzzleY},{0.f,(up ? -365.f : 445.f)*speed},{},0.f,BulletKind::Needle,
+                    0.f,.105f*(tip/marginTips())};
         }
         const float dx = sight.x-center.x, dy = sight.y-center.y;
         const float length = std::max(1.f, std::hypot(dx,dy));

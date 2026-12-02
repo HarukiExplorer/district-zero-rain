@@ -225,6 +225,23 @@ inline void check() {
             recordTechnique(seals.journal,ruled)==1,"A ruled seal overwrote the archived stamp or lost its pilot sight");
     std::stringstream sealRoundTrip; seals.write(sealRoundTrip);
     require(FlightRecord::read(sealRoundTrip)==seals,"The separate aimed and ceremonial positions failed to round-trip");
+    std::stringstream previousRule;
+    previousRule<<"0 0 8 9 0\ndifficulties-v1 1 0 0 0 0 0\ntechniques-v14 1\n"
+                <<int(BossSignature::Seal)<<" 4 0 5 1 2 1 0 2 0.5 140 0.5 14 98 0 1.0 0 1 1 1 1 1 1 1 1 1 1 1\n";
+    auto strokes=FlightRecord::read(previousRule);
+    require(strokes.journal.size()==1,"The paired v14 stroke was lost");
+    const auto pair=strokes.journal.front().plan(480.f,640.f);
+    require(pair.marginDrops(1)==6 && pair.path(1,pair.ribbonCount()).velocity.y>0.f &&
+            pair.path(1,pair.ribbonCount()+1).velocity.y<0.f,"A v14 exercise no longer prints its original pair");
+    for(auto direction:{SealStroke::Down,SealStroke::Up}) {
+        auto take=strokes.journal.front(); take.sealStroke=direction;
+        require(recordTechnique(strokes.journal,take)==1,"A single-stroke exercise overwrote the archived pair");
+        std::stringstream encoded; strokes.write(encoded);
+        const auto savedStroke=FlightRecord::read(encoded);
+        const auto playback=savedStroke.journal.at(1).plan(480.f,640.f);
+        require(playback.marginDrops(1)==3 && (playback.path(1,playback.ribbonCount()).velocity.y<0.f)==
+                (direction==SealStroke::Up) && savedStroke==strokes,"A v15 drill lost its actual committed stroke");
+    }
     auto arranged=earlier.journal.front(); arranged.phrasedBanks=true;
     require(recordTechnique(earlier.journal,arranged)==1,"Learning the new accents overwrote a v11 exercise");
     std::stringstream bothPhrases; earlier.write(bothPhrases);
@@ -273,10 +290,10 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    constexpr std::string_view header="techniques-v14 9";
+    constexpr std::string_view header="techniques-v15 9";
     const auto heading=damaged.find(header);
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,header.size(),"techniques-v14 12");
+    damaged.replace(heading,header.size(),"techniques-v15 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

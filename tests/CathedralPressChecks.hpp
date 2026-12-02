@@ -18,10 +18,13 @@ inline void check() {
                 require(setback>=0.f && setback<=24.f && (ray.origin.y==p.lock.y || std::abs(gap.y-ray.origin.y)<=55.f),
                         "A type slug appeared outside the carriage teeth");
             }
-            if(bar==7 && second) {
-                const float depth=(p.lock.y-ray.origin.y)*p.vertical();
-                require(ray.origin.x==p.penColumn(i%26) && depth>=92.f && depth<=104.f,
-                        "A delayed ink stroke missed its feeder nozzle");
+            if(bar==7) {
+                const int tooth=i%p.penTeeth();
+                const auto muzzle=p.penMuzzle(tooth),mark=p.penLanding(tooth);
+                const float crossing=(mark.y-muzzle.y)/ray.velocity.y;
+                require(ray.origin==p.paper(muzzle) && ray.velocity.y>0.f &&
+                        distance(ray.pointAt(ray.hold+crossing),mark)<.01f &&
+                        ray.hold>=p.penWaveLead(second),"A nib fired outside its visible bore or crossing");
             }
         }
         for(int i=0;i<p.count(false);++i) {
@@ -36,54 +39,50 @@ inline void check() {
                         back.hold>=shot.curveTime+.18f,"Censer did not turn on the advertised chain");
             }
         }
-        if(bar==7) for(int i=0;i<p.count(true);++i) {
-            const auto second=p.path(true,i);
-            require(second.hold>=.5f && std::abs(second.origin.x-gap.x)>=18.f,
-                    "The wet diagonal and second pen stroke lost their dry margin");
-        }
         if(bar==7) {
-            // P7, 61% through the warning: the pilot can cross the entire gold
-            // rack before release at cruise speed. Its back bores must still
-            // reach that escape while the focus-speed diagonal remains open.
-            for(float flank:{182.146f,297.854f}) for(float height:{233.424f,406.576f}) {
-                auto pen=p;pen.lock={flank,height};
+            for(float flank:{14.f,182.146f,297.854f,466.f}) for(float height:{14.f,233.424f,406.576f,625.f}) {
+                auto pen=p;
+                pen.lock={flank,height};
+                const bool wall=height<300.f;
                 const auto gap=pen.margin();
-                const float direction=pen.vertical();
-                const Vec2 start{flank+(flank<240.f ? 4.729f : -4.729f),height+direction*15.687f};
-                const float gapLength=distance(start,gap);
-                const int firstBack=pen.count(false)-pen.penReturnCount();
-                float oldShortcut=999.f,shortcut=999.f,oldBehind=999.f,behind=999.f,dry=999.f;
+                require(pen.penWall()==wall && pen.penLanding(0)==pen.lock &&
+                        distance(pen.lock,gap)<PlayerFocusSpeed*.5f,
+                        "A locked pilot has no reachable dry seam or visible leading cartridge");
+                float closestCharger=999.f,closestGap=999.f;
                 for(bool echo:{false,true}) for(int i=0;i<pen.count(echo);++i) {
                     const auto shot=pen.path(echo,i);
-                    const bool back=!echo && i>=firstBack;
-                    if(back) {
-                        const auto tooth=pen.penReturnMuzzle(i-firstBack);
-                        require(tooth.x>=4.f && tooth.x<=476.f && shot.origin==pen.paper(tooth) &&
-                                shot.velocity.y*direction<0.f && shot.hold>=pen.penReturnLead(),
-                                "A counterstroke missed the announced back face of the nib");
-                    }
-                    for(int frame=0;frame<=145;++frame) {
-                        const float t=frame/120.f;
-                        if(t<shot.hold) continue;
-                        const auto ink=shot.pointAt(t);
-                        const float travel=.533f+t;
-                        const Vec2 blind{start.x,std::clamp(start.y-direction*PlayerCruiseSpeed*travel,14.f,625.f)};
-                        const Vec2 parked{start.x,start.y-direction*std::min(PlayerCruiseSpeed*travel,147.687f)};
-                        const float progress=std::min(1.f,travel*PlayerFocusSpeed/gapLength);
-                        const Vec2 aimed{std::lerp(start.x,gap.x,progress),std::lerp(start.y,gap.y,progress)};
-                        const float d=distance(ink,blind);
-                        const float parkedDistance=distance(ink,parked);
-                        if(!back) {
-                            oldShortcut=std::min(oldShortcut,d);
-                            oldBehind=std::min(oldBehind,parkedDistance);
+                    const int tooth=i%pen.penTeeth();
+                    const auto socket=pen.penMuzzle(tooth),crossing=pen.penLanding(tooth);
+                    const float approach=wall ? shot.velocity.x : shot.velocity.y;
+                    const float dx=pen.lock.x-socket.x,dy=pen.lock.y-socket.y;
+                    const float flight=(wall ? dx : dy)/approach;
+                    require(socket.y>=CathedralPress::RoofLip && socket.y<=636.f &&
+                            socket.x>=4.f && socket.x<=476.f && shot.origin==socket &&
+                            flight>.2f && shot.velocity.x*dx+shot.velocity.y*dy>0.f &&
+                            distance(shot.pointAt(shot.hold+flight),crossing)<.01f,
+                            "A stroke was aimed behind the ship or was hidden by the top HUD");
+                    if(wall) require((socket.x<240.f)==(pen.lock.x>=240.f) &&
+                                     std::abs(shot.velocity.x)>std::abs(shot.velocity.y),
+                                     "The upper pilot was not covered from the far wall");
+                    else require(socket.y==CathedralPress::RoofLip && shot.velocity.y>0.f,
+                                 "The upper rail sent a cartridge into the empty roof");
+                    const auto dd=Vec2{gap.x-socket.x,gap.y-socket.y};
+                    const float speed2=shot.velocity.x*shot.velocity.x+shot.velocity.y*shot.velocity.y;
+                    const float closest=std::max(0.f,(dd.x*shot.velocity.x+dd.y*shot.velocity.y)/speed2);
+                    closestGap=std::min(closestGap,distance(gap,shot.pointAt(shot.hold+closest)));
+                    if(!wall && tooth==0) {
+                        // Charge directly toward the upper rail from the lock at cruise speed.
+                        const float lead=pen.cruiseReach/PlayerCruiseSpeed;
+                        for(int tick=0;tick<=210;++tick) {
+                            const float t=tick/120.f;
+                            if(t<shot.hold) continue;
+                            const Vec2 charger{flank,std::max(14.f,height-PlayerCruiseSpeed*(lead+t))};
+                            closestCharger=std::min(closestCharger,distance(charger,shot.pointAt(t)));
                         }
-                        shortcut=std::min(shortcut,d);
-                        behind=std::min(behind,parkedDistance);
-                        dry=std::min(dry,distance(ink,aimed));
                     }
                 }
-                require(oldShortcut>10.f && shortcut<6.5f && oldBehind>10.f && behind<6.5f && dry>8.5f,
-                        "Blind reverse escape or marked precision exit disagreed with the Cathedral pen");
+                require(closestGap>8.5f && (wall || closestCharger<6.5f),
+                        "The aimed press missed a blind charge or closed the marked opening");
             }
         }
         if(bar==5) {

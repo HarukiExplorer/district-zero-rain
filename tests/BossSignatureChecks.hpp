@@ -367,14 +367,30 @@ inline void checkSealMargin() {
     for(auto rank:allDifficulties) for(float x:{150.f,350.f}) for(float y:{14.f,450.f,590.f}) {
         auto initial=encounter(5,1,rank,480.f,{x,y});
         const auto plan=lock(initial);
-        require(plan.rulesMargin() && near(plan.sealSight(),{x,y}) &&
-                plan.marginDrops(1)==2*(1+(int(rank)+1)/2) && !plan.marginDrops(0),
-                "The two ink strokes lost the pilot's actual altitude or the ruled margin");
+        require(plan.rulesMargin() && near(plan.sealSight(),{x,y}) && plan.sealStroke==SealStroke::Reading &&
+                plan.marginDrops(1)==1+(int(rank)+1)/2 && !plan.marginDrops(0),
+                "The nib lost the pilot's actual altitude or fired both ways");
         const int first=plan.ribbonCount();
-        for(int tip=0;tip<plan.marginDrops(1);++tip) {
-            const auto p=plan.path(1,first+tip);
-            require(near(p.origin,{x,58.f}) && p.velocity.x==0.f && (tip%2 ? p.velocity.y<0.f : p.velocity.y>0.f) &&
-                    std::abs(p.hold-.105f*(tip/2))<.001f,"A registration tip fired outside the marked column");
+        for(float vertical:{0.f,1.f,-1.f}) {
+            auto reading=initial;
+            reading.player.invulnerable=2.f;
+            Input move; move.moveY=vertical;
+            while(reading.enemies.front().tell.signature.sealStroke==SealStroke::Reading) reading.update(tick,move);
+            const auto& enemy=reading.enemies.front();
+            const auto& intent=enemy.tell.signature;
+            const float targetY=reading.player.pos.y+vertical*PlayerCruiseSpeed*(enemy.shotTimer+intent.delay(1));
+            require(enemy.tell.progress>=SignaturePlan::SealLock && enemy.shotTimer+intent.delay(1)>.79f &&
+                    (intent.sealStroke==SealStroke::Up)==(targetY<SignaturePlan::SealMuzzleY) &&
+                    near(intent.sealSight(),plan.sealSight()),"The nib chose empty air or tracked the lane after its warning");
+            for(int i=0;i<intent.marginDrops(1);++i) {
+                const auto p=intent.path(1,first+i);
+                require(near(p.origin,{x,58.f}) && p.velocity.x==0.f && (p.velocity.y<0.f)==(intent.sealStroke==SealStroke::Up) &&
+                        std::abs(p.hold-.105f*i)<.001f,"A registration pulse did not follow the committed tip");
+            }
+            const auto fired=intent.sealStroke;
+            move.moveY=vertical>0.f ? -1.f : 1.f;
+            for(int i=0;i<8;++i) reading.update(tick,move);
+            require(reading.enemies.front().tell.signature.sealStroke==fired,"The ruled nib reversed after the sight locked");
         }
         auto stamped=plan; stamped.setReprise(1); stamped.beats=stamped.authoredBeats();
         auto archived=stamped; archived.ruledSeal=false;
