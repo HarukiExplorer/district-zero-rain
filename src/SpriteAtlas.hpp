@@ -30,6 +30,11 @@ struct Point { float x, y; };
 constexpr bool twinBand(std::uint32_t relayId) { return relayId != 0 && relayId % 2 == 0; }
 constexpr unsigned relayTrim(std::uint32_t relayId) { return twinBand(relayId) ? 0xffed9c : 0x91eeff; }
 constexpr unsigned relayBody(std::uint32_t relayId) { return twinBand(relayId) ? 0xee745b : 0xd37ae8; }
+constexpr unsigned relayRoundInk(BulletKind kind,std::uint32_t relayId) {
+    // The orbital carrier and its interleaved response retain their hull's
+    // register marks. A separate inner colour keeps two crossing contours legible.
+    return kind==BulletKind::Diamond ? relayTrim(relayId) : relayBody(relayId);
+}
 
 constexpr unsigned crossfireInk(BulletKind kind) {
     return kind==BulletKind::Needle ? 0xae98ff : kind==BulletKind::Diamond ? 0xff9364 : 0xff6e85;
@@ -98,7 +103,7 @@ constexpr unsigned mixRgb(unsigned from, unsigned to, float fraction) {
 constexpr unsigned paletteInk(BulletKind kind,int palette) {
     if(palette>=FirstDistrictPalette) return districtInk(kind,palette-FirstDistrictPalette+1);
     if(palette==CrossfirePalette) return crossfireInk(kind);
-    if(palette>=SignaturePalettes) return relayBody(palette-SignaturePalettes+1);
+    if(palette>=SignaturePalettes) return relayRoundInk(kind,palette-SignaturePalettes+1);
     return projectileInk(kind,static_cast<BossSignature>(palette));
 }
 inline constexpr auto projectileInks=[] {

@@ -412,6 +412,7 @@ float BossIntro::shotProgress() const {
 
 void AttackTell::refitWidth(float ratio) {
     press.aspect*=ratio;
+    engravingWidth*=ratio;
     if(optics.active()) optics.width*=ratio;
     if(releaseHull) releaseHull->x*=ratio;
     if (pattern == AttackPattern::Signature) {
@@ -1259,9 +1260,12 @@ void Game::spawnFormation() {
     const float scheduled = nextFormation_;
     nextFormation_ += interval;
     // Formation slots are authored on a 480-unit grid and distributed across the arena.
-    auto spawn = [&](EnemyKind kind, float slotX, float y, int index) {
+    auto spawn = [&](EnemyKind kind, float slotX, float y, int index, bool opensInboard=false) {
         auto& enemy = enemies.emplace_back(makeEnemy(kind, {fieldWidth * (slotX / 480.0f), y}, wave + index, sector, difficulty));
-        if (kind == EnemyKind::Relay) enemy.relayId = nextRelayId_++;
+        if (kind == EnemyKind::Relay) {
+            enemy.relayId = nextRelayId_++;
+            enemy.opensInboard = opensInboard;
+        }
         if(kind==EnemyKind::Scout || kind==EnemyKind::Lancer) {
             // Sister ships at equal distances from the nave or signal mast
             // answer together. On the railway and at the pump the charge
@@ -1309,8 +1313,8 @@ void Game::spawnFormation() {
         // Paired relay crossfire and wide lancer screens leave different lanes open each wave.
         switch (wave % 4) {
         case 0:
-            spawn(EnemyKind::Relay, 127.0f, -22.0f, 0);
-            spawn(EnemyKind::Relay, 353.0f, -63.0f, 1);
+            spawn(EnemyKind::Relay, 127.0f, -22.0f, 0, wave==0);
+            spawn(EnemyKind::Relay, 353.0f, wave==0 ? -103.f : -63.f, 1);
             break;
         case 1: wedge(240.0f, 7); break;
         case 2:
@@ -1351,7 +1355,7 @@ void Game::spawnFormation() {
         switch(wave%4) {
         case 0:
             wedge(240.f-76.f*bank,5);
-            spawn(EnemyKind::Relay,240.f+134.f*bank,-40.f,6);
+            spawn(EnemyKind::Relay,240.f+134.f*bank,-40.f,6,wave==0);
             break;
         case 1:
             for(int i=0;i<4;++i)
@@ -1373,7 +1377,7 @@ void Game::spawnFormation() {
         // the next formation leaves a lane through the other half of the nave.
         switch (wave % 3) {
         case 0:
-            spawn(EnemyKind::Relay, 240.0f + side * 105.0f, -26.0f, 0);
+            spawn(EnemyKind::Relay, 240.0f + side * 105.0f, -26.0f, 0, wave==0);
             wedge(240.0f - side * 105.0f, 3);
             break;
         case 1:
@@ -1515,6 +1519,15 @@ void Game::moveEnemies(float dt) {
             e.pos.y = std::min(hover, e.origin.y + e.age * 123.0f) +
                       (std::max(0.0f, e.age - exitTime) + e.leaving) * 176.0f;
             e.pos.x = e.origin.x + fieldWidth * (29.0f / 480.0f) * std::sin(e.age * 0.85f + e.variant);
+            if(e.opensInboard && !withdrawing) {
+                // Begin after crossing the firing height so the approach never
+                // shortens the warning. The relay returns to its escort later.
+                const float visibleAge=e.age-(25.f-e.origin.y)/123.f;
+                const float sweep=smootherUnit(visibleAge/.72f)*(1.f-smootherUnit((visibleAge-1.90f)/1.15f));
+                const float inboardX=fieldWidth*(e.origin.x<fieldWidth*.5f ? .46f : .54f);
+                e.pos.x=std::lerp(e.pos.x,inboardX,sweep);
+                e.pos.y=std::lerp(e.pos.y,212.f,sweep);
+            }
         }
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
@@ -1746,6 +1759,23 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
             tell.mountSector=sector;
             tell.mountBeat=n;
             tell.interceptionMount=e.kind==EnemyKind::Midboss;
+            if(sector==5 && fieldWidth>=180.f && pattern==AttackPattern::Ring &&
+               (tell.interceptionMount ? n%3==0 : n%4==0)) {
+                // Spend the difficulty's existing round budget on complete
+                // repeating faces. The remaining beats keep their groups.
+                const int faces=tell.interceptionMount ? 3 : 5;
+                const int total=std::lround(float(tell.count+tell.echo.count)/faces);
+                const int front=std::max(3,int(std::lround(float(tell.count)/faces)));
+                tell.engravingWidth=fieldWidth;
+                tell.count=faces*front;
+                tell.spacing=Tau/tell.count;
+                tell.group={};
+                if(tell.echo.count) {
+                    tell.echo.count=faces*std::max(3,total-front);
+                    tell.echo.spacing=Tau/tell.echo.count;
+                    tell.echo.group={};
+                }
+            }
         }
         if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss) {
             const int wing=e.origin.x<fieldWidth*.5f ? 1 : e.origin.x>fieldWidth*.5f ? -1 : (e.variant%2 ? -1 : 1);

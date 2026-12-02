@@ -9,6 +9,44 @@ BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
     }
     hull=releaseHull.value_or(hull);
     const auto bank=echoBank ? echo : primary();
+    if(engravingWidth>0.f) {
+        // The frame is carried forward by the flight of the ammunition.
+        // At contact its complete contour fits between both rims. All guns
+        // start on their hull and keep flying along their terminal tangents.
+        constexpr float contact=.85f,thrust=158.f;
+        const int faces=interceptionMount ? 3 : 5,perFace=bank.count/faces;
+        const float outer=std::min(152.f,engravingWidth*.415f);
+        const float rimRoom=std::min(7.f,engravingWidth*.07f);
+        const Vec2 hub{std::clamp(hull.x,outer+rimRoom,engravingWidth-outer-rimRoom),
+                       std::clamp(hull.y+192.f,outer+14.f,FieldHeight-outer-108.f)};
+        const int face=ray/perFace,grain=ray%perFace;
+        const float pitch=Tau/faces;
+        const float phase=(interceptionMount ? .17f : .12f)*mountBeat;
+        // Leave the same five (or three) narrow radial aisles in both inks.
+        // Every petal or corner still has its tip, two flanks and neighbour.
+        const float gap=std::min(.55f*pitch,std::max(.29f,22.f/(outer*.42f)));
+        const float centre=phase+pitch*face+(interceptionMount ? .5f*pitch : 0.f);
+        const int tip=perFace/2;
+        const float flank=float(grain-tip)/(grain<tip ? tip : perFace-1-tip);
+        const float bearing=centre+.5f*flank*(pitch-gap);
+        const float dx=std::cos(bearing),dy=std::sin(bearing);
+        Vec2 muzzle{};
+        float radius{};
+        if(interceptionMount) {
+            const float scale=.5f/std::cos(std::remainder(bearing-phase,pitch));
+            radius=outer*scale;
+            muzzle={hull.x+24.f*scale*dx,hull.y+24.f*scale*dy};
+        } else {
+            const float petal=std::cos(5.f*(bearing-phase));
+            radius=outer*(echoBank ? .59f*(.78f-.22f*petal) : .75f+.25f*petal);
+            const float mount=face*pitch+(echoBank ? -1.f : 1.f)*mountBeat*.23f+Pi*.5f;
+            muzzle={hull.x+49.f*std::cos(mount),hull.y+24.f*std::sin(mount)};
+        }
+        const Vec2 destination{hub.x+radius*dx,hub.y+radius*dy};
+        return {.origin=muzzle,.velocity={(destination.x-muzzle.x)/contact,
+                    (destination.y-muzzle.y)/contact-.5f*thrust*contact},
+                .acceleration={0.f,thrust},.curveTime=contact,.kind=bank.kind};
+    }
     const float a=bank.angleAt(ray);
     const float dx=std::cos(a), dy=std::sin(a);
     BarragePath p{hull,{dx*bank.speed,dy*bank.speed},{},0.f,bank.kind};

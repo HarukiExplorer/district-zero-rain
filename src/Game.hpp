@@ -167,6 +167,7 @@ struct AttackTell {
     OpticalNormal optics{};
     PatrolSalvo patrol{};
     bool interceptionMount{};
+    float engravingWidth{};
     BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
@@ -289,6 +290,7 @@ struct Enemy {
     float sequenceAge{};
     int nextBeat{};
     std::uint32_t relayId{};  // Only road relays tag their fire. Zero belongs to ordinary rounds.
+    bool opensInboard{};    // Lead relay flies into the open arena for its first ring.
     TideValve tideValve{};
     bool techniqueActive{};   // Latched from half HP until this bar breaks.
     std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
