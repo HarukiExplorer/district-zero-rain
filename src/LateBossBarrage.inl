@@ -196,10 +196,12 @@ inline BarragePath palimpsest(const SignaturePlan& p, int beat, int ray) {
 #include "GuardianFinalBarrage.inl"
 #include "GuardianDuets.inl"
 #include "DistrictSignalBarrage.inl"
+#include "EncoreScore.inl"
 
 namespace neon {
 
 inline int SignaturePlan::authoredBeats() const {
+    if(isEncore(kind)) return encoreScore(kind).beats(*this);
     switch (kind) {
     case BossSignature::None: return 0;
     case BossSignature::WingDive: return phase == 1 ? 1 : 2;
@@ -221,6 +223,7 @@ inline int SignaturePlan::authoredBeats() const {
 }
 
 inline float SignaturePlan::scoreDelay(int beat) const {
+    if(isEncore(kind)) return encoreScore(kind).delay(*this,beat);
     if(revisedSteps && (kind==BossSignature::RouteSwitch || kind==BossSignature::RavenSlip)) {
         const float interval=kind==BossSignature::RouteSwitch ? .89f : .96f;
         return beat*interval*difficultyTuning(difficulty).warningTime;
@@ -256,6 +259,7 @@ inline float SignaturePlan::scoreDelay(int beat) const {
 }
 
 inline Vec2 SignaturePlan::readPoint(int beat) const {
+    if(isEncore(kind)) return encoreScore(kind).mark(*this,beat);
     if (kind>=BossSignature::GateLatch) return districtSignal::refuge(*this,beat);
     using namespace scoreGeometry;
     const float dir = readingSide(*this);
@@ -384,6 +388,7 @@ inline float SignaturePlan::recoveryAfterLastBeat() const {
 }
 
 inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
+    if(isEncore(kind)) return encoreScore(kind).anchor(*this,beat);
     if (kind>=BossSignature::GateLatch) return districtSignal::source(*this,beat);
     using namespace scoreGeometry;
     const float forward = focus.y >= height*.5f ? 1.f : -1.f;
@@ -425,6 +430,7 @@ inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
 }
 
 inline int SignaturePlan::scoreCount(int beat) const {
+    if(isEncore(kind)) return encoreScore(kind).count(*this,beat);
     if (kind>=BossSignature::GateLatch) return districtSignal::rayCount(*this,beat);
     const int rank = int(difficulty);
     switch (kind) {
@@ -450,6 +456,7 @@ inline int SignaturePlan::scoreCount(int beat) const {
 }
 
 inline BarragePath SignaturePlan::scorePath(int beat,int ray) const {
+    if(isEncore(kind)) return encoreScore(kind).path(*this,beat,ray);
     if (kind>=BossSignature::GateLatch) return districtSignal::projectile(*this,beat,ray);
     using namespace scoreGeometry;
     switch (kind) {

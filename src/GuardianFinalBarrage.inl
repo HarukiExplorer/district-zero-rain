@@ -21,7 +21,8 @@ struct Staff {
         if (p.revisedSteps && p.kind==BossSignature::Coda && beat==2) lock=p.readPoint(0).y;
         const auto tuning=difficultyTuning(p.difficulty);
         pitch=std::max(extent/37.f,22.f/tuning.rayCount);
-        const bool topStaff=p.revisedSteps && p.kind==BossSignature::Coda && p.focus.y<98.f && !columns;
+        const bool topStaff=(p.kind==BossSignature::GateLatch || (p.revisedSteps && p.kind==BossSignature::Coda)) &&
+                            p.focus.y<98.f && !columns;
         const float gap=(topStaff ? 12.f : 33.f)*tuning.gateWidth;
         first=int(std::ceil((3.f-lock)/pitch));
         last=int(std::floor((extent-3.f-lock)/pitch));
