@@ -4,6 +4,7 @@
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
 #include "BossHealthChecks.hpp"
+#include "DistrictBatteryChecks.hpp"
 #include "HalfBarChecks.hpp"
 #include "EncoreEncounterChecks.hpp"
 #include "DrawnResizeChecks.hpp"
@@ -40,7 +41,7 @@ using namespace neon;
 constexpr float Tick = 1.0f / 60.0f;
 constexpr float WideTestField = FieldHeight * 16.0f / 9.0f;
 // Includes all five approaches, radio handoffs and the longer late guardian duels.
-constexpr int CampaignTickLimit = 1800 * 60;
+constexpr int CampaignTickLimit = 2700 * 60;
 constexpr std::array<music::Track, FinalSector> RoadThemes{
     music::OldQuarter, music::Viaduct, music::RelayDistrict, music::Tideworks, music::Cathedral
 };
@@ -1523,6 +1524,10 @@ Input pilot(const Game& game, bool skirtSignal=false) {
         } else if (score.kind == BossSignature::Counterflow) {
             targetY = score.gateY(beat);
         }
+        if (boss.counter.active()) {
+            targetX = boss.counter.exit.x;
+            targetY = boss.counter.exit.y;
+        }
     }
     // On the road, steer towards a falling bomb case when the rack needs a refill.
     // The normal threat checks still decide whether the approach is safe.
@@ -1544,19 +1549,33 @@ Input pilot(const Game& game, bool skirtSignal=false) {
     };
     if (!fighting && std::abs(targetX - player.x) > 100.f)
         input.focus = std::any_of(game.bullets.begin(), game.bullets.end(), nearby);
-    constexpr std::array leads{.03f,.09f,.17f,.29f,.44f,.57f};
-    struct Threat { Vec2 pos; float radius; };
+    constexpr std::array leads{.045f,.10f,.17f,.25f,.34f,.44f,.55f,.68f};
+    struct Threat { Vec2 from, to; float radius, begin, end; };
     std::array<std::vector<Threat>, leads.size()> threats;
-    for (const auto& b : game.bullets) {
-        if (fighting && game.player.invulnerable > leads.back()) break;
-        const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime,b.kind,b.turnRate,b.holdTime,b.turnAspect};
+    auto forecast = [&](const BarragePath& path, float radius, float windup) {
         for (std::size_t i = 0; i < leads.size(); ++i) {
-            if (leads[i] <= b.holdTime) continue;
-            const auto pos = path.pointAt(leads[i]);
-            const float reach = PlayerCruiseSpeed * leads[i] + b.radius + 20.f;
-            if (std::abs(pos.x-player.x) <= reach && std::abs(pos.y-player.y) <= reach)
-                threats[i].push_back({pos,b.radius});
+            const float begin = std::max({i ? leads[i-1] : 0.f, game.player.invulnerable, windup+path.hold});
+            const float end = path.extinguishAtBend ? std::min(leads[i],windup+path.hold+path.curveTime) : leads[i];
+            if (end <= begin) continue;
+            const Vec2 a = path.pointAt(begin-windup), b = path.pointAt(end-windup);
+            const float reach = PlayerCruiseSpeed*end+radius+20.f;
+            if (std::min(a.x,b.x)<=player.x+reach && std::max(a.x,b.x)>=player.x-reach &&
+                std::min(a.y,b.y)<=player.y+reach && std::max(a.y,b.y)>=player.y-reach)
+                threats[i].push_back({a,b,radius,begin,end});
         }
+    };
+    for (const auto& b : game.bullets) {
+        forecast({b.pos,b.velocity,b.acceleration,b.curveTime,b.kind,b.turnRate,b.holdTime,b.turnAspect,b.extinguishAtBend},
+                 b.radius,0.f);
+    }
+    if (fighting) {
+        const auto& boss = game.enemies.front();
+        const auto& battery = boss.battery;
+        if (battery.running() && battery.sighted)
+            for (int i=0;i<battery.count();++i) forecast(battery.path(i),4.f,battery.fireAt()-battery.age);
+        const auto& counter = boss.counter;
+        if (counter.active() && !counter.fired)
+            for (int i=0;i<counter.count();++i) forecast(counter.path(i),3.5f,counter.windup-counter.age);
     }
     const bool roadFocus = input.focus;
     float bestCost = 1.0e9f;
@@ -1579,8 +1598,15 @@ Input pilot(const Game& game, bool skirtSignal=false) {
                     }
                     if (gate) cost += std::max(0.f, std::abs(x - gate->gateX) - gate->gateHalfWidth + 14.f) * .20f;
                     for (const auto& b : threats[i]) {
-                        const float gap = std::hypot(x-b.pos.x, y-b.pos.y) - b.radius;
-                        cost += (std::max(0.f,20.f-gap) + 7.f*std::max(0.f,7.f-gap)) * (.8f-t);
+                        const auto relative = [&](Vec2 p, float time) {
+                            return Vec2{p.x-std::clamp(player.x+dx/magnitude*steerSpeed*time,11.f,game.fieldWidth-11.f),
+                                        p.y-std::clamp(player.y+dy/magnitude*steerSpeed*time,14.f,FieldHeight-15.f)};
+                        };
+                        const auto a=relative(b.from,b.begin), z=relative(b.to,b.end);
+                        const Vec2 v{z.x-a.x,z.y-a.y};
+                        const float u=std::clamp(-(a.x*v.x+a.y*v.y)/std::max(.0001f,v.x*v.x+v.y*v.y),0.f,1.f);
+                        const float gap=std::hypot(a.x+u*v.x,a.y+u*v.y)-b.radius-PlayerHitRadius;
+                        cost += (std::max(0.f,14.f-gap) + 32.f*std::max(0.f,4.f-gap) + 240.f*std::max(0.f,1.f-gap))*(1.f-t);
                     }
                     for (const auto& e : game.enemies) {
                         const float speed = e.kind == EnemyKind::Scout ? 88.0f : (e.retreat ? 135.0f : 0.0f);
@@ -1772,7 +1798,7 @@ void checkPractice() {
         bool signalAcquired = false;
         int phases = 0, briefings = 0, defeats = 0, midContacts = 0, midDefeats = 0;
         float firstArrival = 0.0f;
-        const int timeLimit = 90 + 60 * bossFor(number).phases;
+        const int timeLimit = 90 + 60 * (midbossFor(number).phases + bossFor(number).phases);
         for (int tick = 0; tick < timeLimit * 60 && game.screen != Screen::PracticeClear; ++tick) {
             if (game.screen == Screen::Dialogue) {
                 if (game.midbossActive())
@@ -1798,6 +1824,9 @@ void checkPractice() {
             defeats += countEvent(game, EventKind::BossDown);
             midDefeats += countEvent(game, EventKind::MidbossDown);
         }
+        if (game.screen != Screen::PracticeClear)
+            std::cerr << "Practice " << number << " at time limit: midboss " << game.midbossPhase
+                      << ", boss " << game.bossPhase << ", lives " << game.player.lives << '\n';
         require(game.screen == Screen::PracticeClear && countEvent(game, EventKind::PracticeClear) == 1 &&
                 game.player.lives > 0 && midContacts == 1 && midDefeats == 1 &&
                 briefings == 1 && defeats == 1 && phases == bossFor(number).phases,
@@ -2184,6 +2213,7 @@ int main() {
         checkEnemyAttackCues();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
+        neon::districtBatteryTests::check();
         neon::half_bar_tests::check();
         neon::encoreEncounterTests::check();
         neon::drawnResizeTests::check();

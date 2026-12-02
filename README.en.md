@@ -30,7 +30,7 @@ Six the next morning. Flood sirens sound under a clear sky. A voice calls down f
 
 Choose **EXTRA** on the title screen to fly this standalone post-campaign stage at any time. Its fixed difficulty exceeds Ultimate. Beyond the outer patrol, Astrolabe guards the ring with five health bars. Break through the second patrol to face Orrery and its ten bars. Extra keeps its own high score.
 
-When you meet Astrolabe, read the scales on both sides. A thin volley crosses the field at the height they mark. When Orrery lights a mirror, follow the reflection to the mirror that receives it. That's where the next shots come from.
+When you meet Astrolabe, read the scales on both sides. The first volley crosses the marked height, then the joints along the line open fire. Against Orrery, follow the light from each mirror to the next joint. Slip past the first volley and watch which joint lights up before you turn.
 
 ## Flying Through the Rain
 
@@ -79,6 +79,8 @@ Watch the centre mark on each midboss and guardian HP bar. At half health, ordin
 | Haruna · Sentinel | Two skylights take turns firing through the same shutter. Rounds stop where they hit the plate. When the other lamp opens, move into the new shadow. |
 
 During a sequence, the lights under the enemy hull advance with each volley. When a move marks an opening, teal brackets show the current gap. A hollow diamond shows the next one. A second pair of ticks beside the brackets means you can hold that gap for another beat.
+
+In the campaign, other gun ports take aim while you dodge the main gun. Move off the locked line and look for the next lit port. During a technique, watch for two banks of shots turning toward the gap you just used. Move through the next opening before those shots cross.
 
 Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
 
