@@ -450,7 +450,8 @@ void Game::setFieldWidth(float width) {
             // The volley timer already includes its measured projectile tail
             // before the next warning. Use the same recovery in practice too.
             return drawn(last) && last.phase==phase && bossDischarge.beat==last.beats-1 &&
-                   e.shotTimer>warningTime(difficulty,e.kind,sector,phase,e.volley,true);
+                   (e.aperture.active() || (last.fieldControl && e.partingScore.kind!=BossSignature::None) ||
+                    e.shotTimer>warningTime(difficulty,e.kind,sector,phase,e.volley,true));
         });
         if(locked) {
             pendingFieldWidth_=width;
@@ -478,6 +479,7 @@ void Game::setFieldWidth(float width) {
     for (auto& enemy : enemies) {
         enemy.pos.x *= ratio;
         if(enemy.counter.active()) enemy.counter.refit(ratio);
+        if(enemy.aperture.active()) enemy.aperture.refit(ratio);
         if(enemy.partingScore.kind!=BossSignature::None) enemy.partingScore.refitWidth(ratio);
         enemy.origin.x *= ratio;
         enemy.tell.refitWidth(ratio);
@@ -948,7 +950,7 @@ void Game::update(float dt, const Input& input) {
             const bool emitted=boss.volley!=journal[drillIndex].volley;
             // Give the last discharge time to cross the field, including the Tide's counterattack.
             if(player.lives<3 || (emitted && boss.sequence.kind==BossSignature::None && boss.tideValve.remaining<=0.f &&
-               !boss.counter.active() && boss.partingScore.kind==BossSignature::None &&
+               !boss.counter.active() && !boss.aperture.active() && boss.partingScore.kind==BossSignature::None &&
                bullets.empty() && elapsed-bossDischarge.firedAt>=.65f)) {
                 drillResetIn=.85f;
                 break;
@@ -1544,6 +1546,9 @@ void Game::moveEnemies(float dt) {
             warningTime(difficulty, e.kind, sector, phase, e.volley, e.techniqueActive);
         if (e.shotTimer <= duration) {
             if (e.tell.pattern == AttackPattern::None) {
+                // Apply a deferred field size between scores, before lighting
+                // the next draw. Both actions can occur in this same tick.
+                if(pendingFieldWidth_>0.f) setFieldWidth(pendingFieldWidth_);
                 AttackTell next;
                 if(drillIndex>=0) {
                     next.pattern=AttackPattern::Signature;
@@ -2186,7 +2191,7 @@ void Game::cutRelay(const Enemy& relay) {
 void Game::beginTechnique(Enemy& e) {
     const int phase=phaseOf(e.kind);
     e.releasedCurtain={};
-    e.counter={}; e.partingScore={};
+    e.counter={}; e.aperture={}; e.partingScore={};
     e.battery={};
     e.techniqueActive = true;
     e.volley = 0;
@@ -2271,7 +2276,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         phaseSeal.begin();
         e.hp = e.maxHp = opponent.phaseHp(nextPhase);
         e.techniqueActive = false;
-        e.counter={}; e.partingScore={};
+        e.counter={}; e.aperture={}; e.partingScore={};
         player.resetGrazeChain();
         phaseBreak = BossPhaseBreak;
         e.volley = 0;
