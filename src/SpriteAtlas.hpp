@@ -12,7 +12,7 @@
 namespace neon::art {
 
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
-constexpr int SignaturePalettes = static_cast<int>(BossSignature::CarbonCopy) + 1;
+constexpr int SignaturePalettes = static_cast<int>(BossSignature::FirstLight) + 1;
 constexpr int CrossfirePalette = SignaturePalettes + 2; // Two relay bands follow the signature colours.
 constexpr int ProjectilePalettes = CrossfirePalette + 1;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
@@ -49,7 +49,9 @@ constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
         0xffa865,0xff8267,0xffcd75,0xffce78,0xffbc91,0xffa766,
         0xa7dfff,0x9ac9ff,0xffbb88,0xe6adff,0xc0adff,0xfa92d4,
         0xc0e391,0x8ed3fa,0xffcb87,0xffa582,0xfa927f,0xffbf67,
-        0xffa653,0xffce83,0xd3a3ff,0x77ceff,0xff9eb9
+        0xffa653,0xffce83,0xd3a3ff,0x77ceff,0xff9eb9,
+        0x8ce0ff,0xb8acff,0x82f3df,0xffa7ca,0xb1dbff,
+        0xffc582,0xb2c4ff,0xe9a9ff,0xffb681,0x97eed7,0xffd284,0xaabaff,0xf0aaef,0xa9e6ff,0xffc796
     };
     if(signature==BossSignature::ScissorDive && kind==BulletKind::Needle) return 0xff776c;
     if(signature==BossSignature::ValveWake && kind==BulletKind::Diamond) return 0x91f0cd;
@@ -118,6 +120,8 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
             paint=0xc9f8ff;
         else if (signature==BossSignature::CarbonCopy && (std::abs(x+.32f)<.08f || std::abs(y-.32f)<.08f))
             paint=shell;
+        else if(isObservatoryArt(signature) && (orb ? std::abs(edge-.49f)<.075f : ax+ay*.5f<.115f))
+            paint=orb ? shell : 0xffffef;
         else if (signature == BossSignature::Palimpsest && y > .42f)
             paint = mixRgb(paint,0x571f41,.58f);
         else if ((signature == BossSignature::Doppler || signature == BossSignature::PhaseKey) && std::abs(y+.39f)<.09f)
