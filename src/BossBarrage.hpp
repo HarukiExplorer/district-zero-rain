@@ -234,6 +234,8 @@ struct SignaturePlan {
     bool liveAmmunition{true};
     bool phrasedBanks{true};
     bool relayReplies{true};
+    bool ruledSeal{true};
+    float sealSightY{-1.f}; // Actual writing target; the ceremonial stamp retains its place on the plate.
 
     bool operator==(const SignaturePlan&) const = default;
 
@@ -271,6 +273,10 @@ struct SignaturePlan {
     // The original scores were orchestrated for three bars. Reprising one on
     // a later bar must preserve its timing and its physical openings.
     int scoreLevel() const { return std::clamp(phase,1,3); }
+    bool rulesMargin() const { return kind==BossSignature::Seal && phase==1 && ruledSeal && !legacyRecording; }
+    Vec2 sealSight() const { return {focus.x,rulesMargin() && sealSightY>=0.f ? sealSightY : focus.y}; }
+    int ribbonCount() const { return 5*(5+int(difficulty)+2*scoreLevel()); }
+    int marginDrops(int beat) const { return rulesMargin() && beat==1 ? 2*(1+(int(difficulty)+1)/2) : 0; }
     int authoredBeats() const;
     Vec2 pumpOffset() const;
     static float pumpStroke(float age) {
@@ -435,7 +441,7 @@ struct SignaturePlan {
                                            + (relayTrio() ? relayVoices()*relayChords() : 0);
         case BossSignature::Counterflow:
             return upperRows(beat) + 1 + int((height - 6.f - gateY(beat) - gateHalfHeight()) / waterPitch());
-        case BossSignature::Seal: return beat < 2 ? 5*(5+rank+2*scoreLevel()) : 20 + 4*rank + (beat-2)*5;
+        case BossSignature::Seal: return beat < 2 ? ribbonCount()+marginDrops(beat) : 20 + 4*rank + (beat-2)*5;
         default: return 0;
         }
     }
@@ -502,10 +508,18 @@ struct SignaturePlan {
         }
         // Two parallel ribbons cross the point fixed during the warning. Later
         // phases stamp a broken ring on that same point after the second stroke.
-        const float dx = focus.x-center.x, dy = focus.y-center.y;
+        const auto sight=sealSight();
+        if(ray>=ribbonCount() && marginDrops(beat)) {
+            // Two tips of the registration pen rule one column in opposite directions.
+            // The upper tip reaches the ceiling; a single sidestep clears every stroke.
+            const int tip=ray-ribbonCount();
+            return {{sight.x,58.f},{0.f,(tip%2 ? -365.f : 445.f)*speed},{},0.f,BulletKind::Needle,
+                    0.f,.105f*(tip/2)};
+        }
+        const float dx = sight.x-center.x, dy = sight.y-center.y;
         const float length = std::max(1.f, std::hypot(dx,dy));
         const Vec2 unit{dx/length,dy/length};
-        const int columns = total/5;
+        const int columns = ribbonCount()/5;
         const int layer = ray/columns;
         const float offset = (2.f*(ray%columns)/(columns-1) - 1.f) * (13.f + 3.5f*layer);
         const float tail = 7.f*layer;

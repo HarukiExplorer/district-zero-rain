@@ -1760,6 +1760,7 @@ AttackTell Game::planTechnique(const Enemy& e, int phase, float duration) const 
         plan.focus.y = std::clamp(player.pos.y + 50.f*plan.side, 60.f, FieldHeight-60.f);
     } else if (plan.kind == BossSignature::Seal) {
         plan.focus.y = std::clamp(player.pos.y, 140.f, FieldHeight-30.f);
+        if(plan.rulesMargin() && player.pos.y!=plan.focus.y) plan.sealSightY=player.pos.y;
     }
     const float recovery = plan.kind == BossSignature::Seal ? .72f : 1.15f;
     tell.interval = plan.delay(plan.beats-1) + recovery*difficultyTuning(difficulty).volleyInterval;

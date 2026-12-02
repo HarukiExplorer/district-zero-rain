@@ -363,6 +363,48 @@ inline void checkRecall(int sector,int phase,BossSignature kind,bool midboss,Dif
     require(cards==3 && shots==3,"An ordered recall move failed to finish");
 }
 
+inline void checkSealMargin() {
+    for(auto rank:allDifficulties) for(float x:{150.f,350.f}) for(float y:{14.f,450.f,590.f}) {
+        auto initial=encounter(5,1,rank,480.f,{x,y});
+        const auto plan=lock(initial);
+        require(plan.rulesMargin() && near(plan.sealSight(),{x,y}) &&
+                plan.marginDrops(1)==2*(1+(int(rank)+1)/2) && !plan.marginDrops(0),
+                "The two ink strokes lost the pilot's actual altitude or the ruled margin");
+        const int first=plan.ribbonCount();
+        for(int tip=0;tip<plan.marginDrops(1);++tip) {
+            const auto p=plan.path(1,first+tip);
+            require(near(p.origin,{x,58.f}) && p.velocity.x==0.f && (tip%2 ? p.velocity.y<0.f : p.velocity.y>0.f) &&
+                    std::abs(p.hold-.105f*(tip/2))<.001f,"A registration tip fired outside the marked column");
+        }
+        auto stamped=plan; stamped.setReprise(1); stamped.beats=stamped.authoredBeats();
+        auto archived=stamped; archived.ruledSeal=false;
+        require(stamped.beats>=3 && stamped.count(2)==archived.count(2),"The aimed rule changed the ring's population");
+        for(int i=0;i<stamped.count(2);++i)
+            require(near(stamped.path(2,i).origin,archived.path(2,i).origin) &&
+                    near(stamped.path(2,i).velocity,archived.path(2,i).velocity),
+                    "The independent ring followed the pilot outside its fixed stamp");
+
+        const int frames=int((initial.enemies.front().tell.duration+plan.delay(1)+.38f)/tick);
+        for(bool sidestep:{false,true}) {
+            auto game=initial;
+            bool hit=false;
+            for(int n=0;n<frames && !hit;++n) {
+                Input move;
+                if(n>=15) {
+                    move.moveY=sidestep && y<58.f ? 1.f : -1.f;
+                    if(sidestep) {
+                        const float lane=x+(x<240.f ? 16.f : -16.f);
+                        move.moveX=std::clamp((lane-game.player.pos.x)/(tick*PlayerCruiseSpeed),-1.f,1.f);
+                    }
+                }
+                game.update(tick,move);
+                hit=game.player.deathbombTime>0.f || game.player.lives<3;
+            }
+            require(hit!=sidestep,"The ruled seal either allowed a straight climb or closed its marked side exits");
+        }
+    }
+}
+
 inline void checkRelayReplies() {
     int previous=0;
     for(auto rank:allDifficulties) {
@@ -457,6 +499,7 @@ inline void checkRelayReplies() {
 }
 
 inline void check() {
+    checkSealMargin();
     checkRelayReplies();
     for(const auto rank:allDifficulties) {
         checkRecall(1,3,BossSignature::RouteSwitch,false,rank);
