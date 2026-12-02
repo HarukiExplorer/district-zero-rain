@@ -3182,7 +3182,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     const float x=e.pos.x,y=e.pos.y;
     const bool boss=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
     const bool warden=e.kind==EnemyKind::Warden;
-    const int pigment=e.relayId?art::relayBody(e.relayId):bulletInk(tell.kind,sector);
+    const int pigment=e.relayId?art::relayRoundInk(tell.kind,e.relayId):bulletInk(tell.kind,sector);
     if(tell.pattern==AttackPattern::Curtain) {
         const float gap=std::max(8.f,tell.gateHalfWidth);
         const float strength=.46f+.51f*ease(u);
@@ -3211,7 +3211,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
             if (bank.count==0) return;
             const float near=inner+3*(1-u);
             const float far=inner+5+(boss?.12f*bank.speed:warden?19.f:9.f)*u;
-            const int tint=e.relayId?pigment:bulletInk(bank.kind,sector);
+            const int tint=e.relayId?art::relayRoundInk(bank.kind,e.relayId):bulletInk(bank.kind,sector);
             for(int ray=0;ray<bank.count;++ray) {
                 const auto path=tell.rayPath(e.pos,echoBank,ray);
                 const float launch=path.hold;
@@ -3915,7 +3915,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const auto& curtain=e.releasedCurtain;
         const float contactAge=g.elapsed-curtain.at;
         if(!filming && g.phaseBreak==0.f && !e.retreat && contactAge>=0.f && contactAge<.05f)
-            curtainContacts(curtain.gateX,curtain.halfWidth,width,e.relayId?art::relayBody(e.relayId):bulletInk(BulletKind::Diamond,sector),
+            curtainContacts(curtain.gateX,curtain.halfWidth,width,e.relayId?art::relayRoundInk(BulletKind::Diamond,e.relayId):bulletInk(BulletKind::Diamond,sector),
                             1.f,1.f-contactAge/.05f);
         // The current instrument stays mounted until its last exposed splice
         // fires. Painting the next mirrored assembly here would falsely move

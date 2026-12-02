@@ -71,6 +71,14 @@ void checkDistrictBulletShells() {
             require(art::projectilePixel(tile,0.f,1.1f)==0,"A district bullet paints outside its outline");
         }
     }
+    for(unsigned relayId:{1u,2u}) {
+        const auto carrier=art::projectileTile(BulletKind::Orb,BossSignature::None,relayId);
+        const auto response=art::projectileTile(BulletKind::Diamond,BossSignature::None,relayId);
+        require(art::projectileTileInk(carrier)==art::relayBody(relayId) &&
+                art::projectileTileInk(response)==art::relayTrim(relayId) &&
+                art::projectileTileInk(carrier)!=art::projectileTileInk(response),
+                "The two interleaved relay contours lost their separate inks");
+    }
 }
 
 void checkMusicLoopMetadata() {
