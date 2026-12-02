@@ -179,10 +179,11 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
     const int rank=static_cast<int>(difficulty);
     const int count=2+int(bossPhase>=2 && difficulty>=Difficulty::Hard);
     auto& wing=guardian.funnels;
-    const auto orbitStation=[&](int slot,float age) {
-        const float orbit=age*.84f+slot*2.24f,side=slot==0 ? -1.f : 1.f;
-        return Vec2{fieldWidth*(slot==2 ? .5f+.125f*std::sin(orbit) : .5f+side*(.294f+.042f*std::sin(orbit))),
-                    slot==2 ? 162.f+14.f*std::cos(orbit) : 190.f+35.f*std::cos(orbit)};
+    const auto orbitStation=[&](const RelayFunnel& f,int slot,float age) {
+        const float orbit=age*.84f+slot*2.24f;
+        const float side=f.patrolAnchor.x<.5f ? -1.f : 1.f;
+        return Vec2{fieldWidth*(f.patrolAnchor.x+side*(slot==2 ? .029f : .034f)*std::sin(orbit)),
+                    FieldHeight*f.patrolAnchor.y+(slot==2 ? 11.f : 20.f)*std::cos(orbit)};
     };
     const auto dispatch=[&](RelayFunnel& f,int i) {
         const int retained=f.mode==FunnelMode::Docked ? f.hp : 0;
@@ -192,7 +193,33 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
         f.persistent=i==0;
         f.duration=f.timer=f.redeployed ? .58f+.04f*i : .70f+i*.12f;
         f.launchHull=guardian.pos;
-        f.target=orbitStation(i,guardian.age+f.duration);
+        const float lane=std::clamp(player.pos.x*2.f/fieldWidth-1.f,-1.f,1.f);
+        const float depth=std::clamp((player.pos.y/FieldHeight-.55f)*2.f,-1.f,1.f);
+        // Within the central tenth of the field use the original left-hand
+        // staging. Small corrections around centre never flip the deployment.
+        const int pilotFlank=lane>.10f ? 1 : -1;
+        if(i==0) {
+            // The sustained relay takes the pilot's flank and pins that lane for the entire bar.
+            f.patrolAnchor={.5f+pilotFlank*(.214f+.081f*std::abs(lane)),.319f+.032f*depth};
+        } else if(i==1) {
+            // Answer from across the standing transmitter. Re-sorties can be baited deeper
+            // or wider, but cannot stack on top of the pilot's first transmitter.
+            const int opposite=wing.front().hp>0 ? (wing.front().patrolAnchor.x<.5f ? 1 : -1) : -pilotFlank;
+            f.patrolAnchor={.5f+opposite*(.240f+.061f*lane*opposite),.249f-.043f*lane*opposite+.019f*depth};
+        } else {
+            // The optional third receiver covers the inside chord, well above both flanks.
+            f.patrolAnchor={.5f+.132f*lane,.187f+.019f*depth};
+        }
+        f.target=orbitStation(f,i,guardian.age+f.duration);
+        // A high pilot can already occupy the proposed seat. Slide the entire
+        // patrol vertically before the launch flashes, retaining the same flank.
+        if(overlaps(player.pos,f.target,82.f)) {
+            constexpr float ceiling=65.f,floor=FieldHeight*.405f;
+            const float away=player.pos.y<(ceiling+floor)*.5f ? 94.f : -94.f;
+            const float clearY=std::clamp(player.pos.y+away,ceiling,floor);
+            f.patrolAnchor.y+=(clearY-f.target.y)/FieldHeight;
+            f.target.y=clearY;
+        }
         f.launchSide=droneLaunchSide(f.launchHull,f.target,i);
         const auto pose=droneFlightPose(f.launchHull,f.target,{0.f,1.f},false,i,0.f,f.launchSide);
         f.pos=pose.nose;
@@ -207,7 +234,7 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
     for (int i=0;i<static_cast<int>(wing.size());++i) {
         auto& f=wing[i];
         const float orbit=guardian.age*.84f+i*2.24f;
-        const Vec2 station=orbitStation(i,guardian.age);
+        const Vec2 station=orbitStation(f,i,guardian.age);
         f.flash=std::max(0.f,f.flash-dt);
         f.timer=std::max(0.f,f.timer-dt);
         switch(f.mode) {

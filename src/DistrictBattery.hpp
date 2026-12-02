@@ -19,7 +19,8 @@ struct DistrictBattery {
     float flightAge{-1.f};
     float dockingLeft{};
     float stagingAtLock{};
-    bool stationed{}, issued{};
+    float flank{}; // Signed shoulder selected once, on the 480-wide flight plate.
+    bool stationed{}, issued{}, aimedWing{};
     std::array<Vec2,2> lastPorts{}, lastBearings{};
     std::array<int,2> carrierHp{};
 
@@ -37,10 +38,18 @@ struct DistrictBattery {
     bool hasFiredFromFormation() const { return stationed; }
     float stagingProgress() const { return stationed ? 1.f : std::clamp(flightAge/.48f,0.f,1.f); }
     float sortieProgress() const { return sighted ? std::min(1.f,progress()/.82f) : 0.f; }
-    void launch(Vec2 hull) {
+    void launch(Vec2 hull,Vec2 pilot) {
         launchHull=hull;
         flightAge=0.f;
         stationed=false;
+        flank=0.f;
+        if(aimedWing) {
+            const float offset=std::clamp(2.f*pilot.x/width-1.f,-1.f,1.f);
+            // The middle fifth is neutral. Beyond it, the search lamps close
+            // on the occupied side; the raven's sweep cuts in from the other.
+            const float t=std::clamp((std::abs(offset)-.20f)/.64f,0.f,1.f);
+            flank=std::copysign(t*t*(3.f-2.f*t),offset)*(sector==1 ? 1.f : -1.f);
+        }
         if(!issued) {
             carrierHp.fill(maxCarrierHp());
             issued=true;
@@ -75,6 +84,12 @@ struct DistrictBattery {
     Vec2 stagePoint(int slot) const {
         if(stationed) return lastPorts[slot];
         const float side=slot ? 1.f : -1.f;
+        if(aimedWing) {
+            const float span=(75.f+17.f*std::abs(flank))*aspect();
+            const float margin=16.f*aspect();
+            const float centre=std::clamp(launchHull.x+52.f*flank*aspect(),margin+span,width-margin-span);
+            return {centre+side*span,launchHull.y+54.f+side*flank*22.f};
+        }
         const float span=(midboss ? 56.f : 75.f)*aspect();
         return {std::clamp(launchHull.x+side*span,12.f,width-12.f),
                 launchHull.y+(midboss ? 43.f : 54.f)};
@@ -145,6 +160,7 @@ struct DistrictBattery {
         const bool sideOn=broadside();
         const float here=sideOn ? target.y : target.x, length=sideOn ? 640.f : 480.f;
         float sign=hand();
+        if(aimedWing && !guarded && std::abs(flank)>.35f) sign=-std::copysign(1.f,flank);
         if(here<84.f || here>length-84.f) sign=here<length*.5f ? 1.f : -1.f;
         return sign*(36.f+2.5f*rank);
     }
@@ -172,7 +188,7 @@ struct DistrictBattery {
         // voice a silhouette perpendicular to its direction of travel.
         const float t=passageTime()+.054f*row+.16f*(front-centre)*(row%2 ? -1.f : 1.f);
         const float along= broadside() ? target.x : target.y;
-        const float depth=(along<(broadside()?240.f:320.f) ? 1.f : -1.f)*
+        float depth=(along<(broadside()?240.f:320.f) ? 1.f : -1.f)*
             ((midboss ? 99.f : 138.f)+beat*13.f+12.f*row);
         const float tooth=lateral(lane);
         float muzzle=0.f,bend=0.f,contact=tooth;
@@ -218,7 +234,16 @@ struct DistrictBattery {
         }
         const float acrossHere=broadside() ? target.y : target.x;
         const float breadth=broadside() ? 640.f : 480.f;
-        muzzle=std::clamp(acrossHere+muzzle,2.f,breadth-2.f)-acrossHere;
+        if(aimedWing && !guarded) {
+            // Move the whole unbroken bank. Each named bore remains distinct
+            // even when the pilot baits a lamp or a feather at the field edge.
+            const float reach=sector==1 ? 39.f : 47.f;
+            const float side=muzzle/reach;
+            const float spread=reach*(1.f+.18f*std::abs(flank));
+            const float centre=std::clamp(acrossHere+48.f*flank,16.f+spread,464.f-spread);
+            muzzle=centre+side*spread-acrossHere;
+            depth+=side*flank*(sector==1 ? 17.f : 24.f);
+        } else muzzle=std::clamp(acrossHere+muzzle,2.f,breadth-2.f)-acrossHere;
         const auto start=fieldPoint(muzzle,depth);
         const auto landing=fieldPoint(contact,0.f);
         const Vec2 accel=broadside() ? Vec2{0.f,bend} : Vec2{bend*aspect(),0.f};
