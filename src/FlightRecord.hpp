@@ -91,7 +91,7 @@ struct FlightRecord {
         int version{};
         const char* end=format.data()+format.size();
         const auto parsed=std::from_chars(format.data()+prefix.size(),end,version);
-        if(parsed.ec!=std::errc{} || parsed.ptr!=end || version<1 || version>11) return result;
+        if(parsed.ec!=std::errc{} || parsed.ptr!=end || version<1 || version>12) return result;
         std::string line;
         std::getline(file,line);
         for(int i=0;i<count && std::getline(file,line);++i) {
@@ -102,7 +102,7 @@ struct FlightRecord {
                     >>t.focusX>>t.focusY>>t.playerX>>t.playerY>>t.bossY>>t.drift>>t.warning)) continue;
             t.legacy=true;
             t.fullField=t.crossfireEnabled=t.revisedSteps=t.distinctFigures=t.authoredActions=t.mobileCounter=t.fieldControl=false;
-            t.liveAmmunition=false;
+            t.liveAmmunition=t.phrasedBanks=false;
             if(version>=2 && !(row>>t.legacy)) continue;
             if(version>=3 && !(row>>t.fullField)) continue;
             if(version>=4 && !(row>>t.crossfireEnabled)) continue;
@@ -112,6 +112,7 @@ struct FlightRecord {
             if(version>=9 && !(row>>t.mobileCounter)) continue;
             if(version>=10 && !(row>>t.fieldControl)) continue;
             if(version>=11 && !(row>>t.liveAmmunition)) continue;
+            if(version>=12 && !(row>>t.phrasedBanks)) continue;
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
             t.pilot=static_cast<Pilot>(pilot);
@@ -128,13 +129,14 @@ struct FlightRecord {
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
-        file << "techniques-v11 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
+        file << "techniques-v12 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
         for(const auto& t:journal)
             file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
                 <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
                 <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<' '<<int(t.revisedSteps)<<' '<<int(t.distinctFigures)<<' '
-                <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<' '<<int(t.liveAmmunition)<<'\n';
+                <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<' '<<int(t.liveAmmunition)<<' '
+                <<int(t.phrasedBanks)<<'\n';
         file<<"extra-best-v1 "<<extraBest<<'\n';
     }
 };

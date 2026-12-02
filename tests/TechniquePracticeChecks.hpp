@@ -194,6 +194,16 @@ inline void check() {
     require(recordTechnique(oldBanks.journal,continuous)==1,"A new flight replaced the v10 exercise");
     std::stringstream mixedBanks; oldBanks.write(mixedBanks);
     require(FlightRecord::read(mixedBanks)==oldBanks,"A mixed discharge journal failed to round-trip");
+    std::stringstream v11;
+    v11<<"0 0 8 9 0\ndifficulties-v1 1 0 0 0 0 0\ntechniques-v11 1\n"
+       <<int(BossSignature::WickFlame)<<" 1 0 5 3 2 1 0 2 0.5 520 0.5 520 98 0 1.28 0 1 0 1 1 1 1 1 1\n";
+    auto earlier=FlightRecord::read(v11);
+    require(earlier.journal.size()==1 && earlier.journal.front().score().liveAmmunition &&
+            !earlier.journal.front().score().phrasedBanks,"An old score acquired new accents");
+    auto arranged=earlier.journal.front(); arranged.phrasedBanks=true;
+    require(recordTechnique(earlier.journal,arranged)==1,"Learning the new accents overwrote a v11 exercise");
+    std::stringstream bothPhrases; earlier.write(bothPhrases);
+    require(FlightRecord::read(bothPhrases)==earlier,"Two different sets of accents failed to round-trip together");
     for(bool bossStart:{false,true}) {
         Game restored; loaded.restoreSelections(restored);
         restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
@@ -238,10 +248,10 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    constexpr std::string_view header="techniques-v11 9";
+    constexpr std::string_view header="techniques-v12 9";
     const auto heading=damaged.find(header);
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,header.size(),"techniques-v11 12");
+    damaged.replace(heading,header.size(),"techniques-v12 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);
