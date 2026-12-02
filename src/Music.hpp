@@ -9,24 +9,23 @@ namespace neon::music {
 
 enum Track : std::size_t {
     Skyline, CelticDanmaku, Core1, Core2, Core3, Sunrise, Aftermath,
-    OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral,
-    BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral,
+    OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral, Observatory,
+    BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral, BossObservatory,
     RollCallMusic, VoicesMusic, KnocksMusic, FirstTrainMusic, TrackCount
 };
 
-inline constexpr std::array<Track, FinalSector> StageTracks{OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral};
-inline constexpr std::array<Track, FinalSector> BossTracks{BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral};
+inline constexpr std::array<Track, ExtraSector> StageTracks{OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral, Observatory};
+inline constexpr std::array<Track, ExtraSector> BossTracks{BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral, BossObservatory};
 
 inline Track selectedTrack(const Game& game) {
     if(game.extra) {
         switch(game.screen) {
         case Screen::SectorClear: case Screen::Victory: return Sunrise;
-        case Screen::Dialogue: return game.epilogue ? Sunrise : CelticDanmaku;
+        case Screen::Dialogue: return game.epilogue ? Sunrise : Observatory;
         case Screen::Playing: case Screen::Paused:
             if(game.finale>0.f || game.departure>0.f) return Sunrise;
-            if(game.bossPhase>0) return BossCathedral;
             if(game.midbossPhase>0) return BossRelay;
-            return CelticDanmaku;
+            break;
         default: break;
         }
     }

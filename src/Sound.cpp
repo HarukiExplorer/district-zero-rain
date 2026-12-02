@@ -45,8 +45,8 @@ enum EffectClip : Clip {
 constexpr std::array<const char*, ClipCount> Files{
     "skyline.flac", "celtic-danmaku.flac",
     "core-1.flac", "core-2.flac", "core-3.flac", "sunrise.flac", "aftermath.flac",
-    "stage-01.wav", "stage-02.wav", "stage-03.wav", "stage-04.wav", "stage-05.wav",
-    "boss-01.flac", "boss-02.flac", "boss-03.flac", "boss-04.flac", "boss-05.flac",
+    "stage-01.wav", "stage-02.wav", "stage-03.wav", "stage-04.wav", "stage-05.wav", "extra-observatory.flac",
+    "boss-01.flac", "boss-02.flac", "boss-03.flac", "boss-04.flac", "boss-05.flac", "boss-observatory.flac",
     "ending-rollcall.wav", "ending-voices.wav", "ending-knocks.wav", "ending-first-train.wav",
     "pulse.wav", "shatter.wav", "near-miss.wav", "overload.wav",
     "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
@@ -74,7 +74,7 @@ constexpr std::array<const char*, ClipCount> Files{
 };
 
 bool isBossMusic(Clip clip) {
-    return clip >= music::BossOldQuarter && clip <= music::BossCathedral;
+    return clip >= music::BossOldQuarter && clip <= music::BossObservatory;
 }
 
 music::Track legacyTrack(music::Track track, const Game& game) {
@@ -84,7 +84,7 @@ music::Track legacyTrack(music::Track track, const Game& game) {
         const int position = std::clamp(game.bossPhase, 1, bars) - 1;
         return static_cast<music::Track>(music::Core1 + position * 3 / bars);
     }
-    if (track >= music::OldQuarter && track <= music::BossCathedral) return music::CelticDanmaku;
+    if (track >= music::OldQuarter && track <= music::BossObservatory) return music::CelticDanmaku;
     return track;
 }
 
@@ -308,7 +308,7 @@ struct Sound::Impl {
     std::array<std::shared_ptr<AudioAsset>, ClipCount> clips{};
     std::array<std::optional<music::LoopPoints>, Pulse> musicLoops{};
     music::Transition score;
-    std::array<bool, music::TrackCount> bossQueued{};
+    std::array<bool, music::TrackCount> musicQueued{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
     float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
@@ -461,17 +461,21 @@ struct Sound::Impl {
                    .13f, audible ? .14f * (1.f + depth) : .045f, dt);
     }
 
+    void queueMusic(music::Track track) {
+        if (!musicQueued[track] && clips[track]) {
+            musicQueued[track] = true;
+            mixer->Prepare(*clips[track]);
+        }
+    }
+
     void advanceMusic(const Game& game, float dt) {
         const auto desired = music::selectedTrack(game);
-        if ((desired >= music::OldQuarter && desired <= music::BossCathedral) ||
-            (game.extra && desired==music::CelticDanmaku)) {
-            const auto boss = game.extra ? (game.midbossCleared() ? music::BossCathedral : music::BossRelay)
-                                         : music::BossTracks.at(game.sector-1);
-            if (!bossQueued[boss] && clips[boss]) {
-                // Warm this district's score during its approach, before the final click.
-                bossQueued[boss] = true;
-                mixer->Prepare(*clips[boss]);
-            }
+        if (game.extra) queueMusic(music::Observatory);
+        if (isBossMusic(desired)) {
+            queueMusic(desired);
+        } else if (desired >= music::OldQuarter && desired <= music::Observatory) {
+            // Warm the upcoming encounter during the approach, before the final click.
+            queueMusic(game.extra && !game.midbossCleared() ? music::BossRelay : music::BossTracks.at(game.sector-1));
         }
         const auto ready = [&](Clip clip) { return clips[clip] && mixer->IsPrepared(*clips[clip]); };
         auto next = desired;
@@ -481,8 +485,8 @@ struct Sound::Impl {
                 // A real destination is still preparing. Keep the audible
                 // score until it can start, without introducing a fallback.
                 next = existing;
-            } else if (isBossMusic(desired) && ready(game.extra ? music::CelticDanmaku : music::StageTracks.at(game.sector-1))) {
-                next = game.extra ? music::CelticDanmaku : music::StageTracks.at(game.sector-1);
+            } else if (isBossMusic(desired) && ready(music::StageTracks.at(game.sector-1))) {
+                next = music::StageTracks.at(game.sector-1);
             } else {
                 next = legacyTrack(desired, game);
                 if (next == desired || !ready(next)) return;
@@ -533,7 +537,7 @@ Sound::Sound(Tsukino::EngineIntegration::EngineContext& context) : impl_(std::ma
         impl_->clips[i] = std::dynamic_pointer_cast<AudioAsset>(context.assetManager->Get(handle));
         if (i < music::TrackCount && impl_->clips[i] && path.extension() == ".flac")
             impl_->musicLoops[i] = music::readLoopPoints(Tsukino::IO::FileSystem::ReadBinaryHead(path, music::LoopHeaderBytes));
-        if (impl_->clips[i] && !isBossMusic(i)) impl_->mixer->Prepare(*impl_->clips[i]);
+        if (impl_->clips[i] && i != music::Observatory && !isBossMusic(i)) impl_->mixer->Prepare(*impl_->clips[i]);
     }
     impl_->setBusGains();
 }
