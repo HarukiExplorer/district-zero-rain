@@ -64,6 +64,17 @@ inline void checkRelayFunnels() {
         for(const auto& gun:high.enemies.front().funnels)
             require(std::hypot(gun.target.x-high.player.pos.x,gun.target.y-high.player.pos.y)>=82.f &&
                     gun.target.y<=FieldHeight*.405f,"A high approach placed a relay directly on its pilot");
+        for(float neutral:{.48f,.50f,.52f}) {
+            auto centreRun=encounter(rank,2);
+            centreRun.player.pos.x=centreRun.fieldWidth*neutral;
+            centreRun.update(tick,{});
+            const auto& lead=centreRun.enemies.front().funnels.front();
+            const auto seat=lead.target;
+            require(lead.patrolAnchor.x<.5f,"Small corrections in the centre lane flipped the lead relay");
+            for(int frame=0;frame<20;++frame) centreRun.update(tick,{.moveX=1.f});
+            require(centreRun.player.pos.x>.58f*centreRun.fieldWidth && lead.mode==FunnelMode::Launching &&
+                    lead.target==seat,"Crossing the centreline during launch redirected a relay in midair");
+        }
 
         auto g=encounter(rank,2);
         g.update(tick,{});

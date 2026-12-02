@@ -195,6 +195,8 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
         f.launchHull=guardian.pos;
         const float lane=std::clamp(player.pos.x*2.f/fieldWidth-1.f,-1.f,1.f);
         const float depth=std::clamp((player.pos.y/FieldHeight-.55f)*2.f,-1.f,1.f);
+        // Within the central tenth of the field use the original left-hand
+        // staging. Small corrections around centre never flip the deployment.
         const int pilotFlank=lane>.10f ? 1 : -1;
         if(i==0) {
             // The sustained relay takes the pilot's flank and pins that lane for the entire bar.
