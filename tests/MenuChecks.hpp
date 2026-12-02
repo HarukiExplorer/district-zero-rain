@@ -113,22 +113,28 @@ inline void checkMenuGeometry() {
     using namespace neon;
     using Command = MenuCommand;
     static_assert(cyclePilot(Pilot::Nagi, -1) == Pilot::Shion && cyclePilot(Pilot::Shion, 1) == Pilot::Nagi);
-    const std::array sizes{std::pair{1280,720}, std::pair{540,720}, std::pair{1920,800}, std::pair{1024,768}};
+    const std::array sizes{std::pair{1280,720}, std::pair{921,720}, std::pair{922,720},
+                           std::pair{540,720}, std::pair{720,1280}, std::pair{1920,800},
+                           std::pair{3440,1440}, std::pair{1024,768}, std::pair{1366,769}};
     for (const auto& [w, h] : sizes) {
         const auto flight = flightLayout(w, h);
         const auto field = flight.field;
         if (field.width <= 0 || field.height <= 0 || field.x < 0 || field.y < 0 ||
-            field.x + field.width > w || field.y + field.height > h ||
-            std::abs(flight.worldWidth() * flight.scale() - field.width) > .01f)
-            throw std::runtime_error("Flight simulation and viewport dimensions disagree");
-        if (w > h) {
+            field.x + field.width > w + .01f || field.y + field.height > h + .01f ||
+            std::abs(flight.worldWidth() - FieldWidth) > .001f ||
+            std::abs(field.x + field.width * .5f - w * .5f) > 1.f)
+            throw std::runtime_error("The centred 3:4 playfield changed shape at this window size");
+        if (w >= 1.28f * h) {
             if (!flight.sidePanels || flight.left.width != field.x || flight.right.x != field.x + field.width ||
                 std::abs(flight.left.width - flight.right.width) > 1.f ||
-                std::abs(flight.worldWidth() - FieldHeight * .75f) > .01f)
-                throw std::runtime_error("Flight panels encroach on the portrait playfield");
-        } else if (flight.sidePanels || field.width != w || flight.topHud.height < 1 ||
-                   flight.topHud.height != field.y || field.y + field.height != h) {
-            throw std::runtime_error("Compact status strip overlaps the flight area");
+                std::abs(flight.right.x + flight.right.width - w) > .01f)
+                throw std::runtime_error("Flight panels did not fill the available space beside the field");
+        } else {
+            const float top = flight.topHud.y + flight.topHud.height;
+            if (flight.sidePanels || flight.topHud.height < 1 || std::abs(top - field.y) > 1.f ||
+                std::abs(flight.topHud.y - (h - field.y - field.height)) > 1.f ||
+                (field.width < w - 4.f && field.height < h - flight.topHud.height - 4.f))
+                throw std::runtime_error("The compact playfield was cropped, overlapped by its HUD, or unnecessarily small");
         }
         const auto base = menuViewport(w, h);
         const auto select = practiceViewport(w, h);
@@ -203,4 +209,12 @@ inline void checkMenuGeometry() {
             menuAt(Screen::Title, 69, 540, 0, h) != Command::None)
             throw std::runtime_error("Inactive menu accepted a click");
     }
+    const auto normal = flightLayout(1280,720), wide = flightLayout(1920,720);
+    if (normal.field.height != wide.field.height || normal.field.width != wide.field.width ||
+        wide.left.width <= normal.left.width || wide.right.width <= normal.right.width)
+        throw std::runtime_error("Widening a landscape display did not expand only the side panels");
+    const auto before = flightLayout(921,720), after = flightLayout(922,720);
+    if (before.sidePanels || !after.sidePanels || before.field.width != after.field.width ||
+        before.field.height != after.field.height || std::abs(before.field.y - after.field.y) > 1.f)
+        throw std::runtime_error("Switching HUDs made the playfield jump at the window breakpoint");
 }
