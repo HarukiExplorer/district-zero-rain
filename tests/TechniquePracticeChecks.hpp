@@ -183,6 +183,17 @@ inline void check() {
     require(recordTechnique(archiveV9.journal,newTake)==1,"Field control replaced an archived exercise");
     std::stringstream v10; archiveV9.write(v10);
     require(FlightRecord::read(v10)==archiveV9,"Field control did not round-trip alongside the archived drill");
+    std::stringstream priorBanks;
+    priorBanks<<"0 0 8 9 0\ndifficulties-v1 1 0 0 0 0 0\ntechniques-v10 1\n"
+              <<int(BossSignature::WickFlame)<<" 1 0 5 3 2 1 0 2 0.5 520 0.5 520 98 0 1.28 0 1 0 1 1 1 1 1\n";
+    auto oldBanks=FlightRecord::read(priorBanks);
+    require(oldBanks.journal.size()==1 && oldBanks.journal[0].score().fieldControl &&
+            !oldBanks.journal[0].score().liveAmmunition,"An archived v10 drill changed its discharge geometry");
+    auto continuous=oldBanks.journal.front();
+    continuous.liveAmmunition=true;
+    require(recordTechnique(oldBanks.journal,continuous)==1,"A new flight replaced the v10 exercise");
+    std::stringstream mixedBanks; oldBanks.write(mixedBanks);
+    require(FlightRecord::read(mixedBanks)==oldBanks,"A mixed discharge journal failed to round-trip");
     for(bool bossStart:{false,true}) {
         Game restored; loaded.restoreSelections(restored);
         restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
@@ -227,10 +238,10 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    constexpr std::string_view header="techniques-v10 9";
+    constexpr std::string_view header="techniques-v11 9";
     const auto heading=damaged.find(header);
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,header.size(),"techniques-v10 12");
+    damaged.replace(heading,header.size(),"techniques-v11 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

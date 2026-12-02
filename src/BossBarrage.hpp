@@ -227,6 +227,7 @@ struct SignaturePlan {
     bool authoredActions{true}; // A recorded exercise keeps the geometry and cue timing it was learned with.
     bool mobileCounter{true};
     bool fieldControl{true};
+    bool liveAmmunition{true};
 
     bool hasActionVariant() const {
         using enum BossSignature;
