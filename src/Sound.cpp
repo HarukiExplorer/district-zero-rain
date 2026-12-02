@@ -189,7 +189,7 @@ Effect enemyVolley(const Event& event) {
         if (bossSector < 1 || bossSector > static_cast<int>(GuardianSounds.size())) return {};
         return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
     case EnemyAttack::BossSalvo:
-        if(bossSector==ExtraSector) return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : FanWings, HeavyVolley, .72f, .18f};
+        if(bossSector==ExtraSector) return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : FanWings, HeavyVolley, .64f, .08f};
         if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
         if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
         return {BossSalvo, HeavyVolley, .71f, .25f};
@@ -228,6 +228,18 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
         return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
     case EventKind::EnemyShot: return enemyVolley(event);
+    case EventKind::BatteryShot: {
+        // The answering mounts have shorter attacks than the main cannons.
+        // Keep their rhythm audible under the next lock and the player's fire.
+        constexpr std::array bursts{RailDischarge,RavenWingbanks,RelayTransmit,TidePressure,TypeRegister};
+        if(event.value<1 || event.value>int(bursts.size())) return {};
+        return {bursts[event.value-1], HeavyVolley, .54f, .095f};
+    }
+    case EventKind::CounterShot: {
+        constexpr std::array replies{GateKnocks,SlacklineSnap,EchoLink2,PressureReversal,RegisterSeal,ObservatoryGear};
+        if(event.value<1 || event.value>int(replies.size())) return {};
+        return {replies[event.value-1], HeavyVolley, .57f, .10f};
+    }
     case EventKind::InkRelease: return {ArmorSeam, HeavyVolley, .58f, .10f};
     case EventKind::ValveOpen: return {ValveUnlock, Notice, .86f, .18f, .10f};
     case EventKind::ValveHit: return {ValveStrike, Contact, .89f, .14f};
@@ -385,7 +397,7 @@ struct Sound::Impl {
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
             // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
             if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
-            if (event.kind == EventKind::EnemyShot) {
+            if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot || event.kind==EventKind::CounterShot) {
                 // The Warden cuts through ordinary fire. Guardians and gate releases still take precedence.
                 if (effect.priority == Priority::EnemyVolley && enemyVolleyCooldown > 0.f) continue;
                 if (effect.priority > volley.priority || (effect.priority == volley.priority && event.enemyAttack > strongest)) {

@@ -129,6 +129,74 @@ struct OpticalNormal {
         if(surveyor) return phase==2 || phase==5 ? 1.32f : 1.10f;
         return phase==10 ? 1.43f : phase==4 || phase==8 ? 1.27f : 1.05f;
     }
+    // Every joint in the optical feed carries a real gun. Odd addresses
+    // are the small splices between mirrors, even addresses the instruments.
+    int portCount() const { return 2*nodes()-1; }
+    Vec2 port(int id,float progress=1.f) const {
+        if(id%2==0) return node(id/2,progress);
+        const int from=(figure==Figure::Distance || figure==Figure::Balance) ? 0 : id/2;
+        const auto a=node(from,progress),b=node(id/2+1,progress);
+        return {(a.x+b.x)*.5f,(a.y+b.y)*.5f};
+    }
+    int relayBeats() const { return twoSources() ? 4 : std::max(2,(portCount()-1+2)/3); }
+    float relayDelay(int beat) const {
+        if(twoSources()) return beat==0 ? .105f : echoDelay()+.18f+.245f*(beat-1);
+        return .32f+beat*(relayBeats()==2 ? .40f : .27f);
+    }
+    float releaseTail() const { return relayDelay(relayBeats()-1)+.18f; }
+    int relayPorts(int beat) const {
+        // On the outer semicircle adjacent facets can fire in unison, but all
+        // the independent nodes participate before the circuit resets.
+        const int visits=std::max(relayBeats(),portCount()-1);
+        return (beat+1)*visits/relayBeats()-beat*visits/relayBeats();
+    }
+    int relayPort(int beat,int station) const {
+        const int ports=portCount(),visits=std::max(relayBeats(),ports-1);
+        const int ordinal=1+(beat*visits/relayBeats()+station)%(ports-1);
+        const bool backward=surveyor() ? volley%2!=0 : figure==Figure::Wind || figure==Figure::Horizon || volley%2==0;
+        return (2*emitter(false)+(backward ? -ordinal : ordinal)+ports)%ports;
+    }
+    Vec2 relayTarget(int beat) const {
+        // An afterimage starts at the observation, then crosses the commonly
+        // used neighbouring pocket. The sequence is fixed once the glass locks.
+        const float side=first.x<80.f ? 1.f : first.x>400.f ? -1.f : hand();
+        const float vertical=first.y<110.f ? 1.f : first.y>530.f ? -1.f : -hand();
+        const float k=float(beat+1),zig=beat%2 ? -1.f : 1.f;
+        Vec2 step{};
+        using enum Figure;
+        switch(figure) {
+        case Scales: case Vernier: step={0.f,vertical*(beat%2 ? -24.f : 37.f)}; break;
+        case Transit: step={side*33.f*zig,vertical*24.f}; break;
+        case Prism: step={side*(beat%2 ? -28.f : 46.f),vertical*12.f}; break;
+        case Parallax: step={side*31.f*zig,vertical*(beat<2 ? 24.f : -30.f)}; break;
+        case Occulted: case Balance: step={side*46.f*zig,vertical*22.f*zig}; break;
+        case Distance: step={side*(beat<2 ? 35.f : -36.f),vertical*28.f*zig}; break;
+        case Wind: step={side*(23.f*k-32.f),vertical*29.f}; break;
+        case Rotor: case Horizon: step={side*45.f*std::cos(k*1.9f),vertical*43.f*std::sin(k*1.9f)}; break;
+        case Alignment: step={side*44.f*zig,vertical*(beat%2 ? 13.f : -32.f)}; break;
+        default: step={side*43.f*zig,vertical*(beat%2 ? -14.f : 27.f)}; break;
+        }
+        const Vec2 sight=figure==Parallax && beat>=1 ? second : first;
+        return {std::clamp(sight.x+step.x,12.f,468.f),std::clamp(sight.y+step.y,12.f,628.f)};
+    }
+    int raysPerPort(int beat,int initialCount) const {
+        // Odd banks give every firing port a true centre ray at its sight.
+        const int charge=figure==Figure::Prism ? 2*initialCount-2 : initialCount;
+        return std::max(7,(charge/relayPorts(beat))|1);
+    }
+    BarragePath relayRay(int beat,int station,int index,int count,float speed) const {
+        const auto source=port(relayPort(beat,station)),target=relayTarget(beat);
+        const float x=target.x-source.x,y=target.y-source.y;
+        const float distance=std::hypot(x,y),slot=2.f*index/(count-1)-1.f;
+        const float axis=std::atan2(y,x),spread=std::atan2(surveyor() ? 78.f : 108.f,std::max(58.f,distance));
+        const int groups=std::clamp(int(distance*spread/24.f),1,std::max(1,count/4));
+        const float lane=std::round(slot*groups),tooth=slot*groups-lane;
+        const float angle=axis+spread*(lane+.19f*tooth)/groups;
+        const float pace=speed*(1.f+.075f*beat+.24f*tooth-.09f*std::abs(slot));
+        const Vec2 velocity=field({std::cos(angle)*pace,std::sin(angle)*pace});
+        return {.origin=field(source),.velocity=velocity,.kind=(beat+station)%2 ? BulletKind::Needle : BulletKind::Diamond,
+                .hold=relayDelay(beat)};
+    }
     BarragePath ray(bool echo,int index,int count,float speed,BulletKind ink) const {
         using enum Figure;
         const float slot=count>1 ? 2.f*index/(count-1)-1.f : 0.f;

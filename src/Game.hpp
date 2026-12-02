@@ -4,6 +4,8 @@
 #include "ObservatoryNormal.hpp"
 #include "PhaseSeal.hpp"
 #include "CathedralPress.hpp"
+#include "DistrictBattery.hpp"
+#include "SignatureCounter.hpp"
 #include "Pilots.hpp"
 #include "StoryState.hpp"
 #include "TechniqueJournal.hpp"
@@ -175,7 +177,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
-                       LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening };
+                       LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -280,6 +282,11 @@ struct Enemy {
     std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
     struct CurtainContact { float at{-1.f}, gateX{}, halfWidth{}; };
     CurtainContact releasedCurtain{};
+    DistrictBattery battery{};
+    SignatureCounter counter{};
+    SignaturePlan partingScore{};
+    float partingWait{};
+    int partingStep{}, partingRetries{};
 };
 
 struct EnemyBullet {
@@ -295,6 +302,7 @@ struct EnemyBullet {
     float activeFraction{1.f}; // Armed portion of the most recent collision step.
     int trainingVolley{-1};
     bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
+    bool batteryRound{};  // A secondary cable or jet can bend back onto the plate.
     bool fieldRound{};    // Projectile emitted by the outer field curtain.
     bool crossfireRound{};
     bool extinguishAtBend{}; // The closed shutter absorbs its own exposure.
@@ -444,7 +452,11 @@ private:
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
     void fireSignatureBeat(const SignaturePlan& plan, int beat);
+    void recordFiringTake(BossSignature kind);
+    void cueCounter(Enemy& enemy,const SignaturePlan& plan,int beat,float duration);
+    void updateCounter(Enemy& enemy,float dt);
     void lockEncounter(Enemy& enemy);
+    void updateBattery(Enemy& enemy,float dt);
     void fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature=BossSignature::None);
     void fireCrossfire(const UltimateCrossfire& crossfire,BossSignature signature=BossSignature::None);
     void updateShots(float dt);

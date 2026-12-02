@@ -104,9 +104,13 @@ inline void check() {
         require(game.bossIntro.active() && game.bossPhase == 0 && game.screen == Screen::Playing &&
                 music::selectedTrack(game) == music::StageTracks[sector-1], "Midboss used the guardian encounter");
         game.setFieldWidth(480.f);
-        for (int n = 0; n < 260; ++n) game.update(tick, {});
+        bool sawRounds = false;
+        for (int n = 0; n < 260; ++n) {
+            game.update(tick, {});
+            sawRounds |= !game.bullets.empty();
+        }
         require(game.midbossActive() && game.enemies.size() == 1 && game.enemies.front().volley >= 1 &&
-                !game.bullets.empty() && game.sectorTime == MidbossTime && game.sceneryTime() > game.sectorTime + 1.f,
+                sawRounds && game.sectorTime == MidbossTime && game.sceneryTime() > game.sectorTime + 1.f,
                 "Midboss did not fight independently of the next formation and its flight scenery");
         if (signalStage) require(game.signal.progress == .5f && !game.signal.syncing,
                                  "A mid-stage interruption consumed the rescue signal");

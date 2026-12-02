@@ -397,6 +397,8 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
 
 inline Vec2 SignaturePlan::refugePoint(int beat) const {
     if(kind==BossSignature::RelayEcho && distinctFigures) return echoTarget(beat);
+    if(kind==BossSignature::Counterflow && mobileCounter)
+        return {focus.x,std::midpoint(gateY(0),gateY(beats-1))};
     if(kind==BossSignature::Crossing && difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording && width>=180.f) {
         const float first=anchor(0).x, last=anchor(beats-1).x, clearance=trainHalfWidth()+11.f;
         float best=focus.x, cost=width+1.f;

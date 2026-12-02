@@ -3,7 +3,8 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
     const auto& opt=tell.optics;
     const bool live=age>=0.f;
     const int tint=opt.surveyor() ? Ice : Gold;
-    const float opacity=live ? 1.f-ease((age-opt.echoDelay())/.18f) : .63f+.33f*charge;
+    const float relayLight=live ? 1.f-ease((age-opt.releaseTail()+.18f)/.18f) : .63f+.33f*charge;
+    const float opacity=live ? relayLight*(.64f+.36f*(1.f-ease((age-opt.echoDelay())/.18f))) : relayLight;
     const int count=opt.nodes();
     const auto at=[&](int i){return opt.field(opt.node(i,charge));};
     std::array<float,6> lamps{};
@@ -50,7 +51,8 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
             const float light=i==0 || charge>=OpticalNormal::capture ? .80f : .38f;
             line(a.x,a.y,b.x,b.y,3.4f,Ink,.78f*light*opacity);
             line(a.x,a.y,b.x,b.y,1.6f,i ? Teal : Ice,.80f*light*opacity);
-            sight(target,light); lamps[i]=light;
+            if(!live || age<opt.echoDelay()+.12f) sight(target,light);
+            lamps[i]=light;
         }
     } else if(opt.figure==Transit) {
         const auto hub=at(0), arm=at(1),end=opt.field(opt.node(1));
@@ -105,6 +107,32 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
             line(p.x-dx,p.y-dy,p.x+dx,p.y+dy,2.25f,Paper,edge);
         }
         if(lit>0.f) shape(art::Halo,p.x,p.y,11.f+17.f*lit,11.f+17.f*lit,tint,lit*opacity);
+    }
+    // Mark every live splice independently of the glint travelling along
+    // the feed. Give the player one set of future vectors at a time.
+    for(int socket=1;socket<opt.portCount();socket+=2) {
+        const auto at=opt.field(opt.port(socket,charge));
+        shape(art::Gem,at.x,at.y,10.f,10.f,Ink,.88f*opacity);
+        shape(art::Rim,at.x,at.y,8.f,8.f,tint,.75f*opacity);
+    }
+    for(int beat=0;beat<opt.relayBeats();++beat) {
+        const float delay=opt.relayDelay(beat);
+        const bool preview=live ? age>= (beat ? opt.relayDelay(beat-1) : 0.f) && age<delay :
+                                  charge>=.67f && beat==0;
+        const bool flash=live && age>=delay && age<delay+.13f;
+        if(!preview && !flash) continue;
+        const float cue=flash ? 1.f-(age-delay)/.13f : live ? std::clamp(1.f-(delay-age)/.32f,0.f,1.f) : ease(charge);
+        for(int socket=0;socket<opt.relayPorts(beat);++socket) {
+            const auto p=opt.field(opt.port(opt.relayPort(beat,socket)));
+            const int rays=opt.raysPerPort(beat,tell.count);
+            shape(art::Rim,p.x,p.y,18.f+8.f*cue,18.f+8.f*cue,flash ? Paper : tint,.84f*relayLight);
+            if(flash) shape(art::Halo,p.x,p.y,24.f*cue,24.f*cue,Paper,relayLight*cue);
+            else for(int i:{0,rays/2,rays-1}) {
+                const auto ray=opt.relayRay(beat,socket,i,rays,tell.speed);
+                guideSweep(ray,{delay+.01f,delay+.32f},4,opt.width,cue,i==rays/2 ? Ice : tint,
+                           (i==rays/2 ? .78f : .49f)*relayLight,Paper);
+            }
+        }
     }
     // Mark the actual outgoing vectors. Keep the connecting optical feed
     // pale and reserve travelling arrowheads for the dangerous rays.

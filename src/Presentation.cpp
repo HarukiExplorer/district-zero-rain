@@ -574,9 +574,11 @@ struct Presentation::Impl {
     void wardenCraft(const Enemy& enemy);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
     void signatureGuide(const SignaturePlan& plan,int beat,float charge);
+    void counterGuide(const Enemy& enemy,float width);
     void orderCard(const SignaturePlan& plan,int beat,float progress);
     void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
     void normalGuides(const AttackTell& tell,float width,float charge);
+    void batteryGuide(const DistrictBattery& rack);
     void opticalGuide(const AttackTell& tell,float charge,float age=-1.f);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
     void pressGuide(const CathedralPress& p,float charge,float age=-1.f);
@@ -861,7 +863,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.legacy && (!take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
+            if(!take.legacy && (!take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
                take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?"旧記録":"  /  旧記録";
             return part;
@@ -2986,7 +2988,7 @@ void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,fl
     constexpr float contactTime=.05f;
     const float age=elapsed-fired.firedAt;
     if(fired.attack.optics.active()) {
-        if(age>=0.f && age<fired.attack.optics.echoDelay()+.18f)
+        if(age>=0.f && age<fired.attack.optics.releaseTail())
             opticalGuide(fired.attack,1.f,age);
         return;
     }
@@ -3003,7 +3005,59 @@ void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,fl
     fadeSpritesFrom(first,1.f-age/contactTime);
 }
 
+void Presentation::Impl::batteryGuide(const DistrictBattery& rack) {
+    if(!rack.sighted) return;
+    const float charge=rack.progress();
+    constexpr int pigments[]{Gold,Ice,Pink,Teal,Red};
+    const int ink=pigments[rack.sector-1],middle=rack.lanes()/2;
+    for(int lane:{0,middle-2,middle,middle+2,rack.lanes()-1}) {
+        const auto ray=rack.path(lane);
+        const float arrival=rack.passageTime();
+        // All five directions belong to this charged mount. Short elements at
+        // the muzzle keep the long primary warning legible in the same shot.
+        shape(art::Rim,ray.origin.x,ray.origin.y,9,9,ink,.53f+.37f*charge);
+        const bool centre=lane==middle;
+        guideSweep(ray,{.01f,centre ? arrival : arrival*.36f},centre ? 6 : 3,rack.width,
+                   charge,ink,centre ? .85f : .48f,Paper);
+    }
+}
+
+void Presentation::Impl::counterGuide(const Enemy& e,float width) {
+    const auto& s=e.counter;
+    if(!s.active()) return;
+    const float charge=std::clamp(s.age/s.windup,0.f,1.f);
+    const float glow=s.fired ? std::clamp(1.f-(s.age-s.windup)/SignatureCounter::tail,0.f,1.f) : .54f+.46f*charge;
+    const int tint=signatureInk(s.kind),teeth=s.teeth();
+    if(e.sequence.orderedPreviewCount()>s.beat) {
+        // During recall only the station being cut off flashes. Keep the
+        // next heading on the memorised cards until the authored reveal.
+        const float size=std::lerp(21.f,9.f,charge);
+        shape(art::Rim,s.lock.x,s.lock.y,size,size,tint,glow);
+        return;
+    }
+    for(int bank:{0,1}) {
+        for(int tooth:{0,teeth/2,teeth-1}) {
+            const auto path=s.path(bank*teeth+tooth);
+            if(!s.fired)
+                guideSweep(path,{path.hold,path.hold+path.curveTime},7,width,charge,tint,
+                           glow*(tooth==teeth/2?.64f:.33f),Paper);
+            shape(art::Rim,path.origin.x,path.origin.y,6.f,6.f,tint,glow);
+        }
+    }
+    if(s.temporary || e.partingScore.kind!=BossSignature::None) {
+        // The parting bearings and short hop do not belong to the scored
+        // instrument. Point to the reachable exit from the locked station.
+        const float bearing=std::atan2(s.exit.y-s.lock.y,s.exit.x-s.lock.x);
+        for(float edge:{-.60f,.60f})
+            line(s.exit.x-9.f*std::cos(bearing+edge),s.exit.y-9.f*std::sin(bearing+edge),
+                 s.exit.x,s.exit.y,2.f,Teal,glow);
+        shape(art::Rim,s.exit.x,s.exit.y,18.f,18.f,Teal,.60f*glow);
+    }
+}
+
 void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
+    batteryGuide(e.battery);
+    counterGuide(e,width);
     if (e.sequence.kind!=BossSignature::None && e.nextBeat>0 && e.nextBeat<e.sequence.beats) {
         const float progress=e.sequence.beatProgress(e.nextBeat,e.sequenceAge);
         if(e.nextBeat>=e.sequence.orderedPreviewCount()) {
@@ -3767,7 +3821,19 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if(!filming && g.phaseBreak==0.f && !e.retreat && contactAge>=0.f && contactAge<.05f)
             curtainContacts(curtain.gateX,curtain.halfWidth,width,e.relayId?art::relayBody(e.relayId):bulletInk(BulletKind::Diamond),
                             1.f,1.f-contactAge/.05f);
-        warning(e,width,sector);
+        // The current instrument stays mounted until its last exposed splice
+        // fires. Painting the next mirrored assembly here would falsely move
+        // live muzzles across the field. Parallax still records two sights.
+        const bool readingNext=e.tell.optics.active() && armed && fired.attack.optics.active() &&
+            g.elapsed-fired.firedAt<fired.attack.optics.releaseTail();
+        if(!readingNext) warning(e,width,sector);
+        else if(e.tell.optics.figure==OpticalNormal::Figure::Parallax) {
+            for(bool second:{false,true}) {
+                const auto sight=e.tell.optics.field(second ? e.tell.optics.second : e.tell.optics.first);
+                shape(art::Rim,sight.x,sight.y,second ? 13.f : 19.f,second ? 13.f : 19.f,
+                      second ? Teal : Ice,.83f);
+            }
+        }
         fadeSpritesFrom(entranceStart,arrival);
     }
     wreck(g);

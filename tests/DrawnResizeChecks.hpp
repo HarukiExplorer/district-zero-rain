@@ -105,6 +105,9 @@ inline void check() {
                 const auto& p=boss.sequence;
                 target=p.refugePoint(p.markedOpeningBeat(boss.nextBeat,p.beatProgress(boss.nextBeat,boss.sequenceAge)));
             }
+            if(boss.counter.active() && boss.counter.age>=15.f*dt &&
+               (boss.counter.temporary || boss.partingScore.kind!=BossSignature::None))
+                target=boss.counter.exit;
             Input input;
             input.focus=true;
             input.moveX=(target.x-game.player.pos.x)/(PlayerFocusSpeed*dt);

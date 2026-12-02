@@ -50,10 +50,11 @@ inline Vec2 mark(const SignaturePlan& p,int beat) {
         if(eclipseInside(p,beat)) return center;
         // A reachable example on the free side. The entire exterior is safe.
         const float inward=center.x<p.width*.5f ? 1.f : -1.f;
-        return {center.x+inward*53.f,center.y};
+        return {center.x+inward*(p.mobileCounter?63.f:53.f),center.y};
     }
     const Measure m=measure(p,exposure(p,beat));
-    const float step=std::min(chart(p).step,p.width*.113f);
+    const float scale=p.mobileCounter ? (p.orderedPreviewCount()?1.15f:1.35f) : 1.f;
+    const float step=std::min(chart(p).step*scale,p.width*.113f*scale);
     const bool abeam=p.focus.y>43.f && p.focus.y<156.f;
     const float shoulder=p.focus.x<p.width*.5f ? -1.f : 1.f;
     const float sideClearance=std::min(p.focus.x,p.width-p.focus.x);
@@ -66,7 +67,7 @@ inline Vec2 mark(const SignaturePlan& p,int beat) {
         y=std::lerp(top,top<29.f ? 43.f : 14.f,m.row*.5f);
     } else {
         const float deck=std::max(p.focus.y,156.f);
-        y=deck+(deck>p.height*.54f ? -1.f : 1.f)*m.row*26.f;
+        y=deck+(deck>p.height*.54f ? -1.f : 1.f)*m.row*26.f*scale;
     }
     return {scoreGeometry::inset(x,p.width,11.f),scoreGeometry::inset(y,p.height,14.f)};
 }

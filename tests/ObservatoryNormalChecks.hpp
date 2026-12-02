@@ -73,20 +73,60 @@ inline void live(bool mid,int bar) {
             });
         };
         require(soundsAt(game,false)==1,"The first optical shot was not voiced at its lamp");
-        if(attack.optics.twoSources()) {
-            auto sounding=game;
-            // Stagger another pencil in the same delayed bank. Only its leading muzzle voices it.
-            sounding.bullets.at(attack.count+1).holdTime+=.09f;
-            int echoSounds=0;
-            for(int step=0;step<36;++step) {
-                sounding.update(dt,{});
-                const int voices=static_cast<int>(soundsAt(sounding,true));
-                if(voices) require(std::abs(sounding.elapsed-game.bossDischarge.firedAt-
-                                           attack.optics.echoDelay())<dt*1.1f,
-                                   "The second muzzle sounded away from its actual launch instant");
-                echoSounds+=voices;
+        const auto& optics=attack.optics;
+        std::vector<std::pair<float,Vec2>> expected;
+        std::array<bool,11> sockets{};
+        sockets[2*optics.emitter(false)]=true;
+        if(optics.twoSources()) expected.emplace_back(optics.echoDelay(),optics.field(optics.node(optics.emitter(true))));
+        for(int beat=0;beat<optics.relayBeats();++beat) {
+            const int n=optics.raysPerPort(beat,attack.count);
+            for(int station=0;station<optics.relayPorts(beat);++station) {
+                const auto port=optics.relayPort(beat,station);
+                const auto origin=optics.field(optics.port(port));
+                sockets.at(port)=true;
+                if(station==0) expected.emplace_back(optics.relayDelay(beat),origin);
+                for(int i=0;i<n;++i) {
+                    const auto& bullet=game.bullets.at(offset++);
+                    const auto ray=optics.relayRay(beat,station,i,n,attack.speed);
+                    require(bullet.guardianRound && bullet.opticalRound && bullet.concealUntilRelease &&
+                            range(bullet.pos,origin)<.02f && range(bullet.velocity,ray.velocity)<.02f &&
+                            std::abs(bullet.holdTime+dt-optics.relayDelay(beat))<.002f,
+                            "A splice emitted a live projectile before it lit or away from its drawn source");
+                }
             }
-            require(echoSounds==1,"The delayed receiver must voice a single shot for its whole pencil");
+        }
+        require(offset==int(game.bullets.size()) && offset>=2.75f*(attack.count+attack.echo.count) &&
+                std::all_of(sockets.begin(),sockets.begin()+optics.portCount(),[](bool fired){return fired;}),
+                "The denser optical score omitted a physical joint or lost a firing beat");
+        auto sounding=game;
+        sounding.player.invulnerable=4.f;
+        if(optics.twoSources()) sounding.bullets.at(attack.count+1).holdTime+=.09f;
+        for(int step=0;step<int(std::ceil(optics.releaseTail()/dt));++step) {
+            sounding.update(dt,{});
+            for(const auto& event:sounding.events) if(event.kind==EventKind::EnemyShot && event.value==ExtraSector) {
+                const float age=sounding.elapsed-game.bossDischarge.firedAt;
+                const auto entry=std::find_if(expected.begin(),expected.end(),[&](const auto& shot) {
+                    return std::abs(shot.first-age)<dt*1.2f && range(shot.second,event.pos)<.03f;
+                });
+                require(entry!=expected.end(),"A joint sounded twice or away from its advertised tick");
+                expected.erase(entry);
+            }
+        }
+        require(expected.empty(),"An optical firing beat was silent");
+        // Parking after one familiar sidestep must not solve successive bars'
+        // normal patterns. The next circuit re-observes the pilot's new lane.
+        for(int escapeTicks:{0,22}) {
+            auto waiting=game;
+            waiting.player.invulnerable=0.f;
+            bool hit=false;
+            for(int step=0;step<6*60 && !hit;++step) {
+                Input move;
+                move.focus=true;
+                move.moveX=step<escapeTicks ? (waiting.player.pos.x<360.f ? 1.f : -1.f) : 0.f;
+                waiting.update(dt,move);
+                hit=waiting.player.deathbombTime>0.f || waiting.player.lives<game.player.lives;
+            }
+            require(hit,"Holding one lane throughout an optical assembly still solved successive readings");
         }
         auto& target=game.enemies.front();
         target.hp=target.maxHp/2+1;
