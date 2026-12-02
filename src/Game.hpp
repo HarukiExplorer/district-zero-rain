@@ -178,7 +178,8 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
-                       LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot };
+                       LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
+                       StellarShot };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -313,6 +314,7 @@ struct EnemyBullet {
     bool pressRound{};
     bool concealUntilRelease{}; // The instrument draws its own tell while this round is unarmed.
     bool opticalEchoMuzzle{}; // The first ray of the delayed receiver voices that physical muzzle once.
+    int stellarEmitter{-1};  // Only the first grain of a delayed stellar pulse voices its source.
 };
 
 enum class ShotKind { Lance, Fan, Seeker };

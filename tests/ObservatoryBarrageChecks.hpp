@@ -25,8 +25,12 @@ inline void checkOptics() {
                 for(int i=0;i<plan.count(beat);++i) {
                     const auto round=plan.path(beat,i);
                     for(int frame=0;frame<60;++frame) {
-                        const auto v=round.pointAt(frame/60.f);
-                        if(std::hypot(v.x-gap.x,v.y-gap.y)<11.f)
+                        const float time=frame/60.f;
+                        if(time<round.hold) continue;
+                        const auto v=round.pointAt(time);
+                        const auto passage=plan.kind==BinaryStar && plan.liveAmmunition ?
+                            observatory::binaryShadow(plan,plan.delay(beat)+time) : gap;
+                        if(std::hypot(v.x-passage.x,v.y-passage.y)<11.f)
                             throw std::runtime_error("An optical bank crossed its advertised refuge");
                     }
                 }
@@ -55,7 +59,22 @@ inline void checkOptics() {
         }
         plan.routeVariant=0;
     }
-    for(auto [kind,expected]:{std::pair{BinaryStar,2},std::pair{Syzygy,3},std::pair{FirstLight,10}}) {
+    paths(BinaryStar);
+    for(int beat=0;beat<plan.beats;++beat) for(int pulse=0;pulse<observatory::binaryPulses;++pulse) {
+        for(int star:{0,1}) {
+            const float hold=observatory::binaryRelease(star,pulse);
+            const auto at=observatory::binaryPosition(plan,star,plan.delay(beat)+hold);
+            for(int i=0;i<observatory::binaryRays;++i) {
+                const auto ray=plan.path(beat,(2*pulse+star)*observatory::binaryRays+i);
+                const auto last=ray.pointAt(hold+5.f);
+                if(ray.hold!=hold || ray.origin.x!=at.x || ray.origin.y!=at.y ||
+                   ray.kind!=(star?BulletKind::Diamond:BulletKind::Orb) || ray.extinguishAtBend ||
+                   (last.x>=0 && last.x<=plan.width && last.y>=0 && last.y<=plan.height))
+                    throw std::runtime_error("A binary-star round lost its moving source, colour, release or outbound flight");
+            }
+        }
+    }
+    for(auto [kind,expected]:{std::pair{Syzygy,3},std::pair{FirstLight,10}}) {
         const int n=paths(kind);
         std::set<std::pair<float,float>> sources;
         for(int i=0;i<4*n;++i) {
@@ -195,8 +214,61 @@ inline bool fly(bool mid,int bar,Vec2 start,bool follow,int casts=2) {
     throw std::runtime_error("The observatory stopped firing");
 }
 
+inline void checkBinaryLaunches() {
+    Game game; game.screen=Screen::Playing; game.extra=true; game.sector=ExtraSector;
+    game.difficulty=Difficulty::Ultimate; game.bossPhase=2;
+    game.player.pos={220.f,530.f}; game.player.invulnerable=12.f;
+    auto& e=game.enemies.emplace_back();
+    e.kind=EnemyKind::Boss; e.pos=e.origin={240.f,98.f}; e.radius=41.f;
+    e.maxHp=bossFor(ExtraSector).phaseHp(2); e.hp=e.maxHp/2; e.techniqueActive=true; e.shotTimer=1.3f;
+    constexpr float dt=1.f/60.f;
+    for(int tick=0;tick<180 && game.bullets.empty();++tick) game.update(dt,{});
+    const auto plan=game.bossDischarge.attack.signature;
+    if(plan.kind!=BossSignature::BinaryStar || game.bullets.size()!=size_t(plan.count(0)))
+        throw std::runtime_error("The binary orbit was mixed with an unrelated curtain or failed to release");
+    // Follow this single exposure until its last pellet has left the glass.
+    e.sequence={}; e.shotTimer=12.f;
+    std::array<bool,2*observatory::binaryPulses> heard{};
+    heard[0]=std::any_of(game.events.begin(),game.events.end(),[&](const auto& sound) {
+        const auto star=observatory::binaryPosition(plan,0,0.f);
+        return sound.kind==EventKind::EnemyShot && sound.signature==plan.kind &&
+               std::hypot(sound.pos.x-star.x,sound.pos.y-star.y)<.02f;
+    });
+    std::vector<BarragePath> paths;
+    for(int i=0;i<plan.count(0);++i) paths.push_back(plan.path(0,i));
+    for(int tick=0;tick<300 && !game.bullets.empty();++tick) {
+        const float age=(tick+1)*dt;
+        int onPlate=0,withinCullMargin=0;
+        for(const auto& shot:paths) {
+            const auto p=shot.pointAt(age);
+            const auto inside=[&](float margin){ return p.x>=-margin && p.x<=FieldWidth+margin &&
+                                                  p.y>=-margin && p.y<=FieldHeight+margin; };
+            onPlate+=inside(19.5f); withinCullMargin+=inside(20.5f);
+        }
+        if(int(game.bullets.size())<onPlate || int(game.bullets.size())>withinCullMargin)
+            throw std::runtime_error("A binary exposure lost live rounds before they cleared the playing field");
+        for(const auto& b:game.bullets)
+            if(b.holdTime>0.f && !b.concealUntilRelease)
+                throw std::runtime_error("An unlaunched round appeared ahead of its moving star");
+        for(const auto& s:game.events) if(s.kind==EventKind::StellarShot) {
+            bool valid=false;
+            for(int j=1;j<int(heard.size());++j) {
+                const int star=j%2;
+                const float when=observatory::binaryRelease(star,j/2);
+                const auto port=observatory::binaryPosition(plan,star,when);
+                if(!heard[j] && s.value==star && std::abs(age-when)<=dt+.001f &&
+                   std::hypot(s.pos.x-port.x,s.pos.y-port.y)<.02f) heard[j]=valid=true;
+            }
+            if(!valid) throw std::runtime_error("A stellar discharge sounded off its moving gun or firing clock");
+        }
+        game.update(dt,{});
+    }
+    if(!game.bullets.empty() || std::find(heard.begin(),heard.end(),false)!=heard.end())
+        throw std::runtime_error("The binary orbit retained a round or missed a firing accent");
+}
 inline void check() {
     checkOptics();
+    checkBinaryLaunches();
     std::set<std::string_view> titles;
     for(bool mid:{true,false}) for(int phase=1;phase<=(mid?5:10);++phase) {
         const auto kind=encounterTechnique(ExtraSector,phase,0,mid);

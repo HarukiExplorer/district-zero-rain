@@ -52,7 +52,8 @@ inline Vec2 mark(const SignaturePlan& p,int beat) {
         const float inward=center.x<p.width*.5f ? 1.f : -1.f;
         return {center.x+inward*(p.mobileCounter?63.f:53.f),center.y};
     }
-    const Measure m=measure(p,exposure(p,beat));
+    Measure m=measure(p,exposure(p,beat));
+    if(p.kind==BossSignature::BinaryStar && p.liveAmmunition) m.row=beat;
     const float scale=p.mobileCounter ? (p.orderedPreviewCount()?1.15f:1.35f) : 1.f;
     const float step=std::min(chart(p).step*scale,p.width*.113f*scale);
     const bool abeam=p.focus.y>43.f && p.focus.y<156.f;
@@ -73,11 +74,61 @@ inline Vec2 mark(const SignaturePlan& p,int beat) {
 }
 
 inline int bankSize(const SignaturePlan& p) { return chart(p).perBank; }
-inline int count(const SignaturePlan& p) { return 4*bankSize(p)+(p.kind==BossSignature::Occultation?0:4); }
+inline constexpr int binaryPulses=4,binaryRays=32;
+inline int count(const SignaturePlan& p) {
+    if(p.kind==BossSignature::BinaryStar && p.liveAmmunition) return 2*binaryPulses*binaryRays;
+    return 4*bankSize(p)+(p.kind==BossSignature::Occultation?0:4);
+}
 inline Vec2 offset(Vec2 v,Vec2 axis,float amount) { return {v.x+axis.x*amount,v.y+axis.y*amount}; }
 inline Vec2 normal(Vec2 d) { return {-d.y,d.x}; }
 inline Vec2 scale(Vec2 d,float n) { return {d.x*n,d.y*n}; }
 inline Vec2 unit(float angle) { return {std::cos(angle),std::sin(angle)}; }
+
+// Two visible stars orbit a common focus in the opposite half of the sky.
+// Release times, render positions and launch points share the orbit clock.
+inline Vec2 binaryPosition(const SignaturePlan& p,int star,float seconds) {
+    const float a=p.side*(.73f*seconds+.36f)+star*scoreGeometry::pi;
+    const float altitude=p.focus.y>=p.height*.5f ? .24f : .77f;
+    return {p.width*(.5f+.34f*std::cos(a)),p.height*(altitude+.098f*std::sin(a))};
+}
+inline float binaryRelease(int star,int pulse) {
+    constexpr std::array<float,binaryPulses> accents{0.f,.29f,.56f,.88f};
+    return accents[pulse]+star*.11f;
+}
+inline Vec2 binaryShadow(const SignaturePlan& p,float at) {
+    Vec2 old=mark(p,0);
+    for(int beat=1;beat<p.beats;++beat) {
+        const float start=p.delay(beat-1)+.575f;
+        if(at<=start) break;
+        const auto next=mark(p,beat);
+        const float length=std::hypot(next.x-old.x,next.y-old.y);
+        const float travel=std::clamp((at-start)*135.f/std::max(1.f,length),0.f,1.f);
+        old={std::lerp(old.x,next.x,travel),std::lerp(old.y,next.y,travel)};
+        if(travel<1.f) break;
+    }
+    return old;
+}
+inline BarragePath binaryRound(const SignaturePlan& p,int beat,int ray) {
+    const int pulse=ray/(2*binaryRays),star=ray/binaryRays%2,slot=ray%binaryRays;
+    const float local=binaryRelease(star,pulse),time=p.delay(beat)+local;
+    const auto origin=binaryPosition(p,star,time);
+    // The cool star casts scalloped rings. The amber star casts quicker
+    // split fans into the opening of the preceding ring as the stars pass.
+    const float u=float(slot/2)/(binaryRays/2-1),side=slot%2 ? 1.f : -1.f;
+    const float scallop=std::cos(scoreGeometry::tau*(3.f*u+pulse*.13f));
+    const float pace=star ? 385.f+43.f*scallop : 262.f+35.f*scallop;
+    auto safe=binaryShadow(p,time);
+    for(int i=0;i<2;++i) {
+        const float flight=std::hypot(safe.x-origin.x,safe.y-origin.y)/pace;
+        safe=binaryShadow(p,time+flight);
+    }
+    const float dx=safe.x-origin.x,dy=safe.y-origin.y,range=std::hypot(dx,dy);
+    const float gap=std::asin(std::clamp(33.f/std::max(1.f,range),0.f,.88f));
+    const float sweep=star ? 1.28f+.16f*pulse : scoreGeometry::pi-.025f;
+    const float angle=std::atan2(dy,dx)+side*std::lerp(gap,sweep,u);
+    return {.origin=origin,.velocity=scale(unit(angle),pace),
+            .kind=star ? BulletKind::Diamond : BulletKind::Orb,.hold=local};
+}
 
 // A short pair of pins crosses the previous eyepiece position at right angles
 // to the transfer. They close a vacated position without entering its successor.
@@ -106,6 +157,7 @@ inline BarragePath path(const SignaturePlan& p,int beat,int ray) {
     using enum BossSignature;
     using scoreGeometry::pi;
     using scoreGeometry::tau;
+    if(p.kind==BinaryStar && p.liveAmmunition) return binaryRound(p,beat,ray);
     const int size=bankSize(p),bank=ray/size,i=ray%size;
     if(bank==4) return trackingPin(p,beat,i);
     const Vec2 gap=mark(p,beat);
