@@ -38,14 +38,45 @@ inline void checkGeometry() {
     }
 }
 
-// In every live half-bar, fly once to its initial shelter and then park.
-// Original primary volleys, projectiles, player collisions and valve timing
-// remain enabled, including the time needed for the final Spillway crest.
-inline void checkParking() {
+inline Vec2 followWarnings(const Game& game,const Enemy& e,Vec2 previous) {
+    if(e.counter.active() && e.counter.age>=.25f &&
+       (e.counter.temporary || e.partingScore.kind!=BossSignature::None)) return e.counter.exit;
+    if(e.partingStep>0) return previous;
+    const bool warning=e.tell.pattern==AttackPattern::Signature;
+    const auto& score=warning?e.tell.signature:e.sequence.kind!=BossSignature::None?e.sequence:game.bossDischarge.attack.signature;
+    if(score.kind==BossSignature::None) return previous;
+    if(score.kind==BossSignature::Seal && !e.counter.active()) {
+        // The cross marks two dangerous nib strokes. Slip sideways for two
+        // strokes, or through the missing sector if a third stamp is shown.
+        const float angle=score.beats>2 ? score.openAngle(2) : score.focus.x<score.width*.5f ? 0.f : 3.141593f;
+        return {score.focus.x+85.f*std::cos(angle),score.focus.y+85.f*std::sin(angle)};
+    }
+    if(warning) return score.refugePoint(0);
+    if(score.kind==BossSignature::RelayEcho) {
+        // Change receiver after the travelling sound reaches the previous
+        // receiver. The emission from the tower itself happens earlier.
+        const float age=game.elapsed-game.bossDischarge.firedAt+score.delay(game.bossDischarge.beat);
+        int receiver=0;
+        for(int j=0;j<score.beats-1;++j) {
+            const auto ray=score.path(j,0);
+            const float arrival=score.delay(j)+(SignatureCounter::distance(score.echoTarget(j),score.anchor(j))-17.f)/
+                                               std::hypot(ray.velocity.x,ray.velocity.y);
+            if(age>=arrival-(j==0?.12f:0.f)) receiver=j+1;
+        }
+        return score.echoTarget(receiver);
+    }
+    if(e.sequence.kind==BossSignature::None) return previous;
+    return score.refugePoint(score.markedOpeningBeat(e.nextBeat,score.beatProgress(e.nextBeat,e.sequenceAge)));
+}
+
+// Same encounter and seed for both pilots. One moves to its first shelter
+// and parks; the other flies the advertised transfers through one whole cast.
+// Primary bullets, hulls, hitboxes and valve timing are all live.
+inline void checkFlights() {
     constexpr float dt=1.f/60.f;
     for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) {
         const auto& boss=mid ? midbossFor(sector) : bossFor(sector);
-        for(int bar=1;bar<=boss.phases;++bar) for(int volley=0;volley<=1;++volley) {
+        for(int bar=1;bar<=boss.phases;++bar) for(int volley=0;volley<=1;++volley) for(bool move:{false,true}) {
             Game game(241); game.screen=Screen::Playing;
             game.extra=sector==ExtraSector; game.sector=sector; game.difficulty=Difficulty::Ultimate;
             if(mid) {
@@ -67,6 +98,7 @@ inline void checkParking() {
                 if(e.tell.pattern==AttackPattern::Signature && warning<0) {
                     warning=tick; shelter=e.tell.signature.refugePoint(0);
                 }
+                if(move) shelter=followWarnings(game,e,shelter);
                 Input input; input.focus=true;
                 if(warning>=0 && tick-warning>=15) {
                     input.moveX=(shelter.x-game.player.pos.x)/(PlayerFocusSpeed*dt);
@@ -78,10 +110,11 @@ inline void checkParking() {
                     if(event.kind==EventKind::SignatureWarning && warning>=0) complete=true;
                 }
             }
-            if(!hit) throw std::runtime_error("A parked pilot survived district "+std::to_string(sector)+
+            if(move ? (hit || !complete) : !hit) throw std::runtime_error(std::string(move?
+                "Advertised escape failed in district ":"A parked pilot survived district ")+std::to_string(sector)+
                 (mid?" midboss ":" boss ")+std::to_string(bar)+" variation "+std::to_string(volley));
         }
     }
 }
-inline void check() {checkGeometry(); checkParking();}
+inline void check() {checkGeometry(); checkFlights();}
 }

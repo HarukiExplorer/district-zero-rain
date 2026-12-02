@@ -2062,8 +2062,12 @@ void checkFullClear(float width) {
     require(sentinel[2].peak > roads[0].peak && sentinel.back().peak > sentinel[2].peak &&
             sentinel.back().median > sentinel.front().median,
             "The late normal barrages no longer escalate beyond the opening volleys");
-    if (width == WideTestField)
-        require(bosses.back().median >= 65 && bosses.back().peak >= 155, "Final combat lost its sustained overlapping volleys");
+    if (width == WideTestField) {
+        // Score ordinary fire per bar. Memory cues, valve holds and the time
+        // between named-move discharges are measured by the evasion checks.
+        require(std::all_of(sentinel.begin(),sentinel.end(),[](auto counts){return counts.median>=65;}) &&
+                bosses.back().peak>=155, "A final boss bar lost its sustained overlapping normal volleys");
+    }
     std::cout << "Cleared in " << game.elapsed << " s with " << game.player.lives
               << " lives, " << game.player.grazes << " grazes and " << game.player.score << " points.\n";
     start(game);
