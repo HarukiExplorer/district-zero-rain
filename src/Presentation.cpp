@@ -575,6 +575,7 @@ struct Presentation::Impl {
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
     void signatureGuide(const SignaturePlan& plan,int beat,float charge);
     void counterGuide(const Enemy& enemy,float width);
+    void apertureGuide(const Enemy& enemy);
     void orderCard(const SignaturePlan& plan,int beat,float progress);
     void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
     void normalGuides(const AttackTell& tell,float width,float charge);
@@ -863,7 +864,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.legacy && (!take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
+            if(!take.legacy && (!take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
                take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?"旧記録":"  /  旧記録";
             return part;
@@ -3055,7 +3056,50 @@ void Presentation::Impl::counterGuide(const Enemy& e,float width) {
     }
 }
 
+void Presentation::Impl::apertureGuide(const Enemy& e) {
+    const auto& field=e.aperture;
+    if(!field.active()) return;
+    const bool recalling=e.sequence.kind==field.kind && field.beat<e.sequence.orderedPreviewCount();
+    for(int edge=0;edge<4;++edge) {
+        const int teeth=field.edgeCount(edge);
+        if(!teeth) continue;
+        const bool verticalBank=edge<2;
+        const float sign=edge%2 ? -1.f : 1.f;
+        const Vec2 inward{verticalBank ? sign : 0.f, verticalBank ? 0.f : sign};
+        const Vec2 across{inward.y,-inward.x};
+        const float launch=field.windup+field.releaseDelay(edge);
+        const float charge=std::clamp(field.age/launch,0.f,1.f);
+        const float travel=field.travelTime();
+        const float progress=(field.age-launch)/travel;
+        if(progress>=1.f) continue;
+        const float light=(.44f+.48f*ease(charge))*(1.f-ease((progress-.65f)/.35f));
+        const int strokes=verticalBank ? 12 : 10;
+        for(int i=0;i<strokes;++i) {
+            const int first=(teeth-1)*(4*i+1)/(4*strokes);
+            const int last=(teeth-1)*(4*i+3)/(4*strokes);
+            const auto ray=field.path(edge,first);
+            if(!recalling && first!=last) {
+                const float contact=ray.hold+travel;
+                const Vec2 a=ray.pointAt(contact), b=field.path(edge,last).pointAt(contact);
+                // Mark only the lip reached by the teeth. The primary attack
+                // still owns the interior and may cross it.
+                line(a.x,a.y,b.x,b.y,1.3f,Ice,.68f*light);
+            }
+            if(i%3!=1 || progress>=.14f) continue;
+            const Vec2 mouth{
+                std::clamp(ray.origin.x,4.f,field.width-4.f),
+                std::clamp(ray.origin.y,4.f,field.height-4.f)};
+            const float reach=5.f+6.f*charge;
+            const float x=mouth.x+inward.x*reach,y=mouth.y+inward.y*reach;
+            for(float side:{-1.f,1.f})
+                line(x-inward.x*5.f+across.x*side*4.f,y-inward.y*5.f+across.y*side*4.f,
+                     x,y,1.8f,Paper,light);
+        }
+    }
+}
+
 void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
+    apertureGuide(e);
     batteryGuide(e.battery);
     counterGuide(e,width);
     if (e.sequence.kind!=BossSignature::None && e.nextBeat>0 && e.nextBeat<e.sequence.beats) {
