@@ -3,6 +3,7 @@
 #include "Difficulty.hpp"
 #include "DistrictBosses.hpp"
 #include "DistrictMidbosses.hpp"
+#include "DroneFlight.hpp"
 #include "GuardianScore.hpp"
 
 #include <algorithm>
@@ -486,10 +487,13 @@ void Game::setFieldWidth(float width) {
         enemy.tell.refitWidth(ratio);
         enemy.battery.width*=ratio;
         enemy.releasedBattery.width*=ratio;
+        enemy.battery.launchHull.x*=ratio;
+        enemy.releasedBattery.launchHull.x*=ratio;
         enemy.releasedCurtain={}; // A resized field has a different firing grid.
         for (auto& funnel:enemy.funnels) {
             funnel.pos.x*=ratio;
             funnel.target.x*=ratio;
+            funnel.launchHull.x*=ratio;
         }
         if (enemy.sequence.kind != BossSignature::None) enemy.sequence.refitWidth(ratio);
     }
@@ -2114,6 +2118,7 @@ void Game::updateBattery(Enemy& enemy,float dt) {
     rack.age+=dt;
     if(!rack.sighted && rack.age>=rack.fireAt()-rack.lead()) {
         rack.charge(player.pos);
+        rack.launchHull=enemy.pos;
         const auto& previous=bossDischarge.attack;
         const auto& upcoming=enemy.tell;
         rack.guarded=false;

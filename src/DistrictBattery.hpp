@@ -13,6 +13,7 @@ struct DistrictBattery {
     float age{}, period{}, width{480.f};
     float coverLeft{}, coverRight{}, gateUntil{};
     Vec2 target{}; // Captured on the 480 x 640 flight plate.
+    Vec2 launchHull{}; // Actual carrier location when these gun carriages were ejected.
 
     static int responses(int rank,int volley) {
         switch(rank) {

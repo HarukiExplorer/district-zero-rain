@@ -32,6 +32,8 @@ inline void checkRelayFunnels() {
         auto& boss=g.enemies.front();
         auto& wing=boss.funnels;
         require(wing.size()==(rank>=Difficulty::Hard ? 3u : 2u),"Spire repeaters ignoring difficulty");
+        require(wing[0].launchHull==boss.pos && wing[0].pos.x<boss.pos.x-20.f && wing[1].pos.x>boss.pos.x+20.f,
+                "Spire repeaters did not separate from physical carrier sockets");
         for (int i=0;i<180 && wing[0].mode!=FunnelMode::Charging;++i) g.update(tick,{});
         require(wing[0].mode==FunnelMode::Charging && wing[0].pos.x<boss.pos.x-50.f,
                 "Repeater failed to launch and lock a separate firing station");
