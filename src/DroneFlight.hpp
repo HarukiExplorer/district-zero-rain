@@ -12,8 +12,27 @@ struct DroneFlightPose {
     float angle{};
 };
 
-inline DroneFlightPose droneFlightPose(Vec2 hull,Vec2 muzzle,Vec2 bearing,bool midboss,int slot,float travel) {
-    const float side=std::abs(muzzle.x-hull.x)>30.f ? (muzzle.x<hull.x ? -1.f : 1.f) : (slot%2 ? 1.f : -1.f);
+inline int droneLaunchSide(Vec2 hull,Vec2 muzzle,int slot) {
+    return std::abs(muzzle.x-hull.x)>30.f ? (muzzle.x<hull.x ? -1 : 1) : (slot%2 ? 1 : -1);
+}
+
+// A moving receiver may cross the carrier centreline during a flight. Only
+// its destination moves after ejection; the port and departure stay fixed.
+struct DroneLaunch {
+    Vec2 hull{};
+    int side{};
+    float previous{-1.f};
+    void observe(Vec2 carrier,Vec2 station,int slot,float travel) {
+        if(previous<0.f || travel<previous) {
+            hull=carrier;
+            side=droneLaunchSide(carrier,station,slot);
+        }
+        previous=travel;
+    }
+};
+
+inline DroneFlightPose droneFlightPose(Vec2 hull,Vec2 muzzle,Vec2 bearing,bool midboss,int slot,float travel,int launchSide=0) {
+    const float side=launchSide ? launchSide : droneLaunchSide(hull,muzzle,slot);
     const Vec2 socket{hull.x+side*((midboss ? 18.f : 28.f)+3.f*(slot%3)),
                       hull.y+(midboss ? 9.f : 13.f)-3.f*(slot%2)};
     const float speed=std::hypot(bearing.x,bearing.y);

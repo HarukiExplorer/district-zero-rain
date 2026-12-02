@@ -29,7 +29,9 @@ void Presentation::Impl::binaryStars(const Enemy& enemy,const BossDischarge& fir
         const int tint=art::projectileInk(star?BulletKind::Diamond:BulletKind::Orb,BossSignature::BinaryStar);
         const float radius=star?10.5f:13.f;
         const Vec2 bearing{plan->focus.x-at.x,plan->focus.y-at.y};
-        deployedDrone(ExtraSector,false,enemy.pos,at,bearing,star,flight,charge,flash,visibility,34.f);
+        auto& launch=stellarLaunches[star];
+        launch.observe(enemy.pos,at,star,flight);
+        deployedDrone(ExtraSector,false,launch.hull,at,bearing,star,flight,charge,flash,visibility,34.f,launch.side);
         if(flight<1.f) continue;
         // The short, tapering wake traces the source's actual orbit behind
         // it. No line across the playfield predicts an outgoing shot.

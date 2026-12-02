@@ -242,6 +242,7 @@ struct Presentation::Impl {
     struct WithdrawnRound { Vec2 pos; float radius; int ink; float delay; };
     std::vector<SeenRound> seenRounds;
     std::array<SignatureMounts,2> namedMounts;
+    std::array<DroneLaunch,2> opticalLaunches{}, stellarLaunches{};
     std::vector<WithdrawnRound> withdrawn;
     float seenAt{-1.f}, withdrawnAge{}, withdrawnEnd{};
     static constexpr float WithdrawnPop=.26f;
@@ -575,7 +576,7 @@ struct Presentation::Impl {
     Image bossArtwork(EnemyKind kind,int sector);
     void droneBody(int sector,bool midboss,Vec2 centre,float angle,float size,float opacity);
     void deployedDrone(int sector,bool midboss,Vec2 launchHull,Vec2 muzzle,Vec2 bearing,int slot,
-                       float travel,float charge,float flash,float opacity,float size=26.f);
+                       float travel,float charge,float flash,float opacity,float size=26.f,int launchSide=0);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
     void wardenCraft(const Enemy& enemy,int sector);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
@@ -1914,8 +1915,8 @@ void Presentation::Impl::droneBody(int sector,bool midboss,Vec2 centre,float ang
 }
 
 void Presentation::Impl::deployedDrone(int sector,bool midboss,Vec2 launchHull,Vec2 muzzle,Vec2 bearing,int slot,
-                                       float travel,float charge,float flash,float opacity,float size) {
-    const auto pose=droneFlightPose(launchHull,muzzle,bearing,midboss,slot,travel);
+                                       float travel,float charge,float flash,float opacity,float size,int launchSide) {
+    const auto pose=droneFlightPose(launchHull,muzzle,bearing,midboss,slot,travel,launchSide);
     const Vec2 forward{-std::sin(pose.angle),std::cos(pose.angle)};
     const int accent=midboss ? midbossFor(sector).accent : bossFor(sector).accent;
     const float span=size*std::lerp(.72f,1.f,ease(travel/.46f));

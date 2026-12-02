@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BossBarrage.hpp"
+#include "DroneFlight.hpp"
 
 #include <array>
 #include <limits>
@@ -20,6 +21,7 @@ struct SignatureMount {
 
 struct SignatureMountBank {
     std::vector<SignatureMount> mounts;
+    std::array<DroneLaunch,3> launches{};
     float starts{}, lastStrike{};
 };
 

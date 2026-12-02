@@ -17,7 +17,7 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
     const int last=std::min(plan.beats-1,std::max(activeBeat,revealed-1));
     for(int beat=0;beat<=last;++beat) {
         if(!layout->mounted(beat,age,activeBeat,revealed)) continue;
-        const auto& bank=layout->banks[beat];
+        auto& bank=layout->banks[beat];
         const float t=age-bank.starts;
         const bool stored=beat<recall;
         const float travel=layout->deployment(beat,age,revealed,cardProgress,firstLead);
@@ -45,8 +45,10 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
             // array has a breech at the head of each connected strip.
             if(sector && gun.droneSlot>=0) {
                 const float visibility=stored ? .83f : 1.f-ease((t-gun.strikes.back())/SignatureMounts::Afterglow);
-                deployedDrone(sector,midboss,hull,at,d,gun.droneSlot,travel,charge,flash,visibility,
-                              sparse ? 30.f : 25.f);
+                auto& launch=bank.launches[gun.droneSlot];
+                launch.observe(hull,at,gun.droneSlot,travel);
+                deployedDrone(sector,midboss,launch.hull,at,d,gun.droneSlot,travel,charge,flash,visibility,
+                              sparse ? 30.f : 25.f,launch.side);
             } else if(sparse || gun.neighbour<0) {
                 const float length=sparse?21.f:12.5f;
                 const float offset=length*.42f;

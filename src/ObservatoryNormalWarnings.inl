@@ -14,8 +14,13 @@ void Presentation::Impl::opticalDrones(const AttackTell& tell,Vec2 hull,float tr
         const auto station=optical.field(optical.node(optical.emitter(echo),charge));
         const float since=age-(echo ? optical.echoDelay() : 0.f);
         const float flash=live && since>=0.f ? 1.f-ease(since/.17f) : 0.f;
-        deployedDrone(ExtraSector,optical.surveyor(),hull,station,volley.velocity,slot,
-                      live ? 1.f : std::clamp(departure/.36f,0.f,1.f),charge,flash,visibility,32.f);
+        const float travel=live ? 1.f : std::clamp(departure/.36f,0.f,1.f);
+        auto& launch=opticalLaunches[slot];
+        // A previously fired terminal can still be discharging while its
+        // replacement leaves. That old lamp does not own the new launch.
+        if(!live) launch.observe(hull,station,slot,travel);
+        deployedDrone(ExtraSector,optical.surveyor(),live ? hull : launch.hull,station,volley.velocity,slot,
+                      travel,charge,flash,visibility,32.f,live ? 0 : launch.side);
     }
 }
 

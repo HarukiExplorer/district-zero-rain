@@ -59,6 +59,15 @@ inline bool checkMountCoverage(SignaturePlan plan) {
 }
 
 inline void checkSignatureMounts() {
+    DroneLaunch departure;
+    departure.observe({212.f,90.f},{170.f,200.f},1,.02f);
+    const auto port=droneFlightPose(departure.hull,{170.f,200.f},{0.f,1.f},true,1,.02f,departure.side).socket;
+    departure.observe({186.f,95.f},{230.f,235.f},1,.42f);
+    if(droneFlightPose(departure.hull,{230.f,235.f},{0.f,1.f},true,1,.42f,departure.side).socket!=port)
+        throw std::runtime_error("A drone switched carrier shoulders while its receiver crossed the flight path");
+    departure.observe({180.f,100.f},{246.f,208.f},1,0.f);
+    if(departure.side!=1 || departure.hull!=Vec2{180.f,100.f})
+        throw std::runtime_error("A new launch reused another flight's carrier socket");
     for(int district=1;district<=6;++district) for(bool mid:{false,true}) {
         const int bars=(mid?midbossFor(district):bossFor(district)).phases;
         bool carriesDrones=false;
