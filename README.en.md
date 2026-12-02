@@ -30,6 +30,8 @@ Six the next morning. Flood sirens sound under a clear sky. A voice calls down f
 
 Choose **EXTRA** on the title screen to fly this standalone post-campaign stage at any time. Its fixed difficulty exceeds Ultimate. Beyond the outer patrol, Astrolabe guards the ring with five health bars. Break through the second patrol to face Orrery and its ten bars. Extra keeps its own high score.
 
+When you meet Astrolabe, read the scales on both sides. A thin volley crosses the field at the height they mark. When Orrery lights a mirror, follow the reflection to the mirror that receives it. That's where the next shots come from.
+
 ## Flying Through the Rain
 
 Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
@@ -90,7 +92,7 @@ On these bars, the guardian has a second move ready after the opening technique.
 | Tomoe · 3 | 閘室注排水 · Flood Lock | Hold the middle of the shrinking ring and look for the gap. The valve can send you through to the far bank, back the way you came or into a vertical channel. |
 | Haruna · 4 | 複写封緘 · Carbon Copy | When both plates stamp together, the centre crease is open. Watch the type on both sides, even on the first beat. |
 
-- **Saku** sends two diagonal combs across the field. The opening shifts sideways as the signals cross. Her next scanner fans shots outward and draws them back along the same paths. Step out of the fan and wait for its return pass.
+- In **Saku**'s crossed carriers, one pair of signals cancels out on contact. Fly through the space where those two shots disappear. Her return scan fans outward and draws the shots back along the same paths. Step out of the fan and watch for its return pass.
 - On the approach to **Tomoe**, a single outlet sends a jet over its crest and back down. Watch for that same arc on her second bar. When the last drop lands, a valve on her hull glows gold for about two seconds. Shots into it deal triple hull damage. Once it shuts, two return jets sweep in from that bank. Move vertically into the slot between them.
 - **Tomoe**'s ordinary pattern alternates a fast wall with one open gate and a pressure burst of triplets. From her second bar, slow needles drift down the alleys between the triplets: the undertow. Each bar adds a strand, and on the fifth they pull to one side of every alley, switching sides with each burst. Check where the last needles are before you cross to the next gate.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch stays open. Her printing attack lays down dormant type, then lights and releases it in rows. Watch the columns as you clear the horizontal lines. The last stroke runs vertically.
