@@ -508,6 +508,11 @@ float Game::jitter() {
 }
 
 int Game::scene() const {
+    if(extra) {
+        if(screen==Screen::Prologue) return ExtraPrologueScene;
+        if(epilogue) return ExtraEpilogueScene;
+        return midbossActive() ? ExtraMidbossScene : ExtraBossScene;
+    }
     if (screen == Screen::Prologue) return PrologueScene;
     if (epilogue) return EpilogueScene;
     return midbossActive() ? midbossScene(sector) : sector;
@@ -520,7 +525,7 @@ void Game::startPractice(int number) {
 void Game::resetFlight() {
     const float width = pendingFieldWidth_>0.f ? pendingFieldWidth_ : fieldWidth;
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
-    const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : difficulty;
+    const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : campaignDifficulty();
     auto savedJournal = std::move(journal);
     const auto bags=routeBags_;
     const auto random=routeRandom_;
@@ -583,6 +588,12 @@ void Game::startDrill(int index) {
 
 void Game::startRun(int number, bool isPractice, bool fromBoss) {
     resetFlight();
+    if(number==ExtraSector) {
+        extra=true;
+        beforeExtra_=difficulty;
+        difficulty=Difficulty::Ultimate;
+        player.power=2;
+    }
     practice = isPractice;
     practiceSector = number;
     practiceBossOnly = isPractice && fromBoss;
@@ -643,7 +654,7 @@ void Game::enterSector(int number) {
     if (sector > 1 && !practice) {
         arrival = ArrivalDuration;
         player.pos = {fieldWidth * .5f, FieldHeight + 64.f};
-        player.bombs = std::min(player.bombs + 1, MaxBombs);
+        if(!extra) player.bombs = std::min(player.bombs + 1, MaxBombs);
         events.push_back({EventKind::SectorChange, player.pos});
     }
 }
@@ -738,7 +749,14 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::Title) {
-        if (input.menu.openPractice || launchPressed) {
+        if(input.menu.openExtra) {
+            extra=true;
+            sector=ExtraSector;
+            beforeExtra_=difficulty;
+            difficulty=Difficulty::Ultimate;
+            screen=Screen::PilotSelect;
+            events.push_back({EventKind::MenuConfirm});
+        } else if (input.menu.openPractice || launchPressed) {
             practice = input.menu.openPractice;
             practiceBossOnly = false;
             screen = practice ? Screen::PracticeSelect : Screen::DifficultySelect;
@@ -812,7 +830,8 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::PilotSelect) {
         if (input.menu.back) {
-            screen = Screen::DifficultySelect;
+            if(extra) resetFlight();
+            else screen = Screen::DifficultySelect;
             events.push_back({EventKind::MenuBack});
             return;
         }
@@ -829,7 +848,7 @@ void Game::update(float dt, const Input& input) {
                 dialogueAge = 0.f;
                 events.push_back({EventKind::MenuConfirm});
             } else {
-                startRun(practice ? practiceSector : 1, practice, practiceBossOnly);
+                startRun(extra ? ExtraSector : practice ? practiceSector : 1, practice, practiceBossOnly);
             }
             startHeld_ = input.start;
             advanceHeld_ = input.advance;
@@ -858,7 +877,7 @@ void Game::update(float dt, const Input& input) {
                 dialogueAge = 0.0f;
                 events.push_back({EventKind::DialogueAdvance, player.pos, 1});
             } else if (screen == Screen::Prologue) {
-                startRun(1, false);
+                startRun(extra ? ExtraSector : 1, false);
                 startHeld_ = input.start;
                 advanceHeld_ = input.advance;
                 bombHeld_ = input.bomb;
@@ -973,9 +992,9 @@ void Game::advance(float dt, const Input& input) {
         const float previous = sectorTime;
         sectorTime += dt;
         if (sector==4 && bossPhase==0 && midbossCleared()) updateTidePrimer(previous,dt);
-        if (bossPhase == 0 && midbossState_ == MidbossState::Ahead && previous <= MidbossTime && sectorTime >= MidbossTime) {
+        if (bossPhase == 0 && midbossState_ == MidbossState::Ahead && previous <= interceptionTime() && sectorTime >= interceptionTime()) {
             midbossState_ = MidbossState::Clearing;
-            sectorTime = MidbossTime;
+            sectorTime = interceptionTime();
             signal.syncing = false;
         }
     }
@@ -1002,15 +1021,15 @@ void Game::advance(float dt, const Input& input) {
             return;
         }
     } else if (bossPhase == 0 && !midbossActive()) {
-        if (sectorTime >= SectorDuration) withdrawing = true;
-        if (withdrawing && ((enemies.empty() && bullets.empty()) || sectorTime >= SectorDuration + WithdrawalLimit)) {
+        if (sectorTime >= roadDuration()) withdrawing = true;
+        if (withdrawing && ((enemies.empty() && bullets.empty()) || sectorTime >= roadDuration() + WithdrawalLimit)) {
             withdrawing = false;
             beginBossDialogue();
             return;
         }
         // Let the last wave enter the field before the interception orders everyone offscreen.
-        const bool roadOpen = midbossCleared() || sectorTime < MidbossTime - .8f;
-        if (roadOpen && sectorTime >= nextFormation_ && sectorTime < SectorDuration - 2.0f) spawnFormation();
+        const bool roadOpen = midbossCleared() || sectorTime < interceptionTime() - .8f;
+        if (roadOpen && sectorTime >= nextFormation_ && sectorTime < roadDuration() - 2.0f) spawnFormation();
     }
 
     phaseBreak = std::max(0.0f, phaseBreak - dt);
@@ -1201,7 +1220,7 @@ void Game::spawnFormation() {
     const int wave = formation_++;
     const auto waveStart = enemies.size();
     const int side = wave % 2 == 0 ? 1 : -1;
-    constexpr std::array districtBeats{3.f, 2.8f, 2.55f, 3.15f, 2.9f};
+    constexpr std::array districtBeats{3.f, 2.8f, 2.55f, 3.15f, 2.9f, 2.40f};
     constexpr std::array rankCadence{1.14f, 1.f, .92f, .80f, .69f};
     const float interval = districtBeats[sector - 1] * rankCadence[difficultyIndex(difficulty)];
     const float scheduled = nextFormation_;
@@ -1282,6 +1301,31 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Lancer, 357.0f, -46.0f, 4);
             break;
         }
+    } else if(extra) {
+        // The observatory's survey wings expose one flank, then close that
+        // side with a second, staggered pass after the astrolabe intercept.
+        const bool returnPass=midbossCleared();
+        const int bank=(wave/4)%2 ? -1 : 1;
+        switch(wave%4) {
+        case 0:
+            wedge(240.f-76.f*bank,5);
+            spawn(EnemyKind::Relay,240.f+134.f*bank,-40.f,6);
+            break;
+        case 1:
+            for(int i=0;i<4;++i)
+                spawn(EnemyKind::Lancer,240.f+bank*(i*66.f-99.f),-19.f-25.f*i,i);
+            spawn(EnemyKind::Warden,240.f-172.f*bank,-86.f,5);
+            break;
+        case 2:
+            spawn(EnemyKind::Relay,116.f,-22.f,0);
+            spawn(EnemyKind::Relay,364.f,-82.f,1);
+            wedge(240.f,returnPass?5:3);
+            break;
+        default:
+            wedge(240.f+80.f*bank,5);
+            spawn(returnPass?EnemyKind::Warden:EnemyKind::Lancer,240.f-154.f*bank,-37.f,5);
+            break;
+        }
     } else {
         // Cathedral escorts rotate in shifts: a relay holds one side while
         // the next formation leaves a lane through the other half of the nave.
@@ -1317,7 +1361,7 @@ void Game::spawnFormation() {
 
     // The first patrol comes from the left. The first wave due after the
     // post-interception marker brings its counterpart from the right.
-    constexpr float secondPatrolTime = MidbossTime + 3.f;
+    const float secondPatrolTime = interceptionTime() + 3.f;
     const bool secondPatrol = scheduled >= secondPatrolTime && scheduled - interval < secondPatrolTime;
     const bool warden = difficulty == Difficulty::Ultimate && (wave == 1 || secondPatrol);
     const int leadFlank = warden ? (wave == 1 ? -1 : 1) : side;
@@ -1467,7 +1511,7 @@ void Game::moveEnemies(float dt) {
                                       .impactTarget=e.kind, .relayId=e.relayId, .bossPhase=phase});
                 else if (e.tell.pattern == AttackPattern::Signature) {
                     const auto& p=e.tell.signature;
-                    if(drillIndex<0 && phase>0) {
+                    if(drillIndex<0 && !extra && phase>0) {
                         pendingTake_=TechniqueTake{p.kind,difficulty,pilot,sector,phase,p.beats,p.side,e.volley,
                             player.power,p.focus.x/fieldWidth,p.focus.y,player.pos.x/fieldWidth,player.pos.y,
                             e.pos.y,e.kind==EnemyKind::Midboss ? e.age : bossDriftPhase_,duration};
@@ -1571,9 +1615,23 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         }
         AttackTell tell{pattern, kind, count, angle, spacing, 0.0f, 0.0f, 0.0f, duration, speed,
                         interval * tuning.volleyInterval, echo, 1, group};
-        if (e.kind==EnemyKind::Boss) { tell.mountSector=sector; tell.mountBeat=n; }
+        if (e.kind==EnemyKind::Boss || (sector==6 && e.kind==EnemyKind::Midboss)) { tell.mountSector=sector; tell.mountBeat=n; }
         return tell;
     };
+    if(sector==6 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss)) {
+        const bool astrolabe=e.kind==EnemyKind::Midboss;
+        const int spoke=astrolabe ? 18 : 24;
+        const float rotation=n*(astrolabe ? .19f : -.24f);
+        if((n+phase)%3==1) {
+            // A bright pair of sight wires measures the old position; the
+            // fainter spectrum sweeps back across the opposite shoulder.
+            const float side=n%2 ? 1.f : -1.f;
+            return radial(AttackPattern::Fan,BulletKind::Needle,astrolabe?9:13,aim+side*.25f,.115f,265.f,1.07f,
+                          {astrolabe?7:11,BulletKind::Diamond,aim-side*.40f,.125f,207.f,{2,.05f}});
+        }
+        return radial(AttackPattern::Ring,BulletKind::Orb,spoke,rotation,Tau/spoke,217.f,.92f,
+                      {spoke-4,BulletKind::Diamond,-rotation+.13f,Tau/(spoke-4),164.f});
+    }
     switch (e.kind) {
     case EnemyKind::Warden: {
         if (n % 2 == 0) {
@@ -2077,7 +2135,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         pickups.clear();
         player.resetGrazeChain();
         if (!practice)
-            awardScore(sector == FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000);
+            awardScore(sector >= FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000);
         finale = BossFinale;
         wreck = e.pos;
         player.firing = false;
