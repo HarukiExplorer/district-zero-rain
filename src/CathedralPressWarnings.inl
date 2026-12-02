@@ -3,7 +3,9 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
     const float light=live ? .94f*ease((p.sourceDuration()-age)/CathedralPress::SourceAfterglow) : .61f+.34f*ease(charge);
     // Carriages leave the hull as a compact assembly, then open at the
     // locked coordinates. Once seated, their jaws are fixed world objects.
-    const float deployed=live ? 1.f : ease(charge/.40f);
+    constexpr float penDeployment=.24f;
+    const float deployProgress=p.bar==7 ? (charge-CathedralPress::PenLock)/penDeployment : charge/.40f;
+    const float deployed=live ? 1.f : ease(std::clamp(deployProgress,0.f,1.f));
     const auto place=[&](Vec2 local) {
         const auto target=p.paper(local);
         return Vec2{std::lerp(hull.x,target.x,deployed),std::lerp(hull.y,target.y,deployed)-18.f*std::sin(Pi*deployed)};
@@ -63,77 +65,63 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
         shape(art::Rim,weight.x,weight.y,11,11,Gold,light);
         inkLine({end.x-5,end.y-2},{end.x+5,end.y+2},2.f,Paper,1.f);
     } else {
-        const bool fixed=live || charge>=CathedralPress::PenLock;
-        const float x=p.lock.x, y=p.lock.y, sign=p.hand();
-        const float quill=p.penHead(), rear=quill-sign*16.f;
-        for(float edge:{-1.f,1.f}) {
-            const auto inkY=[&](float col){return y+(col-x)*.17f*sign+8.5f*edge;};
-            rail({rear,inkY(rear)},{quill,inkY(quill)},Red,1.6f);
+        const bool locked=live || charge>=CathedralPress::PenLock;
+        const Vec2 sight=p.paper(p.lock);
+        if(!live) shape(art::Rim,sight.x,sight.y,locked ? 9.f : 17.f,locked ? 9.f : 17.f,Paper,light);
+        if(!locked) {
+            // The press stays on the hull while the reticle acquires the pilot.
+            line(hull.x-5.f,hull.y,hull.x+5.f,hull.y,2.f,Gold,light);
+            shape(art::Rim,hull.x,hull.y,11.f,11.f,Gold,light);
+            return;
         }
-        rail({quill,y+(quill-x)*.17f*sign-9.f},{quill,y+(quill-x)*.17f*sign+9.f},Gold,2.f);
-        socket({quill,y+(quill-x)*.17f*sign},Paper,charge);
-        const float rackY=y-p.vertical()*104.f, lipY=y-p.vertical()*92.f;
-        const int columns=std::min(26,p.count(true));
-        float left=x,right=x;
-        for(int i=0;i<columns;++i) {
-            const float col=p.penColumn(i);
-            left=std::min(left,col); right=std::max(right,col);
+        const int teeth=p.penTeeth();
+        int outerLow=0,outerHigh=0,innerLow=-1,innerHigh=-1;
+        const auto across=[&](Vec2 at){return p.penWall() ? at.y : at.x;};
+        const float seam=across(p.penGate(1.f));
+        for(int i=0;i<teeth;++i) {
+            const float col=across(p.penLanding(i));
+            if(col<across(p.penLanding(outerLow))) outerLow=i;
+            if(col>across(p.penLanding(outerHigh))) outerHigh=i;
+            if(col<seam && (innerLow<0 || col>across(p.penLanding(innerLow)))) innerLow=i;
+            if(col>seam && (innerHigh<0 || col<across(p.penLanding(innerHigh)))) innerHigh=i;
         }
-        rail({left,rackY},{right,rackY},0xb49577,2.f);
-        for(int i=0;i<columns;++i) {
-            const float col=p.penColumn(i);
-            rail({col,rackY},{col,lipY},Gold,1.4f);
-            socket({col,lipY},Gold,live ? ease(age/.55f) : charge*.55f);
-        }
-        // The return stroke is loaded on the back of the same comb. Short
-        // bores show every firing direction; five longer traces reveal the
-        // extent of the fan without covering the existing ammunition.
-        const int teeth=std::min(p.penReturnTeeth(),p.penReturnCount());
-        int farLeft=0,farRight=0,nearLeft=-1,nearRight=-1;
-        for(int i=1;i<teeth;++i) {
-            const float col=p.penReturnMuzzle(i).x;
-            if(col<p.penReturnMuzzle(farLeft).x) farLeft=i;
-            if(col>p.penReturnMuzzle(farRight).x) farRight=i;
-            if(col<gap.x && (nearLeft<0 || col>p.penReturnMuzzle(nearLeft).x)) nearLeft=i;
-            if(col>gap.x && (nearRight<0 || col<p.penReturnMuzzle(nearRight).x)) nearRight=i;
-        }
-        for(int tooth=0;tooth<teeth;++tooth) {
-            auto path=p.penReturnPath(tooth);
-            float lockToRelease=(1.f-CathedralPress::PenLock)*windup+path.hold;
-            if(live && age>path.hold+.065f && tooth+teeth<p.penReturnCount()) {
-                const float first=path.hold;
-                path=p.penReturnPath(tooth+teeth);
-                lockToRelease=path.hold-first;
-            }
-            const Vec2 muzzle=p.penReturnMuzzle(tooth);
-            const auto axis=droneDirection({path.velocity.x/p.aspect,path.velocity.y});
-            const Vec2 breech{muzzle.x-axis.x*7.f,muzzle.y-axis.y*7.f};
-            rail(breech,muzzle,Red,1.6f);
-            const float remaining=live ? path.hold-age : (1.f-charge)*windup+path.hold;
-            const float sweep=std::clamp(1.f-remaining/lockToRelease,0.f,1.f);
-            socket(muzzle,tooth==0 ? Paper : Red,sweep);
-            if(!fixed) continue;
+        rail(p.penMuzzle(outerLow),p.penMuzzle(outerHigh),0xaf977b,2.2f);
+        for(int i=0;i<teeth;++i) {
+            const auto first=p.path(false,i);
+            const bool late=live && age>first.hold+.10f;
+            const auto shot=late ? p.path(true,i) : first;
+            const auto port=p.penMuzzle(i);
+            const auto axis=droneDirection({shot.velocity.x/p.aspect,shot.velocity.y});
+            const Vec2 base{port.x-7.f*axis.x,port.y-7.f*axis.y};
+            rail(base,port,i==0 ? Red : Gold,1.55f);
+            const float remaining=live ? shot.hold-age : (1.f-charge)*windup+shot.hold;
+            const float sweepTime=late ? std::max(.01f,shot.hold-first.hold-.10f)
+                                       : (1.f-CathedralPress::PenLock-penDeployment)*windup+shot.hold;
+            const float progress=std::clamp(1.f-remaining/sweepTime,0.f,1.f);
+            socket(port,i==0 ? Paper : Gold,progress);
+            if(deployed<.99f) continue;
             if(remaining<0.f) {
-                const float flash=std::max(0.f,1.f+remaining/.11f);
-                if(flash>0.f) shape(art::Halo,path.origin.x,path.origin.y,14.f,14.f,Gold,flash*.82f);
+                const float flash=std::max(0.f,1.f+remaining/.10f);
+                if(flash>0.f) shape(art::Halo,shot.origin.x,shot.origin.y,13.f,13.f,Gold,flash*.8f);
                 continue;
             }
-            const bool traced=tooth==0 || tooth==farLeft || tooth==farRight || tooth==nearLeft || tooth==nearRight;
-            if(traced) {
-                const float speed=std::hypot(path.velocity.x,path.velocity.y);
-                guideSweep(path,{path.hold,path.hold+FieldHeight*1.3f/speed},12,p.plateWidth,sweep,
-                           tooth==0 ? Red : Gold,light*(tooth==0 ? .79f : .57f),Paper);
-            } else {
-                pathLine(path,path.hold,path.hold+.045f,1.2f,Gold,.64f*light);
+            if(i==0 || i==outerLow || i==outerHigh || i==innerLow || i==innerHigh) {
+                // Trace only as far as the plane that the pilot saw at lock.
+                const auto landing=p.paper(p.penLanding(i));
+                const float travel=std::hypot(landing.x-shot.origin.x,landing.y-shot.origin.y)/
+                                   std::max(1.f,std::hypot(shot.velocity.x,shot.velocity.y));
+                guideSweep(shot,{shot.hold,shot.hold+travel},9,p.plateWidth,progress,
+                           i==0 ? Red : Gold,light*(i==0 ? .86f : .59f),Paper);
             }
         }
-        inkLine({x-88.f*sign,y-15.f},{x+79.f*sign,y+13.4f},fixed ? 1.7f : 1.f,Red,.86f);
-        const auto head=p.paper(p.lock);
-        shape(art::Rim,head.x,head.y,fixed?9.f:16.f,fixed?9.f:16.f,Paper,light);
-        if(fixed) for(float side:{-1.f,1.f}) {
-            const float lip=gap.x+side*16.f;
-            inkLine({lip,gap.y-13.f},{lip,gap.y+13.f},1.4f,Teal,.88f);
-            inkLine({lip,gap.y},{lip+side*5.f,gap.y},1.4f,Paper,.94f);
+        const auto passage=p.penGate(1.f);
+        for(float side:{-1.f,1.f}) {
+            const Vec2 inner=p.penWall() ? Vec2{passage.x,passage.y+side*12.f}
+                                         : Vec2{passage.x+side*12.f,passage.y};
+            const Vec2 rim=p.penWall() ? Vec2{inner.x,inner.y+side*5.f} : Vec2{inner.x+side*5.f,inner.y};
+            const Vec2 span=p.penWall() ? Vec2{9.f,0.f} : Vec2{0.f,9.f};
+            inkLine({inner.x-span.x,inner.y-span.y},{inner.x+span.x,inner.y+span.y},1.5f,Teal,.90f);
+            inkLine(inner,rim,1.4f,Paper,.88f);
         }
     }
 }
