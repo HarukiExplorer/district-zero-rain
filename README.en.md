@@ -42,7 +42,9 @@ When the wings light up, watch the short streaks around the muzzle. Each points 
 
 Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold slow movement to collect it from farther away. Each core adds support fire until your guns reach level 4. At full power, each extra core is worth 250 points.
 
-Regular enemies drop blue diamond chips worth 200 points each. Every third Relay or Warden you take down drops a green P core and a gold B case together. Midbosses also drop the pair. A B case restores one bomb, or awards 600 points if you already have three.
+You launch with three lives and three bombs. Earn an extra life every 50,000 points, up to eight lives. A milestone passed with eight lives in stock is spent.
+
+Blue diamond chips are worth 200 points each. Relays and Wardens drop a green P core, and every eighth one also drops a gold B case. Midbosses drop one of each. A B case restores one bomb, or awards 600 points if you already have eight.
 
 On the approach, destroy another enemy with your guns within 2.25 seconds to build a **SIGNAL LINK**. If the next target is a little too far away, graze a bullet to buy another 0.8 seconds. You get one extension per kill.
 
@@ -103,7 +105,7 @@ Advance the last line and your interceptor accelerates to close the gap. The str
 
 When an arrow reaches the end of its warning line, the volley fires. In the Spire Network, detached drones can aim at you from either side. Shoot one down to silence that position until a replacement arrives.
 
-After a district boss falls, your fighter climbs out of sight and the score for that district appears. Confirm to enter the next district with the same pilot, lives and weapon power. Take control as your fighter finishes its approach from below.
+After a district boss falls, your fighter climbs out of sight and the score for that district appears. Confirm to enter the next district with your lives and weapon power intact. You receive one more bomb, up to eight. Take control as your fighter finishes its approach from below.
 
 In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the two on-screen buttons to choose your starting point before confirming a district. 「道中から」 starts on the approach. 「ボス直行」 takes you straight to the guardian’s first bar with three lives, three bombs and level-three guns. Choose a difficulty and pilot next. Retry starts at the same point. Campaign flights set a separate high score for each difficulty.
 
