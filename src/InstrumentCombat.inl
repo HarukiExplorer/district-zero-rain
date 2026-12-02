@@ -1,10 +1,39 @@
 // Simulation and presentation share the same captured socket, course and body centre.
+static void disengageInstrument(Enemy& e,InstrumentSet& set,int beat,int slot) {
+    auto& c=set.banks[beat][slot];
+    if(!c.hp || c.returning || c.launch.previous<0.f) return;
+    const Vec2 forward{-std::sin(c.pose.angle),std::cos(c.pose.angle)};
+    e.recoverDrone(c.pose.nose,forward,slot,c.launch.side,c.size,c.hp,c.maxHp,c.armoured);
+    c.returning=true; c.visible=false;
+    set.protectSurvivor(beat,slot);
+}
+
+void Game::recallInstruments(Enemy& e) {
+    for(auto* set:{&e.instruments,&e.releasedInstruments})
+        for(int beat=0;beat<int(set->banks.size());++beat) for(int slot=0;slot<3;++slot)
+            disengageInstrument(e,*set,beat,slot);
+    for(int slot=0;slot<int(e.funnels.size());++slot) {
+        const auto& f=e.funnels[slot];
+        if(f.vulnerable() && f.mode!=FunnelMode::Returning) {
+            const Vec2 aim{-std::sin(f.heading),std::cos(f.heading)};
+            e.recoverDrone(f.pos,aim,slot,f.launchSide,31.f,f.hp,f.maxHp,false);
+        } else if(f.mode==FunnelMode::Returning && f.hp) {
+            e.recoverDrone(f.returnFrom,f.returnBearing,slot,f.launchSide,31.f,f.hp,f.maxHp,false,f.duration);
+            e.returningDrones.back().age=f.duration-f.timer;
+        }
+    }
+    e.funnels.clear();
+    e.instruments={}; e.releasedInstruments={};
+}
+
 void Game::commissionInstruments(Enemy& e) {
     auto& tell=e.tell;
     if(tell.instrumentId || phaseOf(e.kind)<=0) return;
     const bool named=tell.pattern==AttackPattern::Signature;
     if(!named && !tell.optics.active()) return;
     if(named && tell.signature.trackingRailAim() && tell.progress<SignaturePlan::RailAimLock) return;
+    for(int b=0;b<int(e.releasedInstruments.banks.size());++b) for(int slot=0;slot<3;++slot)
+        disengageInstrument(e,e.releasedInstruments,b,slot);
     e.releasedInstruments=std::move(e.instruments);
     e.instruments={};
     auto& set=e.instruments;
@@ -47,10 +76,19 @@ void Game::moveInstruments(Enemy& e,float dt) {
         const bool warning=e.tell.instrumentId==set.id;
         const float age=warning ? -e.shotTimer : e.age-set.firedAt;
         set.tick(dt);
-        if(!warning && (set.firedAt<0.f || age>set.tail)) continue;
+        if(!warning && set.firedAt<0.f) continue;
+        if(!warning && age>set.tail) {
+            for(int b=0;b<int(set.banks.size());++b) for(int slot=0;slot<3;++slot)
+                disengageInstrument(e,set,b,slot);
+            continue;
+        }
         if(set.kind==InstrumentSet::Optical) {
             if(!warning) {
-                for(auto& c:set.banks.front()) c.visible=c.hp>0 && c.launch.previous>=0.f;
+                for(int slot=0;slot<3;++slot) {
+                    auto& c=set.banks.front()[slot];
+                    if(age>=c.lastStrike) disengageInstrument(e,set,0,slot);
+                    else c.visible=c.hp>0 && !c.returning && c.launch.previous>=0.f;
+                }
                 continue;
             }
             const auto& tell=e.tell;
@@ -75,6 +113,9 @@ void Game::moveInstruments(Enemy& e,float dt) {
                 if(seconds<0.f) continue;
                 const auto at=observatory::binaryPosition(plan,slot,age);
                 set.banks[0][slot].fly(e.pos,at,{plan.focus.x-at.x,plan.focus.y-at.y},mid,slot,seconds/.50f);
+                const auto& c=set.banks[0][slot];
+                if(!warning && set.lastBeat==plan.beats-1 && c.finalRelease>=0.f && e.age>=c.finalRelease)
+                    disengageInstrument(e,set,0,slot);
             }
         } else {
             const auto& layout=set.charts.front();
@@ -84,6 +125,11 @@ void Game::moveInstruments(Enemy& e,float dt) {
             const int active=warning ? 0 : std::min(plan.beats-1,set.lastBeat+1);
             const float lead=warning ? e.tell.duration*(plan.trackingRailAim()?1.f-SignaturePlan::RailAimLock:1.f) : SignatureMounts::DeployLead;
             for(int beat=0;beat<=std::max(active,revealed-1);++beat) {
+                if(!warning && beat<=set.lastBeat) for(int slot=0;slot<3;++slot) {
+                    const auto& c=set.banks[beat][slot];
+                    if(c.finalRelease>=0.f && e.age>=c.finalRelease)
+                        disengageInstrument(e,set,beat,slot);
+                }
                 if(!layout.mounted(beat,age,active,revealed)) continue;
                 const auto& bank=layout.banks[beat];
                 const float progress=layout.deployment(beat,age,revealed,warning && card.beat>=0?card.progress:1.f,lead);

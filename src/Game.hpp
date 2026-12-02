@@ -267,18 +267,24 @@ struct WreckImpact {
     TideValve valve{};
 };
 
-enum class FunnelMode { Launching, Patrolling, Charging, Rebuilding };
+enum class FunnelMode { Launching, Patrolling, Charging, Rebuilding, Returning, Docked, Destroyed };
 struct RelayFunnel {
     static constexpr float Radius = 13.f;
     Vec2 pos{}, target{}, launchHull{};
+    Vec2 returnFrom{},returnBearing{};
+    int launchSide{};
+    float dockWait{};
+    bool redeployed{}, persistent{};
     FunnelMode mode{FunnelMode::Launching};
-    int hp{}, maxHp{}, rays{};
+    int hp{}, maxHp{}, rays{},pulses{};
     float timer{}, duration{}, flash{}, heading{};
     bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
-    bool vulnerable() const { return mode!=FunnelMode::Rebuilding && hp>0; }
+    bool vulnerable() const { return mode!=FunnelMode::Docked && mode!=FunnelMode::Rebuilding && hp>0; }
     Vec2 bodyCentre() const { return DroneFlightPose{{},pos,heading}.bodyCentre(31.f); }
     float rayAngle(int ray) const {
-        return std::atan2(target.y-pos.y,target.x-pos.x)+(ray-(rays-1)*.5f)*.16f;
+        const float aim=std::atan2(target.y-pos.y,target.x-pos.x);
+        const float hand=pulses%2 ? -1.f : 1.f;
+        return aim+(persistent ? hand*.19f : 0.f)+(ray-(rays-1)*.5f)*(persistent ? .13f : .16f);
     }
 };
 
@@ -299,6 +305,10 @@ struct Enemy {
     bool techniqueActive{};   // Latched from half HP until this bar breaks.
     std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
     InstrumentSet instruments{}, releasedInstruments{};
+    std::vector<ReturningDrone> returningDrones;
+    void recoverDrone(Vec2 from,Vec2 bearing,int slot,int side,float size,int hp,int maxHp,bool armoured,float duration=.52f) {
+        if(hp>0) returningDrones.push_back({from,droneDirection(bearing),slot,side,0.f,duration,size,hp,maxHp,armoured});
+    }
     const InstrumentSet* instrumentSet(std::uint32_t id) const {
         if(!id) return nullptr;
         return instruments.id==id ? &instruments : releasedInstruments.id==id ? &releasedInstruments : nullptr;
@@ -482,6 +492,7 @@ private:
     void fireSignatureBeat(const SignaturePlan& plan,int beat,Enemy* owner=nullptr);
     void commissionInstruments(Enemy& enemy);
     void moveInstruments(Enemy& enemy,float dt);
+    void recallInstruments(Enemy& enemy);
     void damageInstrument(InstrumentSet& set,int beat,int slot,int damage);
     void damageBatteryCarrier(Enemy& enemy,int slot,int damage);
     bool interceptDrone(Enemy& enemy,Vec2 start,Vec2 end);

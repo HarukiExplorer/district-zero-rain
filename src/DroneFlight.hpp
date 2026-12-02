@@ -68,11 +68,22 @@ inline DroneCourse droneTransfer(Vec2 start,Vec2 tangent,Vec2 muzzle,Vec2 bearin
             {muzzle.x-aim.x*braking,muzzle.y-aim.y*braking},muzzle,aim};
 }
 
+inline Vec2 droneBay(Vec2 hull,bool midboss,int slot,int side) {
+    return {hull.x+side*((midboss ? 18.f : 28.f)+3.f*(slot%3)),
+            hull.y+(midboss ? 9.f : 13.f)-3.f*(slot%2)};
+}
+
 inline DroneCourse droneEjection(Vec2 hull,Vec2 muzzle,Vec2 bearing,bool midboss,int slot,int launchSide=0) {
-    const float side=launchSide ? launchSide : droneLaunchSide(hull,muzzle,slot);
-    const Vec2 socket{hull.x+side*((midboss ? 18.f : 28.f)+3.f*(slot%3)),
-                      hull.y+(midboss ? 9.f : 13.f)-3.f*(slot%2)};
-    return droneTransfer(socket,{side,.42f},muzzle,bearing,midboss ? 40.f : 54.f);
+    const int side=launchSide ? launchSide : droneLaunchSide(hull,muzzle,slot);
+    return droneTransfer(droneBay(hull,midboss,slot,side),{float(side),.42f},muzzle,bearing,midboss ? 40.f : 54.f);
+}
+
+// The nozzle leaves on its last firing bearing, banks back and enters the
+// same flank. The receiving bay follows the carrier throughout the approach.
+inline DroneCourse droneRecovery(Vec2 from,Vec2 bearing,Vec2 liveHull,bool midboss,int slot,int launchSide) {
+    const int side=launchSide ? launchSide : droneLaunchSide(liveHull,from,slot);
+    return droneTransfer(from,droneDirection(bearing),droneBay(liveHull,midboss,slot,side),
+                         {-float(side),-.42f},36.f);
 }
 
 inline DroneFlightPose droneFlightPose(Vec2 hull,Vec2 muzzle,Vec2 bearing,bool midboss,int slot,float travel,int launchSide=0) {

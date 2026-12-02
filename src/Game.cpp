@@ -496,6 +496,9 @@ void Game::setFieldWidth(float width) {
         enemy.battery.launchHull.x*=ratio;
         enemy.releasedBattery.launchHull.x*=ratio;
         enemy.instruments.refitWidth(ratio); enemy.releasedInstruments.refitWidth(ratio);
+        for(auto& returning:enemy.returningDrones) {
+            returning.from.x*=ratio; returning.bearing=droneDirection({returning.bearing.x*ratio,returning.bearing.y});
+        }
         for(auto* rack:{&enemy.battery,&enemy.releasedBattery}) {
             for(auto& port:rack->lastPorts) port.x*=ratio;
             for(auto& bearing:rack->lastBearings) bearing.x*=ratio;
@@ -505,6 +508,8 @@ void Game::setFieldWidth(float width) {
             funnel.pos.x*=ratio;
             funnel.target.x*=ratio;
             funnel.launchHull.x*=ratio;
+            funnel.returnFrom.x*=ratio;
+            funnel.returnBearing=droneDirection({funnel.returnBearing.x*ratio,funnel.returnBearing.y});
         }
         if (enemy.sequence.kind != BossSignature::None) enemy.sequence.refitWidth(ratio);
     }
@@ -1465,8 +1470,25 @@ void Game::updateTidePrimer(float previous,float dt) {
 
 #include "SignatureCounterFlight.inl"
 
+static void recallBatteryWing(Enemy& enemy) {
+    auto& rack=enemy.battery;
+    if(!rack.deployed()) return;
+    for(int slot=0;slot<rack.carriers();++slot) {
+        if(!rack.alive(slot)) continue;
+        const auto pose=rack.carrierCourse(slot).sample(rack.carrierTravel());
+        const Vec2 bearing{-std::sin(pose.angle),std::cos(pose.angle)};
+        enemy.recoverDrone(pose.nose,bearing,slot,slot ? 1 : -1,rack.carrierSize(),
+                           rack.carrierHp[slot],rack.maxCarrierHp(),rack.armoured(slot),DistrictBattery::DockTime);
+        rack.dockingLeft=DistrictBattery::DockTime;
+    }
+    rack.flightAge=-1.f;
+    rack.stationed=false;
+}
+
 void Game::moveEnemies(float dt) {
     for (Enemy& e : enemies) {
+        for(auto& returning:e.returningDrones) returning.age+=dt;
+        std::erase_if(e.returningDrones,[](const auto& flight){return flight.age>=flight.duration || !flight.hp;});
         const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
         if (!awaitingLock) e.age += dt;
         e.flash = std::max(0.0f, e.flash - dt);
@@ -1543,15 +1565,21 @@ void Game::moveEnemies(float dt) {
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
             e.sequence = {};
+            recallBatteryWing(e);
             e.battery = {};
             e.releasedBattery = {};
-            e.instruments={}; e.releasedInstruments={};
+            recallInstruments(e);
             continue;
         }
         if (e.kind==EnemyKind::Boss && sector==3 && !e.techniqueActive && e.hp>0 &&
             e.pos.y>=BossHoverY-10.f && drillIndex<0) moveFunnels(e,dt);
         e.shotTimer -= dt;
+        e.battery.dockingLeft=std::max(0.f,e.battery.dockingLeft-dt);
         if(e.battery.deployed()) e.battery.flightAge+=dt;
+        else if(e.battery.issued && e.battery.dockingLeft==0.f &&
+                (e.battery.running() || (e.tell.pattern!=AttackPattern::None &&
+                 DistrictBattery::responses(int(difficulty),e.volley)>0)))
+            e.battery.launch(e.pos);
         if(e.techniqueActive) updateCounter(e,dt);
         if(e.partingScore.kind!=BossSignature::None) continue;
         if(e.battery.running()) updateBattery(e,dt);
@@ -1614,6 +1642,7 @@ void Game::moveEnemies(float dt) {
                 // The formation leaves on the primary warning. It does not
                 // learn the player's position until each separate firing lock.
                 if(phase>0 && sector<=FinalSector && !e.techniqueActive && !e.battery.deployed() &&
+                   e.battery.dockingLeft==0.f &&
                    DistrictBattery::responses(int(difficulty),e.volley)>0) {
                     auto& rack=e.battery;
                     rack.sector=sector; rack.phase=phase; rack.rank=int(difficulty);
@@ -2094,7 +2123,11 @@ void Game::fireVolley(Enemy& e) {
             for (int i = 0; i < rays.count; ++i) {
                 const auto ray=attack.rayPath(e.pos,echoBank,i);
                 bullets.push_back(movingRound(ray,ray.kind==BulletKind::Orb ? 4.2f : 3.5f));
-                if(carrier) bullets.back().instrumentTag=e.instruments.tag(0,slot);
+                if(carrier) {
+                    bullets.back().instrumentTag=e.instruments.tag(0,slot);
+                    auto& c=e.instruments.banks[0][slot];
+                    c.lastStrike=std::max(c.lastStrike,ray.hold);
+                }
                 bullets.back().concealUntilRelease=attack.tuningTines || attack.optics.active() || attack.press.bar;
                 bullets.back().opticalEchoMuzzle=echoBank && i==0 && attack.optics.twoSources();
             }
@@ -2114,7 +2147,11 @@ void Game::fireVolley(Enemy& e) {
                     const auto* carrier=e.instruments.instrument(0,slot);
                     if(carrier && !carrier->hp) continue;
                     auto bullet=movingRound(optics.relayRay(beat,port,i,n,attack.speed),3.5f);
-                    if(carrier) bullet.instrumentTag=e.instruments.tag(0,slot);
+                    if(carrier) {
+                        bullet.instrumentTag=e.instruments.tag(0,slot);
+                        auto& c=e.instruments.banks[0][slot];
+                        c.lastStrike=std::max(c.lastStrike,bullet.holdTime);
+                    }
                     bullet.concealUntilRelease=true;
                     bullet.opticalEchoMuzzle=port==0 && i==n/2;
                     bullets.push_back(bullet);
@@ -2147,14 +2184,23 @@ void Game::fireVolley(Enemy& e) {
         rack.beat=0; rack.age=0.f; rack.sighted=false; rack.guarded=false; rack.gateUntil=0.f;
         rack.beats=DistrictBattery::responses(rack.rank,rack.volley);
         rack.period=e.shotTimer/(rack.beats+1);
+        // A subsequent primary can fire during recovery. Its remote packet
+        // still owes the surviving guns a physical re-launch and targeting
+        // interval before its first strike. Keep space for its last response.
+        if(rack.beats) {
+            const float flightLeft=std::max(0.f,DistrictBattery::MinSortieTime-std::max(0.f,rack.flightAge));
+            rack.age=std::min(0.f,rack.period-rack.dockingLeft-flightLeft);
+            e.shotTimer=std::max(e.shotTimer,rack.beats*rack.period-rack.age+1.f/30.f);
+        }
         if(attack.pattern==AttackPattern::Curtain)
-            rack.gateUntil=(player.pos.y+32.f)/(attack.speed*.84f)+.14f;
+            rack.gateUntil=rack.age+(player.pos.y+32.f)/(attack.speed*.84f)+.14f;
     }
 }
 
 void Game::updateBattery(Enemy& enemy,float dt) {
     auto& rack=enemy.battery;
     rack.age+=dt;
+    if(!rack.deployed()) return;
     if(!rack.sighted && rack.age>=rack.fireAt()-rack.lead()) {
         rack.charge(player.pos);
         const auto& previous=bossDischarge.attack;
@@ -2188,7 +2234,8 @@ void Game::updateBattery(Enemy& enemy,float dt) {
     }
     enemy.releasedBattery=rack;
     enemy.batteryFiredAt=enemy.age;
-    rack.retainPorts();
+    if(rack.beat+1==rack.beats) recallBatteryWing(enemy);
+    else rack.retainPorts();
     ++rack.beat;
     rack.sighted=false;
 }
@@ -2273,7 +2320,11 @@ void Game::fireSignatureBeat(const SignaturePlan& plan,int beat,Enemy* owner) {
         const auto path = plan.path(beat,i);
         auto bullet=movingRound(path,path.kind==BulletKind::Orb ? 4.2f : 3.5f);
         bullet.signature = plan.kind;
-        if(carrier) bullet.instrumentTag=set->tag(bank,slot);
+        if(carrier) {
+            bullet.instrumentTag=set->tag(bank,slot);
+            auto& c=set->banks[bank][slot];
+            c.finalRelease=std::max(c.finalRelease,owner->age+path.hold);
+        }
         bullet.concealUntilRelease=binary || (plan.authoredActions && (plan.kind==BossSignature::Bobline || sealWorkshop::used(plan)));
         if(binary && path.hold>0.f && i%observatory::binaryRays==0) bullet.stellarEmitter=i/observatory::binaryRays%2;
         bullet.guardianRound = inEncounter;
@@ -2329,9 +2380,10 @@ void Game::beginTechnique(Enemy& e) {
     const int phase=phaseOf(e.kind);
     e.releasedCurtain={};
     e.counter={}; e.aperture={}; e.partingScore={};
+    recallBatteryWing(e);
     e.battery={};
     e.releasedBattery={};
-    e.instruments={}; e.releasedInstruments={};
+    recallInstruments(e);
     e.techniqueActive = true;
     e.volley = 0;
     e.tell = {};
@@ -2363,7 +2415,6 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     e.flash = 0.07f;
     if (e.hp > 0) {
         if (phase>0 && !e.techniqueActive && e.hp <= e.maxHp/2) {
-            e.funnels.clear();
             beginTechnique(e);
         }
         return;
@@ -2395,8 +2446,8 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     }
     if (phase>0) {
         e.tideValve={};
-        e.instruments={}; e.releasedInstruments={};
-        e.funnels.clear();
+        recallInstruments(e);
+        if(phase<opponent.phases || interceptor) recallBatteryWing(e);
         e.battery={};
         e.releasedBattery={};
         std::erase_if(events,[&](const Event& event) {

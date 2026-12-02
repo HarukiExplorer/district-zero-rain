@@ -185,15 +185,20 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
                     slot==2 ? 162.f+14.f*std::cos(orbit) : 190.f+35.f*std::cos(orbit)};
     };
     const auto dispatch=[&](RelayFunnel& f,int i) {
+        const int retained=f.mode==FunnelMode::Docked ? f.hp : 0;
         f={};
         f.mode=FunnelMode::Launching;
-        f.duration=f.timer=.70f+i*.12f;
+        f.redeployed=retained>0;
+        f.persistent=i==0;
+        f.duration=f.timer=f.redeployed ? .58f+.04f*i : .70f+i*.12f;
         f.launchHull=guardian.pos;
         f.target=orbitStation(i,guardian.age+f.duration);
-        const auto pose=droneFlightPose(f.launchHull,f.target,{0.f,1.f},false,i,0.f);
+        f.launchSide=droneLaunchSide(f.launchHull,f.target,i);
+        const auto pose=droneFlightPose(f.launchHull,f.target,{0.f,1.f},false,i,0.f,f.launchSide);
         f.pos=pose.nose;
         f.heading=pose.angle;
-        f.maxHp=f.hp=4+rank+std::min(2,bossPhase-1);
+        f.maxHp=f.hp=4+rank+std::min(2,bossPhase-1)+(f.persistent ? 6 : 0);
+        if(retained) f.hp=retained;
     };
     if (wing.empty()) {
         wing.resize(count);
@@ -206,14 +211,23 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
         f.flash=std::max(0.f,f.flash-dt);
         f.timer=std::max(0.f,f.timer-dt);
         switch(f.mode) {
+        case FunnelMode::Destroyed:
+            break;
+        case FunnelMode::Returning: {
+            const auto pose=droneRecovery(f.returnFrom,f.returnBearing,guardian.pos,false,i,f.launchSide).sample(1.f-f.timer/f.duration);
+            f.pos=pose.nose; f.heading=pose.angle;
+            if(f.timer==0.f) { f.mode=FunnelMode::Docked; f.timer=f.dockWait; }
+            break;
+        }
+        case FunnelMode::Docked:
         case FunnelMode::Rebuilding:
             if (f.timer==0.f) dispatch(f,i);
             break;
         case FunnelMode::Launching: {
-            const auto pose=droneFlightPose(f.launchHull,f.target,{0.f,1.f},false,i,1.f-f.timer/f.duration);
+            const auto pose=droneFlightPose(f.launchHull,f.target,{0.f,1.f},false,i,1.f-f.timer/f.duration,f.launchSide);
             f.pos=pose.nose;
             f.heading=pose.angle;
-            if (f.timer==0.f) { f.pos=station; f.mode=FunnelMode::Patrolling; f.timer=.76f+i*.54f; }
+            if (f.timer==0.f) { f.pos=station; f.mode=FunnelMode::Patrolling; f.timer=f.redeployed ? 0.f : .76f+i*.54f; }
             break;
         }
         case FunnelMode::Patrolling: {
@@ -224,6 +238,7 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
             if (f.timer==0.f && !overlaps(player.pos,f.pos,82.f)) {
                 f.target=player.pos;
                 f.rays=difficulty==Difficulty::Easy ? 1 : (difficulty>=Difficulty::Savage && bossPhase>=2 ? 5 : 3);
+                if(f.persistent) f.rays+=2;
                 f.duration=f.timer=.88f-.065f*rank;
                 f.mode=FunnelMode::Charging;
             }
@@ -244,8 +259,15 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
                 events.push_back({.kind=EventKind::EnemyShot,.pos=f.pos,.enemyAttack=EnemyAttack::Fan,
                                   .impactTarget=EnemyKind::Relay});
                 f.flash=.13f;
-                f.mode=FunnelMode::Patrolling;
-                f.timer=2.08f-.16f*rank+.13f*i;
+                ++f.pulses;
+                if(f.persistent) {
+                    f.mode=FunnelMode::Patrolling;
+                    f.timer=1.36f-.12f*rank;
+                    break;
+                }
+                f.mode=FunnelMode::Returning; f.returnFrom=f.pos; f.returnBearing={-std::sin(aim),std::cos(aim)};
+                f.duration=f.timer=.43f+.03f*i;
+                f.dockWait=std::max(0.f,2.08f-.16f*rank+.13f*i-f.duration-(.58f+.04f*i));
             }
             break;
         }
@@ -257,8 +279,8 @@ void Game::damageFunnel(RelayFunnel& f,int damage) {
     if (!f.vulnerable()) return;
     f.hp=std::max(0,f.hp-damage);
     if (f.hp==0) {
-        f.mode=FunnelMode::Rebuilding;
-        f.duration=f.timer=6.1f-.32f*static_cast<int>(difficulty);
+        f.mode=f.persistent ? FunnelMode::Destroyed : FunnelMode::Rebuilding;
+        f.duration=f.timer=f.persistent ? 0.f : 6.1f-.32f*static_cast<int>(difficulty);
         events.push_back({.kind=EventKind::Destroy,.pos=f.pos,.impactTarget=EnemyKind::Relay});
     } else if (f.flash<=0.f) {
         f.flash=.075f;

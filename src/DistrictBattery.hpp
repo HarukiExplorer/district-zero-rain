@@ -17,8 +17,9 @@ struct DistrictBattery {
     Vec2 target{}; // Captured on the 480 x 640 flight plate.
     Vec2 launchHull{}; // Boss position when its observable wing first leaves the bay.
     float flightAge{-1.f};
+    float dockingLeft{};
     float stagingAtLock{};
-    bool stationed{};
+    bool stationed{}, issued{};
     std::array<Vec2,2> lastPorts{}, lastBearings{};
     std::array<int,2> carrierHp{};
 
@@ -39,8 +40,14 @@ struct DistrictBattery {
     void launch(Vec2 hull) {
         launchHull=hull;
         flightAge=0.f;
-        carrierHp.fill(maxCarrierHp());
+        stationed=false;
+        if(!issued) {
+            carrierHp.fill(maxCarrierHp());
+            issued=true;
+        }
     }
+    static constexpr float DockTime=.48f;
+    static constexpr float MinSortieTime=.64f;
     // Ultimate wings survive several aimed volleys even after they dock.
     int maxCarrierHp() const { return 5+2*rank+std::min(3,phase/2); }
     float fireAt() const { return (beat+1)*period; }

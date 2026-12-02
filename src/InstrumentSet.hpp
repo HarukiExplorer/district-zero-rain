@@ -5,20 +5,29 @@
 
 namespace neon {
 
+struct ReturningDrone {
+    Vec2 from{},bearing{};
+    int slot{},launchSide{};
+    float age{},duration{},size{};
+    int hp{},maxHp{};
+    bool armoured{};
+};
+
 struct InstrumentCarrier {
     DroneLaunch launch{};
     DroneCourse course{};
     DroneFlightPose pose{};
     Vec2 centre{};
     float travel{}, radius{}, size{}, flash{}, lastStrike{};
+    float finalRelease{-1.f}; // Boss age at the last live round scheduled on this gun.
     int hp{}, maxHp{};
-    bool visible{}, armoured{};
+    bool visible{}, armoured{}, returning{};
     void install(int strength,float span) {
         hp=maxHp=strength; size=span;
         radius=droneSpan(size)*.29f;
     }
     void fly(Vec2 hull,Vec2 muzzle,Vec2 bearing,bool mid,int slot,float progress,int wing=0) {
-        if(!maxHp || !hp) return;
+        if(!maxHp || !hp || returning) return;
         if(launch.previous<0.f) {
             launch.observe(hull,muzzle,slot,progress);
             if(wing) launch.side=wing;
@@ -56,11 +65,12 @@ struct InstrumentSet {
     void protectSurvivor(int beat,int slot) {
         const bool trio=kind==Named && !charts.empty() && charts.front().score.relayTrio() && slot==0;
         InstrumentCarrier* survivor=nullptr;
-        int installed=0,living=0;
+        int installed=0,living=0; bool casualty=false;
         const auto count=[&](InstrumentCarrier& c) {
             if(!c.maxHp) return;
             ++installed;
-            if(c.hp>0) { ++living; survivor=&c; }
+            casualty|=!c.hp;
+            if(c.hp>0 && !c.returning) { ++living; survivor=&c; }
         };
         if(trio) {
             for(auto& bank:banks) count(bank[0]);
@@ -70,7 +80,7 @@ struct InstrumentSet {
                 count(banks[beat][i]);
             }
         }
-        if(installed>=2 && living==1) survivor->armoured=true;
+        if(casualty && installed>=2 && living==1) survivor->armoured=true;
     }
     void tick(float dt) {
         for(auto& row:banks) for(auto& c:row) {
