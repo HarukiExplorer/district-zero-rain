@@ -779,6 +779,52 @@ void checkItemDrops() {
             "A separate drill inherited campaign power or score");
 }
 
+void checkScoreExtends() {
+    Game game = collisionFixture();
+    const auto collectChip = [&] {
+        game.pickups.push_back({.pos=game.player.pos, .kind=PickupKind::Score});
+        game.update(Tick, {});
+    };
+    require(game.player.lives == 3 && game.player.bombs == 3 &&
+            game.scoreToNextExtend() == ExtendScoreInterval, "A new flight has the wrong reserves or extend target");
+    game.player.score = ExtendScoreInterval - ScorePickupValue - 50;
+    collectChip();
+    require(game.player.lives == 3 && game.scoreToNextExtend() == 50 &&
+            countEvent(game, EventKind::LifeExtended) == 0, "A score chip granted an early extend");
+    placeNearMiss(game);
+    game.update(Tick, {});
+    require(game.player.lives == 4 && game.scoreToNextExtend() == ExtendScoreInterval &&
+            countEvent(game, EventKind::LifeExtended) == 1, "An exact graze milestone missed its extend");
+    game.update(Tick, {});
+    require(countEvent(game, EventKind::LifeExtended) == 0, "A stationary score repeated its extend");
+
+    game.player.lives = MaxLives - 1;
+    game.player.score = 2 * ExtendScoreInterval - 1;
+    collectChip();
+    require(game.player.lives == MaxLives && countEvent(game, EventKind::LifeExtended) == 1,
+            "Crossing a milestone failed to bank the eighth ship");
+    game.player.score = 3 * ExtendScoreInterval - 1;
+    collectChip();
+    require(game.player.lives == MaxLives && countEvent(game, EventKind::LifeExtended) == 0,
+            "A full hangar accepted another ship");
+    --game.player.lives;
+    collectChip();
+    require(game.player.lives == MaxLives - 1 && countEvent(game, EventKind::LifeExtended) == 0,
+            "A milestone passed at full stock was banked after a loss");
+    game.player.score = 4 * ExtendScoreInterval - 1;
+    collectChip();
+    require(game.player.lives == MaxLives, "A later milestone failed to replace a lost ship");
+
+    game.player.score = 5 * ExtendScoreInterval - ScorePickupValue;
+    game.screen = Screen::SectorClear;
+    game.update(Tick, {.start=true});
+    require(game.sector == 2 && game.sectorScore() == 0 && game.scoreToNextExtend() == ScorePickupValue,
+            "Entering a district reset progress toward the next extend");
+    game.startPractice(2);
+    require(game.player.lives == 3 && game.player.score == 0 && game.scoreToNextExtend() == ExtendScoreInterval,
+            "A fresh practice run inherited score or ships");
+}
+
 void checkPowerWeapons() {
     for (int level = 1; level <= MaxPower; ++level) for (const bool focused : {false, true}) {
         Game game = collisionFixture();
@@ -2101,6 +2147,7 @@ int main() {
         checkMenuFeedback();
         checkControlsAndDamage();
         checkItemDrops();
+        checkScoreExtends();
         checkPowerWeapons();
         checkPilotWeapons();
         checkPilotPreview();

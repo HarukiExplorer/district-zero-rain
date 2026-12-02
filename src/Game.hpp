@@ -34,6 +34,8 @@ inline constexpr int MaxPower = 4;
 inline constexpr int MaxPowerBonus = 250;
 inline constexpr int StartingBombs = 3;
 inline constexpr int MaxBombs = 8;
+inline constexpr int MaxLives = 8;
+inline constexpr int ExtendScoreInterval = 50'000;
 inline constexpr int ScorePickupValue = 200;
 inline constexpr int FullBombBonus = 600;
 inline constexpr float BossFinale = 3.0f;      // Duration of the stage boss's wreck sequence.
@@ -161,7 +163,8 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
-                       TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored };
+                       TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
+                       LifeExtended };
 
 struct MenuInput {
     bool openPractice{}, back{};
@@ -319,6 +322,7 @@ public:
     void startPractice(int number);
     int recordScore() const { return practice ? 0 : player.score; }
     int sectorScore() const { return player.score - sectorStartScore_; }
+    int scoreToNextExtend() const { return ExtendScoreInterval - player.score % ExtendScoreInterval; }
     float transitThrust() const;
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
@@ -417,6 +421,7 @@ private:
     void updateThreats(float dt, Vec2 playerStart);
     void updateSignal(float dt);
     void hurtPlayer();
+    void awardScore(int points);
     void useBomb();
     void advanceBomb(BombAttack& bomb, float dt);
     enum class DamageSource { Shot, Bomb };
