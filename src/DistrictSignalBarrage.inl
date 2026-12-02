@@ -24,8 +24,35 @@ inline Vec2 refuge(const SignaturePlan& p,int beat) {
     float x=0.f,y=0.f;
     switch(p.kind) {
     case GateLatch: y=56.f; break;
-    case RouteSwitch: x=54.f+3.f*beat; break;
-    case RavenSlip: x=63.f; break;
+    case RouteSwitch:
+        if(p.revisedSteps && p.focus.y<148.f) {
+            // The top track runs over the roof of the signal box. Alternate
+            // between its two clearances instead of stepping into the hull at y=98.
+            float firstY=149.f, secondY=197.f;
+            if(p.focus.y<=98.f) {
+                firstY=p.focus.y<31.f ? 14.f : 48.f;
+                secondY=p.focus.y<31.f ? 48.f : 14.f;
+            }
+            const float outward=p.focus.x<p.width*.5f ? -1.f : 1.f;
+            const bool room=outward<0 ? p.focus.x>=65.f : p.focus.x<=p.width-65.f;
+            const float switchSide=p.focus.y>48.f && room ? outward : readingSide(p);
+            return {inset(p.focus.x+(beat<2 ? 54.f*switchSide : 0.f),p.width,11.f),beat==0 ? firstY : secondY};
+        }
+        x=p.revisedSteps ? (beat<2 ? 54.f : 0.f) : 54.f+3.f*beat;
+        y=p.revisedSteps && beat>0 ? 48.f : 0.f;
+        break;
+    case RavenSlip:
+        if(p.revisedSteps && p.focus.y>48.f && p.focus.y<148.f) {
+            // At cockpit level peel above or below the hull before following
+            // its wake. Use the outer shoulder when it has room for the wing.
+            const float outward=p.focus.x<p.width*.5f ? -1.f : 1.f;
+            const float shoulder=outward<0.f ? p.focus.x-11.f : p.width-11.f-p.focus.x;
+            const float drift=shoulder>=26.f ? outward*std::min(63.f,shoulder)
+                                             : -outward*std::min(63.f,.16f*p.width);
+            return {inset(p.focus.x+(beat==2 ? 0.f : drift),p.width,11.f),p.focus.y<=98.f ? 14.f : 185.f};
+        }
+        x=p.revisedSteps && beat==2 ? 0.f : 63.f;
+        break;
     case TicketPunch: x=38.f; y=24.f; break;
     case Perforation: x=42.f+5.f*beat; break;
     case FareFold: x=49.f; break;
@@ -55,6 +82,8 @@ inline Vec2 source(const SignaturePlan& p,int beat) {
     const float floor=forward(p)>0.f ? p.height-5.f : 5.f;
     const float roof=p.height-floor;
     const float edge=(beat ? -p.side : p.side)>0 ? 5.f : p.width-5.f;
+    if(p.revisedSteps && (p.kind==RouteSwitch || p.kind==RavenSlip))
+        return p.path(beat,p.count(beat)/2).origin;
     switch(p.kind) {
     case GateLatch: case BeatNote: return {edge,gap.y};
     case Slackline: {
@@ -121,6 +150,21 @@ inline BarragePath latch(const SignaturePlan& p,int beat,int ray) {
 inline BarragePath switching(const SignaturePlan& p,int beat,int ray) {
     const int bank=ray%2 ? 1 : -1, rails=p.count(beat)/2;
     const float t=2.f*(ray/2)/(rails-1)-1.f;
+    if(p.revisedSteps) {
+        // The signalman locks the pilot's last track, then its crossing, then
+        // both points of the turnout. Each throws only after the previous train passes.
+        Vec2 axis{0.f,forward(p)};
+        Vec2 aim=beat==0 ? p.focus : refuge(p,beat-1);
+        if(beat==1) axis={aim.x>=p.width*.5f ? 1.f : -1.f,0.f};
+        if(beat==2) axis=radial(forward(p)*pi*.5f+bank*.53f);
+        aim.x=inset(aim.x-axis.y*t*15.f,p.width,4.f);
+        aim.y=inset(aim.y+axis.x*t*15.f,p.height,4.f);
+        const float back=std::max(0.f,distanceToEdge(p,aim,{-axis.x,-axis.y})-4.f);
+        const float travel=(.45f+(bank>0 ? .08f : 0.f)+.025f*std::abs(t))/speedScale(p);
+        const float speed=std::max(240.f,back/travel);
+        return {{aim.x-axis.x*back,aim.y-axis.y*back},{axis.x*speed,axis.y*speed},{},0.f,
+                bank<0 ? BulletKind::Needle : BulletKind::Diamond};
+    }
     const auto dir=radial(forward(p)*pi*.5f+bank*(.29f+.13f*beat+.075f*t));
     return stroke(p,dir,t*12.f,(243.f+65.f*beat+46.f*(1.f-std::abs(t)))*speedScale(p),
                   bank<0 ? BulletKind::Needle : BulletKind::Diamond);
@@ -129,6 +173,28 @@ inline BarragePath switching(const SignaturePlan& p,int beat,int ray) {
 inline BarragePath raven(const SignaturePlan& p,int beat,int ray) {
     const float side=ray%2 ? 1.f : -1.f;
     const float t=float(ray/2)/(p.count(beat)/2-1);
+    if(p.revisedSteps) {
+        // The leader opens a wake, the wingman rakes the pilot's old lane,
+        // then both wings close on the wake. The leading edge of the second
+        // pass arrives locally so the pilot can turn back as the feathers clear.
+        const auto wake=refuge(p,0);
+        const float direction=forward(p);
+        float offset=26.f+65.f*t;
+        if(beat==1) offset=50.f+36.f*t;
+        if(beat==2) offset=14.f*t;
+        float lane=inset(wake.x+side*offset,p.width,4.f);
+        if(beat<2 && ray==0) lane=p.focus.x;
+        const float bankSpan=beat==1 ? 21.f+16.f*t : 61.f+46.f*t;
+        const float launch=inset(lane+side*(beat==2 ? bankSpan : -bankSpan),p.width,4.f);
+        const float contactY=beat==0 ? p.focus.y : wake.y;
+        const float y=beat==1 ? contactY-direction*(75.f+18.f*t) :
+                                (direction>0.f ? 8.f+19.f*t : p.height-8.f-19.f*t);
+        const float travel=(beat==1 ? .13f+.024f*t : .49f+.07f*t)/speedScale(p);
+        const float bend=travel*.52f;
+        const float vx=2.f*(lane-launch)/bend;
+        return {{launch,y},{vx,(contactY-y)/travel},{-vx/bend,0.f},bend,
+                (side>0.f)!=(beat==1) ? BulletKind::Needle : BulletKind::Diamond};
+    }
     const auto mark=refuge(p,beat);
     const float wing=std::min(side>0.f ? p.width-mark.x : mark.x,18.f+59.f*t);
     const float y=source(p,beat).y+forward(p)*34.f*t;

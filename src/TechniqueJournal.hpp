@@ -23,6 +23,13 @@ struct TechniqueTake {
     bool legacy{}; // A v1 take preserves its original single-pattern title and replay.
     bool fullField{true};
     bool crossfireEnabled{true};
+    bool revisedSteps{true};
+
+    bool hasStepVariants() const {
+        using enum BossSignature;
+        return kind==RouteSwitch || kind==RavenSlip || kind==Doppler || kind==PhaseKey ||
+               kind==Breakwater || kind==Palimpsest || kind==Coda;
+    }
 
     bool operator==(const TechniqueTake&) const = default;
     bool midboss() const { return kind>=BossSignature::TicketPunch && kind<=BossSignature::WickFlame; }
@@ -30,12 +37,13 @@ struct TechniqueTake {
         const auto aPlan=score(), bPlan=b.score();
         return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
                legacy==b.legacy && aPlan.fullField==bPlan.fullField && aPlan.reprise==bPlan.reprise &&
-               aPlan.crossfireEnabled==bPlan.crossfireEnabled;
+               aPlan.crossfireEnabled==bPlan.crossfireEnabled && (!hasStepVariants() || revisedSteps==b.revisedSteps);
     }
     SignaturePlan score() const {
         SignaturePlan p{};
         p.kind=kind; p.difficulty=difficulty; p.phase=phase; p.beats=beats; p.side=side;
         p.legacyRecording=legacy;
+        p.revisedSteps=revisedSteps && !legacy;
         p.fullField=fullField && !legacy;
         p.crossfireEnabled=crossfireEnabled && p.fullField && difficulty==Difficulty::Ultimate;
         if(!legacy) p.setReprise(volley);
@@ -50,6 +58,7 @@ struct TechniqueTake {
         return legacy ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
     }
     std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
+    bool archivedSteps() const { return hasStepVariants() && !revisedSteps; }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
         return id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&

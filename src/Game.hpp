@@ -143,6 +143,7 @@ struct AttackTell {
     UltimateCrossfire crossfire{};
     VolleyRays primary() const { return {count, kind, angle, spacing, speed, group}; }
     int mountSector{}, mountBeat{};
+    std::optional<Vec2> releaseHull; // Firing position locked when a guardian's normal volley is announced.
     BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }

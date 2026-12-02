@@ -132,6 +132,7 @@ struct SignaturePlan {
     bool legacyRecording{}; // Recorded trajectories predate the inner vortex's faster release.
     bool fullField{true};   // Kept with the recording so older drills retain their original sky.
     bool crossfireEnabled{true};
+    bool revisedSteps{true}; // New flights use the revised sequence of openings.
 
     void setReprise(int volley) {
         reprise = phase==1 && volley>0 && (kind==BossSignature::RelayEcho ||
@@ -143,9 +144,25 @@ struct SignaturePlan {
     // a later bar must preserve its timing and its physical openings.
     int scoreLevel() const { return std::clamp(phase,1,3); }
     int authoredBeats() const;
+    bool overheadChannel() const {
+        // Above the nose, a broadside opening could lead through the hull.
+        return revisedSteps && (kind==BossSignature::PhaseKey || kind==BossSignature::Breakwater) &&
+               focus.y < 98.f && std::abs(focus.x-width*.5f) < width*.36f;
+    }
     float recoveryAfterLastBeat() const;
     Vec2 readPoint(int beat) const;
     Vec2 refugePoint(int beat) const;
+    // A wing, a local echo or a breaking wave still crosses the last opening just after
+    // release. Preview the next gap immediately, but keep the active mark on
+    // the previous gap until the tail clears the ship, even on Easy.
+    static constexpr float OpeningReleaseHold = .20f;
+    int markedOpeningBeat(int beat,float progress) const {
+        if(revisedSteps && (((kind==BossSignature::Doppler || kind==BossSignature::RavenSlip) && beat==2) ||
+                            (kind==BossSignature::Breakwater && beat>0)) &&
+           progress*(delay(beat)-delay(beat-1))<OpeningReleaseHold)
+            return beat-1;
+        return beat;
+    }
     EncounterCurtain fieldCurtain(int sector,int beat) const;
     float scoreDelay(int beat) const;
     Vec2 scoreAnchor(int beat) const;

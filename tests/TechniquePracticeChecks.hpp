@@ -128,6 +128,17 @@ inline void check() {
             "A live Ultimate drill with crossing banks overwrote the archived version");
     std::stringstream upgraded; previousRelease.write(upgraded);
     require(FlightRecord::read(upgraded)==previousRelease,"Archived and current Ultimate patterns no longer replay independently");
+    std::istringstream oldMargin("0 0 8 9 0\ndifficulties-v1 1 0 0 0 0 0\n"
+                                 "techniques-v4 1\n11 1 0 5 3 3 1 0 3 0.45 520 0.45 520 98 0 1.28 0 1 0\n");
+    auto margins=FlightRecord::read(oldMargin);
+    require(margins.journal.size()==1 && !margins.journal[0].plan(480,640).revisedSteps,
+            "A saved margin drill acquired the new sequence on loading");
+    auto revised=margins.journal.front();
+    revised.revisedSteps=true;
+    require(recordTechnique(margins.journal,revised)==1 && margins.journal[0].archivedSteps() && !revised.archivedSteps(),
+            "The new margin drill replaced or resembled its archived entry in the journal");
+    std::stringstream savedMargins; margins.write(savedMargins);
+    require(FlightRecord::read(savedMargins)==margins,"The original and revised sequences did not survive saving together");
     for(bool bossStart:{false,true}) {
         Game restored; loaded.restoreSelections(restored);
         restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
@@ -172,9 +183,9 @@ inline void check() {
     }
     std::ostringstream encoded; collection.write(encoded);
     std::string damaged=encoded.str();
-    const auto heading=damaged.find("techniques-v4 9");
+    const auto heading=damaged.find("techniques-v5 9");
     require(heading!=std::string::npos,"Technique journal contains duplicate keys");
-    damaged.replace(heading,15,"techniques-v4 12");
+    damaged.replace(heading,15,"techniques-v5 12");
     const auto insertion=damaged.find('\n',damaged.find('\n',heading)+1)+1;
     damaged.insert(insertion,"bad row\n11 1\n11 4 0 5 3 97 1 1 4 0.5 550 0.5 550 98 0 1.2\n");
     std::istringstream broken(damaged);

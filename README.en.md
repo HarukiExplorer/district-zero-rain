@@ -62,11 +62,13 @@ Watch the centre mark on each midboss and guardian HP bar. At half health, ordin
 
 | Pilot | What to watch for |
 | --- | --- |
-| Hasegawa · Hound | Step sideways off the lit track at the first bell. On the second bar, move vertically between the arms closing from both sides. On the third, read the diagonal lines as the points switch tracks. |
-| Tsubame · Raven | The first bar sends feathers down a curve from one wing. On the second, the wings cross overhead and straighten into two diving banks. On the last bar, feathers peel outward from root to tip. Watch the turn and take the notch between the wings. |
-| Saku · Reverb | Three relay stations answer in turn. Each ring has a break you can fly through. When the first bar's signal repeats, it steps across the field. Move with it. |
-| Tomoe · Undertow | Watermarks light up on the bank. Move up or down between the marks as shots sweep across the screen, then read the height of the returning surge on the opposite bank. |
-| Haruna · Sentinel | Two pen strokes cross near your previous position. Leave the intersection. When the first bar's call repeats, watch for the seal that blooms in their wake. |
+| Hasegawa · Hound | Step sideways off the track lit by the bell. In the last switchback, slip vertically past the closing barrier, then cut back to your original track as the two diagonal lines converge. |
+| Tsubame · Raven | Slip inside the first wing. Hold that opening while the opposite wing passes. On the third beat both wings fold in on you, leaving your original lane open again. |
+| Saku · Reverb | Listen for the reply. Late in the fight, two pulses share the same receiver. Let the close echo pass before you move sideways into the next frequency. |
+| Tomoe · Undertow | Remember the first watermark, change level for the wave from the opposite bank, then return to the first mark. If you fly behind the hull, the sluice turns and opens a sideways passage out along the wing. |
+| Haruna · Sentinel | Enter the blank row in her printing attack and slide along it to the next empty column. Her final signature develops that turn over four strokes. Follow the nibs through the closing flourish. |
+
+During a sequence, the lights under the enemy hull advance with each volley. When a move marks an opening, teal brackets show the current gap. A hollow diamond shows the next one. A second pair of ticks beside the brackets means you can hold that gap for another beat.
 
 Hasegawa and Tsubame have three bars each. Saku has four at Spire Network, Tomoe has five at Tideworks, and Haruna has eight at Central Core.
 

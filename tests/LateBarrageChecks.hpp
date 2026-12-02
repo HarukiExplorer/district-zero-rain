@@ -29,6 +29,65 @@ inline void require(bool ok,const char* why) {
 
 inline float distance(Vec2 a,Vec2 b) { return std::hypot(a.x-b.x,a.y-b.y); }
 
+inline void checkReceiverAndWaterLevels() {
+    for (float width : {240.f,480.f,1680.f}) for (auto difficulty : allDifficulties) {
+        SignaturePlan plan{};
+        plan.width=width; plan.height=FieldHeight; plan.difficulty=difficulty;
+        plan.focus={width-18.f,FieldHeight-19.f}; plan.side=1;
+        for (auto kind : {BossSignature::Doppler,BossSignature::Breakwater}) {
+            plan.kind=kind; plan.phase=kind==BossSignature::Doppler ? 4 : 5;
+            plan.beats=plan.authoredBeats();
+            const bool columns=kind==BossSignature::Doppler;
+            const Vec2 first=plan.refugePoint(0), second=plan.refugePoint(1), third=plan.refugePoint(2);
+            require(columns ? distance(first,second)<.01f && distance(second,third)>50.f :
+                              distance(first,third)<.01f && distance(first,second)>50.f,
+                    "Receiver and tidal refuge did not require their distinct three-step readings");
+            for (int beat=0;beat<plan.beats;++beat) {
+                const Vec2 refuge=plan.refugePoint(beat);
+                const Vec2 wrong=beat==0 ? plan.focus : columns && beat==1 ? third : plan.refugePoint(beat-1);
+                bool blocksWrong=false;
+                for (int ray=0;ray<plan.count(beat);++ray) {
+                    const auto path=plan.path(beat,ray);
+                    const float crossing=columns ? (plan.focus.y-path.origin.y)/path.velocity.y :
+                                                   (plan.focus.x-path.origin.x)/path.velocity.x;
+                    require(crossing>=0.f,"A wave was born behind its receiver");
+                    const Vec2 contact=path.pointAt(crossing);
+                    require(distance(contact,refuge)>25.f,"Live wave spilled into its marked opening");
+                    if (distance(contact,wrong)<1.f) blocksWrong=true;
+                }
+                require(blocksWrong,"Wrong order or waiting in the previous opening should meet a live tooth");
+            }
+            auto archive=plan; archive.revisedSteps=false;
+            require(distance(archive.refugePoint(0),archive.refugePoint(2))<16.f &&
+                    distance(plan.refugePoint(1),archive.refugePoint(1))>1.f,
+                    "An older practice entry inherited the new sequence of marks");
+        }
+        // A player who has already flown over the boss needs a route along
+        // the outer wing. Asking for an up/down crossing would run into it.
+        plan.focus={width*.5f,22.f};
+        for (auto kind : {BossSignature::PhaseKey,BossSignature::Breakwater}) {
+            plan.kind=kind;
+            require(plan.overheadChannel() && plan.refugePoint(0).y==plan.focus.y,
+                    "An upper-deck route crossed the guardian's patrol height");
+            const auto first=plan.path(0,0);
+            require(std::abs(first.velocity.y)>std::abs(first.velocity.x),
+                    "The upper-deck warning changed axes without rotating its shots");
+            auto archive=plan; archive.revisedSteps=false;
+            require(!archive.overheadChannel(),"A recorded broadside turned into an overhead attack");
+            auto resized=plan;
+            resized.focus.x=width*.17f;
+            resized.refitWidth(2.6f);
+            require(resized.overheadChannel(),"Changing window width rotated the locked wave midway through its warning");
+        }
+        plan.kind=BossSignature::Doppler;
+        for (float altitude : {79.f,128.f}) {
+            plan.focus.y=altitude;
+            require(std::abs(plan.refugePoint(0).y-98.f)>=52.f,
+                    "The tower's listening line crossed the guardian's flight deck");
+        }
+    }
+}
+
 inline void checkCrossfireRoutes() {
     for(float width:{240.f,480.f,1680.f}) for(int side:{-1,1}) {
         SignaturePlan s;
@@ -216,22 +275,65 @@ inline bool threatensLock(const SignaturePlan& plan) {
     return false;
 }
 
+inline void checkCathedralStrokes() {
+    const auto hitsMark=[](const SignaturePlan& plan,int beat,Vec2 mark) {
+        for(int ray=0;ray<plan.count(beat);++ray) {
+            const auto shot=plan.path(beat,ray);
+            for(int tick=0;tick<=120;++tick)
+                if(distance(shot.pointAt(shot.hold+tick/90.f),mark)<6.5f) return true;
+        }
+        return false;
+    };
+    for(auto rank:allDifficulties) for(float width:{320.f,795.f,1680.f}) for(int side:{-1,1}) {
+        SignaturePlan p;
+        p.phase=3; p.kind=BossSignature::Palimpsest; p.width=width; p.height=640.f; p.difficulty=rank;
+        p.focus={side>0 ? width-13.f : 13.f,side>0 ? 602.f : 31.f}; p.side=side; p.beats=p.authoredBeats();
+        const auto first=p.refugePoint(0), slide=p.refugePoint(1);
+        require(first.y==slide.y && distance(first,slide)>=42.f && distance(slide,p.refugePoint(2))<.01f,
+                "The printing press failed to teach a turn along its open margin");
+        require(hitsMark(p,0,p.focus) && hitsMark(p,2,first),"A pilot could ignore the locking type");
+        auto archive=p;
+        archive.revisedSteps=false;
+        require(distance(archive.refugePoint(0),archive.refugePoint(1))<.01f &&
+                distance(archive.refugePoint(1),archive.refugePoint(2))>40.f,
+                "An archived press acquired the advance instruction");
+        p.phase=8; p.kind=BossSignature::Coda; p.beats=p.authoredBeats();
+        Vec2 previous=p.focus;
+        for(int beat=0;beat<p.beats;++beat) {
+            const auto gap=p.refugePoint(beat);
+            const float minimumStep=p.focus.y<98.f ? 15.f : 32.f;
+            require(distance(previous,gap)>minimumStep && (gap.x==previous.x || gap.y==previous.y),
+                    "The cathedral finale no longer turns a corner between strokes");
+            require(hitsMark(p,beat,previous),"A final stroke left the previous mark open");
+            previous=gap;
+        }
+    }
+}
+
 // Follow the marks actually visible in a live encounter. A new warning can
 // turn the pilot back towards the last volley even if both scores pass in
 // isolation. Use real focus input, collision, boss timing and projectile culling.
 inline void checkRepeatedWarnings() {
-    constexpr std::array encounters{std::pair{1,2},std::pair{1,3},std::pair{2,2},std::pair{2,3},
-        std::pair{3,2},std::pair{3,3},std::pair{3,4},
-        std::pair{4,2},std::pair{4,3},std::pair{4,4},std::pair{4,5},std::pair{5,2},std::pair{5,3},
-        std::pair{5,4},std::pair{5,5},std::pair{5,6},std::pair{5,7},std::pair{5,8}};
+    enum class Start { Lower, Above, Beside };
+    struct Encounter { int sector, phase; Start start{Start::Lower}; };
+    constexpr Encounter encounters[]{
+        {1,2},{1,3},{2,2},{2,3},{3,2},{3,3},{3,4},{4,2},{4,3},{4,4},{4,5},
+        {5,2},{5,3},{5,4},{5,5},{5,6},{5,7},{5,8},
+        {1,3,Start::Above},{2,3,Start::Beside},{3,4,Start::Above},{4,5,Start::Above},
+        {5,3,Start::Above},{5,8,Start::Above}
+    };
     constexpr float dt=1.f/60.f;
-    for(auto [sector,phase]:encounters) for(float width:{320.f,795.f}) for(auto rank:{Difficulty::Easy,Difficulty::Ultimate}) {
+    for(auto [sector,phase,start]:encounters) for(float width:{320.f,795.f}) for(auto rank:{Difficulty::Easy,Difficulty::Ultimate}) {
         Game game;
         game.difficulty=rank;
         game.startPractice(sector);
         game.setFieldWidth(width);
         game.bossPhase=phase;
-        game.player.pos={width*.32f,540.f};
+        switch(start) {
+        case Start::Lower: game.player.pos={width*.32f,540.f}; break;
+        case Start::Above: game.player.pos={width*.5f,19.f}; break;
+        case Start::Beside: game.player.pos={width*.38f-53.f,79.f}; break;
+        }
         game.player.invulnerable=0.f;
         Enemy boss;
         boss.kind=EnemyKind::Boss;
@@ -267,7 +369,9 @@ inline void checkRepeatedWarnings() {
 
 inline void check() {
     checkCrossfireRoutes();
+    checkReceiverAndWaterLevels();
     checkMotion();
+    checkCathedralStrokes();
     for (float width : {360.f,795.f,1680.f}) for (auto rank : allDifficulties) {
         for (Vec2 start : {Vec2{11.f,619.f},Vec2{width*.5f,FieldHeight*.5f},Vec2{width-11.f,19.f}}) {
             for (auto kind : lateTechniques) {

@@ -50,14 +50,21 @@ inline void check() {
                                    {5,4,3,4,4}, {5,5,3,4,4}, {5,6,3,4,4}, {5,7,3,4,4}, {5,8,3,4,4}}) {
         Game game = encounter(example.sector, example.phase, example.volley, 240.f, 480.f);
         AttackTell tell;
+        Vec2 firstHull{};
         for (int frame=0; frame<70 && game.bullets.empty(); ++frame) {
             game.update(tick, {});
             const auto& next = game.enemies.front().tell;
-            if (next.pattern != AttackPattern::None) tell = next;
+            if (next.pattern != AttackPattern::None && tell.pattern==AttackPattern::None) {
+                tell=next;
+                firstHull=game.enemies.front().pos;
+            }
         }
         require(tell.group.size == example.primaryGroup && tell.echo.group.size == example.echoGroup,
                 "Boss lost its district's grouped barrage");
         const auto hull=game.enemies.front().pos;
+        require(tell.releaseHull && std::abs(hull.x-firstHull.x)>1.f &&
+                std::hypot(tell.releaseHull->x-hull.x,tell.releaseHull->y-hull.y)<2.f,
+                "A drifting guardian did not reach the firing position announced at the start of the warning");
         const auto first=tell.rayPath(hull,false,0);
         const auto last=tell.rayPath(hull,false,tell.count-1);
         switch(example.sector) {
@@ -96,7 +103,7 @@ inline void check() {
                         "The final counterpoint fan covered its central approach between fast gates");
             for (int ray=0; ray<bank.count; ++ray) {
                 const auto& b = game.bullets.at(index++);
-                const auto path=tell.rayPath(game.enemies.front().pos,echo,ray);
+                const auto path=tell.rayPath(firstHull,echo,ray);
                 const auto v=path.velocityAt(tick), p=path.pointAt(tick);
                 require(std::hypot(b.velocity.x-v.x,b.velocity.y-v.y)<.025f &&
                         std::hypot(b.pos.x-p.x,b.pos.y-p.y)<.025f,

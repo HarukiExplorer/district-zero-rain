@@ -567,6 +567,8 @@ struct Presentation::Impl {
     void wardenCraft(const Enemy& enemy);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
     void signatureGuide(const SignaturePlan& plan,int beat,float charge);
+    void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
+    void normalGuides(const AttackTell& tell,float width,float charge);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
     void pathLine(const BarragePath& path,float begin,float end,float thickness,int ink,float alpha);
     void guideTrace(const BarragePath& path,float begin,float end,int segments,int ink,float alpha);
@@ -835,7 +837,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.legacy && (!take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
+            if(!take.legacy && (take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?"旧記録":"  /  旧記録";
             return part;
         };
@@ -2302,15 +2304,25 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
     const Vec2 node=plan.anchor(beat);
     // A short split marker at the pilot's altitude is reserved for the actual
     // opening. Keep it hollow so it can never obscure the ship or a live round.
-    const auto currentRefuge=plan.refugePoint(beat);
-    for (int i=beat;i<std::min(beat+2,plan.beats);++i) {
-        const auto gap=plan.refugePoint(i);
-        const bool current=i==beat;
-        if (!current && std::hypot(gap.x-currentRefuge.x,gap.y-currentRefuge.y)<20.f) continue;
-        for (int side:{-1,1}) {
-            const float x=gap.x+side*(current?10.f:8.f), y=gap.y;
-            line(x,y-4,x,y+4,1.6f,Teal,current?alpha:alpha*.40f);
-            line(x,y,x+side*(current?6.f:3.f),y,1.6f,Teal,current?alpha:alpha*.40f);
+    const int opening=plan.markedOpeningBeat(beat,charge);
+    const auto currentRefuge=plan.refugePoint(opening);
+    for(int side:{-1,1}) {
+        const float x=currentRefuge.x+side*10.f,y=currentRefuge.y;
+        line(x,y-5.f,x,y+5.f,2.f,Teal,alpha);
+        line(x,y,x+side*6.f,y,2.f,Teal,alpha);
+    }
+    if(opening+1<plan.beats) {
+        const auto next=plan.refugePoint(opening+1);
+        if(std::hypot(next.x-currentRefuge.x,next.y-currentRefuge.y)>=10.f) {
+            // A hollow diamond previews the next opening. It is not open yet.
+            for(int side:{-1,1}) {
+                line(next.x,next.y-6,next.x+side*6,next.y,1.3f,Ice,alpha*.73f);
+                line(next.x+side*6,next.y,next.x,next.y+6,1.3f,Ice,alpha*.73f);
+            }
+        } else {
+            // A second pair of ticks means that the next beat keeps this opening.
+            for(int side:{-1,1})
+                line(currentRefuge.x+side*14,currentRefuge.y-3,currentRefuge.x+side*14,currentRefuge.y+3,1.5f,Ice,alpha*.82f);
         }
     }
     switch (plan.kind) {
@@ -2396,6 +2408,13 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
             if((i/stride)%3==0) sweep(p,p.hold+.02f,p.hold+.23f,3,tint,alpha,tint);
             else guideTrace(p,p.hold+.02f,p.hold+.23f,3,tint,alpha*.70f);
         }
+        if(plan.revisedSteps) {
+            const auto type=plan.path(beat,0);
+            const auto oldMargin=beat==2 ? plan.readPoint(0) : plan.focus;
+            const float run=beat==2 ? (oldMargin.y-type.origin.y)/type.velocity.y
+                                    : (oldMargin.x-type.origin.x)/type.velocity.x;
+            sweep(type,type.hold,type.hold+std::max(.14f,run)+.10f,5,tint,alpha,Paper);
+        }
         break;
     }
     case BossSignature::GateLatch: case BossSignature::Perforation: case BossSignature::Tightrope: case BossSignature::Slackline:
@@ -2406,12 +2425,17 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
             for(int i=0;i<4;++i) {
                 const auto p=plan.path(beat,i*perPetal+perPetal/2);
                 sweep(p,0.f,p.curveTime+.13f,9,tint,alpha,Paper);
+                if(plan.revisedSteps) {
+                    const auto nib=plan.path(beat,i*perPetal);
+                    shape(art::Rim,nib.origin.x,nib.origin.y,9,9,tint,alpha);
+                    guideTrace(nib,0.f,nib.curveTime,10,tint,.65f*alpha);
+                }
             }
             break;
         }
         // Join points on the same live wavefront, keeping each bank separate at the notch.
         // Its silhouette reveals the tower's crests, stair steps or the stepped spillway lip.
-        const bool columns=plan.kind==BossSignature::Doppler || (plan.kind==BossSignature::Coda && beat==1) ||
+        const bool columns=plan.kind==BossSignature::Doppler || plan.overheadChannel() || (plan.kind==BossSignature::Coda && beat==1) ||
             plan.kind==BossSignature::Perforation || plan.kind==BossSignature::Tightrope || plan.kind==BossSignature::Bobline ||
             plan.kind==BossSignature::Sounding || plan.kind==BossSignature::WaxDrip;
         const Vec2 gap=plan.readPoint(beat);
@@ -2419,6 +2443,15 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
         const bool wave=plan.kind==BossSignature::Doppler || plan.kind==BossSignature::BeatNote ||
                         plan.kind==BossSignature::Bobline || plan.kind==BossSignature::WaxDrip;
         const scoreGeometry::Staff staff(plan,beat,columns);
+        const bool waterOrCarrier=plan.revisedSteps &&
+            (plan.kind==BossSignature::Doppler || plan.kind==BossSignature::Breakwater);
+        const auto timeToLine=[&](const BarragePath& p) {
+            return columns ? (gap.y-p.origin.y)/p.velocity.y : (gap.x-p.origin.x)/p.velocity.x;
+        };
+        const auto crest=[&](const BarragePath& p) {
+            const float age=.04f+.09f*charge;
+            return p.pointAt(waterOrCarrier ? std::min(age,.48f*timeToLine(p)) : age);
+        };
         for(int twin=0;twin<2;++twin) {
             int below=-1,above=-1;
             float borderBefore=-1.e8f,borderAfter=1.e8f;
@@ -2426,7 +2459,7 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
             float previousLane=0.f;
             for(int i=twin;i<count;i+=2) {
                 const auto p=plan.path(beat,i);
-                const auto front=p.pointAt(.04f+.09f*charge);
+                const auto front=crest(p);
                 const float lane=columns?front.x:front.y;
                 if(i>twin && (lane<notch)==(previousLane<notch)) {
                     const float light=alpha*(twin?.48f:.74f);
@@ -2437,7 +2470,7 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
                         frontCurve(0.f,1.f,1,[&](float between){
                             const auto flight=plan.kind==BossSignature::Doppler ?
                                 scoreGeometry::doppler(plan,beat,i-2,between) : districtSignal::staffNote(plan,beat,i-2,between);
-                            return flight.pointAt(.04f+.09f*charge);
+                            return crest(flight);
                         },light,1.25f);
                     }
                 }
@@ -2447,6 +2480,17 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
             }
             for(int i:{below,above}) if(i>=0) {
                 const auto p=plan.path(beat,i);
+                if(waterOrCarrier) {
+                    // These arrows end where the two bordering shots cross
+                    // the pilot's row (tower) or column (floodgate).
+                    const float contact=timeToLine(p);
+                    sweep(p,0.f,contact,8,tint,alpha*(twin?.68f:1.f),tint);
+                    if(twin==0) {
+                        const auto edge=p.pointAt(contact);
+                        shape(art::Rim,edge.x,edge.y,7,7,tint,alpha);
+                    }
+                    continue;
+                }
                 const float pace=columns?p.velocity.y:p.velocity.x;
                 const float travel=columns?gap.y-p.origin.y:gap.x-p.origin.x;
                 const bool reversing=plan.kind==BossSignature::Bobline || plan.kind==BossSignature::GateLatch;
@@ -2523,9 +2567,12 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
         break;
     }
     case BossSignature::RouteSwitch: case BossSignature::Mooring: {
+        const bool turnout=plan.revisedSteps && plan.kind==BossSignature::RouteSwitch;
+        const Vec2 lockPoint=turnout && beat>0 ? plan.refugePoint(beat-1) : plan.focus;
         for(int bank=0;bank<2;++bank) for(int i:{bank,(count/4)*2+bank,count-2+bank}) {
+            if(turnout && beat<2 && bank) continue; // Both rows use the same track.
             const auto p=plan.path(beat,i);
-            const float lock=std::hypot(plan.focus.x-p.origin.x,plan.focus.y-p.origin.y)/std::hypot(p.velocity.x,p.velocity.y);
+            const float lock=std::hypot(lockPoint.x-p.origin.x,lockPoint.y-p.origin.y)/std::hypot(p.velocity.x,p.velocity.y);
             sweep(p,0.f,lock+.22f,14,tint,alpha*(i==bank?1.f:.77f),tint);
         }
         break;
@@ -2535,12 +2582,15 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
     case BossSignature::ScissorDive: case BossSignature::ValveWake: {
         // The two launch banks exchange colours on the return stroke. Trace the outer
         // and central members of each fan through the bend and onto their final course.
+        const bool wake=plan.kind==BossSignature::RavenSlip && plan.revisedSteps;
+        const float contactY=wake && beat>0 ? plan.refugePoint(0).y : plan.focus.y;
         for(int bank=0;bank<2;++bank) {
             for(int i:{bank,(count/4)*2+bank,count-2+bank}) {
                 const auto p=plan.path(beat,i);
                 const int ink=art::projectileInk(p.kind,plan.kind);
-                sweep(p,0.f,p.curveTime+.42f,13,ink,alpha,ink);
-                const auto exit=p.pointAt(p.curveTime+.24f);
+                const float end=wake ? (contactY-p.origin.y)/p.velocity.y : p.curveTime+.42f;
+                sweep(p,0.f,end,13,ink,alpha,ink);
+                const auto exit=p.pointAt(wake ? end : p.curveTime+.24f);
                 if(i==bank) shape(art::Rim,exit.x,exit.y,7,7,ink,.76f*alpha);
             }
         }
@@ -2652,6 +2702,37 @@ void Presentation::Impl::curtainContacts(float gateX,float halfWidth,float width
     }
 }
 
+void Presentation::Impl::beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge) {
+    if(plan.beats<2) return;
+    const float pitch=11.f, x=hull.x-.5f*pitch*(plan.beats-1), y=hull.y+37.f;
+    rect(x-7,y-5,pitch*(plan.beats-1)+14.f,10.f,Ink,.81f);
+    for(int i=0;i<plan.beats;++i) {
+        const float cx=x+i*pitch;
+        if(i==beat) {
+            shape(art::Disc,cx,y,5.f,5.f,Paper);
+            const float diameter=std::lerp(11.f,5.f,charge);
+            shape(art::Rim,cx,y,diameter,diameter,signatureInk(plan.kind));
+        } else if(i>beat) shape(art::Rim,cx,y,5.5f,5.5f,Ice,.74f);
+        else rect(cx-2.f,y-1.f,4.f,2.f,Muted,.81f);
+    }
+}
+
+void Presentation::Impl::normalGuides(const AttackTell& tell,float width,float charge) {
+    if(!tell.releaseHull) return;
+    for(bool echo:{false,true}) {
+        const auto bank=echo?tell.echo:tell.primary();
+        const int samples=std::min(bank.count,echo?2:4);
+        for(int i=0;i<samples;++i) {
+            // Sample real rays near the middle of each group, including curved and delayed rounds.
+            const int ray=(2*i+1)*bank.count/(2*samples);
+            const auto path=tell.rayPath(*tell.releaseHull,echo,ray);
+            const float reach=std::min(echo?.58f:.82f,(echo?115.f:158.f)/bank.speed);
+            guideSweep(path,{path.hold+.035f,path.hold+reach},6,width,charge,bulletInk(bank.kind),
+                       (echo?.46f:.66f)+.22f*charge,echo?bulletInk(bank.kind):Paper);
+        }
+    }
+}
+
 void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,float width) {
     constexpr float contactTime=.05f;
     const float age=elapsed-fired.firedAt;
@@ -2661,6 +2742,7 @@ void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,fl
     const auto first=quads.size();
     if(fired.attack.pattern==AttackPattern::Signature)
         signatureGuide(fired.attack.signature,fired.beat,fired.attack.progress);
+    else normalGuides(fired.attack,width,1.f);
     crossfireGuide(fired.attack.crossfire,fired.attack.progress,width);
     fadeSpritesFrom(first,1.f-age/contactTime);
 }
@@ -2671,6 +2753,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
         fieldCurtainGuide(e.sequence.fieldCurtain(sector,e.nextBeat),progress);
         crossfireGuide(signatureCrossfire(e.sequence,sector,e.nextBeat),progress,width);
         signatureGuide(e.sequence,e.nextBeat,progress);
+        beatLights(e.pos,e.sequence,e.nextBeat,progress);
     }
     const auto& tell=e.tell;
     if(tell.pattern==AttackPattern::None) return;
@@ -2678,6 +2761,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     crossfireGuide(tell.crossfire,tell.progress,width);
     if(tell.pattern==AttackPattern::Signature) {
         signatureGuide(tell.signature,0,tell.progress);
+        beatLights(e.pos,tell.signature,0,tell.progress);
         return;
     }
     const float u=std::clamp(tell.progress,0.f,1.f);
@@ -2722,6 +2806,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
         };
         rays(tell.primary(),false,tell.mountSector?12.f:boss?43.f:warden?25.f:13.f);
         rays(tell.echo,true,tell.mountSector?12.f:boss?28.f:warden?25.f:20.f);
+        if(boss) normalGuides(tell,width,u);
     }
     if(!boss && !warden) {
         shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
@@ -3536,6 +3621,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){
         return e.hp>0 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss);
     });
+    const auto gaugeStart=quads.size();
     if(g.drillIndex>=0) {
         const auto& take=g.journal[g.drillIndex];
         const auto& contact=take.midboss()?midbossFor(sector):guardian;
@@ -3594,6 +3680,12 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             text("+"+digits(award->value),cx,23,13,ArcBlue,Type::Mono,.5f,alpha);
         }
     }
+    // Top-edge escape routes can pass under the gauge. Let the ship and its
+    // next mark show through until the pilot has cleared the panel.
+    const float gaugeHalfWidth=std::min(205.f,middle-12.f);
+    const float gaugeDistance=std::max(p.pos.y-44.f,std::abs(p.pos.x-middle)-gaugeHalfWidth);
+    if(gaugeDistance<55.f)
+        fadeSpritesFrom(gaugeStart,std::lerp(.18f,1.f,ease(gaugeDistance/55.f)));
     if(visibility>0.f) {
         radio(g);
         districtCard(g);

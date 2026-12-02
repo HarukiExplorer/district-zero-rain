@@ -12,9 +12,17 @@ struct Staff {
         const float extent=columns ? p.width : p.height;
         const float node=columns ? refuge.x : refuge.y;
         lock=columns ? p.focus.x : p.focus.y;
+        // Put a real tooth through the tempting wrong opening. A change of
+        // viewport width cannot leave an accidental hole at that exact mark.
+        if (p.revisedSteps && beat>0) {
+            if (p.kind==BossSignature::Doppler) lock=p.readPoint(beat==1 ? 2 : 1).x;
+            if (p.kind==BossSignature::Breakwater) lock=columns ? p.readPoint(beat-1).x : p.readPoint(beat-1).y;
+        }
+        if (p.revisedSteps && p.kind==BossSignature::Coda && beat==2) lock=p.readPoint(0).y;
         const auto tuning=difficultyTuning(p.difficulty);
         pitch=std::max(extent/37.f,22.f/tuning.rayCount);
-        const float gap=33.f*tuning.gateWidth;
+        const bool topStaff=p.revisedSteps && p.kind==BossSignature::Coda && p.focus.y<98.f && !columns;
+        const float gap=(topStaff ? 12.f : 33.f)*tuning.gateWidth;
         first=int(std::ceil((3.f-lock)/pitch));
         last=int(std::floor((extent-3.f-lock)/pitch));
         omitFirst=std::max(first,int(std::ceil((node-gap-lock)/pitch)));
@@ -37,6 +45,22 @@ inline BarragePath doppler(const SignaturePlan& p,int beat,int ray,float between
     const float carrier=.5f+.5f*std::cos((x-p.focus.x)*.031f+beat*1.7f);
     const int echo=ray%2;
     const float depth=9.f+44.f*carrier+18.f*echo;
+    if (p.revisedSteps) {
+        // The first transmission and its overtones reach the listening line
+        // before the short local echo. Only after the echo can the pilot step
+        // across the printed teeth to the neighbouring receiver.
+        const float scale=speedScale(p);
+        const float receiverY=p.readPoint(beat).y;
+        if (beat==1) {
+            const float pace=(390.f+70.f*echo)*scale;
+            const float time=(.10f+.032f*carrier+.010f*echo)/std::sqrt(scale);
+            return {{x,receiverY-sign*pace*time},{0.f,sign*pace},{},0.f,
+                    echo ? BulletKind::Needle : BulletKind::Orb};
+        }
+        const float y=sign>0.f ? depth : p.height-depth;
+        const float time=(.67f+.06f*carrier-.075f*echo)/std::sqrt(scale);
+        return {{x,y},{0.f,(receiverY-y)/time},{},0.f,echo ? BulletKind::Needle : BulletKind::Orb};
+    }
     // The trailing crest is faster than the first; compression and overtaking
     // are visible even when the receiver starts against a wall.
     const float pace=(218.f+36.f*beat+86.f*echo+26.f*carrier)*speedScale(p);
@@ -45,18 +69,25 @@ inline BarragePath doppler(const SignaturePlan& p,int beat,int ray,float between
 }
 
 inline BarragePath phaseKey(const SignaturePlan& p,int beat,int ray) {
-    const Staff staff(p,beat,false);
+    const bool columns=p.overheadChannel();
+    const Staff staff(p,beat,columns);
     const int row=ray/2, twin=ray%2, step=(row+beat)%4;
-    const float y=staff.at(row);
+    const float lane=staff.at(row);
     const float sign=(beat%2 ? -p.side : p.side)*(twin ? -1.f : 1.f);
-    const float depth=8.f+step*std::min(24.f,p.width*.045f);
+    const float extent=columns ? p.height : p.width;
+    float depth=8.f+step*std::min(24.f,extent*.045f);
+    if (columns) depth=std::min(depth,(sign>0.f ? p.readPoint(beat).y : extent-p.readPoint(beat).y)-3.f);
     // Signals climb a four-step delay line in opposite directions. Each digit
     // speeds up as the corresponding digit on the other bank slows down.
     const float scale=speedScale(p);
-    const float pace=std::clamp(p.width*.66f,220.f,780.f)*scale;
+    const float pace=std::clamp(extent*.66f,220.f,780.f)*scale;
     const float gain=(twin ? 3-step : step)*.17f;
-    return {{sign>0.f ? depth : p.width-depth,y},{sign*pace,0.f},
-            {sign*pace*gain*scale,0.f},.80f/scale,twin ? BulletKind::Diamond : BulletKind::Needle};
+    const float start=sign>0.f ? depth : extent-depth;
+    const float acceleration=sign*pace*gain*scale;
+    return {columns ? Vec2{lane,start} : Vec2{start,lane},
+            columns ? Vec2{0.f,sign*pace} : Vec2{sign*pace,0.f},
+            columns ? Vec2{0.f,acceleration} : Vec2{acceleration,0.f},
+            .80f/scale,twin ? BulletKind::Diamond : BulletKind::Needle};
 }
 
 inline BarragePath siphon(const SignaturePlan& p,int beat,int ray) {
@@ -77,14 +108,34 @@ inline BarragePath siphon(const SignaturePlan& p,int beat,int ray) {
 }
 
 inline BarragePath breakwater(const SignaturePlan& p,int beat,int ray) {
-    const Staff staff(p,beat,false);
+    const bool columns=p.overheadChannel();
+    const Staff staff(p,beat,columns);
     const int row=ray/2, spray=ray%2;
-    const float y=staff.at(row), channel=p.readPoint(beat).y;
+    const Vec2 mark=p.readPoint(beat);
+    const float bank=columns ? mark.y : mark.x;
+    const float breadth=columns ? p.width : p.height, run=columns ? p.height : p.width;
+    const float y=staff.at(row), channel=columns ? mark.x : mark.y;
     const float outward=y<channel ? -1.f : 1.f;
     const float sign=(beat%2 ? -p.side : p.side);
     const float terrace=((row/3+beat)%3)*std::min(32.f,p.width*.06f);
     const float edge=7.f+terrace+9.f*spray;
-    const float drop=std::min(spray ? 18.f : 7.f,outward>0.f ? p.height-y : y);
+    const float drop=std::min(spray ? 18.f : 7.f,outward>0.f ? breadth-y : y);
+    if (p.revisedSteps) {
+        // By release the stepped crest is already inside the basin. At the
+        // pilot's column it flattens onto its ledge, then sweeps out to sea.
+        // A focused ship can start toward the next notch as this one breaks.
+        const float scale=speedScale(p);
+        const float pace=std::clamp(run*(spray ? .90f : .73f),288.f,960.f)*scale;
+        const float lead=(.067f+.024f*((row/3+beat)%3)+.011f*spray)/std::sqrt(scale);
+        const float x=inset(bank-sign*pace*lead,run,2.f);
+        const float settle=std::max(.012f,std::abs(bank-x)/pace);
+        const float froth=std::min(drop,96.f*settle);
+        const float surge=-outward*2.f*froth/settle, acceleration=-surge/settle;
+        return {columns ? Vec2{y+outward*froth,x} : Vec2{x,y+outward*froth},
+                columns ? Vec2{surge,sign*pace} : Vec2{sign*pace,surge},
+                columns ? Vec2{acceleration,0.f} : Vec2{0.f,acceleration},
+                settle,spray ? BulletKind::Needle : BulletKind::Orb};
+    }
     const float time=(.48f+.10f*(row%3))/speedScale(p);
     // Each step spills down onto its ledge and continues across it. Neither
     // the lip nor the falling spray enters the marked notch.
@@ -187,9 +238,12 @@ inline BarragePath coda(const SignaturePlan& p,int beat,int ray) {
     if (beat==3) {
         const int perPetal=p.count(beat)/4;
         const float t=float(ray%perPetal)/(perPetal-1);
-        const float angle=ray/perPetal*(pi*.5f)+p.side*(t-.5f)*1.18f;
+        const bool initialNib=p.revisedSteps && ray%perPetal==0;
+        const float angle=ray/perPetal*(pi*.5f)+(initialNib ? 0.f : p.side*(t-.5f)*1.18f);
         const auto dir=radial(angle);
-        const float radius=24.f+32.f*t;
+        // The leading nib of the last flourish stamps the vacated corner
+        // on the beat. The remaining nibs orbit a clear central pocket.
+        const float radius=initialNib ? std::max(22.f,std::abs(quiet.x-p.readPoint(2).x)) : 24.f+32.f*t;
         const float omega=p.side*(2.8f+.8f*t)*speedScale(p);
         // Four curls finish the signature around an empty centre. Each nib
         // leaves tangentially and can never sweep back through that centre.
@@ -202,6 +256,21 @@ inline BarragePath coda(const SignaturePlan& p,int beat,int ray) {
     const float line=staff.at(rank);
     const float extent=vertical ? p.height : p.width;
     const float direction=beat==2 ? -1.f : 1.f;
+    if (p.revisedSteps) {
+        // Place the ink within a sheet's reach of the entire route. Time its
+        // passage so the previous staff clears the next turn even on a wide
+        // field. Only the orthogonal move is required while this staff passes.
+        const auto first=p.readPoint(0), corner=p.readPoint(2);
+        const float lower=vertical ? std::min(first.y,corner.y) : std::min(first.x,corner.x);
+        const float upper=vertical ? std::max(first.y,corner.y) : std::max(first.x,corner.x);
+        const float wave=12.f*std::sin(rank*.42f)+8.f*colour;
+        const float origin=inset(direction>0.f ? lower-174.f+wave : upper+174.f-wave,extent,3.f);
+        const float crossing=direction>0.f ? upper-origin : origin-lower;
+        const float duration=(.57f-.07f*colour)*difficultyTuning(p.difficulty).warningTime;
+        const float pace=direction*std::max(222.f,(crossing+16.f)/duration);
+        return {vertical ? Vec2{line,origin} : Vec2{origin,line},vertical ? Vec2{0.f,pace} : Vec2{pace,0.f},
+                {},0.f,colour ? BulletKind::Needle : BulletKind::Orb};
+    }
     const float depth=8.f+std::min(extent*.13f,82.f)*std::abs(std::sin(rank*.31f)) + 10.f*colour;
     const float origin=direction>0.f ? depth : extent-depth;
     const float pace=direction*std::clamp(extent*(.75f+colour*.19f),264.f,920.f)*speedScale(p);
