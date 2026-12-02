@@ -147,7 +147,7 @@ struct SignaturePlan {
     bool overheadChannel() const {
         // Above the nose, a broadside opening could lead through the hull.
         return revisedSteps && (kind==BossSignature::PhaseKey || kind==BossSignature::Breakwater) &&
-               focus.y < 98.f && std::abs(focus.x-width*.5f) < width*.12f+70.f;
+               focus.y < 98.f && std::abs(focus.x-width*.5f) < width*.36f;
     }
     float recoveryAfterLastBeat() const;
     Vec2 readPoint(int beat) const;

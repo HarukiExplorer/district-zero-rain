@@ -74,6 +74,10 @@ inline void checkReceiverAndWaterLevels() {
                     "The upper-deck warning changed axes without rotating its shots");
             auto archive=plan; archive.revisedSteps=false;
             require(!archive.overheadChannel(),"A recorded broadside turned into an overhead attack");
+            auto resized=plan;
+            resized.focus.x=width*.17f;
+            resized.refitWidth(2.6f);
+            require(resized.overheadChannel(),"Changing window width rotated the locked wave midway through its warning");
         }
         plan.kind=BossSignature::Doppler;
         for (float altitude : {79.f,128.f}) {
