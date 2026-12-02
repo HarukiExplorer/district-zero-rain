@@ -26,8 +26,13 @@ inline int silentMast(const SignaturePlan& p,int beat) {
     const int lock=lockedMast(p);
     const bool preferRight=p.focus.y>44.f && p.focus.y<153.f ? p.focus.x>p.width*.5f : p.side>0;
     const int first=lock==1 ? (preferRight?2:0) : 1;
-    // Both sounding masts in the first call take turns going quiet. The mast
-    // above the pilot's original lane transmits through both calls.
+    if(p.routeVariant==2) {
+        // A latched carrier leaves the same mast silent on the reply. When
+        // abeam of the hull keep the entry on the exposed side of its wing.
+        const bool abeam=p.focus.y>44.f && p.focus.y<153.f;
+        return abeam ? first : 3-lock-first;
+    }
+    if(p.routeVariant==3 && beat>0) return lock;
     return beat==0 ? first : 3-lock-first;
 }
 
@@ -52,8 +57,27 @@ inline Vec2 chamber(const SignaturePlan& p) {
     return {p.focus.x+outletSign(p)*chamberStep(p),receiverY(p)};
 }
 
+inline Vec2 outlet(const SignaturePlan& p) {
+    const auto centre=chamber(p);
+    const float step=chamberStep(p), forward=outletSign(p);
+    if(p.routeVariant==2) return {centre.x-forward*step,centre.y};
+    if(p.routeVariant==3) {
+        // At the top of the field there is only one short deck above the
+        // guardian. A raked vent keeps the mouth on that deck and deep enough
+        // for the ship to clear the radial fan.
+        if(centre.y<=44.f)
+            return {centre.x+forward*step*.34f,centre.y<29.f ? 44.f : 14.f};
+        const float rise=centre.y>p.height*.55f ? -step : step;
+        return {centre.x,centre.y+rise};
+    }
+    return {centre.x+forward*step,centre.y};
+}
+
 inline float outletAngle(const SignaturePlan& p) {
-    return outletSign(p)>0.f ? 0.f : scoreGeometry::pi;
+    if(p.routeVariant!=3)
+        return (p.routeVariant==2 ? -outletSign(p) : outletSign(p))>0.f ? 0.f : scoreGeometry::pi;
+    const auto from=chamber(p),to=outlet(p);
+    return std::atan2(to.y-from.y,to.x-from.x);
 }
 
 inline float outletHalfAngle(const SignaturePlan& p) {
@@ -63,9 +87,7 @@ inline float outletHalfAngle(const SignaturePlan& p) {
 inline Vec2 mark(const SignaturePlan& p,int beat) {
     if(p.kind==BossSignature::RelayMute)
         return {mast(p,beat,silentMast(p,beat)).x,receiverY(p)};
-    auto refuge=chamber(p);
-    if(beat>0) refuge.x+=outletSign(p)*chamberStep(p);
-    return refuge;
+    return beat==0 ? chamber(p) : outlet(p);
 }
 
 inline Vec2 anchor(const SignaturePlan& p,int beat) {

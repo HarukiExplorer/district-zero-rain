@@ -16,13 +16,18 @@ inline void check() {
         }
         return false;
     };
-    for(auto rank:allDifficulties) for(float width:{240.f,480.f,1280.f}) for(int side:{-1,1}) {
+    for(auto rank:allDifficulties) for(float width:{240.f,480.f,1280.f})
+    for(int side:{-1,1}) for(int variant=0;variant<=3;++variant) {
         SignaturePlan p;
         p.width=width; p.height=FieldHeight; p.side=side; p.difficulty=rank; p.beats=2;
+        p.routeVariant=variant;
         p.focus={width*.5f,481.f};
         p.phase=2; p.kind=BossSignature::RelayMute;
         const int first=spireTideEncore::silentMast(p,0);
-        require(first!=spireTideEncore::silentMast(p,1),"The silent relay failed to hand off its carrier");
+        const int second=spireTideEncore::silentMast(p,1);
+        require((first==second)==(variant==2),"The marked mast failed to hold or hand off its carrier");
+        require((second==spireTideEncore::lockedMast(p))==(variant==3),
+                "The return signal failed to release the pilot's original lane");
         for(int beat=0;beat<2;++beat) {
             bool powered[3]{};
             const int silent=spireTideEncore::silentMast(p,beat);
@@ -41,6 +46,14 @@ inline void check() {
         }
         p.phase=3; p.kind=BossSignature::FloodLock;
         const auto chamber=p.refugePoint(0), outlet=p.refugePoint(1);
+        const float heading=spireTideEncore::outletAngle(p);
+        const float dx=outlet.x-chamber.x, dy=outlet.y-chamber.y;
+        require(std::abs(dx*std::sin(heading)-dy*std::cos(heading))<.01f &&
+                dx*std::cos(heading)+dy*std::sin(heading)>35.f,
+                "The valve warning pointed away from the marked exit");
+        if(variant==2) require(std::abs(dx+p.side*spireTideEncore::chamberStep(p))<.01f,
+                               "The return valve failed to open behind the chamber");
+        if(variant==3) require(std::abs(dy)>35.f,"The rising valve failed to open across the intake");
         bool punishedOutside=false,punishedInside=false,punishedEarlyExit=false;
         for(int beat=0;beat<2;++beat) for(int ray=0;ray<p.count(beat);++ray) {
             const auto b=p.path(beat,ray);
@@ -55,6 +68,14 @@ inline void check() {
         }
         require(punishedOutside && punishedInside && punishedEarlyExit,
                 "The flood chamber did not distinguish entering, holding, and leaving");
+        // Reading the same valve every time must not solve all three draws.
+        if(variant>0) for(int other=1;other<=3;++other) if(other!=variant) {
+            auto otherPlan=p; otherPlan.routeVariant=other;
+            bool wet=false;
+            for(int ray=0;ray<p.count(1) && !wet;++ray)
+                wet=comesNear(p.path(1,ray),otherPlan.refugePoint(1),7.f);
+            require(wet,"A valve from another draw stayed open during the pressure release");
+        }
     }
     SignaturePlan narrow;
     narrow.kind=BossSignature::RelayMute; narrow.difficulty=Difficulty::Ultimate;
