@@ -25,6 +25,7 @@ inline void checkMaximumPower() {
         game.player.power=MaxPower;
         game.player.invulnerable=120.f;
         std::array<bool,3> finished{};
+        std::array<int,3> lastBeatFrame{-1,-1,-1};
         for (int frame=0;frame<120*60 && !game.midbossCleared();++frame) {
             Input attack;
             attack.advance=frame%2==0;
@@ -38,8 +39,14 @@ inline void checkMaximumPower() {
             for (const auto& e:game.events) {
                 if (bar<=0 || e.kind!=EventKind::EnemyShot || e.signature!=midbossTechnique(sector,bar)) continue;
                 const auto& score=game.bossDischarge.attack.signature;
-                if (e.beat+1==score.beats) finished.at(bar-1)=true;
+                if (e.beat+1!=score.beats) continue;
+                finished.at(bar-1)=true;
+                if(score.hasActionVariant() && lastBeatFrame[bar-1]<0)
+                    lastBeatFrame[bar-1]=frame;
             }
+            if(bar>0 && (bar!=game.midbossPhase || game.midbossCleared()) &&
+               lastBeatFrame[bar-1]>=0 && frame-lastBeatFrame[bar-1]<33)
+                throw std::runtime_error("The interception changed bar before its final action played out");
         }
         if (!game.midbossCleared() || std::find(finished.begin(),finished.end(),false)!=finished.end())
             throw std::runtime_error("Maximum focused fire skipped the last beat of an interception technique, district "+

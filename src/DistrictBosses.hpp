@@ -9,9 +9,12 @@ namespace neon {
 struct DistrictBoss {
     std::string_view name, callsign, pilotName;
     int hp, phases, accent;
+    std::array<int,3> interceptionBars{};
 
-    // Distribute odd points to the opening bars, preserving the encounter's full durability.
     constexpr int phaseHp(int phase) const {
+        if(interceptionBars[0] && phase>=1 && phase<=int(interceptionBars.size()))
+            return interceptionBars[phase-1];
+        // Distribute odd points to the opening bars of an evenly divided encounter.
         return hp / phases + (phase <= hp % phases ? 1 : 0);
     }
 };

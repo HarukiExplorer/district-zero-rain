@@ -4,12 +4,19 @@
 
 namespace neon {
 
+// Point-blank focused fire should still leave time for the last beat to unfold.
+// A longer tell earns time on its own bar, without prolonging the other techniques.
+inline constexpr DistrictBoss interception(std::string_view name,std::string_view callsign,
+                                          std::string_view pilot,int accent,std::array<int,3> bars) {
+    return {name,callsign,pilot,bars[0]+bars[1]+bars[2],3,accent,bars};
+}
+
 inline constexpr std::array<DistrictBoss, 5> districtMidbosses{{
-    {"切符鋏", "CLIPPER", "杏", 522, 3, 0xf4bb72},
-    {"綱渡り", "HIGHWIRE", "弦", 555, 3, 0x7ac8ff},
-    {"音叉", "TUNING FORK", "透子", 600, 3, 0xc7a5ff},
-    {"浮標", "BUOY", "汀", 648, 3, 0xb2df89},
-    {"封蝋", "WAX SEAL", "硯", 702, 3, 0xff927f}
+    interception("切符鋏", "CLIPPER", "杏", 0xf4bb72, {264,174,238}),
+    interception("綱渡り", "HIGHWIRE", "弦", 0x7ac8ff, {236,225,185}),
+    interception("音叉", "TUNING FORK", "透子", 0xc7a5ff, {246,200,246}),
+    interception("浮標", "BUOY", "汀", 0xb2df89, {240,216,240}),
+    interception("封蝋", "WAX SEAL", "硯", 0xff927f, {258,234,254})
 }};
 
 inline constexpr DistrictBoss observatoryMidboss{"測星儀","ASTROLABE","律花",2500,5,0x9be9ff};
