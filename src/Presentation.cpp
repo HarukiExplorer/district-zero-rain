@@ -861,7 +861,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         text("弾幕練習",70,147,54,Paper,Type::Display);
         const auto recordingPart=[](const TechniqueTake& take) {
             std::string part(take.part());
-            if(!take.legacy && (!take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
+            if(!take.legacy && (!take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
                take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?"旧記録":"  /  旧記録";
             return part;

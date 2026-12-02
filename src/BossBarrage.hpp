@@ -225,6 +225,7 @@ struct SignaturePlan {
     int routeVariant{}; // Chosen at the warning and held for every beat. Zero is the undrawn score.
     bool distinctFigures{true};
     bool authoredActions{true}; // A recorded exercise keeps the geometry and cue timing it was learned with.
+    bool mobileCounter{true};
 
     bool hasActionVariant() const {
         using enum BossSignature;
