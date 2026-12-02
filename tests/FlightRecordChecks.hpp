@@ -62,6 +62,17 @@ inline void check() {
     restored.restoreSelections(reopened);
     require(restored == record && reopened.difficulty == Difficulty::Easy && reopened.pilot == Pilot::Kohaku,
             "Restart lost a difficulty score, choice or pilot");
+    Input selectExtra;
+    selectExtra.menu.openExtra=true;
+    reopened.update(1.f/60.f,selectExtra);
+    reopened.screen=Screen::Victory;
+    reopened.player.score=140000;
+    record.capture(reopened,false,1,2);
+    require(record.extraBest==140000 && record.bestScores==records && record.difficulty==Difficulty::Easy,
+            "An Extra score replaced a story score or its difficulty selection");
+    std::stringstream extraFile;
+    record.write(extraFile);
+    require(FlightRecord::read(extraFile)==record,"The independent Extra record did not survive a reboot");
     const auto corrupt = read("-8 5 -100 101 71\ndifficulties-v1 177 -77 9 6000000000");
     require(corrupt.bestFor(Difficulty::Easy) == 0 && corrupt.bestFor(Difficulty::Normal) == 9 &&
             corrupt.bestFor(Difficulty::Hard) == std::numeric_limits<int>::max() &&

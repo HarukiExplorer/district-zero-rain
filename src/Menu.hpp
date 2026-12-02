@@ -10,7 +10,7 @@ enum class MenuCommand {
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
-    TechniquePrevious, TechniqueNext
+    TechniquePrevious, TechniqueNext, OpenExtra
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -61,6 +61,7 @@ struct MenuButton {
 
 inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
 inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
+inline constexpr MenuButton ExtraButton{LaunchButton.x,605,PracticeButton.x+PracticeButton.width-LaunchButton.x,45};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
@@ -171,6 +172,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::Title:
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
+        if (ExtraButton.contains(x, y)) return MenuCommand::OpenExtra;
         break;
     case Screen::DifficultySelect:
         for (Difficulty level : allDifficulties)

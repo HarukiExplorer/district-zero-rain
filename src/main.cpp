@@ -41,7 +41,7 @@ public:
 
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
-                                 Practice, Up, Down, Left, Right };
+                                 Practice, Extra, Up, Down, Left, Right };
     static constexpr double Tick = 1.0 / 60.0;
     const Tsukino::Input::InputAxisBinding movement_{
         {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
@@ -115,6 +115,7 @@ private:
         actions_.SetBinding(Fullscreen, {{Key::F11}, {}});
         actions_.SetBinding(AdvanceDialogue, {{Key::LButton, Key::Enter, Key::Space}, {Pad::A}});
         actions_.SetBinding(Practice, {{Key::T}, {Pad::Y}});
+        actions_.SetBinding(Extra, {{Key::E}, {Pad::X}});
         actions_.SetBinding(Up, {{Key::Up, Key::W}, {Pad::DPadUp, Pad::LeftStickUp}});
         actions_.SetBinding(Down, {{Key::Down, Key::S}, {Pad::DPadDown, Pad::LeftStickDown}});
         actions_.SetBinding(Left, {{Key::Left, Key::A}, {Pad::DPadLeft, Pad::LeftStickLeft}});
@@ -183,7 +184,7 @@ private:
         // A pad held through Alt-Tab is reported as a new press when polling restarts.
         if (!focused) menuArmed_ = false;
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
-                 !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) &&
+                 !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) && !actions_.IsDown(input,Extra) &&
                  !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto screenAtInput = game_.screen;
@@ -210,6 +211,8 @@ private:
             pending_ = {};
             pending_.menu.back = true;
             changedMenu = true;
+        } else if (game_.screen == Screen::Title && (pressed(Extra) || clicked == neon::MenuCommand::OpenExtra)) {
+            pending_.menu.openExtra = true;
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
             pending_.menu.openPractice = true;
         } else if (selector) {
@@ -279,7 +282,7 @@ private:
         }
 
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
-                                pending_.menu.openPractice || pending_.menu.back || !pointerActive_;
+                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.back || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             const auto knownTechniques=game_.journal.size();

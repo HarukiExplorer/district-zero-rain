@@ -12,7 +12,7 @@
 namespace neon {
 
 enum class Speaker { Nagi, Ritsu, Iori, Kohaku, Shion, Hasegawa, Tsubame, Saku, Tomoe, Haruna,
-                     Anzu, Gen, Toko, Migiwa, Suzuri };
+                     Anzu, Gen, Toko, Migiwa, Suzuri, Rikka, Sae };
 
 struct DialogueLine {
     Speaker speaker;
@@ -28,6 +28,7 @@ inline constexpr int bossSpeakerSector(Speaker speaker) {
     case Speaker::Saku: return 3;
     case Speaker::Tomoe: return 4;
     case Speaker::Haruna: return 5;
+    case Speaker::Sae: return 6;
     default: return 0;
     }
 }
@@ -39,6 +40,7 @@ inline constexpr int midbossSpeakerSector(Speaker speaker) {
     case Speaker::Toko:   return 3;
     case Speaker::Migiwa: return 4;
     case Speaker::Suzuri: return 5;
+    case Speaker::Rikka: return 6;
     default: return 0;
     }
 }
@@ -54,11 +56,13 @@ inline constexpr std::string_view speakerName(Speaker speaker) {
     case Speaker::Tsubame:
     case Speaker::Saku:
     case Speaker::Tomoe:
+    case Speaker::Sae:
     case Speaker::Haruna:   return bossFor(bossSpeakerSector(speaker)).pilotName;
     case Speaker::Anzu:
     case Speaker::Gen:
     case Speaker::Toko:
     case Speaker::Migiwa:
+    case Speaker::Rikka:
     case Speaker::Suzuri:   return midbossFor(midbossSpeakerSector(speaker)).pilotName;
     }
     return {};
@@ -375,16 +379,58 @@ inline constexpr DialogueLine bossWithoutGate[] {
     {Iori, "水位標、こちらで読める。白線を四センチ越えた。"},
     bossLines[2], bossLines[3],
 };
+inline constexpr DialogueLine extraPrologue[] {
+    {Nagi,"七両目が堤防を渡った、その翌朝。窓を開けたら、外に干した手袋から湯気が立っていた。",
+     "七両目が堤防を渡った、その翌朝。濡れた配達鞄を裏返すと、底から切符が一枚落ちた。",
+     "七両目が堤防を渡った、その翌朝。久しぶりに、屋根を叩く雨音のない録音が取れた。"},
+    {Nagi,"六時。晴れた空で洪水のサイレンが鳴った。観測環の雨量計だけが、昨夜と同じ速さで回っている。",
+     "六時。朝便に荷を積み始めたところで洪水警報が鳴った。空は晴れているのに。",
+     "六時。洪水警報のあとに、かすかな声が入った。昨日と同じ雨量。同じ時刻。同じ咳払い。"},
+    {Nagi,"無線の向こうで女の人が言った。「空が見える人、雨が降っているか教えて」。私は手袋をはめた。自分で見てくる。",
+     "観測環から女の人の声がした。「そっちから空が見える？」。見えるよ。返事が届くところまで飛んでいく。",
+     "女の人が聞いた。「今朝の音、持ってきてくれる？」。録音機を膝にくくった。今度は空から届けよう。"},
+};
+inline constexpr DialogueLine starGauge[] {
+    {Rikka,"こちら測星儀、律花です。私の高度まで来たら、翼を水平にして。外輪の向こう、雲の底が見えますか。"},
+    {Nagi,"見えるよ。雲の下は晴れてる。雨量計はどう？","見えてる。配達鞄を干せるくらいだよ。そっちの雨量計は？","雲底は抜けています。そちらのマイクには、同じ咳が二度入った。録音ですか？"},
+    {Rikka,"その通り。外のセンサーが壊れて、昨夜の観測が一周して戻ってきた。あと十分で街の防潮扉が閉まります。"},
+    {Nagi,"地上に手で止めてもらおう。","今ならまだ荷台も線路の上だよ。地上から止められる？","地上の回線は生きてる。そっちで止められませんか？"},
+    {Rikka,"その回線も観測波に埋まってます。私が測星儀を回す。光が切れた所から、翼の送信板を一枚ずつ落として。"},
+    {Nagi,"あなたはどこに？","操縦席まで切る気はないよ。どっちの翼から？","律花さん、操縦席の位置を声で送って。"},
+    {Rikka,"中央の青い灯の下。そこは外して。送信板を外せば、内輪にいる冴さんに声が届く。回すよ！"},
+};
+inline constexpr DialogueLine celestialClock[] {
+    {Sae,"天球儀の冴。測星儀の風切り音が止まった。律花は？"},
+    {Nagi,"無事だよ。送信板を外して、いま地上を呼んでる。警報を止めに来た。","律花なら手を振ってたよ。冴さん、地上の線路から車が出切ってない。","律花さんの呼吸音をこちらで拾っています。冴さん、今なら地上へ送れます。"},
+    {Sae,"地上にはもう一つ雨域がある。街が晴れたからって、山に降った分まで帳消しにはできない。だから私は扉を開けろとは言えない。"},
+    {Iori,"上流の人に量水標を読んでもらいました。白線より下。五分前も、たった今もです。"},
+    {Sae,"……その声を警報の代わりに流そう。内輪を手で止める。止めた途端、十枚の鏡が最後に見た雨を一斉に地上へ返す。"},
+    {Nagi,"鏡は私が引き受ける。冴さんは上流の声を流して。","なら私が鏡を引き受ける。冴さん、荷を降ろす人たちにその声を届けて。","上流の声、受け取りました。冴さんは送話を。反射はこっちで止めます。"},
+    {Sae,"止めるよ。……律花、書き出しの時刻を頼む。昨日の紙も捨てないで。ちゃんと昨日の欄に残して。"},
+};
+inline constexpr DialogueLine observatoryMorning[] {
+    {Iori,"開閉指令を取り消しました。堤防の扉、いま通過したトラックで最後です。"},
+    {Rikka,"雨量計を手でひと目盛り回したよ。冴さん、紙が動いた？"},
+    {Sae,"動いた。昨日の線の隣に、今朝の線が引けた。……上流の当番さん、次の読み上げもお願いできますか。"},
+    {Nagi,"返事が聞こえた。「次は六時十五分」。私はその時間を、濡れた手袋の甲に書いた。",
+     "返事が聞こえた。「次は六時十五分」。帰ったら、律花に乾いた記録紙を一束届けよう。",
+     "返事が聞こえた。「次は六時十五分」。私は録音を止めた。次は、次の声で残したい。"},
+};
 } // namespace dialogue
 
 inline constexpr int PrologueScene = -1;
 inline constexpr int EpilogueScene = 6;
 inline constexpr int midbossScene(int sector) { return EpilogueScene + sector; }
+inline constexpr int ExtraPrologueScene=-2, ExtraMidbossScene=midbossScene(6), ExtraBossScene=13, ExtraEpilogueScene=14;
 
 inline constexpr std::span<const DialogueLine> dialogueFor(int scene, StoryState story = {}) {
     using namespace dialogue;
     switch (scene) {
     case PrologueScene: return prologue;
+    case ExtraPrologueScene: return extraPrologue;
+    case ExtraMidbossScene: return starGauge;
+    case ExtraBossScene: return celestialClock;
+    case ExtraEpilogueScene: return observatoryMorning;
     case 1: return oldQuarter;
     case 2: return story.carriageVoice ? std::span{viaductVoices} : std::span{viaduct};
     case 3: return story.carriageVoice ? std::span{relayVoices} : std::span{relayDistrict};
@@ -454,6 +500,8 @@ inline constexpr DistrictReport reports[] {
      {{"甲斐", "抜けた。最後尾も堤防側だ。"},
       {"凪", "閉めて、巴さん。"},
       {"巴", "鉄道水門、閉鎖。……病棟の灯、見えるよ。"}}},
+    {{Rikka,"青い灯、見えてる？　私は無事。内輪の周波数を開くよ。"},
+     {{"律花","記録紙の継ぎ目、通過。"},{"冴","針が戻った。地上の声をちょうだい。"},{"伊織","観測環、受信しました。"}}},
 };
 
 } // namespace dialogue
@@ -468,12 +516,17 @@ inline constexpr DialogueCast dialogueCast(int scene, StoryState story, Pilot pi
     const auto protagonist = pilot == Pilot::Kohaku ? Speaker::Kohaku :
                              pilot == Pilot::Shion ? Speaker::Shion : Speaker::Nagi;
     DialogueCast cast{protagonist, {}, {}};
+    if(scene==ExtraPrologueScene) return cast;
     const auto lines = dialogueFor(scene, story);
     if (lines.empty()) return cast;
     // The craft on an encounter channel stays connected when a friendly voice cuts in.
-    if (scene != EpilogueScene) cast.opponent = lines.front().speaker;
+    if (scene != EpilogueScene && scene != ExtraEpilogueScene) cast.opponent = lines.front().speaker;
     for (int i = 0; i <= index && i < static_cast<int>(lines.size()); ++i) {
         const auto voice = pilotDialogueLine(scene, story, pilot, i).speaker;
+        if(scene==ExtraEpilogueScene && (voice==Speaker::Rikka || voice==Speaker::Sae)) {
+            cast.opponent=voice;
+            continue;
+        }
         if (voice != cast.protagonist && voice != cast.opponent) cast.ally = voice;
     }
     return cast;
@@ -503,6 +556,8 @@ inline constexpr DialogueLine bossLineFor(int index, StoryState story, Pilot pil
 struct StoryEnding {
     std::string_view title, first, second;
 };
+
+inline constexpr StoryEnding observatoryEnding{"六時十五分","観測環に新しい記録紙がかかる。次の観測時刻が来て、針がひと目盛り振れた。","冴が窓を開ける。今度は本当に、小さな雨が降っていた。"};
 
 inline constexpr StoryEnding endingFor(StoryState story) {
     switch (story.ending()) {

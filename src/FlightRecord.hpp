@@ -15,6 +15,7 @@ namespace neon {
 
 struct FlightRecord {
     std::array<int, allDifficulties.size()> bestScores{};
+    int extraBest{};
     bool muted{};
     int musicLevel{10}, effectsLevel{10};
     Pilot pilot{Pilot::Nagi};
@@ -26,7 +27,7 @@ struct FlightRecord {
     int bestFor(Difficulty level) const { return bestScores[difficultyIndex(level)]; }
 
     int displayedBest(const Game& game) const {
-        const int best = bestFor(game.difficulty);
+        const int best = game.extra ? extraBest : bestFor(game.difficulty);
         switch (game.screen) {
         case Screen::Playing:
         case Screen::Paused:
@@ -38,9 +39,10 @@ struct FlightRecord {
     }
 
     void capture(const Game& game, bool silence, int music, int effects) {
-        bestScores[difficultyIndex(game.difficulty)] = displayedBest(game);
+        if(game.extra) extraBest=displayedBest(game);
+        else bestScores[difficultyIndex(game.difficulty)]=displayedBest(game);
         if (game.drillIndex<0) {
-            difficulty = game.difficulty;
+            difficulty = game.campaignDifficulty();
             pilot = game.pilot;
         }
         journal=game.journal;
@@ -104,6 +106,7 @@ struct FlightRecord {
             t.pilot=static_cast<Pilot>(pilot);
             if(t.valid()) recordTechnique(result.journal,t);
         }
+        if(file>>format>>score && format=="extra-best-v1") result.extraBest=scoreValue(score);
         return result;
     }
 
@@ -120,6 +123,7 @@ struct FlightRecord {
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
                 <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
                 <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<' '<<int(t.revisedSteps)<<'\n';
+        file<<"extra-best-v1 "<<extraBest<<'\n';
     }
 };
 
