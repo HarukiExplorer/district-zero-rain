@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BossBarrage.hpp"
+#include "TechniqueNames.hpp"
 
 #include <algorithm>
 #include <array>
@@ -14,7 +15,8 @@ namespace neon::art {
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
 constexpr int SignaturePalettes = static_cast<int>(BossSignature::FirstLight) + 1;
 constexpr int CrossfirePalette = SignaturePalettes + 2; // Two relay bands follow the signature colours.
-constexpr int ProjectilePalettes = CrossfirePalette + 1;
+constexpr int FirstDistrictPalette = CrossfirePalette + 1;
+constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp,
             FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
@@ -33,12 +35,29 @@ constexpr unsigned crossfireInk(BulletKind kind) {
     return kind==BulletKind::Needle ? 0xae98ff : kind==BulletKind::Diamond ? 0xff9364 : 0xff6e85;
 }
 
-constexpr Tile projectileTile(BulletKind kind, BossSignature signature, std::uint32_t relayId, bool crossfire=false) {
+constexpr Tile projectileTile(BulletKind kind, BossSignature signature, std::uint32_t relayId, bool crossfire=false,
+                              int district=0) {
     int palette=static_cast<int>(signature);
+    if(signature==BossSignature::None && district>=1 && district<=6) palette=FirstDistrictPalette+district-1;
     if(relayId) palette=SignaturePalettes+int(twinBand(relayId));
     if(crossfire) palette=CrossfirePalette;
     return static_cast<Tile>(FirstProjectile + static_cast<int>(kind)*ProjectilePalettes + palette);
 }
+
+// Needle, orb, diamond. Keep the gun's principal colour on the rounds
+// forming the body of a figure and use a contrasting ink for the answer.
+constexpr unsigned districtInk(BulletKind kind,int district) {
+    constexpr unsigned inks[][3]{
+        {0xff9678,0xf46d6d,0xffc35e}, // crossing lamps and red enamel
+        {0xbdb5ff,0x8eb9f2,0xffbb77}, // blue steel and copper wire
+        {0xef86d6,0xb299ff,0x84cfff}, // carrier and echo
+        {0x87cbf4,0x77abc9,0xffc088}, // current and brass valves
+        {0xff94a2,0xe577a3,0xffc76a}, // sealing wax and gold leaf
+        {0xc0a4ff,0x9bdcff,0xffac64}, // starlight, orbital ice and amber
+    };
+    return inks[std::clamp(district,1,6)-1][static_cast<int>(kind)];
+}
+constexpr unsigned mixRgb(unsigned from,unsigned to,float fraction);
 
 constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
     constexpr std::array<unsigned,SignaturePalettes> signatures{
@@ -57,11 +76,17 @@ constexpr unsigned projectileInk(BulletKind kind, BossSignature signature) {
     if(signature==BossSignature::ValveWake && kind==BulletKind::Diamond) return 0x91f0cd;
     if(signature==BossSignature::BinaryStar)
         return kind==BulletKind::Diamond ? 0xffac64 : 0x9bdcff;
-    if (signature != BossSignature::None) return signatures[static_cast<int>(signature)];
+    if (signature != BossSignature::None) {
+        const auto index=static_cast<int>(signature);
+        const unsigned primary=signatures[index];
+        if(kind==BulletKind::Orb) return primary;
+        return mixRgb(primary,districtInk(kind,signatureEntries[index].sector),
+                      kind==BulletKind::Diamond ? .77f : .40f);
+    }
     return kind == BulletKind::Orb ? 0xff5398 : kind == BulletKind::Diamond ? 0xffa144 : 0xeb89ff;
 }
 
-inline unsigned mixRgb(unsigned from, unsigned to, float fraction) {
+constexpr unsigned mixRgb(unsigned from, unsigned to, float fraction) {
     const auto channel = [=](int shift) {
         const float first = static_cast<float>((from >> shift) & 255);
         const float last = static_cast<float>((to >> shift) & 255);
@@ -70,6 +95,20 @@ inline unsigned mixRgb(unsigned from, unsigned to, float fraction) {
     return channel(16) | channel(8) | channel(0);
 }
 
+constexpr unsigned paletteInk(BulletKind kind,int palette) {
+    if(palette>=FirstDistrictPalette) return districtInk(kind,palette-FirstDistrictPalette+1);
+    if(palette==CrossfirePalette) return crossfireInk(kind);
+    if(palette>=SignaturePalettes) return relayBody(palette-SignaturePalettes+1);
+    return projectileInk(kind,static_cast<BossSignature>(palette));
+}
+inline constexpr auto projectileInks=[] {
+    std::array<unsigned,ProjectilePalettes*3> inks{};
+    for(int i=0;i<static_cast<int>(inks.size());++i)
+        inks[i]=paletteInk(static_cast<BulletKind>(i/ProjectilePalettes),i%ProjectilePalettes);
+    return inks;
+}();
+constexpr unsigned projectileTileInk(Tile tile) { return projectileInks[tile-FirstProjectile]; }
+
 // Painted once at startup. A dark shell separates adjacent rounds and keeps
 // the illuminated charge visible over lamps, player fire and white explosions.
 inline unsigned projectilePixel(Tile tile, float x, float y) {
@@ -77,9 +116,10 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
     const auto kind = static_cast<BulletKind>(index / ProjectilePalettes);
     const int palette = index % ProjectilePalettes;
     const bool crossfire=palette==CrossfirePalette;
-    const int relay=crossfire?0:std::max(0,palette-SignaturePalettes+1);
+    const int district=palette>=FirstDistrictPalette ? palette-FirstDistrictPalette+1 : 0;
+    const int relay=palette>=SignaturePalettes && palette<CrossfirePalette ? palette-SignaturePalettes+1 : 0;
     const auto signature=palette<SignaturePalettes?static_cast<BossSignature>(palette):BossSignature::None;
-    const unsigned ink=crossfire?crossfireInk(kind):relay?relayBody(relay):projectileInk(kind,signature);
+    const unsigned ink=projectileTileInk(tile);
     const bool orb = kind == BulletKind::Orb, facet = kind == BulletKind::Diamond;
     const float ax = std::abs(x), ay = std::abs(y);
     // The orb is a round lens, the diamond has flat cut faces, and the dart
@@ -88,7 +128,7 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
                        facet ? (ax + ay)*.94f : std::sqrt(x*x*(1.f+.65f*y) + y*y);
     // Glass beads end in six flat faces. Type slugs carry legible squared
     // shoulders even at the sprite's small on-screen size.
-    if (signature == BossSignature::RoseWindow || signature == BossSignature::Oculus || signature==BossSignature::Signet)
+    if ((district==5 && facet) || signature == BossSignature::RoseWindow || signature == BossSignature::Oculus || signature==BossSignature::Signet)
         edge = std::max(ay, .87f*ax + .50f*ay);
     else if (signature == BossSignature::Palimpsest || signature == BossSignature::PhaseKey ||
              signature == BossSignature::CarbonCopy || signature == BossSignature::BlockToken ||
@@ -109,10 +149,16 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
         paint = mixRgb(mixRgb(shell,ink,.52f),ink,light);
         const float dx = x + (orb ? .12f : .055f), dy = y + (orb ? .12f : .04f);
         const float core = facet ? std::abs(dx)+std::abs(dy) : std::sqrt(dx*dx + dy*dy);
-        const float hot = std::clamp((.54f-core)*4.4f,0.f,1.f);
+        const float hot = std::clamp((.45f-core)*4.4f,0.f,1.f);
         paint = mixRgb(paint,0xfff8f1,hot);
         if (crossfire && std::abs(y+.35f-.46f*ax)<.13f)
             paint=shell;
+        else if (district==2 && !orb && std::abs(y+.25f-.70f*ax)<.095f)
+            paint=mixRgb(ink,0xfff9ec,.76f);
+        else if (district==3 && orb && std::abs(edge-.58f)<.075f)
+            paint=mixRgb(shell,ink,.35f);
+        else if (district==5 && facet && std::abs(x+.23f)<.07f && ay<.42f)
+            paint=mixRgb(ink,0xffefd2,.75f);
         else if (signature == BossSignature::RoseWindow && core>.42f && x>.19f)
             paint = mixRgb(paint,0xe74968,.56f);
         else if (signature==BossSignature::BlockToken && ay<.13f && ax<.49f)

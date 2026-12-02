@@ -228,6 +228,7 @@ struct SignaturePlan {
     bool mobileCounter{true};
     bool fieldControl{true};
     bool liveAmmunition{true};
+    bool phrasedBanks{true};
 
     bool hasActionVariant() const {
         using enum BossSignature;

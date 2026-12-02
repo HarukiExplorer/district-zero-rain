@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BossBarrage.hpp"
+#include "GuardianPhrasing.hpp"
 
 #include <array>
 
@@ -216,7 +217,8 @@ struct OpticalNormal {
         const int groups=std::clamp(int(distance*spread/24.f),1,std::max(1,count/4));
         const float lane=std::round(slot*groups),tooth=slot*groups-lane;
         const float angle=axis+spread*(lane+.19f*tooth)/groups;
-        const float pace=speed*(1.f+.075f*beat+.24f*tooth-.09f*std::abs(slot));
+        const float front=guardianFront(6,surveyor(),slot,station,beat);
+        const float pace=speed*(.91f+.075f*beat+.24f*tooth+.24f*front);
         const Vec2 velocity=field({std::cos(angle)*pace,std::sin(angle)*pace});
         return {.origin=field(source),.velocity=velocity,.kind=(beat+station)%2 ? BulletKind::Needle : BulletKind::Diamond,
                 .hold=relayDelay(beat)};
@@ -262,7 +264,9 @@ struct OpticalNormal {
             bearing=(station+.20f*train)/groups;
         }
         const float angle=azimuth+bearing*splay;
-        const float pace=speed*(1.f-.16f*std::abs(slot)+.18f*train);
+        const float front=guardianFront(6,surveyor(),slot,int(echo),volley);
+        const float pace=speed*(1.f-.16f*std::abs(slot)+.18f*train+
+                                (echo ? -.18f : .18f)*(front-.5f));
         return {.origin=field(origin),.velocity=field({pace*std::cos(angle),pace*std::sin(angle)}),
                 .kind=ink,.hold=hold};
     }

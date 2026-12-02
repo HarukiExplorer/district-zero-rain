@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BossBarrage.hpp"
+#include "GuardianPhrasing.hpp"
 
 namespace neon {
 
@@ -66,7 +67,13 @@ struct DistrictBattery {
     // sluice valves and typebars. The same engraving is used by the renderer.
     BarragePath path(int index) const {
         const int lane=index%lanes(), row=index/lanes();
-        const float t=passageTime()+.054f*row;
+        const float slot=float(lane-lanes()/2)/(lanes()/2);
+        const float front=guardianFront(sector,midboss,slot,row,beat);
+        const float centre=guardianFront(sector,midboss,0.f,row,beat);
+        // Every leading centre tooth still reaches the recorded lock on its
+        // exact beat. Across the bank, the differences in pace give each
+        // voice a silhouette perpendicular to its direction of travel.
+        const float t=passageTime()+.054f*row+.16f*(front-centre)*(row%2 ? -1.f : 1.f);
         const float along= broadside() ? target.x : target.y;
         const float depth=(along<(broadside()?240.f:320.f) ? 1.f : -1.f)*
             ((midboss ? 99.f : 138.f)+beat*13.f+12.f*row);

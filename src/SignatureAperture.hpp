@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BossBarrage.hpp"
+#include "GuardianPhrasing.hpp"
 
 namespace neon {
 
@@ -11,7 +12,7 @@ struct SignatureAperture {
     int beat{}, sector{}, rank{}, hand{1};
     float age{}, windup{}, width{}, height{}, xScale{1.f};
     float left{}, right{}, top{}, bottom{};
-    bool fired{}, flowing{}, alongHeight{};
+    bool fired{}, flowing{}, alongHeight{}, phrased{};
 
     bool active() const { return kind!=BossSignature::None; }
     bool contains(Vec2 at,float grace=0.f) const {
@@ -45,6 +46,7 @@ struct SignatureAperture {
         }
         kind=p.kind; sector=district; beat=pulse; rank=int(p.difficulty); hand=p.side;
         flowing=p.liveAmmunition;
+        phrased=flowing && p.phrasedBanks;
         // Signals run across the line, raven feathers and stamped leaves
         // descend, sluices pump upward. Radio and optical mounts exchange
         // axes with the receiving instrument.
@@ -118,12 +120,18 @@ struct SignatureAperture {
         const float startLane=std::lerp(lane,lamp,bend);
         const float taper=.51f*tx;
         const float spread=2.f*(lane-startLane)/taper;
-        const float pace=direction*(length+25.f)/tx*(1.f+.035f*(tooth%group));
+        // Compose the entire visible bank as one figure. Each grain keeps
+        // its ordered lane, so the longitudinal folds cannot close a refuge.
+        const float slot=2.f*(tooth+.5f)/teeth-1.f;
+        const float face=phrased ? guardianFront(sector,isMidbossSignature(kind),slot,edge%2,beat) : 0.f;
+        const float pace=direction*(length+25.f)/tx*
+            (phrased ? .89f+.26f*face+.02f*(tooth%group) : 1.f+.035f*(tooth%group));
         const float thrust=sector==4 ? .52f : sector==2 ? .24f : 0.f;
         const auto field=[&](float cross,float along) {
             return side ? Vec2{cross*xScale,along} : Vec2{along*xScale,cross};
         };
-        const float delay=releaseDelay(edge)+(sector==3 ? .040f*(tooth%group) :
+        const float delay=releaseDelay(edge)+(phrased ? .16f*(1.f-face)+.012f*(tooth%group) :
+            sector==3 ? .040f*(tooth%group) :
             sector==5 ? .034f*(tooth/group%4) : .020f*(tooth%group));
         const auto ink=sector==3 || sector==4 ? BulletKind::Orb :
                        sector==1 || sector==2 ? BulletKind::Needle : BulletKind::Diamond;

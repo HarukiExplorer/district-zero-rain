@@ -136,6 +136,14 @@ struct VolleyRays {
         return base + offset * (group.spacing - spacing);
     }
 };
+// A patrol locks its formation's hand and district rhythm when the guns charge.
+// A zero district leaves ordinary guardian trajectories untouched.
+struct PatrolSalvo {
+    int district{}, hand{1}, pulse{};
+    bool splitJaws{};
+    float ringAxis() const;
+    BarragePath path(Vec2 hull,const VolleyRays& bank,AttackPattern pattern,bool reply,int ray) const;
+};
 struct AttackTell {
     AttackPattern pattern{AttackPattern::None};
     BulletKind kind{};
@@ -157,6 +165,8 @@ struct AttackTell {
     bool tuningTines{};
     CathedralPress press{};
     OpticalNormal optics{};
+    PatrolSalvo patrol{};
+    bool interceptionMount{};
     BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }

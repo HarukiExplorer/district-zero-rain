@@ -10,8 +10,57 @@
 
 namespace neon::boss_pattern_tests {
 
+inline void checkGeometricVolleys() {
+    const Vec2 hull{240.f,100.f};
+    constexpr float tau=6.2831853f;
+    AttackTell shot;
+    shot.pattern=AttackPattern::Ring; shot.count=120; shot.speed=200.f;
+    shot.spacing=tau/shot.count; shot.angle=(shot.count-1)*shot.spacing*.5f;
+    shot.echo=shot.primary();
+    const auto radius=[&](int i,bool reply=false) {
+        const auto round=shot.rayPath(hull,reply,i);
+        const auto p=round.pointAt(.85f);
+        return std::hypot(p.x-hull.x,p.y-hull.y);
+    };
+    shot.mountSector=3;
+    for(int i=0;i<40;++i) {
+        if(std::abs(radius(i)-radius(i+40))>.003f ||
+           std::abs((radius(i)+radius(i,true))-(radius(0)+radius(0,true)))>.004f)
+            throw std::runtime_error("Carrier crests no longer repeat in thirds and oppose their echoes");
+    }
+    if(radius(10)-radius(30)<90.f)
+        throw std::runtime_error("The three carrier lobes collapsed into a circular ring");
+    shot.mountSector=5; shot.interceptionMount=true;
+    const auto corner=shot.rayPath(hull,false,20).pointAt(.85f);
+    const auto midpoint=shot.rayPath(hull,false,0).pointAt(.85f);
+    if(std::abs(midpoint.x-corner.x)>.003f || radius(20)<1.99f*radius(0))
+        throw std::runtime_error("The wax signet lost a flat side or its inscribed corner");
+    shot.interceptionMount=false;
+    for(int i=0;i<96;++i) {
+        if(std::abs(radius(i)-radius(i+24))>.003f ||
+           std::abs(radius(i)-radius((i+12)%120,true))>.003f)
+            throw std::runtime_error("The five real nibs missed their shared rose-window contour");
+    }
+    if(radius(0)-radius(12)<100.f)
+        throw std::runtime_error("The rose window lost the depth between its petals");
+    shot.mountSector=2; shot.interceptionMount=true; shot.pattern=AttackPattern::Fan;
+    shot.count=17; shot.spacing=.09f; shot.angle=tau*.25f;
+    const auto wire=[&](int i){return shot.rayPath(hull,false,i).pointAt(.85f);};
+    const auto middle=wire(8),edge=wire(16);
+    for(int i=0;i<8;++i) {
+        const auto a=wire(i),b=wire(16-i);
+        if(std::abs(a.y-b.y)>.003f || std::abs((a.x+b.x)*.5f-middle.x)>.003f)
+            throw std::runtime_error("The suspended wire no longer reflects about its lowest point");
+    }
+    const float sag=middle.y-edge.y,quarter=wire(12).y;
+    const float expected=(std::cosh(1.4f)-std::cosh(.7f))/(std::cosh(1.4f)-1.f);
+    if(sag<45.f || std::abs((quarter-edge.y)/sag-expected)>.0002f)
+        throw std::runtime_error("The flight of the contact wire lost its hanging catenary");
+}
+
 inline void check() {
     checkRelayFunnels();
+    checkGeometricVolleys();
     constexpr float tick = 1.f / 60.f;
     const auto require = [](bool ok, const char* message) {
         if (!ok) throw std::runtime_error(message);
