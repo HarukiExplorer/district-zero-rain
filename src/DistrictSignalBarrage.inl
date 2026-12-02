@@ -41,7 +41,18 @@ inline Vec2 refuge(const SignaturePlan& p,int beat) {
         x=p.revisedSteps ? (beat<2 ? 54.f : 0.f) : 54.f+3.f*beat;
         y=p.revisedSteps && beat>0 ? 48.f : 0.f;
         break;
-    case RavenSlip: x=p.revisedSteps && beat==2 ? 0.f : 63.f; break;
+    case RavenSlip:
+        if(p.revisedSteps && p.focus.y>48.f && p.focus.y<148.f) {
+            // At cockpit level peel above or below the hull before following
+            // its wake. Use the outer shoulder when it has room for the wing.
+            const float outward=p.focus.x<p.width*.5f ? -1.f : 1.f;
+            const float shoulder=outward<0.f ? p.focus.x-11.f : p.width-11.f-p.focus.x;
+            const float drift=shoulder>=26.f ? outward*std::min(63.f,shoulder)
+                                             : -outward*std::min(63.f,.16f*p.width);
+            return {inset(p.focus.x+(beat==2 ? 0.f : drift),p.width,11.f),p.focus.y<=98.f ? 14.f : 185.f};
+        }
+        x=p.revisedSteps && beat==2 ? 0.f : 63.f;
+        break;
     case TicketPunch: x=38.f; y=24.f; break;
     case Perforation: x=42.f+5.f*beat; break;
     case FareFold: x=49.f; break;
@@ -175,12 +186,13 @@ inline BarragePath raven(const SignaturePlan& p,int beat,int ray) {
         if(beat<2 && ray==0) lane=p.focus.x;
         const float bankSpan=beat==1 ? 21.f+16.f*t : 61.f+46.f*t;
         const float launch=inset(lane+side*(beat==2 ? bankSpan : -bankSpan),p.width,4.f);
-        const float y=beat==1 ? p.focus.y-direction*(75.f+18.f*t) :
+        const float contactY=beat==0 ? p.focus.y : wake.y;
+        const float y=beat==1 ? contactY-direction*(75.f+18.f*t) :
                                 (direction>0.f ? 8.f+19.f*t : p.height-8.f-19.f*t);
         const float travel=(beat==1 ? .13f+.024f*t : .49f+.07f*t)/speedScale(p);
         const float bend=travel*.52f;
         const float vx=2.f*(lane-launch)/bend;
-        return {{launch,y},{vx,(p.focus.y-y)/travel},{-vx/bend,0.f},bend,
+        return {{launch,y},{vx,(contactY-y)/travel},{-vx/bend,0.f},bend,
                 (side>0.f)!=(beat==1) ? BulletKind::Needle : BulletKind::Diamond};
     }
     const auto mark=refuge(p,beat);
