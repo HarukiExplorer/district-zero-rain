@@ -8,7 +8,10 @@
 
 namespace neon {
 
-struct Vec2 { float x{}, y{}; };
+struct Vec2 {
+    float x{}, y{};
+    bool operator==(const Vec2&) const = default;
+};
 enum class BulletKind { Needle, Orb, Diamond };
 enum class BossSignature { None, Crossing, WingDive, RelayEcho, Counterflow, Seal,
                            Interference, Backscatter, Spillway, Maelstrom, RoseWindow, Palimpsest,
@@ -229,6 +232,8 @@ struct SignaturePlan {
     bool fieldControl{true};
     bool liveAmmunition{true};
     bool phrasedBanks{true};
+
+    bool operator==(const SignaturePlan&) const = default;
 
     bool hasActionVariant() const {
         using enum BossSignature;

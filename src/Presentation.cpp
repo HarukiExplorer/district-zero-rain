@@ -10,6 +10,7 @@
 #include "FlightLayout.hpp"
 #include "Menu.hpp"
 #include "PilotPreview.hpp"
+#include "SignatureMounts.hpp"
 #include "Pilots.hpp"
 #include "SpriteAtlas.hpp"
 #include "WarningStroke.hpp"
@@ -239,6 +240,7 @@ struct Presentation::Impl {
     struct SeenRound { Vec2 pos; float radius; int ink; bool guardian; };
     struct WithdrawnRound { Vec2 pos; float radius; int ink; float delay; };
     std::vector<SeenRound> seenRounds;
+    std::array<SignatureMounts,2> namedMounts;
     std::vector<WithdrawnRound> withdrawn;
     float seenAt{-1.f}, withdrawnAge{}, withdrawnEnd{};
     static constexpr float WithdrawnPop=.26f;
@@ -574,6 +576,7 @@ struct Presentation::Impl {
     void wardenCraft(const Enemy& enemy,int sector);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
     void signatureGuide(const SignaturePlan& plan,int beat,float charge);
+    void signatureHardware(const SignaturePlan& plan,float age,int activeBeat,int revealed,Vec2 hull);
     void counterGuide(const Enemy& enemy,float width);
     void apertureGuide(const Enemy& enemy);
     void orderCard(const SignaturePlan& plan,int beat,float progress);
@@ -2239,6 +2242,7 @@ void Presentation::Impl::openWave(Vec2 origin,float angle,float halfGap,float ra
 }
 
 #include "RailActionWarnings.inl"
+#include "SignatureMountVisuals.inl"
 
 void Presentation::Impl::signatureGuide(const SignaturePlan& plan,int beat,float charge) {
     if(plan.kind==BossSignature::BinaryStar && plan.liveAmmunition) return;
@@ -3851,13 +3855,16 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     syncLamp(g);
 
     if (!filming && sector==4 && g.bossPhase==0 && g.midbossPhase==0) {
-        if (g.tidePrimer.pattern==AttackPattern::Signature)
+        if (g.tidePrimer.pattern==AttackPattern::Signature) {
             signatureGuide(g.tidePrimer.signature,0,g.tidePrimer.progress);
+            signatureHardware(g.tidePrimer.signature,(g.tidePrimer.progress-1.f)*g.tidePrimer.duration,0,0,{0,-1});
+        }
         const auto& fired=g.bossDischarge;
         const float burst=ease(1.f-(g.elapsed-fired.firedAt)/.23f);
         if (fired.attack.signature.kind==BossSignature::Spillway && burst>0.f) {
             landedGuide(fired,g.elapsed,width,sector);
             signatureFlash(fired.attack.signature,0,burst);
+            signatureHardware(fired.attack.signature,g.elapsed-fired.firedAt,0,0,{0,-1});
         }
     }
 
@@ -3902,6 +3909,19 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if(armed) {
             binaryStars(e,fired,g.elapsed);
             const float age=g.elapsed-fired.firedAt;
+            if(e.sequence.kind!=BossSignature::None)
+                signatureHardware(e.sequence,e.sequenceAge,e.nextBeat,e.sequence.orderedPreviewCount(),e.pos);
+            else if(fired.attack.pattern==AttackPattern::Signature && e.techniqueActive && age>=0.f) {
+                const auto& plan=fired.attack.signature;
+                signatureHardware(plan,plan.delay(fired.beat)+age,fired.beat,plan.orderedPreviewCount(),e.pos);
+            }
+            if(e.tell.pattern==AttackPattern::Signature) {
+                const auto& plan=e.tell.signature;
+                const auto card=orderExposure(e.tell.progress);
+                const int seen=plan.orderedPreviewCount() ? (card.beat>=0 ? card.beat+1 : plan.orderedPreviewCount()) : 0;
+                if(!plan.trackingRailAim() || e.tell.progress>=SignaturePlan::RailAimLock)
+                    signatureHardware(plan,-e.shotTimer,0,seen,e.pos);
+            }
             const auto& press=fired.attack.press;
             if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,age);
             if(sealWorkshop::used(fired.attack.signature) && age>=0.f && age<.56f)

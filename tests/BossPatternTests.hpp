@@ -3,6 +3,7 @@
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
 #include "RelayFunnelChecks.hpp"
+#include "SignatureMountChecks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -134,6 +135,7 @@ inline void checkGeometricVolleys() {
 }
 
 inline void check() {
+    checkSignatureMounts();
     checkRelayFunnels();
     checkGeometricVolleys();
     checkFramedEngravings();
