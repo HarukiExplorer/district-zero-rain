@@ -81,7 +81,7 @@ void readPrologue(Game& game) {
     const auto difficulty = game.difficulty;
     const auto flightTime = game.elapsed, sectorTime = game.sectorTime;
     const auto pages = dialogueFor(game.scene(), game.story);
-    require(!pages.empty() && music::selectedTrack(game) == music::Skyline, "The station opening lost its text or title music");
+    require(!pages.empty() && music::selectedTrack(game) == music::CelticDanmaku, "The station opening lost its text or title music");
     Input next{};
     next.advance = true;
     for (int page = 0; page < static_cast<int>(pages.size()); ++page) {
@@ -1811,7 +1811,7 @@ void checkPractice() {
         game.update(Tick, {});
         require(game.screen == Screen::GameOver && countEvent(game, EventKind::BossDown) == 0,
                 "Losing the last ship during a boss fight incorrectly cleared the stage");
-        require(music::selectedTrack(game) == music::Aftermath, "Game over kept playing the boss theme");
+        require(music::selectedTrack(game) == music::VoicesMusic, "Game over kept playing the boss theme");
         start(game);
         require(game.practice && game.sector == number && game.screen == Screen::Playing && game.player.lives == 3 &&
                 game.sectorTime == 0.f,
@@ -2087,7 +2087,7 @@ void checkPilotSelection() {
     game.update(Tick, next);
     require(game.screen == Screen::Title && game.pilot == Pilot::Kohaku, "Title navigation changed the saved pilot");
     game.update(Tick, confirm);
-    require(game.screen == Screen::DifficultySelect && music::selectedTrack(game) == music::Skyline,
+    require(game.screen == Screen::DifficultySelect && music::selectedTrack(game) == music::CelticDanmaku,
             "Campaign skipped difficulty selection or dropped the menu music");
     game.update(Tick, {});
     game.update(Tick, confirm);

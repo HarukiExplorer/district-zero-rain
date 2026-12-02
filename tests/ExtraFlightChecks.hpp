@@ -57,7 +57,7 @@ inline void check() {
     game.update(tick,extra);
     game.update(tick,confirm);
     require(game.screen==Screen::Prologue && game.scene()==ExtraPrologueScene &&
-            music::selectedTrack(game)==music::Skyline,"Missing Extra opening or title theme");
+            music::selectedTrack(game)==music::CelticDanmaku,"Missing Extra opening or title theme");
     bool roadBefore=false,roadAfter=false,midRadio=false,bossRadio=false,ending=false,scorecard=false;
     int midBars=0,guardianBars=0;
     for(int frame=0;frame<60*440 && game.screen!=Screen::Victory;++frame) {
@@ -73,10 +73,10 @@ inline void check() {
             if(scene==ExtraMidbossScene || scene==ExtraBossScene)
                 require(music::selectedTrack(game)==music::Observatory,"Extra encounter music started during the conversation");
             if(scene==ExtraEpilogueScene)
-                require(music::selectedTrack(game)==music::Sunrise,"Extra epilogue lost its ending theme");
+                require(music::selectedTrack(game)==music::RollCallMusic,"Extra epilogue lost its ending theme");
         } else if(game.screen==Screen::SectorClear) {
             scorecard=true;
-            require(music::selectedTrack(game)==music::Sunrise,"Extra results interrupted the ending theme");
+            require(music::selectedTrack(game)==music::RollCallMusic,"Extra results interrupted the ending theme");
             input.start=true;
         } else if(game.screen==Screen::Playing) {
             require(game.extra && game.sector==ExtraSector && !game.practice,"Extra escaped into the campaign");
@@ -85,7 +85,7 @@ inline void check() {
             const int phase=mid ? game.midbossPhase : game.bossPhase;
             const auto kind=mid ? EnemyKind::Midboss : EnemyKind::Boss;
             if(game.finale>0.f || game.departure>0.f) {
-                require(music::selectedTrack(game)==music::Sunrise,"Extra departure kept playing the battle theme");
+                require(music::selectedTrack(game)==music::RollCallMusic,"Extra departure kept playing the battle theme");
             } else if(phase==0) {
                 require(music::selectedTrack(game)==music::Observatory,"Extra road lost its dedicated flight theme");
             } else {
@@ -128,7 +128,7 @@ inline void check() {
     }
     require(game.screen==Screen::Victory && midBars==5 && guardianBars==10 && roadBefore && midRadio &&
             roadAfter && bossRadio && scorecard && ending,"Incomplete Extra flight");
-    require(music::selectedTrack(game)==music::Sunrise,"Extra victory interrupted the ending theme");
+    require(music::selectedTrack(game)==music::RollCallMusic,"Extra victory interrupted the ending theme");
     require(game.journal.empty(),"Extra polluted the campaign practice list");
     FlightRecord saved;
     saved.bestScores[difficultyIndex(Difficulty::Ultimate)]=765;

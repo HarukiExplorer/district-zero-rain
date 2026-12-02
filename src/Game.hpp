@@ -169,7 +169,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
-                       LifeExtended, DawnSiren, ObservatoryLock };
+                       LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -291,6 +291,8 @@ struct EnemyBullet {
     bool guardianRound{}; // Fire owned by the active guardian or midboss bar.
     bool fieldRound{};    // Projectile emitted by the outer field curtain.
     bool crossfireRound{};
+    bool extinguishAtBend{}; // The closed shutter absorbs its own exposure.
+    float endFraction{1.f}; // Last active instant of the current collision step.
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -396,7 +398,7 @@ private:
         int peek(std::minstd_rand& random);
     };
     std::minstd_rand routeRandom_{};
-    std::array<RouteBag,FinalSector> routeBags_{};
+    std::array<RouteBag,ExtraSector> routeBags_{};
     std::uint32_t nextRelayId_{1};
     bool startHeld_{}, advanceHeld_{}, bombHeld_{}, signalReceived_{};
     int formation_{};

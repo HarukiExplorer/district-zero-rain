@@ -27,6 +27,7 @@ inline Vec2 outerWingMark(const SignaturePlan& p,bool outer) {
 }
 
 inline Vec2 radial(float theta) { return {std::cos(theta),std::sin(theta)}; }
+inline float distanceToEdge(const SignaturePlan& p,Vec2 at,Vec2 direction);
 
 // One tooth from each bank lands at each marked X. Both banks leave exactly the
 // same physical opening at the receiver altitude, even on an ultrawide display.
@@ -100,7 +101,24 @@ inline BarragePath spillway(const SignaturePlan& p, int beat, int ray) {
 }
 
 inline BarragePath maelstrom(const SignaturePlan& p, int beat, int ray) {
-    const int perArm = p.count(beat)/5;
+    const int perArm=5+int(p.difficulty);
+    if(ray>=5*perArm) {
+        // Two opposing gauge jets close across the upstream waiting spot once
+        // the current has carried the pilot. Their line is perpendicular to it.
+        const int index=ray-5*perArm;
+        const auto wait=p.readPoint(0), push=p.pumpOffset();
+        const float length=std::max(1.f,std::hypot(push.x,push.y));
+        const Vec2 normal{push.x/length,push.y/length};
+        const float sign=index%2 ? 1.f : -1.f;
+        const Vec2 axis{-normal.y*sign,normal.x*sign};
+        const float band=((index/2)%3-1)*5.f;
+        const Vec2 aim{inset(wait.x+band*normal.x,p.width,3.f),inset(wait.y+band*normal.y,p.height,3.f)};
+        const float room=distanceToEdge(p,aim,{-axis.x,-axis.y});
+        const float run=std::min(std::max(1.f,room-2.f),99.f+17.f*(index/6));
+        const float travel=.25f+.045f*(index/6);
+        return {{aim.x-axis.x*run,aim.y-axis.y*run},{axis.x*run/travel,axis.y*run/travel},{},0.f,
+                index%2 ? BulletKind::Diamond : BulletKind::Needle,0.f,.29f};
+    }
     const int arm = ray/perArm;
     const float along = float(ray%perArm)/(perArm-1);
     const float radius = 35.f+along*80.f;
@@ -126,6 +144,19 @@ inline BarragePath maelstrom(const SignaturePlan& p, int beat, int ray) {
         const float sx = p.focus.x-hub.x, sy = p.focus.y-hub.y;
         tangent = std::atan2(sy,sx) + spin*std::asin(std::min(.97f,radius/std::max(1.f,std::hypot(sx,sy)))) +
                   spin*(along-.5f)*.035f;
+    }
+    if(p.distinctFigures) {
+        // An older whirl can still be crossing the cockpit as the pump moves it.
+        // Keep the exit tangent outside the entire drift, including both endpoints.
+        const auto wait=p.readPoint(0), push=p.pumpOffset();
+        const Vec2 middle{wait.x+.5f*push.x-hub.x,wait.y+.5f*push.y-hub.y};
+        const float distance=std::hypot(middle.x,middle.y), bearing=std::atan2(middle.y,middle.x);
+        const float clearance=.5f*std::hypot(push.x,push.y)+15.f;
+        const float sideDistance=distance*std::sin(bearing-tangent)+spin*radius;
+        if(std::cos(bearing-tangent)>0.f && std::abs(sideDistance)<clearance) {
+            const float clearSide=std::copysign(clearance+2.f*along,sideDistance);
+            tangent=bearing-std::asin(std::clamp((clearSide-spin*radius)/distance,-1.f,1.f));
+        }
     }
     const Vec2 offset = radial(tangent - spin*pi*.5f - omega*turn);
     return {{hub.x+radius*offset.x,hub.y+radius*offset.y},
@@ -236,7 +267,7 @@ inline float SignaturePlan::scoreDelay(int beat) const {
     case BossSignature::Interference: return beat * .68f;
     case BossSignature::Backscatter: return beat * .85f;
     case BossSignature::Spillway: return beat * .63f;
-    case BossSignature::Maelstrom: return beat * .60f;
+    case BossSignature::Maelstrom: return beat*(distinctFigures ? .88f : .60f);
     case BossSignature::RoseWindow: return beat * .55f;
     case BossSignature::Palimpsest: return beat * .74f;
     case BossSignature::Doppler:
@@ -247,7 +278,7 @@ inline float SignaturePlan::scoreDelay(int beat) const {
     case BossSignature::Breakwater: return beat * (revisedSteps ? .92f*difficultyTuning(difficulty).warningTime : .76f);
     case BossSignature::Quire: return beat * .80f;
     case BossSignature::Pendulum: return beat * .84f;
-    case BossSignature::Oculus: return beat * .67f;
+    case BossSignature::Oculus: return beat * (distinctFigures ? 1.20f : .67f);
     case BossSignature::Rubric: return beat * .57f;
     case BossSignature::Coda:
         if (revisedSteps) {
@@ -261,6 +292,16 @@ inline float SignaturePlan::scoreDelay(int beat) const {
     }
 }
 
+inline Vec2 SignaturePlan::pumpOffset() const {
+    // Beside the patrol, flow along the upper siding instead of into the hull.
+    const auto wait=readPoint(0);
+    if(wait.y<98.f) {
+        const float sign=wait.x<width*.5f ? 1.f : -1.f;
+        return {sign*std::min(53.f,width*.22f),0.f};
+    }
+    return {0.f,wait.y<height*.5f ? 53.f : -53.f};
+}
+
 inline Vec2 SignaturePlan::readPoint(int beat) const {
     if(isObservatoryArt(kind)) return observatory::mark(*this,beat);
     if(isEncore(kind)) return encoreScore(kind).mark(*this,beat);
@@ -272,7 +313,12 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
     case BossSignature::Interference: return {inset(focus.x+dir*(42.f+beat*29.f),width,18.f),focus.y};
     case BossSignature::Backscatter: return {inset(focus.x+dir*107.f,width,11.f),focus.y};
     case BossSignature::Spillway: return {inset(focus.x+dir*62.f,width,std::min(98.f,width*.24f)),focus.y};
-    case BossSignature::Maelstrom: return {inset(focus.x+dir*53.f,width,11.f),focus.y};
+    case BossSignature::Maelstrom: {
+        const Vec2 wait{inset(focus.x+dir*53.f,width,11.f),focus.y};
+        if(!distinctFigures || !beat) return wait;
+        const auto flow=pumpOffset();
+        return {wait.x+flow.x,wait.y+flow.y};
+    }
     case BossSignature::RoseWindow: return {inset(focus.x+dir*69.f,width,14.f),focus.y};
     case BossSignature::Palimpsest:
         // Slide along the open line while the second horizontal row is still
@@ -289,15 +335,29 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
     case BossSignature::PhaseKey:
         if (overheadChannel()) return outerWingMark(*this,false);
         return {focus.x,inset(focus.y+vertical*(46.f+8.f*beat),height,11.f)};
-    case BossSignature::Siphon: return {inset(focus.x+dir*60.f,width,11.f),focus.y};
+    case BossSignature::Siphon:
+        return {inset(focus.x+dir*(distinctFigures && beat ? 104.f : 60.f),width,11.f),focus.y};
     case BossSignature::Breakwater: {
         if (overheadChannel()) return outerWingMark(*this,beat==1);
         const float level=revisedSteps ? (beat==1 ? 119.f : 56.f) : 64.f-7.f*beat;
         return {focus.x,inset(focus.y+vertical*level,height,11.f)};
     }
-    case BossSignature::Quire: return {inset(focus.x+dir*64.f,width,11.f),focus.y};
+    case BossSignature::Quire:
+        return {inset(focus.x+dir*64.f,width,11.f),distinctFigures && beat ?
+                (focus.y<98.f ? cathedralTopLine(*this,false) : inset(focus.y+vertical*54.f,height,14.f)) : focus.y};
     case BossSignature::Pendulum: return {inset(focus.x+dir*67.f,width,11.f),focus.y};
-    case BossSignature::Oculus: return {inset(focus.x+dir*61.f,width,11.f),inset(focus.y+vertical*26.f,height,11.f)};
+    case BossSignature::Oculus: {
+        if(!distinctFigures) return {inset(focus.x+dir*61.f,width,11.f),inset(focus.y+vertical*26.f,height,11.f)};
+        const float inward=focus.x<width*.5f ? 1.f : focus.x>width*.5f ? -1.f : dir;
+        const float step=std::min(43.f,(width*.5f-11.f)*.46f);
+        if(focus.y>43.f && focus.y<155.f) {
+            // A pilot beside the cockpit must clear its flight deck before
+            // crossing. The second lamp keeps the whole transfer on that row.
+            const float first=inset(focus.x-inward*18.f,width,25.f);
+            return {first+(beat ? inward*step : 0.f),focus.y<98.f ? 32.f : 164.f};
+        }
+        return {inset(focus.x+inward*(beat ? 2.f : 1.f)*step,width,11.f),focus.y};
+    }
     case BossSignature::Rubric: return {inset(focus.x+dir*47.f,width,11.f),inset(focus.y+vertical*47.f,height,11.f)};
     case BossSignature::Coda: {
         if (revisedSteps) {
@@ -317,13 +377,18 @@ inline Vec2 SignaturePlan::readPoint(int beat) const {
         }
         return {inset(focus.x+dir*50.f,width,11.f),inset(focus.y+vertical*48.f,height,11.f)};
     }
-    case BossSignature::ScissorDive: return {inset(focus.x+dir*62.f,width,32.f),focus.y};
+    case BossSignature::ScissorDive: {
+        // Leave enough room at either field edge for both legs of the cut.
+        const float wing=distinctFigures ? (focus.x<width*.5f ? 1.f : -1.f) : dir;
+        return {inset(focus.x+wing*(distinctFigures && beat ? 106.f : 62.f),width,distinctFigures ? 11.f : 32.f),focus.y};
+    }
     case BossSignature::ValveWake: return {focus.x,inset(focus.y+vertical*59.f,height,32.f)};
     default: return focus;
     }
 }
 
 inline Vec2 SignaturePlan::refugePoint(int beat) const {
+    if(kind==BossSignature::RelayEcho && distinctFigures) return echoTarget(beat);
     if(kind==BossSignature::Crossing && difficulty==Difficulty::Ultimate && crossfireEnabled && fullField && !legacyRecording && width>=180.f) {
         const float first=anchor(0).x, last=anchor(beats-1).x, clearance=trainHalfWidth()+11.f;
         float best=focus.x, cost=width+1.f;
@@ -343,6 +408,9 @@ inline Vec2 SignaturePlan::refugePoint(int beat) const {
 
 inline EncounterCurtain SignaturePlan::fieldCurtain(int sector,int beat) const {
     if(!fullField || legacyRecording || kind==BossSignature::None) return {};
+    // Every optical instrument supplies its own wide-angle hazard. A second
+    // generic curtain over the lenses hides the missing sectors and the mirror order.
+    if(isObservatoryArt(kind)) return {};
     float left=focus.x,right=focus.x;
     for(int i=0;i<beats;++i) {
         const float mark=kind==BossSignature::RelayEcho ? echoTarget(i).x : refugePoint(i).x;
@@ -352,7 +420,28 @@ inline EncounterCurtain SignaturePlan::fieldCurtain(int sector,int beat) const {
     // The crossing and the diving wing advertise an obstacle to leave,
     // whereas the receiver attacks advertise a position to enter.
     if(kind==BossSignature::Crossing || kind==BossSignature::WingDive) {left-=61.f; right+=61.f;}
-    return encounterCurtain(difficulty,sector,beat,width,left,right,true);
+    auto curtain=encounterCurtain(difficulty,sector,beat,width,left,right,true);
+    if(!distinctFigures || isObservatoryArt(kind) || curtain.count()==0) return curtain;
+    // Only reinforce strokes for which the outside notes describe the same movement.
+    // In particular a recalled signal, a contracting stamp or a returning echo must
+    // occupy the sky on its own: an unrelated wall masks its timing and shape.
+    using enum BossSignature;
+    switch(kind) {
+    case Crossing: case GateLatch: case Perforation: case BlockToken:
+        curtain.figure=OuterFigure::Signal; break;
+    case WingDive: case ScissorDive: case RavenSlip: case Tightrope: case WakeShadow:
+        curtain.figure=OuterFigure::Pinion; break;
+    case Interference: case PhaseKey: case ForkProngs: case RelayMute:
+        curtain.figure=OuterFigure::Carrier; break;
+    case Counterflow: case Spillway: case Breakwater: case Bobline: case FloodLock:
+        curtain.figure=OuterFigure::Surge; break;
+    case Quire: case Palimpsest: case Rubric: case CarbonCopy:
+        curtain.figure=OuterFigure::Leaves; break;
+    default: return {};
+    }
+    curtain.height=height;
+    curtain.rows=1;
+    return curtain;
 }
 
 inline float SignaturePlan::recoveryAfterLastBeat() const {
@@ -375,6 +464,10 @@ inline float SignaturePlan::recoveryAfterLastBeat() const {
             // Coda's curls initially enclose the pilot. After the bend all
             // these scores use straight flight; solve its last disc crossing.
             const float bend=bullet.hold+bullet.curveTime;
+            if(bullet.extinguishAtBend) {
+                clear=std::max(clear,delay(beat)-last+bend+.06f);
+                continue;
+            }
             const auto origin=bullet.pointAt(bend), velocity=bullet.velocityAt(bend);
             const double x=origin.x-quiet.x, y=origin.y-quiet.y;
             const double vx=velocity.x, vy=velocity.y;
@@ -417,9 +510,11 @@ inline Vec2 SignaturePlan::scoreAnchor(int beat) const {
         if (overheadChannel()) return {readPoint(beat).x,(beat%2 ? -side : side)>0 ? 4.f : height-4.f};
         return {(beat%2 ? -side : side)>0 ? 8.f : width-8.f,readPoint(beat).y};
     case BossSignature::Siphon: return {readPoint(beat).x,beat ? 5.f : height-5.f};
-    case BossSignature::Quire: return {readPoint(beat).x,forward>0.f ? 6.f : height-6.f};
+    case BossSignature::Quire:
+        if(distinctFigures && beat) return {readPoint(0).x>=width*.5f ? 6.f : width-6.f,readPoint(beat).y};
+        return {readPoint(beat).x,forward>0.f ? 6.f : height-6.f};
     case BossSignature::Pendulum: return {readPoint(beat).x,forward>0.f ? height*.20f : height*.80f};
-    case BossSignature::Oculus: return focus;
+    case BossSignature::Oculus: return distinctFigures ? oculusShutter(*this,beat).lamp : focus;
     case BossSignature::Rubric: return scoreGeometry::nibOrigin(*this,beat);
     case BossSignature::Coda:
         if (beat==3) return readPoint(beat);
@@ -443,7 +538,7 @@ inline int SignaturePlan::scoreCount(int beat) const {
     case BossSignature::Interference: return 2*scoreGeometry::Comb(*this,beat).teeth();
     case BossSignature::Backscatter: return 2*(12+2*rank+scoreLevel());
     case BossSignature::Spillway: return (11+2*rank)*(beat==2 ? 2 : 1);
-    case BossSignature::Maelstrom: return 5*(5+rank);
+    case BossSignature::Maelstrom: return 5*(5+rank)+(distinctFigures && beat==1 ? 12 : 0);
     case BossSignature::RoseWindow: return (scoreLevel()+3)*(9+2*rank);
     case BossSignature::Palimpsest: return 3*(13+3*rank+scoreLevel());
     case BossSignature::Doppler: return scoreGeometry::Staff(*this,beat,true).count()*2;

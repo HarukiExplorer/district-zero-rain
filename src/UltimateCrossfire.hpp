@@ -178,6 +178,20 @@ inline UltimateCrossfire signatureCrossfire(const SignaturePlan& s,int sector,in
     // own guides. Overlaying a second improvised inner fan obstructs the sight.
     if(isObservatoryArt(s.kind)) return {};
     if(!s.crossfireEnabled || !s.fullField || s.legacyRecording || s.kind==BossSignature::None) return {};
+    if(s.distinctFigures) {
+        // Keep wingmen on the exposed approach and selected responses. The gate,
+        // tuning fork, stamp and orbital figures can fill their own silhouettes.
+        using enum BossSignature;
+        switch(s.kind) {
+        case Crossing: case WingDive: case Counterflow: case Coda: break;
+        case Counterweight: case Overtone: case Sounding: case WickFlame:
+        case GateLatch: case ScissorDive: case Siphon: case Pendulum:
+        case BlockToken: case WakeShadow: case RelayMute: case FloodLock: case CarbonCopy:
+            if(beat!=s.beats-1 && !isEncore(s.kind)) return {};
+            break;
+        default: return {};
+        }
+    }
     const bool midboss=isMidbossSignature(s.kind);
     auto p=normalCrossfire(s.difficulty,sector,midboss,s.phase,beat,s.width,s.focus);
     if(!p.count()) return {};

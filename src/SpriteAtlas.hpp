@@ -91,8 +91,11 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
     else if (signature == BossSignature::Palimpsest || signature == BossSignature::PhaseKey ||
              signature == BossSignature::CarbonCopy || signature == BossSignature::BlockToken ||
              signature == BossSignature::Quire || signature == BossSignature::Rubric || signature == BossSignature::Coda ||
-             (signature>=BossSignature::TicketPunch && signature<=BossSignature::FareFold))
+             (signature>=BossSignature::TicketPunch && signature<=BossSignature::FareFold) ||
+             signature==BossSignature::Catalogue || signature==BossSignature::Meridian)
         edge = std::max({ax,ay,.73f*(ax+ay)});
+    else if(signature==BossSignature::SplitPrism || signature==BossSignature::FirstLight)
+        edge = std::max(ay,.87f*ax+.50f*ay);
     const float alpha = std::clamp((.94f-edge)*Cell*.5f+.5f,0.f,1.f);
     if (alpha == 0.f) return 0;
     const unsigned shell = mixRgb(0x080d1c,ink,.17f);
@@ -120,6 +123,17 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
             paint=0xc9f8ff;
         else if (signature==BossSignature::CarbonCopy && (std::abs(x+.32f)<.08f || std::abs(y-.32f)<.08f))
             paint=shell;
+        else if (signature==BossSignature::Catalogue && std::abs(ay-.39f)<.09f && ax<.46f)
+            paint=shell;
+        else if ((signature==BossSignature::BinaryStar || signature==BossSignature::Syzygy) &&
+                 std::abs(ax-.28f)<.12f && ay<.12f)
+            paint=0xfff8ed;
+        else if ((signature==BossSignature::Saros || signature==BossSignature::Occultation) &&
+                 std::abs((x-.20f)*(x-.20f)+y*y-.22f)<.085f && x<.24f)
+            paint=shell;
+        else if ((signature==BossSignature::SolarWind || signature==BossSignature::FirstLight) &&
+                 std::abs(y+.30f-.65f*ax)<.12f)
+            paint=0xfff6d9;
         else if(isObservatoryArt(signature) && (orb ? std::abs(edge-.49f)<.075f : ax+ay*.5f<.115f))
             paint=orb ? shell : 0xffffef;
         else if (signature == BossSignature::Palimpsest && y > .42f)

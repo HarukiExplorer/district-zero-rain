@@ -5,9 +5,8 @@ endif()
 enable_language(RC)
 set(effect_resources "#pragma code_page(65001)\n")
 set(effect_inputs)
-set(required_cues curtain-coils shatter overload power-coupler seeker-carrier)
-# Existing five-cue sets use the public WAV for each missing optional mix.
-set(optional_cues
+set(effect_cues
+    curtain-coils shatter overload power-coupler seeker-carrier
     seeker-focused enemy-needle enemy-fan enemy-ring
     boss-salvo raven-wingbanks boss-spiral curtain-release reverb-transmit tide-pressure
     bomb-rail bomb-fan-rack bomb-fan-center bomb-echo-query
@@ -26,26 +25,15 @@ set(optional_cues
     valve-unlock valve-strike
     power-overflow near-miss slipstream-2 slipstream-3 slipstream-4
     canopy-strike pressure-reversal breach)
-set(optional_paths)
-foreach(cue IN LISTS optional_cues)
-    list(APPEND optional_paths "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
-endforeach()
-# Watch these exact paths so supplying a new mix refreshes an incremental build.
-file(GLOB optional_effects LIST_DIRECTORIES false CONFIGURE_DEPENDS ${optional_paths})
 set(effect_lookup "")
-foreach(cue IN LISTS required_cues optional_cues)
+foreach(cue IN LISTS effect_cues)
     set(wave "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
     string(TOUPPER "DZR_${cue}" resource_name)
     string(REPLACE "-" "_" resource_name "${resource_name}")
-    # Keep the reader stable when a local mix is added or removed. Only the
-    # executable resources need to change; texture cooking also links this reader.
-    string(APPEND effect_lookup "    {\"${cue}.wav\", \"${resource_name}\"},\n")
-    if(cue IN_LIST optional_cues AND NOT EXISTS "${wave}")
-        continue()
-    endif()
     if(NOT EXISTS "${wave}")
         message(FATAL_ERROR "Missing game effect mix: ${wave}")
     endif()
+    string(APPEND effect_lookup "    {\"${cue}.wav\", \"${resource_name}\"},\n")
     string(APPEND effect_resources "${resource_name} RCDATA \"${wave}\"\n")
     list(APPEND effect_inputs "${wave}")
 endforeach()

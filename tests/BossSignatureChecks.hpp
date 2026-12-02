@@ -69,7 +69,8 @@ inline SignaturePlan lock(Game& g) {
 }
 
 inline void reachFirstBeat(Game& g) {
-    for(int i=0;i<110;++i) {
+    const int limit=int(std::ceil(g.enemies.front().tell.duration/tick))+2;
+    for(int i=0;i<limit;++i) {
         g.update(tick,{});
         if (std::any_of(g.events.begin(),g.events.end(),[](const Event& e){
             return e.kind==EventKind::EnemyShot && e.enemyAttack==EnemyAttack::Signature;
@@ -276,7 +277,65 @@ inline void checkBarOpenings() {
             "The recorded answering wing did not fire from the opposite bank");
 }
 
+inline void checkRecall(int sector,int phase,BossSignature kind,bool midboss,Difficulty rank) {
+    auto game=encounter(sector,phase,rank,480.f,{240.f,510.f});
+    auto& enemy=game.enemies.front();
+    game.extra=sector==ExtraSector;
+    if(midboss) {
+        game.midbossPhase=phase;
+        game.bossPhase=0;
+        enemy.kind=EnemyKind::Midboss;
+        enemy.maxHp=midbossFor(sector).phaseHp(phase);
+        enemy.hp=enemy.maxHp/2;
+    }
+    enemy.volley=0;
+    enemy.shotTimer=.18f; // An abbreviated approach must still show the entire cast.
+    game.player.invulnerable=30.f;
+    int cards=0,shots=0,blankFrames=0,lastCard=-1;
+    for(int frame=0;frame<700 && shots<3;++frame) {
+        Input move; move.moveX=frame<25 ? 1.f : 0.f;
+        game.update(tick,move);
+        for(const auto& event:game.events) {
+            if(event.signature!=kind) continue;
+            if(event.kind==EventKind::SignatureWarning || event.kind==EventKind::SignaturePreview) {
+                const auto& tell=game.enemies.front().tell;
+                if(shots!=0 || cards>=3 || event.beat!=cards || orderExposure(tell.progress).beat!=event.beat ||
+                   tell.signature.orderedPreviewCount()!=3)
+                    throw std::runtime_error("Incorrect recall card in sector "+std::to_string(sector)+
+                        ", frame "+std::to_string(frame)+", emitted "+std::to_string(event.beat)+
+                        ", visible "+std::to_string(orderExposure(tell.progress).beat)+", expected "+std::to_string(cards));
+                ++cards;
+            } else if(event.kind==EventKind::EnemyShot && event.enemyAttack==EnemyAttack::Signature) {
+                require(cards==3 && blankFrames>=18 && event.beat==shots,
+                        "Recall fired early, skipped the blackout, or changed order");
+                ++shots;
+            }
+        }
+        const auto& tell=game.enemies.front().tell;
+        if(tell.signature.kind!=kind) continue;
+        const int card=orderExposure(tell.progress).beat;
+        if(card<0) { ++blankFrames; continue; }
+        require(card>=lastCard && card<=lastCard+1,"Skipped or repeated a recall exposure");
+        lastCard=card;
+        if(frame==28) {
+            Input pause; pause.pause=true;
+            const float clock=tell.progress;
+            game.update(tick,pause);
+            for(int i=0;i<8;++i) game.update(tick,{});
+            require(game.screen==Screen::Paused && game.enemies.front().tell.progress==clock,"A paused read lost its place");
+            game.update(tick,pause);
+        }
+    }
+    require(cards==3 && shots==3,"An ordered recall move failed to finish");
+}
+
 inline void check() {
+    for(const auto rank:allDifficulties) {
+        checkRecall(1,3,BossSignature::RouteSwitch,false,rank);
+        checkRecall(3,1,BossSignature::RelayEcho,false,rank);
+    }
+    checkRecall(ExtraSector,5,BossSignature::Catalogue,true,Difficulty::Ultimate);
+    checkRecall(ExtraSector,9,BossSignature::Saros,false,Difficulty::Ultimate);
     checkCrossfireFlight();
     checkBarOpenings();
     checkLateRepertoire();

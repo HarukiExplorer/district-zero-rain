@@ -44,8 +44,14 @@ target_compile_definitions(DistrictZeroRain PRIVATE
 set_target_properties(DistrictZeroRain PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin/$<CONFIG>"
 )
-set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "" CACHE PATH "External directory containing the optional Windows game effect mixes")
-if(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR)
+if(WIN32)
+    set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "" CACHE PATH "Directory of game-ready Audiostock edits")
+    if(NOT DISTRICT_ZERO_PRIVATE_EFFECTS_DIR AND DEFINED ENV{DISTRICT_ZERO_PRIVATE_EFFECTS_DIR})
+        set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "$ENV{DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}")
+    elseif(NOT DISTRICT_ZERO_PRIVATE_EFFECTS_DIR AND DEFINED ENV{LOCALAPPDATA})
+        set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "$ENV{LOCALAPPDATA}/district-zero-rain/licensed-cues")
+    endif()
+    file(TO_CMAKE_PATH "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}" DISTRICT_ZERO_PRIVATE_EFFECTS_DIR)
     include(cmake/EmbeddedEffects.cmake)
 endif()
 

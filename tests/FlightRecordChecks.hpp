@@ -53,7 +53,7 @@ inline void check() {
     game.difficulty = Difficulty::Easy;
     record.capture(game, false, 1, 2);
     require(record.bestScores == records && record.displayedBest(game) == record.bestFor(Difficulty::Easy) &&
-            music::selectedTrack(game) == music::Skyline, "Difficulty menu imported a past sortie or switched music");
+            music::selectedTrack(game) == music::CelticDanmaku, "Difficulty menu imported a past sortie or switched music");
 
     std::stringstream saved;
     record.write(saved);

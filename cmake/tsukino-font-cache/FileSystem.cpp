@@ -55,10 +55,10 @@ namespace Tsukino::IO {
                     for(const auto& [name, key] : resources) {
                         if(filename != name) continue;
                         const HRSRC resource = FindResourceA(nullptr, key, MAKEINTRESOURCEA(10)); // RT_RCDATA
-                        if(!resource) break;
+                        if(!resource) return nullptr;
                         const void* data = LockResource(LoadResource(nullptr, resource));
                         const DWORD size = SizeofResource(nullptr, resource);
-                        if(data && size) return SDL_IOFromConstMem(data, size);
+                        return data && size ? SDL_IOFromConstMem(data, size) : nullptr;
                     }
                 }
             }

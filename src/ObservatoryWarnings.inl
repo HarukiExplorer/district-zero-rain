@@ -1,34 +1,162 @@
+// Hazard strokes sample live projectile paths. Thin pale strokes connect an
+// optical assembly (e.g. two telescopes), and never mark a damaging collider.
 void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,float charge) {
-    const auto tool=observatory::measure(plan,beat).instrument;
-    const int size=observatory::bankSize(plan),tint=signatureInk(plan.kind);
-    const float alpha=.57f+.43f*ease(charge);
-    const Vec2 gap=plan.refugePoint(beat);
-    const auto sweep=[&](int ray,float to,float strength) {
-        guideSweep(plan.path(beat,ray),{0.f,to},12,plan.width,charge,tint,alpha*strength,Paper);
+    using enum BossSignature;
+    const int n=observatory::bankSize(plan), tint=signatureInk(plan.kind);
+    const float alpha=.55f+.45f*ease(charge);
+    const auto refuge=plan.refugePoint(beat);
+    const auto sweep=[&](int ray,float until,float strength) {
+        guideSweep(plan.path(beat,ray),{0.f,until},8,plan.width,charge,tint,alpha*strength,Paper);
     };
-    if(tool==observatory::Twin) {
-        for(int star:{0,2}) {
-            const auto source=plan.path(beat,star*size).origin;
-            const float aim=std::atan2(gap.y-source.y,gap.x-source.x);
-            openWave(source,aim,.31f,26.f,tint,alpha);
-            for(int wing:{0,1}) sweep((star+wing)*size,.24f,.98f);
+    const auto outline=[&](int first,int last,int stride,float age,float weight) {
+        Vec2 previous=plan.path(beat,first).pointAt(age);
+        for(int i=first+stride;i<=last;i+=stride) {
+            const Vec2 next=plan.path(beat,i).pointAt(age);
+            line(previous.x,previous.y,next.x,next.y,1.3f,tint,alpha*weight);
+            previous=next;
         }
-    } else if(tool==observatory::Iris || tool==observatory::Gear) {
-        const bool iris=tool==observatory::Iris;
-        for(int bank=0;bank<4;++bank) {
-            const int ray=bank*size+bank*size/4;
-            const auto path=plan.path(beat,ray);
-            sweep(ray,iris ? path.curveTime*.5f : path.curveTime+.10f,1.f);
-            const float start=std::atan2(path.origin.y-gap.y,path.origin.x-gap.x);
-            const float r=std::hypot(path.origin.x-gap.x,path.origin.y-gap.y);
-            arc(gap.x,gap.y,r,r,start-.37f,.74f,1.4f,tint,.78f*alpha);
+    };
+    const auto star=[&](int ray,float aperture,float r) {
+        const Vec2 source=plan.path(beat,ray).origin;
+        const float bearing=std::atan2(refuge.y-source.y,refuge.x-source.x);
+        openWave(source,bearing,aperture,r,tint,alpha);
+    };
+    const auto bracket=[&](Vec2 p) {
+        for(float side:{-1.f,1.f}) {
+            line(p.x+side*10,p.y-5,p.x+side*10,p.y+5,1.65f,Teal,alpha);
+            line(p.x+side*10,p.y,p.x+side*15,p.y,1.65f,Teal,alpha);
         }
-    } else {
-        for(int bank=0;bank<4;++bank) {
-            sweep(bank*size,.29f,1.f);
-            sweep(bank*size+size/3,.28f,.48f);
+    };
+    const bool recall=plan.kind==Catalogue || plan.kind==Saros;
+    const int opening=recall?beat:plan.markedOpeningBeat(beat,charge);
+    if(plan.kind==Occultation) {
+        const Vec2 center=observatory::eclipseCentre(plan);
+        // Read the next polarity only after the previous exposure has closed.
+        // Telling the pilot to move out over a still-live annulus is misleading.
+        if(opening!=beat) return;
+        const bool enter=observatory::eclipseInside(plan,beat);
+        const float rim=enter?18.f:34.f;
+        arc(center.x,center.y,rim,rim,0,2.f*Pi,2.f,tint,alpha);
+        if(enter) {
+            arc(center.x,center.y,80,80,0,2.f*Pi,1.4f,tint,.75f*alpha);
+            bracket(center);
+        } else {
+            // The core is hot; an open chevron on every side means any exit works.
+            shape(art::Halo,center.x,center.y,58,58,tint,.38f*alpha);
         }
+        for(int cardinal=0;cardinal<4;++cardinal) {
+            const auto axis=observatory::unit(cardinal*Pi*.5f);
+            const auto across=observatory::normal(axis);
+            const float arrow=enter?std::lerp(61.f,30.f,charge):std::lerp(20.f,44.f,charge);
+            const auto point=observatory::offset(center,axis,arrow);
+            const auto back=observatory::offset(point,axis,enter?9.f:-9.f);
+            for(float sign:{-1.f,1.f}) {
+                const auto wing=observatory::offset(back,across,sign*4.5f);
+                line(wing.x,wing.y,point.x,point.y,1.9f,Paper,alpha);
+            }
+        }
+        return;
     }
-    // The pinned former position is visible as its own short cross stroke.
-    sweep(4*size,.16f,.85f);
+    bracket(plan.refugePoint(opening));
+    if(!recall && opening<beat) {
+        // A hollow dot is the destination after the preceding exposure fades.
+        arc(refuge.x,refuge.y,5,5,0,2.f*Pi,1.1f,Ice,alpha*.8f);
+    }
+    switch(plan.kind) {
+    case SightWire:
+    case Meridian:
+    case Catalogue: {
+        for(int bank=0;bank<4;++bank) {
+            const int lead=bank*n;
+            sweep(lead,.32f,1.f);
+            const int lines=plan.kind==SightWire?2:3;
+            for(int j=1;j<lines;++j) sweep(lead+j*n/(lines+1),.30f,.49f);
+            if(plan.kind==Catalogue) {
+                // Show the perforated edge of the exposed card in its real orientation.
+                for(int i=0;i+2<n;i+=4) outline(lead+i,lead+i+2,1,0.f,.90f);
+            }
+        }
+        break;
+    }
+    case ParallaxFix:
+    case BinaryStar:
+    case Syzygy: {
+        const bool parallax=plan.kind==ParallaxFix, three=plan.kind==Syzygy;
+        const Vec2 first=plan.path(beat,0).origin;
+        const int far=parallax?n:2*n;
+        const Vec2 second=plan.path(beat,far).origin;
+        // The broken baseline identifies a two-station fix, an eclipsing
+        // pair, or three aligned stars; keep the refuge itself unobscured.
+        for(auto source:{first,second}) {
+            const Vec2 a{std::lerp(source.x,refuge.x,.18f),std::lerp(source.y,refuge.y,.18f)};
+            const Vec2 b{std::lerp(source.x,refuge.x,.73f),std::lerp(source.y,refuge.y,.73f)};
+            line(a.x,a.y,b.x,b.y,1.1f,Ice,alpha*.54f);
+        }
+        if(parallax) {
+            star(0,.16f,17.f);star(n,.16f,17.f);
+            for(int bank=0;bank<2;++bank) { sweep(bank*n,.30f,.95f);sweep((bank+1)*n-1,.30f,.95f); }
+        } else if(three) {
+            star(0,std::asin(19.f/137.f),15.f);star(2*n,std::asin(19.f/65.f),12.f);star(3*n,std::asin(19.f/141.f),19.f);
+            for(int ray:{0,2*n-1,2*n,3*n-1,3*n,4*n-1}) sweep(ray,.27f,.90f);
+        } else {
+            star(0,.25f,22.f);star(2*n,.25f,28.f);
+            for(int ray:{0,2*n-1,2*n,4*n-1}) sweep(ray,.31f,1.f);
+        }
+        break;
+    }
+    case TransitClock:
+    case Libration: {
+        for(int bank=0;bank<4;++bank) {
+            outline(bank*n,(bank+1)*n-1,1,0.f,.75f);
+            const int ray=bank*n+n/2;
+            sweep(ray,plan.kind==TransitClock?.27f:.30f,1.f);
+            if(plan.kind==Libration) {
+                const auto turn=plan.path(beat,ray).pointAt(.15f);
+                arc(turn.x,turn.y,5,5,0,2.f*Pi,1.7f,tint,alpha);
+            }
+        }
+        break;
+    }
+    case SplitPrism:
+    case SolarWind: {
+        for(int bank=0;bank<4;++bank) {
+            const int ray=bank*n;
+            for(int i:{0,n/2,n-1}) sweep(ray+i,.33f,i==n/2?.60f:1.f);
+            if(plan.kind==SplitPrism) {
+                const Vec2 v=plan.path(beat,ray).origin;
+                line(v.x-7,v.y+4,v.x,v.y-6,1.6f,Paper,alpha);
+                line(v.x,v.y-6,v.x+7,v.y+4,1.6f,Paper,alpha);
+                line(v.x+7,v.y+4,v.x-7,v.y+4,1.6f,Paper,alpha);
+            } else outline(ray,ray+n-1,2,0.f,.8f);
+        }
+        break;
+    }
+    case Apsis:
+    case Precession:
+    case Saros: {
+        for(int bank=0;bank<4;++bank) {
+            const int ray=bank*n;
+            if(plan.kind==Precession) {
+                for(int vane=0;vane<3;++vane) outline(ray+vane,ray+n-1,3,0.f,.83f);
+            } else {
+                outline(ray,ray+n-1,1,0.f,bank%2?.52f:.89f);
+            }
+            sweep(ray+(bank*n/4),.35f,.96f);
+        }
+        break;
+    }
+    case FirstLight: {
+        for(int mirror=0;mirror<10;++mirror) {
+            const Vec2 source=plan.path(beat,mirror).origin;
+            const float bearing=std::atan2(refuge.y-source.y,refuge.x-source.x);
+            const Vec2 arm{-7.f*std::sin(bearing),7.f*std::cos(bearing)};
+            line(source.x-arm.x,source.y-arm.y,source.x+arm.x,source.y+arm.y,2.3f,Paper,alpha);
+            const int last=mirror+10*((4*n-1-mirror)/10);
+            sweep(mirror,.24f,.88f);sweep(last,.24f,.88f);
+        }
+        break;
+    }
+    default: break;
+    }
+    sweep(4*n,.15f,.73f);
 }
