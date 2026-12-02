@@ -268,10 +268,10 @@ struct WreckImpact {
 enum class FunnelMode { Launching, Patrolling, Charging, Rebuilding };
 struct RelayFunnel {
     static constexpr float Radius = 13.f;
-    Vec2 pos{}, target{};
+    Vec2 pos{}, target{}, launchHull{};
     FunnelMode mode{FunnelMode::Launching};
     int hp{}, maxHp{}, rays{};
-    float timer{}, duration{}, flash{};
+    float timer{}, duration{}, flash{}, heading{};
     bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
     float rayAngle(int ray) const {
         return std::atan2(target.y-pos.y,target.x-pos.x)+(ray-(rays-1)*.5f)*.16f;

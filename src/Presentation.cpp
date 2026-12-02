@@ -3,6 +3,7 @@
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
 #include "DistrictMidbosses.hpp"
+#include "DroneFlight.hpp"
 #include "Game.hpp"
 #include "FlightCinematic.hpp"
 #include "OldQuarterRail.hpp"
@@ -213,7 +214,7 @@ struct Presentation::Impl {
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
-        MidbossAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
+        MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
         RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
@@ -431,7 +432,7 @@ struct Presentation::Impl {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
-                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","levee-station",
+                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","boss-drone-airframes","levee-station",
                 "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
                 "observatory-airframes","observatory-approach","horizon-observatory"};
             static_assert(names.size()==ObservatoryHorizon-KohakuPortrait+1);
@@ -572,19 +573,24 @@ struct Presentation::Impl {
     void fallbackQuarterTrack(const Game& game,float cameraZ);
     void escortCar(const Game& game,bool rainGlass);
     Image bossArtwork(EnemyKind kind,int sector);
+    void droneBody(int sector,bool midboss,Vec2 centre,float angle,float size,float opacity);
+    void deployedDrone(int sector,bool midboss,Vec2 launchHull,Vec2 muzzle,Vec2 bearing,int slot,
+                       float travel,float charge,float flash,float opacity,float size=26.f);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
     void wardenCraft(const Enemy& enemy,int sector);
     void bossWeapon(const Enemy& enemy,int sector,const AttackTell& attack,float charge,float discharge,int beat=0);
     void signatureGuide(const SignaturePlan& plan,int beat,float charge);
-    void signatureHardware(const SignaturePlan& plan,float age,int activeBeat,int revealed,Vec2 hull);
+    void signatureHardware(const SignaturePlan& plan,float age,int activeBeat,int revealed,Vec2 hull,
+                           int sector=0,bool midboss=false,float cardProgress=1.f,float firstLead=SignatureMounts::DeployLead);
     void counterGuide(const Enemy& enemy,float width);
     void apertureGuide(const Enemy& enemy);
     void orderCard(const SignaturePlan& plan,int beat,float progress);
     void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
     void normalGuides(const AttackTell& tell,float width,float charge,int sector);
-    void batteryGuide(const DistrictBattery& rack,Vec2 hull,float age=-1.f);
+    void batteryGuide(const DistrictBattery& rack,float age=-1.f);
     void weaponSocket(Vec2 muzzle,Vec2 velocity,int tint,float charge,float flash,float opacity);
     void opticalGuide(const AttackTell& tell,float charge,float age=-1.f);
+    void opticalDrones(const AttackTell& tell,Vec2 hull,float travelSeconds,float age);
     void lateGuide(const SignaturePlan& plan,int beat,float charge);
     void pressGuide(const CathedralPress& p,Vec2 hull,float charge,float age=-1.f);
     void sealGuide(const SignaturePlan& plan,int beat,float charge,float age=-1.f);
@@ -1895,6 +1901,47 @@ Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
     return hull;
 }
 
+void Presentation::Impl::droneBody(int sector,bool midboss,Vec2 centre,float angle,float size,float opacity) {
+    Image cell=artwork(BossDroneAirframes);
+    if(cell.texture.IsValid()) {
+        const int w=cell.area.right/ExtraSector,h=cell.area.bottom/2;
+        cell.area={(sector-1)*w,midboss ? 0 : h,sector*w,midboss ? h : 2*h};
+    } else {
+        cell=tile(art::Relay);
+    }
+    image(cell,centre.x+1.2f,centre.y+2.f,size,size,Ink,.65f*opacity,angle);
+    image(cell,centre.x,centre.y,size,size,0xffffff,opacity,angle);
+}
+
+void Presentation::Impl::deployedDrone(int sector,bool midboss,Vec2 launchHull,Vec2 muzzle,Vec2 bearing,int slot,
+                                       float travel,float charge,float flash,float opacity,float size) {
+    const auto pose=droneFlightPose(launchHull,muzzle,bearing,midboss,slot,travel);
+    const Vec2 forward{-std::sin(pose.angle),std::cos(pose.angle)};
+    const int accent=midboss ? midbossFor(sector).accent : bossFor(sector).accent;
+    const float span=size*std::lerp(.72f,1.f,ease(travel/.46f));
+    const Vec2 centre{pose.nose.x-forward.x*span*.35f,pose.nose.y-forward.y*span*.35f};
+    const float ignition=1.f-ease(travel/.40f);
+    if(ignition>0.f) {
+        shape(art::Rim,pose.socket.x,pose.socket.y,12.f,12.f,accent,ignition*.78f*opacity);
+        shape(art::Halo,pose.socket.x,pose.socket.y,19.f,19.f,Paper,ignition*.54f*opacity);
+    }
+    const float throttle=1.f-ease((travel-.58f)/.4f);
+    if(throttle>0.f) {
+        const Vec2 tail{centre.x-forward.x*span*.28f,centre.y-forward.y*span*.28f};
+        const float flame=(4.f+7.f*throttle)*span/26.f;
+        line(tail.x,tail.y,tail.x-forward.x*flame,tail.y-forward.y*flame,3.1f,accent,opacity*throttle*.82f);
+        line(tail.x,tail.y,tail.x-forward.x*flame*.66f,tail.y-forward.y*flame*.66f,1.35f,Paper,opacity*throttle);
+    }
+    droneBody(sector,midboss,centre,pose.angle,span,opacity);
+    const float ready=ease((travel-.84f)/.16f);
+    if(ready>0.f) {
+        const float light=(.27f+.53f*charge+.20f*flash)*ready*opacity;
+        const float flare=5.f+charge*3.f+flash*8.f;
+        shape(art::Halo,pose.nose.x,pose.nose.y,flare,flare,accent,light);
+        shape(art::Disc,pose.nose.x,pose.nose.y,2.1f+flash*2.f,2.1f+flash*2.f,flash>.1f ? Paper : accent,light);
+    }
+}
+
 void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float recoil) {
     const float x=e.pos.x,y=e.pos.y;
     const bool midboss=e.kind==EnemyKind::Midboss;
@@ -1929,19 +1976,21 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
             const int light=slot==1 ? 0x89e6f0 : 0xe8a0f7;
             if (f.mode==FunnelMode::Rebuilding) {
                 const float charged=1.f-f.timer/f.duration;
-                const float socket=x+(slot==0 ? -36.f : slot==1 ? 36.f : 0.f);
-                shape(art::Disc,socket,y+18,13,13,Ink,.88f);
-                arc(socket,y+18,6,6,-Pi*.5f,2.f*Pi*charged,1.7f,light,.86f);
-                if (charged>.8f) shape(art::Halo,socket,y+18,18,18,light,.42f+.34f*wave(engineTime*14.f));
+                const auto socket=droneFlightPose(e.pos,f.pos,{0.f,1.f},false,slot,0.f).socket;
+                shape(art::Disc,socket.x,socket.y,13,13,Ink,.88f);
+                arc(socket.x,socket.y,6,6,-Pi*.5f,2.f*Pi*charged,1.7f,light,.86f);
+                if (charged>.8f) shape(art::Halo,socket.x,socket.y,18,18,light,.42f+.34f*wave(engineTime*14.f));
+                continue;
+            }
+            if(f.mode==FunnelMode::Launching) {
+                deployedDrone(sector,false,f.launchHull,f.target,{0.f,1.f},slot,1.f-f.timer/f.duration,0.f,0.f,1.f,31.f);
                 continue;
             }
             const bool aiming=f.mode==FunnelMode::Charging;
             const float charge=aiming ? 1.f-f.timer/f.duration : 0.f;
-            const float cant=.10f*std::sin(engineTime*2.4f+slot);
             const auto port=f.pos;
-            shape(art::Needle,port.x,port.y-12.f,6.f,18.f,light,.63f,cant);
-            fitArt(RelayArt,art::Relay,port.x+1.f,port.y+2.f,36,36,.50f,cant,1,Ink);
-            fitArt(RelayArt,art::Relay,port.x,port.y,36,36,1.f,cant);
+            const Vec2 bearing{-std::sin(f.heading),std::cos(f.heading)};
+            deployedDrone(sector,false,f.launchHull,port,bearing,slot,1.f,charge,f.flash/.13f,1.f,31.f);
             arc(port.x,port.y,17.f,17.f,-Pi*.40f,Pi*1.8f*f.hp/f.maxHp,1.3f,light,.83f);
             shape(art::Halo,port.x,port.y,15+13*charge,15+13*charge,f.flash>0 ? Paper : light,.48f+.30f*charge);
             if (aiming) {
@@ -3135,46 +3184,65 @@ void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,fl
     fadeSpritesFrom(first,1.f-age/contactTime);
 }
 
-void Presentation::Impl::batteryGuide(const DistrictBattery& rack,Vec2 hull,float age) {
+void Presentation::Impl::batteryGuide(const DistrictBattery& rack,float age) {
     if(!rack.sighted) return;
     const bool spent=age>=0.f;
     if(spent && age>=DistrictBattery::recoilTime) return;
     const float charge=spent ? 1.f : rack.progress();
     const float flash=spent ? 1.f-ease(age/DistrictBattery::recoilTime) : 0.f;
-    const float extension=spent ? 1.f : ease(charge/.43f);
-    const float opacity=spent ? flash : std::lerp(.16f,.89f,extension);
+    const float travel=spent ? 1.f : std::min(1.f,charge/.72f);
+    const float extension=ease((travel-.48f)/.52f);
+    const float opacity=spent ? flash : 1.f;
     const bool side=rack.broadside();
     const int middle=rack.lanes()/2;
-    // Panels fold out from the ship, settle at the lock, and persist through
-    // recoil. The actual depth rows are separate panels, not a sampled front.
-    const auto unfolded=[&](Vec2 bore) {
-        return Vec2{std::lerp(hull.x,bore.x,extension),std::lerp(hull.y,bore.y,extension)};
+    const int ports=rack.portsPerRow();
+    const auto first=rack.path(0).origin,last=rack.path(ports-1).origin;
+    const bool split=std::hypot(last.x-first.x,last.y-first.y)>52.f;
+    const int carriers=split ? 2 : 1;
+    std::array<BarragePath,2> heads{};
+    std::array<DroneFlightPose,2> poses{};
+    for(int group=0;group<carriers;++group) {
+        const int port=(2*group+1)*ports/(2*carriers);
+        heads[group]=rack.path(port);
+        poses[group]=droneFlightPose(rack.launchHull,heads[group].origin,heads[group].velocity,rack.midboss,group,travel);
+    }
+    // A carriage carries a folded section of the rack. Its rails and every
+    // sleeve unfold around its nose and meet their original firing coordinates.
+    const auto unfolded=[&](Vec2 bore,int group) {
+        const auto& pose=poses[group];
+        const auto head=heads[group].origin;
+        return Vec2{pose.nose.x+(bore.x-head.x)*extension,pose.nose.y+(bore.y-head.y)*extension};
     };
-    for(int row=0;row<rack.rows();++row) {
+    const float metal=opacity*extension*.88f;
+    for(int row=0;metal>.01f && row<rack.rows();++row) {
         Vec2 previous{};
-        for(int port=0;port<rack.portsPerRow();++port) {
+        for(int port=0;port<ports;++port) {
+            const int group=split && port>=ports/2;
             const auto path=rack.path(row*rack.lanes()+port);
-            const auto at=unfolded(path.origin);
+            const auto at=unfolded(path.origin,group);
             const int ink=bulletInk(path.kind,rack.sector);
             if(port) {
                 const float spacing=std::hypot(at.x-previous.x,at.y-previous.y);
                 if(spacing<.9f) continue; // Two clamped teeth share the same bore.
-                if(spacing<55.f) {
-                    line(previous.x,previous.y,at.x,at.y,4.2f,Ink,.93f*opacity);
-                    line(previous.x,previous.y,at.x,at.y,1.25f,Muted,.90f*opacity);
+                if(spacing<55.f && (extension==1.f || !split || port!=ports/2)) {
+                    line(previous.x,previous.y,at.x,at.y,4.2f,Ink,.93f*metal);
+                    line(previous.x,previous.y,at.x,at.y,1.25f,Muted,.90f*metal);
                 }
             }
             if(row && port%4==0) {
-                const auto front=unfolded(rack.path((row-1)*rack.lanes()+port).origin);
-                line(front.x,front.y,at.x,at.y,2.6f,Muted,.68f*opacity);
+                const auto front=unfolded(rack.path((row-1)*rack.lanes()+port).origin,group);
+                line(front.x,front.y,at.x,at.y,2.6f,Muted,.68f*metal);
             }
             // Sleeves face along the mounting; the first grains then splay
             // independently on their own engraved bearings.
             const Vec2 axis=side ? Vec2{path.velocity.x,0.f} : Vec2{0.f,path.velocity.y};
-            weaponSocket(at,axis,ink,charge,flash,opacity);
+            weaponSocket(at,axis,ink,charge,flash,metal);
             previous=at;
         }
     }
+    for(int group=0;group<carriers;++group)
+        deployedDrone(rack.sector,rack.midboss,rack.launchHull,heads[group].origin,heads[group].velocity,
+                      group,travel,charge,flash,opacity,rack.midboss ? 26.f : 30.f);
     const bool sightLine=rack.guarded || rack.sector==1 || rack.sector==5;
     if(!sightLine || spent) return;
     for(int lane:{0,middle-2,middle,middle+2,rack.lanes()-1}) {
@@ -3303,8 +3371,8 @@ void Presentation::Impl::apertureGuide(const Enemy& e) {
 
 void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     apertureGuide(e);
-    batteryGuide(e.releasedBattery,e.pos,e.age-e.batteryFiredAt);
-    batteryGuide(e.battery,e.pos);
+    batteryGuide(e.releasedBattery,e.age-e.batteryFiredAt);
+    batteryGuide(e.battery);
     counterGuide(e,width);
     if (e.sequence.kind!=BossSignature::None && e.nextBeat>0 && e.nextBeat<e.sequence.beats) {
         const float progress=e.sequence.beatProgress(e.nextBeat,e.sequenceAge);
@@ -4047,17 +4115,21 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             binaryStars(e,fired,g.elapsed);
             const float age=g.elapsed-fired.firedAt;
             if(e.sequence.kind!=BossSignature::None)
-                signatureHardware(e.sequence,e.sequenceAge,e.nextBeat,e.sequence.orderedPreviewCount(),e.pos);
+                signatureHardware(e.sequence,e.sequenceAge,e.nextBeat,e.sequence.orderedPreviewCount(),e.pos,
+                                  sector,e.kind==EnemyKind::Midboss);
             else if(fired.attack.pattern==AttackPattern::Signature && e.techniqueActive && age>=0.f) {
                 const auto& plan=fired.attack.signature;
-                signatureHardware(plan,plan.delay(fired.beat)+age,fired.beat,plan.orderedPreviewCount(),e.pos);
+                signatureHardware(plan,plan.delay(fired.beat)+age,fired.beat,plan.orderedPreviewCount(),e.pos,
+                                  sector,e.kind==EnemyKind::Midboss);
             }
             if(e.tell.pattern==AttackPattern::Signature) {
                 const auto& plan=e.tell.signature;
                 const auto card=orderExposure(e.tell.progress);
                 const int seen=plan.orderedPreviewCount() ? (card.beat>=0 ? card.beat+1 : plan.orderedPreviewCount()) : 0;
                 if(!plan.trackingRailAim() || e.tell.progress>=SignaturePlan::RailAimLock)
-                    signatureHardware(plan,-e.shotTimer,0,seen,e.pos);
+                    signatureHardware(plan,-e.shotTimer,0,seen,e.pos,sector,e.kind==EnemyKind::Midboss,
+                                      card.beat<0 ? 1.f : card.progress,
+                                      e.tell.duration*(plan.trackingRailAim() ? 1.f-SignaturePlan::RailAimLock : 1.f));
             }
             const auto& press=fired.attack.press;
             if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,age);
@@ -4112,6 +4184,20 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                 const auto sight=e.tell.optics.field(second ? e.tell.optics.second : e.tell.optics.first);
                 shape(art::Rim,sight.x,sight.y,second ? 13.f : 19.f,second ? 13.f : 19.f,
                       second ? Teal : Ice,.83f);
+            }
+        }
+        if(armed && sector==ExtraSector) {
+            const float age=g.elapsed-fired.firedAt;
+            if(fired.attack.optics.active() && age>=0.f && age<fired.attack.optics.releaseTail())
+                opticalDrones(fired.attack,e.pos,1.f,age);
+            if(e.tell.optics.active()) {
+                const float elapsedWarning=e.tell.duration*e.tell.progress;
+                // As the previous glass fires its final relay, hold the next
+                // aircraft aboard. Reserve enough flight time for its arrival.
+                const float departure=fired.attack.optics.active()
+                    ? std::min(elapsedWarning,std::max(age-fired.attack.optics.releaseTail(),
+                               elapsedWarning-(e.tell.duration-.55f))) : elapsedWarning;
+                opticalDrones(e.tell,e.pos,departure,-1.f);
             }
         }
         fadeSpritesFrom(entranceStart,arrival);

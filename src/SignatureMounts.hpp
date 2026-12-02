@@ -2,6 +2,8 @@
 
 #include "BossBarrage.hpp"
 
+#include <array>
+#include <limits>
 #include <vector>
 
 namespace neon {
@@ -13,6 +15,7 @@ struct SignatureMount {
     int neighbour{-1};
     bool onRack{};
     std::vector<float> strikes;
+    int droneSlot{-1}; // A carrier supports an entire connected strip.
 };
 
 struct SignatureMountBank {
@@ -34,6 +37,15 @@ struct SignatureMounts {
         if(beat<recall)
             return beat<revealed && age<=banks[recall-1].starts+bank.lastStrike+Afterglow;
         return beat<=activeBeat && age>=bank.starts-DeployLead && age<=bank.starts+bank.lastStrike+Afterglow;
+    }
+
+    float deployment(int beat,float age,int revealed,float cardProgress,float firstLead) const {
+        if(beat<score.orderedPreviewCount())
+            return beat<revealed-1 ? 1.f : std::clamp(cardProgress/.78f,0.f,1.f);
+        const float interval=beat ? banks[beat].starts-banks[beat-1].starts : firstLead;
+        const float lead=std::min(DeployLead,interval);
+        // Be at the firing station for the last fifth of even a short beat.
+        return std::clamp((age-banks[beat].starts+lead)/std::max(.001f,lead*.78f),0.f,1.f);
     }
 
     explicit SignatureMounts(const SignaturePlan& plan={}) : score(plan) {
@@ -65,6 +77,29 @@ struct SignatureMounts {
                 bank.lastStrike=std::max(bank.lastStrike,path.hold);
             }
             for(auto& mount:bank.mounts) std::sort(mount.strikes.begin(),mount.strikes.end());
+            // One carrier can drive a whole comb of muzzles. Give separate
+            // racks their own airframes, without crowding neighbouring teeth.
+            std::array<Vec2,3> stations{};
+            for(int slot=0;slot<int(stations.size());++slot) {
+                int selected=-1;
+                float best=-1.f;
+                for(int i=0;i<int(bank.mounts.size());++i) {
+                    const auto& gun=bank.mounts[i];
+                    if(gun.neighbour>=0 || gun.droneSlot>=0) continue;
+                    const auto p=gun.point;
+                    float distance=std::min({p.x,p.y,plan.width-p.x,plan.height-p.y,26.f});
+                    if(slot) {
+                        distance=std::numeric_limits<float>::max();
+                        for(int j=0;j<slot;++j)
+                            distance=std::min(distance,std::hypot(stations[j].x-p.x,stations[j].y-p.y));
+                        if(distance<48.f) continue;
+                    }
+                    if(distance>best) { best=distance; selected=i; }
+                }
+                if(selected<0) break;
+                bank.mounts[selected].droneSlot=slot;
+                stations[slot]=bank.mounts[selected].point;
+            }
         }
     }
 };

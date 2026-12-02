@@ -1,6 +1,7 @@
 // Negative age is time until the first live beat. Holds remain part of
 // the same clock when the score moves on to its next exposure.
-void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,int activeBeat,int revealed,Vec2 hull) {
+void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,int activeBeat,int revealed,Vec2 hull,
+                                           int sector,bool midboss,float cardProgress,float firstLead) {
     if(plan.kind==BossSignature::None || (plan.kind==BossSignature::BinaryStar && plan.liveAmmunition)) return;
     if(age<-SignatureMounts::DeployLead && revealed==0) return;
     auto* layout=&namedMounts.front();
@@ -19,6 +20,7 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
         const auto& bank=layout->banks[beat];
         const float t=age-bank.starts;
         const bool stored=beat<recall;
+        const float travel=layout->deployment(beat,age,revealed,cardProgress,firstLead);
         const float fitted=stored ? 1.f : ease((t+SignatureMounts::DeployLead)/.18f);
         if(fitted==0.f) continue;
         const bool sparse=bank.mounts.size()<=4;
@@ -33,15 +35,6 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
             }
             const float alpha=fitted*(stored ? .55f : 1.f-ease((t-gun.strikes.back())/SignatureMounts::Afterglow));
             if(alpha<=0.f) continue;
-            if(!stored && (sparse || index==0) && hull.y>=0.f && t<-.23f) {
-                // One induction pulse feeds a whole rack without covering
-                // the pattern in targeting lines.
-                const float flight=ease((t+SignatureMounts::DeployLead)/.22f);
-                const float back=std::max(0.f,flight-.065f);
-                line(std::lerp(hull.x,at.x,back),std::lerp(hull.y,at.y,back),
-                     std::lerp(hull.x,at.x,flight),std::lerp(hull.y,at.y,flight),
-                     1.5f,alloy,alpha*.68f);
-            }
             if(gun.neighbour>=0) {
                 const auto& prior=bank.mounts[gun.neighbour].point;
                 line(at.x,at.y,prior.x,prior.y,3.6f,Ink,.76f*alpha);
@@ -50,7 +43,11 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
             const float angle=std::atan2(d.y,d.x);
             // Mount the two tips on the actual release plane. A distributed
             // array has a breech at the head of each connected strip.
-            if(sparse || gun.neighbour<0) {
+            if(sector && gun.droneSlot>=0) {
+                const float visibility=stored ? .83f : 1.f-ease((t-gun.strikes.back())/SignatureMounts::Afterglow);
+                deployedDrone(sector,midboss,hull,at,d,gun.droneSlot,travel,charge,flash,visibility,
+                              sparse ? 30.f : 25.f);
+            } else if(sparse || gun.neighbour<0) {
                 const float length=sparse?21.f:12.5f;
                 const float offset=length*.42f;
                 shape(art::GunSocket,at.x-d.x*offset,at.y-d.y*offset,length*.86f,length,

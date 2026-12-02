@@ -1,3 +1,24 @@
+// The powered terminals lift from the carrier. The intermediate scales
+// and mirror facets are the existing optical warning, not extra enemies.
+void Presentation::Impl::opticalDrones(const AttackTell& tell,Vec2 hull,float travelSeconds,float age) {
+    const auto& optical=tell.optics;
+    const bool live=age>=0.f;
+    const float charge=live ? 1.f : tell.progress;
+    const float visibility=live ? 1.f-ease((age-optical.releaseTail()+.16f)/.16f) : 1.f;
+    for(int slot=0;slot<(optical.twoSources() ? 2 : 1);++slot) {
+        const bool echo=slot!=0;
+        const float departure=travelSeconds-slot*.065f;
+        if(departure<0.f) continue;
+        const int count=echo ? tell.echo.count : tell.count;
+        const auto volley=optical.ray(echo,count/2,count,echo ? tell.echo.speed : tell.speed,echo ? tell.echo.kind : tell.kind);
+        const auto station=optical.field(optical.node(optical.emitter(echo),charge));
+        const float since=age-(echo ? optical.echoDelay() : 0.f);
+        const float flash=live && since>=0.f ? 1.f-ease(since/.17f) : 0.f;
+        deployedDrone(ExtraSector,optical.surveyor(),hull,station,volley.velocity,slot,
+                      live ? 1.f : std::clamp(departure/.36f,0.f,1.f),charge,flash,visibility,32.f);
+    }
+}
+
 void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float age) {
     using enum OpticalNormal::Figure;
     const auto& opt=tell.optics;

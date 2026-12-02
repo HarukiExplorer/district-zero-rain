@@ -179,11 +179,20 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
     const int rank=static_cast<int>(difficulty);
     const int count=2+int(bossPhase>=2 && difficulty>=Difficulty::Hard);
     auto& wing=guardian.funnels;
+    const auto orbitStation=[&](int slot,float age) {
+        const float orbit=age*.84f+slot*2.24f,side=slot==0 ? -1.f : 1.f;
+        return Vec2{fieldWidth*(slot==2 ? .5f+.125f*std::sin(orbit) : .5f+side*(.294f+.042f*std::sin(orbit))),
+                    slot==2 ? 162.f+14.f*std::cos(orbit) : 190.f+35.f*std::cos(orbit)};
+    };
     const auto dispatch=[&](RelayFunnel& f,int i) {
         f={};
-        f.pos=guardian.pos;
         f.mode=FunnelMode::Launching;
         f.duration=f.timer=.70f+i*.12f;
+        f.launchHull=guardian.pos;
+        f.target=orbitStation(i,guardian.age+f.duration);
+        const auto pose=droneFlightPose(f.launchHull,f.target,{0.f,1.f},false,i,0.f);
+        f.pos=pose.nose;
+        f.heading=pose.angle;
         f.maxHp=f.hp=4+rank+std::min(2,bossPhase-1);
     };
     if (wing.empty()) {
@@ -192,12 +201,8 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
     }
     for (int i=0;i<static_cast<int>(wing.size());++i) {
         auto& f=wing[i];
-        const float side=i==0 ? -1.f : 1.f;
         const float orbit=guardian.age*.84f+i*2.24f;
-        const Vec2 station{
-            fieldWidth*(i==2 ? .5f+.125f*std::sin(orbit) :
-                       .5f+side*(.294f+.042f*std::sin(orbit))),
-            i==2 ? 162.f+14.f*std::cos(orbit) : 190.f+35.f*std::cos(orbit)};
+        const Vec2 station=orbitStation(i,guardian.age);
         f.flash=std::max(0.f,f.flash-dt);
         f.timer=std::max(0.f,f.timer-dt);
         switch(f.mode) {
@@ -205,16 +210,17 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
             if (f.timer==0.f) dispatch(f,i);
             break;
         case FunnelMode::Launching: {
-            const float p=smootherUnit(1.f-f.timer/f.duration);
-            f.pos={std::lerp(guardian.pos.x,station.x,p),
-                   std::lerp(guardian.pos.y,station.y,p)-18.f*std::sin(Pi*p)};
-            if (f.timer==0.f) { f.mode=FunnelMode::Patrolling; f.timer=.76f+i*.54f; }
+            const auto pose=droneFlightPose(f.launchHull,f.target,{0.f,1.f},false,i,1.f-f.timer/f.duration);
+            f.pos=pose.nose;
+            f.heading=pose.angle;
+            if (f.timer==0.f) { f.pos=station; f.mode=FunnelMode::Patrolling; f.timer=.76f+i*.54f; }
             break;
         }
         case FunnelMode::Patrolling: {
             // Ease out of a locked firing position instead of snapping back to orbit.
             const float follow=1.f-std::exp(-3.6f*dt);
             f.pos={std::lerp(f.pos.x,station.x,follow),std::lerp(f.pos.y,station.y,follow)};
+            if(f.flash<=0.f) f.heading+=follow*std::remainder(.12f*std::sin(orbit)-f.heading,Tau);
             if (f.timer==0.f && !overlaps(player.pos,f.pos,82.f)) {
                 f.target=player.pos;
                 f.rays=difficulty==Difficulty::Easy ? 1 : (difficulty>=Difficulty::Savage && bossPhase>=2 ? 5 : 3);
@@ -223,8 +229,11 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
             }
             break;
         }
-        case FunnelMode::Charging:
+        case FunnelMode::Charging: {
+            const float aim=std::atan2(f.target.y-f.pos.y,f.target.x-f.pos.x)-Pi*.5f;
+            f.heading+=std::remainder(aim-f.heading,Tau)*(1.f-std::exp(-12.f*dt));
             if (f.timer==0.f) {
+                f.heading=aim;
                 const float speed=(154.f+6.f*std::min(4,bossPhase))*difficultyTuning(difficulty).bulletSpeed;
                 for(int ray=0;ray<f.rays;++ray) {
                     const float a=f.rayAngle(ray);
@@ -239,6 +248,7 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
                 f.timer=2.08f-.16f*rank+.13f*i;
             }
             break;
+        }
         }
     }
 }

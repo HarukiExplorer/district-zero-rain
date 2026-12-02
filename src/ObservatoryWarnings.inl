@@ -1,11 +1,11 @@
 void Presentation::Impl::binaryStars(const Enemy& enemy,const BossDischarge& fired,float elapsed) {
     const auto live=[](const SignaturePlan& p) {return p.liveAmmunition && p.kind==BossSignature::BinaryStar;};
     const SignaturePlan* plan=nullptr;
-    float seconds=0.f,visibility=1.f;
+    float seconds=0.f,visibility=1.f,launchAge=2.f;
     if(live(enemy.tell.signature)) {
         plan=&enemy.tell.signature;
         seconds=-enemy.shotTimer;
-        visibility=ease((enemy.tell.duration+seconds)/.26f);
+        launchAge=enemy.tell.duration+seconds;
     } else if(live(enemy.sequence)) {
         plan=&enemy.sequence;
         seconds=enemy.sequenceAge;
@@ -18,6 +18,8 @@ void Presentation::Impl::binaryStars(const Enemy& enemy,const BossDischarge& fir
     if(visibility<=0.f) return;
     for(int star=0;star<2;++star) {
         const Vec2 at=observatory::binaryPosition(*plan,star,seconds);
+        const float flight=std::clamp((launchAge-star*.085f)/.50f,0.f,1.f);
+        if(launchAge<star*.085f) continue;
         float charge=0.f,flash=0.f;
         for(int beat=0;beat<plan->beats;++beat) for(int pulse=0;pulse<observatory::binaryPulses;++pulse) {
             const float since=seconds-plan->delay(beat)-observatory::binaryRelease(star,pulse);
@@ -26,6 +28,9 @@ void Presentation::Impl::binaryStars(const Enemy& enemy,const BossDischarge& fir
         }
         const int tint=art::projectileInk(star?BulletKind::Diamond:BulletKind::Orb,BossSignature::BinaryStar);
         const float radius=star?10.5f:13.f;
+        const Vec2 bearing{plan->focus.x-at.x,plan->focus.y-at.y};
+        deployedDrone(ExtraSector,false,enemy.pos,at,bearing,star,flight,charge,flash,visibility,34.f);
+        if(flight<1.f) continue;
         // The short, tapering wake traces the source's actual orbit behind
         // it. No line across the playfield predicts an outgoing shot.
         Vec2 previous=at;
