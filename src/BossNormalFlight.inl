@@ -1,5 +1,6 @@
 // The gun mounting and trajectory are shared by the warning marks and live rounds.
 BarragePath AttackTell::rayPath(Vec2 hull, bool echoBank, int ray) const {
+    hull=releaseHull.value_or(hull);
     const auto bank=echoBank ? echo : primary();
     const float a=bank.angleAt(ray);
     const float dx=std::cos(a), dy=std::sin(a);

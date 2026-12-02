@@ -16,6 +16,8 @@ constexpr float Tau = 2.0f * Pi;
 constexpr float BossHoverY = 98.f;
 constexpr float BossEntrySpeed = 118.f;
 
+float guardianDriftRate(float width) { return std::min(.48f,72.f/(width*.12f)); }
+
 Vec2 interceptionPosition(float age, int sector, float width) {
     const float angle=age*(.54f+.046f*sector);
     return {width*.5f+std::min(76.f,width*.17f)*std::sin(angle),
@@ -402,6 +404,7 @@ float BossIntro::shotProgress() const {
 
 void AttackTell::refitWidth(float ratio) {
     curtain.refitWidth(ratio);
+    if(releaseHull) releaseHull->x*=ratio;
     if (pattern == AttackPattern::Signature) {
         signature.refitWidth(ratio);
         if(crossfire.count()) crossfire=signatureCrossfire(signature,crossfire.sector,crossfire.pulse);
@@ -1361,7 +1364,7 @@ void Game::moveEnemies(float dt) {
             // Hold the recorded emitter in place during the drill's short count-in.
             if(!awaitingLock) {
                 e.pos.y=std::min(BossHoverY,e.pos.y+dt*BossEntrySpeed);
-                bossDriftPhase_+=std::min(.48f,72.f/amplitude)*dt;
+                bossDriftPhase_+=guardianDriftRate(fieldWidth)*dt;
             }
             e.pos.x = fieldWidth * 0.5f + amplitude * std::sin(bossDriftPhase_);
         } else if (e.kind == EnemyKind::Scout) {
@@ -1788,6 +1791,13 @@ void Game::lockEncounter(Enemy& enemy) {
     if(!shift) tell.curtain=tell.pattern==AttackPattern::Signature ? tell.signature.fieldCurtain(sector,0)
             : encounterCurtain(difficulty,sector,enemy.volley,fieldWidth,left,right,false);
     if(tell.pattern!=AttackPattern::Signature && tell.pattern!=AttackPattern::Curtain) {
+        // The hull keeps flying, but its announced firing line stays put while the pilot moves.
+        const float leftToFire=std::max(0.f,enemy.shotTimer);
+        if(enemy.kind==EnemyKind::Midboss)
+            tell.releaseHull=interceptionPosition(enemy.age+leftToFire,sector,fieldWidth);
+        else
+            tell.releaseHull=Vec2{fieldWidth*(.5f+.12f*std::sin(bossDriftPhase_+leftToFire*guardianDriftRate(fieldWidth))),
+                                  std::min(BossHoverY,enemy.pos.y+BossEntrySpeed*leftToFire)};
         tell.crossfire=normalCrossfire(difficulty,sector,enemy.kind==EnemyKind::Midboss,phaseOf(enemy.kind),
                                       enemy.volley,fieldWidth,player.pos);
         return;
