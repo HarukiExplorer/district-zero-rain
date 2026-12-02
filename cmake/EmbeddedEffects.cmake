@@ -21,6 +21,7 @@ set(optional_cues
     signal redline transmission blackout hold resume gate-knocks carriage-receiver practice-lock
     flyby-draft canopy-wake slackline-snap carriage-contactor
     menu-step menu-confirm menu-back crossing-bell wire-tension relay-triplet valve-intake register-seal
+    extra-focus extra-gear extra-ring-fall dawn-siren extend bomb-reload
     relay-cutoff phase-decoded carrier-beat return-scan spring-head vortex-intake rose-glass type-register
     valve-unlock valve-strike
     power-overflow near-miss slipstream-2 slipstream-3 slipstream-4
