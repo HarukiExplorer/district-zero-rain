@@ -103,6 +103,8 @@ Clear a bar without taking a hit or using a bomb to decode that phase. Later dis
 
 Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, select a difficulty, then pick your pilot and take off. You can steer and fire as the first district's name appears.
 
+The combat field keeps a 3:4 portrait aspect ratio. Wider windows give the side panels more room. In narrow windows, the score and flight instruments sit above the field. Bullet paths and ship speed stay the same at every window size.
+
 Choose from **Easy, Normal, Hard, Savage and Ultimate**. Easy sends smaller formations and gives you time to read each warning. On Normal, midbosses and guardians occasionally layer a curtain of shots over their own attacks. On Hard those curtains become frequent. On Savage, watch for a second row behind the first. Ultimate sends staggered reinforcements from both flanks on the approach. During its midboss and guardian battles, teal marks at the top of the field show the opening in each incoming curtain.
 
 On Ultimate, midbosses and guardians keep their main guns firing while other ports aim across the field. A short dashed line at each port shows where the next shots are headed. After you slip past a fast needle, watch for a slower row crossing your path.
