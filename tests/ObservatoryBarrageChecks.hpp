@@ -156,6 +156,9 @@ inline bool fly(bool mid,int bar,Vec2 start,bool follow,int casts=2) {
             if(step!=previous) { since=frame; previous=step; }
             if(frame-since>=15) target=plan.refugePoint(step);
         } else previous=-1;
+        if(follow && enemy.counter.active() && enemy.counter.age>=15.f*dt &&
+           (enemy.counter.temporary || enemy.partingScore.kind!=BossSignature::None))
+            target=enemy.counter.exit;
         Input input;
         input.focus=true;
         input.moveX=(target.x-game.player.pos.x)/(dt*PlayerFocusSpeed);

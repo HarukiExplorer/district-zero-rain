@@ -173,6 +173,9 @@ inline void check() {
             Input menu,library,select;
             menu.menu.openPractice=true; library.menu.techniques=true; select.menu.techniqueRow=0;
             for(auto input:{menu,library,select}) drill.update(tick,input);
+            // Inspect the recorded score all the way through its opening
+            // discharge, even if the new crossing bank catches this observer.
+            drill.player.invulnerable=take.warning+1.f;
             for(int i=0;i<180 && drill.bossDischarge.attack.pattern==AttackPattern::None;++i) drill.update(tick,{});
             if(drill.drillIndex!=0 || drill.bossDischarge.attack.signature.kind!=take.kind)
                 throw std::runtime_error("Practice substituted a different attack for a saved warning");

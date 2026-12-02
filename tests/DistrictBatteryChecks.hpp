@@ -49,8 +49,16 @@ inline void check() {
         Game game;
         game.startPractice(sector);
         game.difficulty=Difficulty::Ultimate;
+        if(mid) {
+            game.sectorTime=game.interceptionTime()-dt*.5f;
+            game.update(dt,{});
+            if(!game.midbossActive()) throw std::runtime_error("Expected the district interception");
+            game.screen=Screen::Playing;
+            game.bossIntro={};
+            game.enemies.clear();
+        }
         game.bossPhase=mid ? 0 : 1; game.midbossPhase=mid ? 1 : 0;
-        game.sectorTime=mid ? MidbossTime+1.f : SectorDuration+1.f;
+        if(!mid) game.sectorTime=SectorDuration+1.f;
         game.player.invulnerable=60.f;
         auto& boss=game.enemies.emplace_back();
         boss.kind=mid ? EnemyKind::Midboss : EnemyKind::Boss;

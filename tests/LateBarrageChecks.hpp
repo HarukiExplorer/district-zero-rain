@@ -412,6 +412,9 @@ inline void checkRepeatedWarnings() {
                 const float progress=plan.beatProgress(enemy.nextBeat,enemy.sequenceAge);
                 goal=plan.refugePoint(plan.markedOpeningBeat(enemy.nextBeat,progress));
             }
+            if(enemy.counter.active() && enemy.counter.age>=15.f*dt &&
+               (enemy.counter.temporary || enemy.partingScore.kind!=BossSignature::None))
+                goal=enemy.counter.exit;
             Input input;
             input.focus=true;
             input.moveX=(goal.x-game.player.pos.x)/(dt*PlayerFocusSpeed);

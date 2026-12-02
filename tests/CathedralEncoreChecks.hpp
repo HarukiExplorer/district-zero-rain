@@ -28,6 +28,7 @@ inline void checkShoulderTransfer() {
             const auto& s=boss.sequence;
             target=s.refugePoint(s.markedOpeningBeat(boss.nextBeat,s.beatProgress(boss.nextBeat,boss.sequenceAge)));
         }
+        if(boss.counter.temporary && boss.counter.age>=15.f*tick) target=boss.counter.exit;
         Input in; in.focus=true;
         in.moveX=(target.x-game.player.pos.x)/(PlayerFocusSpeed*tick);
         in.moveY=(target.y-game.player.pos.y)/(PlayerFocusSpeed*tick);

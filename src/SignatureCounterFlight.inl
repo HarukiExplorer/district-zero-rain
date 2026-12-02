@@ -14,17 +14,31 @@ Vec2 counterExit(const SignaturePlan& p,int sector,int pulse,Vec2 start,const En
         const float walk=SignatureCounter::distance(end,start);
         if(walk<length*.8f || SignatureCounter::distance(end,arrival)>maxReturn) continue;
         float room=100.f;
-        for(int sample=1;sample<=18;++sample) {
-            const float time=sample*.08f, f=std::clamp((time-.24f)*PlayerFocusSpeed/walk,0.f,1.f);
-            const Vec2 pos{std::lerp(start.x,end.x,f),std::lerp(start.y,end.y,f)};
+        const auto position=[&](float time) {
+            const float f=std::clamp((time-.24f)*PlayerFocusSpeed/walk,0.f,1.f);
+            return Vec2{std::lerp(start.x,end.x,f),std::lerp(start.y,end.y,f)};
+        };
+        for(int sample=1;sample<=18 && room>=6.f;++sample) {
+            const float time=sample*.08f;
+            const Vec2 pos=position(time);
             const Vec2 hullAt=hull.kind==EnemyKind::Midboss ? interceptionPosition(hull.age+time,sector,p.width) :
                 Vec2{p.width*(.5f+.12f*std::sin(drift+time*guardianDriftRate(p.width))),
                      std::min(BossHoverY,hull.pos.y+time*BossEntrySpeed)};
             room=std::min(room,SignatureCounter::distance(pos,hullAt)-hull.radius-9.f);
             for(const auto& b:rounds) {
-                if(time<b.holdTime || (b.extinguishAtBend && time>b.holdTime+b.curveTime)) continue;
+                const float begin=std::max(time-.08f,b.holdTime);
+                const float endTime=b.extinguishAtBend ? std::min(time,b.holdTime+b.curveTime) : time;
+                if(endTime<=begin) continue;
                 const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime,b.kind,b.turnRate,b.holdTime,b.turnAspect};
-                room=std::min(room,SignatureCounter::distance(pos,path.pointAt(time))-b.radius);
+                // A sidewall can cross a whole corridor in one sample.
+                // Test the relative swept segment, including delayed launch.
+                const auto pilotA=position(begin), pilotB=position(endTime);
+                const auto a=path.pointAt(begin), z=path.pointAt(endTime);
+                const float x=a.x-pilotA.x,y=a.y-pilotA.y;
+                const float dx=z.x-pilotB.x-x,dy=z.y-pilotB.y-y;
+                const float t=std::clamp(-(x*dx+y*dy)/std::max(.0001f,dx*dx+dy*dy),0.f,1.f);
+                room=std::min(room,std::hypot(x+t*dx,y+t*dy)-b.radius);
+                if(room<6.f) break;
             }
         }
         const float score=std::min(room,20.f)-std::abs(turn)*.3f;
@@ -50,6 +64,12 @@ void Game::cueCounter(Enemy& e,const SignaturePlan& p,int beat,float seconds) {
         // instruments must be held for up to .72s after their previous beat.
         for(int tick=1;tick<=32 && p.markedOpeningBeat(beat,hold/seconds)!=beat;++tick)
             hold=seconds*tick/32.f;
+        if(p.kind==BossSignature::RelayEcho) {
+            const auto ray=p.path(beat-1,0);
+            const float travel=(SignatureCounter::distance(p.echoTarget(beat-1),ray.origin)-17.f)/
+                               std::hypot(ray.velocity.x,ray.velocity.y);
+            hold=std::max(hold,travel-(beat==1?.12f:0.f));
+        }
     }
     float lead=entrance ? std::max(.30f,.68f*seconds) : seconds-.125f;
     if(entrance && p.orderedPreviewCount()) {
@@ -100,14 +120,17 @@ void Game::updateCounter(Enemy& e,float dt) {
         e.shotTimer=std::max(e.shotTimer,warningTime(difficulty,e.kind,sector,phaseOf(e.kind),e.volley,true));
         return;
     }
-    const float distance=42.f+3.5f*int(difficulty)+(sector==6 ? 8.f : 0.f);
+    // If a late train or an outward wave is still grazing the station, let
+    // it pass and shorten the handoff to stay within that narrow corridor.
+    const float distance=(42.f+3.5f*int(difficulty)+(sector==ExtraSector ? 8.f : 0.f))*
+                         (e.partingRetries>=3 ? .63f : 1.f);
     const auto exit=counterExit(p,sector,p.beats+e.partingStep,player.pos,e,bullets,bossDriftPhase_,distance);
     if(SignatureCounter::distance(player.pos,exit)<16.f) {
-        if(++e.partingRetries>=3) {
+        if(++e.partingRetries>=6) {
             ++e.partingStep;
             e.partingRetries=0;
         }
-        e.partingWait=.13f;
+        e.partingWait=.24f;
         return;
     }
     e.partingRetries=0;

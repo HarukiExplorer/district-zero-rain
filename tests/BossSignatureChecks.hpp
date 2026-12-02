@@ -41,6 +41,7 @@ inline Game replaySecondBar(BossSignature kind,int sector,Difficulty rank,float 
     TechniqueTake saved{kind,rank,Pilot::Nagi,sector,2,kind==BossSignature::RelayEcho?3:2,side,5,
                         3,player.x/width,focusY,player.x/width,player.y,98.f,0.f,
                         (sideWall ? 1.15f : 1.02f)*difficultyTuning(rank).warningTime,true};
+    saved.mobileCounter=false; // Exercise the original second-bar recording before crossing banks were authored.
     require(saved.valid(),"A previously recorded second-bar technique became unreadable");
     Game game;
     game.setFieldWidth(width);
@@ -70,6 +71,9 @@ inline SignaturePlan lock(Game& g) {
 }
 
 inline void reachFirstBeat(Game& g) {
+    // This fixture inspects the emitter from a fixed camera throughout its
+    // warning. A focused pilot in a live encounter must leave its first lock.
+    g.player.invulnerable=std::max(g.player.invulnerable,g.enemies.front().tell.duration+.05f);
     const int limit=int(std::ceil(g.enemies.front().tell.duration/tick))+2;
     for(int i=0;i<limit;++i) {
         g.update(tick,{});
@@ -92,7 +96,7 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
     float recovery=plan.recoveryAfterLastBeat();
     if (plan.kind==BossSignature::Spillway)
         recovery=std::max(recovery,plan.path(last,plan.count(last)-1).curveTime+TideValve::Window);
-    const int deadline=static_cast<int>((duration+plan.delay(plan.beats-1)+recovery+2.f)/tick);
+    const int deadline=static_cast<int>((duration+plan.delay(plan.beats-1)+recovery+(plan.mobileCounter?5.5f:2.f))/tick);
     for (int frame=1; frame<=deadline; ++frame) {
         Input move;
         move.moveX=frame<70 ? 1.f : -.25f;
@@ -408,13 +412,21 @@ inline void check() {
         const auto plan=lock(g);
         require(plan.anchor(0).x!=plan.anchor(1).x && std::abs(plan.gateY(0)-plan.gateY(1))>=45.f,
                 "The return tide omitted its second, displaced relief channel");
+        Vec2 target{g.player.pos.x,(plan.gateY(0)+plan.gateY(1))*.5f};
         for(int n=0;n<185;++n) {
             // From the far bank the return may arrive before the outbound wave.
             // Both marks are visible: choose the shared part of the two openings.
-            const float to=(plan.gateY(0)+plan.gateY(1))*.5f;
+            const auto& enemy=g.enemies.front();
+            if(enemy.tell.pattern==AttackPattern::Signature) target={plan.focus.x,(plan.gateY(0)+plan.gateY(1))*.5f};
+            if(enemy.counter.active() && enemy.counter.age>=15.f*tick &&
+               (enemy.counter.temporary || enemy.partingScore.kind!=BossSignature::None))
+                target=enemy.counter.exit;
             Input move;
             move.focus=true;
-            if(n>=15) move.moveY=std::clamp((to-g.player.pos.y)/(tick*PlayerFocusSpeed),-1.f,1.f);
+            if(n>=15) {
+                move.moveX=(target.x-g.player.pos.x)/(tick*PlayerFocusSpeed);
+                move.moveY=(target.y-g.player.pos.y)/(tick*PlayerFocusSpeed);
+            }
             g.update(tick,move);
             require(g.player.lives==3 && g.player.deathbombTime==0.f,"Warned horizontal relief channel was unreachable");
             if (g.enemies.front().nextBeat==2) g.enemies.front().shotTimer=100.f;
@@ -436,12 +448,20 @@ inline void check() {
         }
         require(arrival[0]<arrival[1] && arrival[1]<arrival[2],"Answering pulses overtook their announced call");
         const float warning=g.enemies.front().tell.duration;
+        Vec2 target=plan.echoTarget(0);
         for(int n=0;n<300;++n) {
             const float t=n*tick-warning;
             const int beat=t>arrival[1] ? 2 : t>arrival[0]-.12f ? 1 : 0;
             Input move;
             move.focus=true;
-            if(n>=15) move.moveX=std::clamp((plan.echoTarget(beat).x-g.player.pos.x)/(tick*PlayerFocusSpeed),-1.f,1.f);
+            const auto& enemy=g.enemies.front();
+            if(enemy.partingScore.kind==BossSignature::None || t<=arrival[2]) target=plan.echoTarget(beat);
+            if(enemy.partingScore.kind!=BossSignature::None && enemy.counter.age>=15.f*tick)
+                target=enemy.counter.exit;
+            if(n>=15) {
+                move.moveX=(target.x-g.player.pos.x)/(tick*PlayerFocusSpeed);
+                move.moveY=(target.y-g.player.pos.y)/(tick*PlayerFocusSpeed);
+            }
             g.update(tick,move);
             if(g.enemies.front().nextBeat==3) g.enemies.front().shotTimer=100.f;
             require(g.player.lives==3 && g.player.deathbombTime==0.f,"The pilot could not walk the returning echo gaps");

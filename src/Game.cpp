@@ -1535,7 +1535,7 @@ void Game::moveEnemies(float dt) {
                     e.sequence = {};
                 } else cueCounter(e,e.sequence,e.nextBeat,e.sequence.delay(e.nextBeat)-e.sequence.delay(e.nextBeat-1));
             }
-            if (e.sequence.kind != BossSignature::None) continue;
+            if (e.sequence.kind!=BossSignature::None || e.partingScore.kind!=BossSignature::None) continue;
         }
         // Only the captured score and its remaining beats may play in a single-technique flight.
         if(drillIndex>=0 && e.volley!=journal[drillIndex].volley) continue;

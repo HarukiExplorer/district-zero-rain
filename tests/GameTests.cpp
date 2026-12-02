@@ -11,6 +11,7 @@
 #include "RailWingEncoreChecks.hpp"
 #include "SpireTideEncoreChecks.hpp"
 #include "ObservatoryBarrageChecks.hpp"
+#include "SignatureCounterChecks.hpp"
 #include "ObservatoryNormalChecks.hpp"
 #include "CathedralEncoreChecks.hpp"
 #include "CathedralPressChecks.hpp"
@@ -2220,6 +2221,7 @@ int main() {
         neon::railWingEncoreTests::check();
         neon::spireTideEncoreTests::check();
         neon::observatoryTests::check();
+        neon::signatureCounterTests::check();
         neon::observatoryNormalTests::check();
         neon::cathedralEncoreTests::check();
         neon::cathedralPressTests::check();
