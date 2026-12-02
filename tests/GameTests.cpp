@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "ExtraFlightChecks.hpp"
 #include "ArcadeChecks.hpp"
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
@@ -8,6 +9,7 @@
 #include "DrawnResizeChecks.hpp"
 #include "RailWingEncoreChecks.hpp"
 #include "SpireTideEncoreChecks.hpp"
+#include "ObservatoryBarrageChecks.hpp"
 #include "CathedralEncoreChecks.hpp"
 #include "InterceptionJournalChecks.hpp"
 #include "PhaseSealChecks.hpp"
@@ -224,8 +226,8 @@ void approachBoss(Game& game) {
 }
 
 void checkStoryBranches() {
-    static_assert(std::size(dialogue::reports)==FinalSector);
-    for (int sector=1; sector<=FinalSector; ++sector) {
+    static_assert(std::size(dialogue::reports)==ExtraSector);
+    for (int sector=1; sector<=ExtraSector; ++sector) {
         const auto& report=dialogue::reports[sector-1];
         require(midbossSpeakerSector(report.afterMidboss.speaker)==sector && !report.afterMidboss.text.empty(),
                 "The returning transmission must come from the midboss just encountered");
@@ -2147,6 +2149,7 @@ void checkPilotSelection() {
 int main() {
     try {
         checkMusicLoopMetadata();
+        neon::extraFlightChecks::check();
         checkMusicTransitions();
         checkMenuGeometry();
         checkMenuFeedback();
@@ -2174,6 +2177,7 @@ int main() {
         neon::drawnResizeTests::check();
         neon::railWingEncoreTests::check();
         neon::spireTideEncoreTests::check();
+        neon::observatoryTests::check();
         neon::cathedralEncoreTests::check();
         neon::interception_journal_tests::check();
         neon::phase_seal_tests::check();

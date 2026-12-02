@@ -427,17 +427,20 @@ void Game::setFieldWidth(float width) {
     pendingFieldWidth_=0.f;
     if(width==fieldWidth) return;
     if((screen==Screen::Playing || screen==Screen::Paused) && drillResetIn<=0.f) {
-        const auto drawn=[](const SignaturePlan& p) { return isEncore(p.kind) && p.routeVariant!=0; };
+        const auto drawn=[](const SignaturePlan& p) {
+            return isObservatoryArt(p.kind) || (isEncore(p.kind) && p.routeVariant!=0);
+        };
         const auto& last=bossDischarge.attack.signature;
         // Resizing must not move an announced opening to the other side of the
         // ship. Keep its flight distances until the final local strokes clear.
         const bool locked=std::any_of(enemies.begin(),enemies.end(),[&](const Enemy& e) {
-            if(e.kind!=EnemyKind::Boss || !e.techniqueActive) return false;
+            const int phase=phaseOf(e.kind);
+            if(phase<=0 || !e.techniqueActive) return false;
             if((e.tell.pattern==AttackPattern::Signature && drawn(e.tell.signature)) || drawn(e.sequence)) return true;
             // The volley timer already includes its measured projectile tail
             // before the next warning. Use the same recovery in practice too.
-            return drawn(last) && last.phase==bossPhase && bossDischarge.beat==last.beats-1 &&
-                   e.shotTimer>warningTime(difficulty,e.kind,sector,bossPhase,e.volley,true);
+            return drawn(last) && last.phase==phase && bossDischarge.beat==last.beats-1 &&
+                   e.shotTimer>warningTime(difficulty,e.kind,sector,phase,e.volley,true);
         });
         if(locked) {
             pendingFieldWidth_=width;
