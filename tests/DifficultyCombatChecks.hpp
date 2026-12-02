@@ -307,7 +307,55 @@ inline void checkLivePatrolGeometry(Game approach, const Enemy& emitter) {
     }
 }
 
+// Watch the actual opening pass with every escort present. Only rounds
+// owned by the featured relay qualify, including its slower return bank.
+inline int framedPatrolFrames(int sector,Difficulty difficulty) {
+    Game game;
+    game.difficulty=difficulty;
+    if(sector==ExtraSector) {
+        Input extra,confirm;
+        extra.menu.openExtra=true;
+        confirm.start=true;
+        game.update(tick,extra);
+        game.update(tick,confirm);
+    } else game.startPractice(sector);
+    int rounds=0,flightFrames=0,run=0,longest=0;
+    std::uint32_t relay=0;
+    for(int frame=0;frame<60*16 && flightFrames<70;++frame) {
+        Input input;
+        input.advance=game.screen==Screen::Prologue && frame%3<2;
+        game.player.invulnerable=2.f;
+        game.update(tick,input);
+        for(const auto& e:game.enemies)
+            if(e.opensInboard && e.volley==0 && e.tell.pattern==AttackPattern::Ring) {
+                relay=e.relayId;
+                rounds=e.tell.count+e.tell.echo.count;
+            }
+        if(!relay) continue;
+        int observed=0;
+        float left=game.fieldWidth,right=0.f,top=FieldHeight,bottom=0.f;
+        bool fits=true;
+        for(const auto& b:game.bullets) if(b.relayId==relay) {
+            ++observed;
+            left=std::min(left,b.pos.x); right=std::max(right,b.pos.x);
+            top=std::min(top,b.pos.y); bottom=std::max(bottom,b.pos.y);
+            fits &= b.pos.x-b.radius>=10.f && b.pos.x+b.radius<=game.fieldWidth-10.f &&
+                    b.pos.y-b.radius>=14.f && b.pos.y+b.radius<=FieldHeight-14.f;
+        }
+        if(!observed && !flightFrames) continue;
+        ++flightFrames;
+        run=fits && observed==rounds && right-left>=150.f && bottom-top>=130.f ? run+1 : 0;
+        longest=std::max(longest,run);
+    }
+    return longest;
+}
+
 inline void checkPatrolFigures() {
+    for(int sector:{3,5,ExtraSector})
+        for(auto rank:{Difficulty::Normal,Difficulty::Ultimate})
+            if(sector!=ExtraSector || rank==Difficulty::Ultimate)
+                require(framedPatrolFrames(sector,rank)>=28,
+                        "The first relay's fully opened figure was clipped too soon in the actual arena");
     for(int sector=1;sector<=ExtraSector;++sector) {
         Game game;
         if(sector==ExtraSector) {
