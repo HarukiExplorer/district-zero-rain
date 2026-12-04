@@ -26,6 +26,11 @@ if(WIN32)
 endif()
 
 add_subdirectory(External/TsukinoEngine)
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    # The pinned AssetManager uses std::format without including its libc++ header.
+    set_property(SOURCE "${engine_dir}/Tsukino.Engine/src/Asset/AssetManager.cpp"
+        TARGET_DIRECTORY Tsukino.Engine APPEND PROPERTY COMPILE_OPTIONS -include format)
+endif()
 include(cmake/tsukino-font-cache/Backport.cmake)
 include(cmake/OverlayDepth.cmake)
 include(cmake/music-loop/MusicLoop.cmake)
