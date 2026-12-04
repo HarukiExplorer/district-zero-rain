@@ -34,6 +34,15 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
         }
         const float dir=p.typeDirection(), head=p.typeHead(), back=head-dir*18.f;
         const float blank=p.typeBlank();
+        // The empty row stays marked at the pilot's crossing plane until the
+        // last, slower row arrives. The type itself goes dark after release.
+        for(float side:{-1.f,1.f}) {
+            const float edge=blank+side*12.f, mark=p.typeDepth();
+            inkLine(p.typePoint(edge,mark-6.f),p.typePoint(edge,mark+6.f),1.6f,Teal,.92f);
+            inkLine(p.typePoint(edge,mark),p.typePoint(edge+side*5.f,mark),1.4f,Paper,.82f);
+        }
+        if(live) light*=ease((p.typeTail()+CathedralPress::SourceAfterglow-age)/CathedralPress::SourceAfterglow);
+        if(light<=0.f) return;
         rail(p.typePoint(blank-54.f,back),p.typePoint(blank+54.f,back),0xa38e81,2.4f);
         std::array<float,CathedralPress::TypePorts> flashes{};
         if(live) for(bool second:{false,true}) {
@@ -54,15 +63,10 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
                 shape(art::Halo,at.x,at.y,11.f,11.f,Gold,.86f*flashes[port]);
             }
         }
-        for(float side:{-1.f,1.f}) {
-            const float edge=blank+side*12.f, mark=p.typeDepth();
-            inkLine(p.typePoint(edge,mark-6.f),p.typePoint(edge,mark+6.f),1.6f,Teal,.92f);
-            inkLine(p.typePoint(edge,mark),p.typePoint(edge+side*5.f,mark),1.4f,Paper,.82f);
-        }
         if(deployed<.99f) return;
         constexpr float seated=CathedralPress::TypeLock+CathedralPress::TypeDeploy;
         const float progress=std::clamp((charge-seated)/(1.f-seated),0.f,1.f);
-        const float lead=live ? head+dir*age*272.f : std::lerp(head,p.typeDepth(),progress);
+        const float lead=live ? head+dir*age*p.typeSpeed(false) : std::lerp(head,p.typeDepth(),progress);
         const float end=std::clamp(p.typeDepth()+dir*60.f,4.f,p.typeVertical() ? 636.f : 476.f);
         for(float edge:{-1.f,1.f}) {
             const float guide=blank+edge*13.f;

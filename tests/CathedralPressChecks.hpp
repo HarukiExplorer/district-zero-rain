@@ -112,7 +112,7 @@ inline void check() {
                             ray.origin.x>=6.f && ray.origin.x<=474.f && ray.origin.y>=62.f && ray.origin.y<=635.f,
                             "A type cartridge left the field or fired underneath the status bar");
                     const float time=ray.hold+CathedralPress::TypeRun/(second ? 213.f : 272.f);
-                    require(distance(start,target)<PlayerFocusSpeed*(lead+time-.08f) &&
+                    require(type.sourceDuration()>=time && distance(start,target)<PlayerFocusSpeed*(lead+time-.08f) &&
                             distance(ray.pointAt(time),target)>=16.9f,
                             "The focused crossing did not clear both type banks in time");
                 }

@@ -41,6 +41,8 @@ struct CathedralPress {
     }
     Vec2 typeMuzzle(int port) const { return typePoint(typeLane(port),typeHead()); }
     static float typeRelease(bool second,int i) { return .048f*(i/8)+(second ? .13f : 0.f); }
+    static float typeSpeed(bool second) { return second ? 213.f : 272.f; }
+    float typeTail() const { return typeRelease(true,count(true)-1); }
     Vec2 margin() const {
         if(bar==3) return typePoint(typeBlank(),typeDepth());
         if(bar==7) return penGate(1.f);
@@ -125,6 +127,7 @@ struct CathedralPress {
         // pen rails stay seated until their last delayed cartridge has left.
         // Keep the second fold on the paper until the last fanned row crosses
         // it; the carriage itself goes dark just after firing.
+        if(bar==3) return typeTail()+TypeRun/typeSpeed(true)+SourceAfterglow;
         if(bar==7) return penTail(true)+(penOverprint() ? penFlight(true) : 0.f)+SourceAfterglow;
         const float last=std::max(path(false,count(false)-1).hold,path(true,count(true)-1).hold);
         return last+(bar==5 ? swingTime() : 0.f)+SourceAfterglow;
@@ -151,7 +154,7 @@ struct CathedralPress {
         if(bar==3) {
             ray.origin=typeMuzzle(typePort(second,i));
             ray.hold=typeRelease(second,i);
-            ray.velocity=typePoint(0.f,typeDirection()*(second ? 213.f : 272.f));
+            ray.velocity=typePoint(0.f,typeDirection()*typeSpeed(second));
             ray.kind=second ? BulletKind::Orb : BulletKind::Diamond;
         } else if(bar==5) {
             const float start=(second ? 1.f : -1.f)*sign*arc();
