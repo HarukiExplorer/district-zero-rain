@@ -41,14 +41,19 @@ inline void checkOverprint() {
                     throw std::runtime_error("The introductory pen lost its repeated opening");
                 continue;
             }
-            const float firstPassed=press.path(false,press.count(false)-1).hold+press.penFlight(false)+.035f;
-            const float nextReached=firstPassed+travel(first,next,PlayerFocusSpeed);
-            const std::array focused{PilotBeat{-lead,press.lock},PilotBeat{-lead+travel(press.lock,first,PlayerFocusSpeed),first},
-                PilotBeat{firstPassed,first},PilotBeat{nextReached,next},PilotBeat{3.f,next}};
+            const float firstPassed=press.penTransfer();
+            if(firstPassed<=press.path(false,press.count(false)-1).hold+press.penFlight(false))
+                throw std::runtime_error("The transfer arrow appeared before the last row crossed the first fold");
             constexpr float collision=PlayerHitRadius+3.5f;
-            if(first==next || press.penLanding(0,true)!=first ||
-               penClearance(press,false,focused)<collision+1.f || penClearance(press,true,focused)<collision+1.f)
-                throw std::runtime_error("Focused flight could not step between the two printed folds");
+            if(first==next || press.penLanding(0,true)!=first)
+                throw std::runtime_error("The second impression missed the first fold");
+            for(float reaction:{0.f,.12f}) {
+                const float depart=firstPassed+reaction, arrive=depart+travel(first,next,PlayerFocusSpeed);
+                const std::array focused{PilotBeat{-lead,press.lock},PilotBeat{-lead+travel(press.lock,first,PlayerFocusSpeed),first},
+                    PilotBeat{depart,first},PilotBeat{arrive,next},PilotBeat{3.f,next}};
+                if(penClearance(press,false,focused)<collision+1.f || penClearance(press,true,focused)<collision+1.f)
+                    throw std::runtime_error("Focused flight could not respond to the arrow between folds");
+            }
             const std::array stay{PilotBeat{0.f,first},PilotBeat{3.f,first}};
             if(penClearance(press,true,stay)>collision)
                 throw std::runtime_error("The overprint left the first fold safe for both banks");

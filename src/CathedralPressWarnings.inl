@@ -181,10 +181,13 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
         };
         if(!secondTrace) markFold(false,Teal,1.f);
         else {
-            // The first cartridges are still in flight as the carriage turns.
-            // Keep that first fold readable until its tail crosses the pilot.
-            const float firstLeft=firstTail+p.penFlight(false)-age;
-            if(firstLeft>0.f) markFold(false,Teal,std::clamp(firstLeft/.15f,.27f,.65f));
+            // Turning the nibs previews the new fold. The bright prompt to
+            // move waits for the last old row to pass the pilot's plane.
+            if(age<p.penTransfer()) {
+                markFold(false,Teal,1.f);
+                markFold(true,Ice,.34f);
+                return;
+            }
             const auto from=p.penGate(1.f),to=p.penGate(1.f,true);
             const Vec2 middle{std::midpoint(from.x,to.x),std::midpoint(from.y,to.y)};
             const auto mid=p.paper(middle);

@@ -121,6 +121,7 @@ struct CathedralPress {
         const float run=std::abs((penWall() ? lock.x : lock.y)-penLip());
         return std::max(.1f,run/(410.f+30.f*rank-(second ? 32.f : 0.f)));
     }
+    float penTransfer() const { return penTail(false)+penFlight(false)+.035f; }
     static constexpr float SourceAfterglow=.14f;
     float sourceDuration() const {
         // The pendulum remains mounted through the return stroke. Type and
