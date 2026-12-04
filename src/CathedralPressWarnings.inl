@@ -1,10 +1,11 @@
 void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float charge,float windup,float age) {
     const bool live=age>=0.f;
-    const float light=live ? .94f*ease((p.sourceDuration()-age)/CathedralPress::SourceAfterglow) : .61f+.34f*ease(charge);
+    float light=live ? .94f*ease((p.sourceDuration()-age)/CathedralPress::SourceAfterglow) : .61f+.34f*ease(charge);
     // Carriages leave the hull as a compact assembly, then open at the
     // locked coordinates. Once seated, their jaws are fixed world objects.
     constexpr float penDeployment=.24f;
-    const float deployProgress=p.bar==7 ? (charge-CathedralPress::PenLock)/penDeployment : charge/.40f;
+    const float deployTime=p.bar==3 ? CathedralPress::TypeDeploy : (p.bar==7 ? penDeployment : .40f);
+    const float deployProgress=(charge-p.aimLock())/deployTime;
     const float deployed=live ? 1.f : ease(std::clamp(deployProgress,0.f,1.f));
     const auto place=[&](Vec2 local) {
         const auto target=p.paper(local);
@@ -23,25 +24,59 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
     const auto inkLine=[&](Vec2 a,Vec2 b,float w,int ink,float alpha) {
         a=p.paper(a); b=p.paper(b); line(a.x,a.y,b.x,b.y,w,ink,alpha*light);
     };
-    const auto gap=p.margin();
     if(p.bar==3) {
-        const float start=p.typeHead(), back=start-p.hand()*24.f;
-        rail({back,gap.y-55.f},{back,gap.y+55.f},0xa38e81,2.4f);
-        for(float side:{-1.f,1.f}) for(int letter=0;letter<6;++letter) {
-            const float y=gap.y+side*(17.f+7.f*letter);
-            rail({back,y},{start+p.hand()*2.f,y},Gold,1.5f);
-            socket({start,y},Gold,charge);
+        if(!live && charge<CathedralPress::TypeLock) {
+            const auto sight=p.paper(p.lock);
+            const float radius=std::lerp(17.f,9.f,charge/CathedralPress::TypeLock);
+            shape(art::Rim,sight.x,sight.y,radius,radius,Gold,light);
+            shape(art::Rim,hull.x,hull.y,11.f,11.f,Gold,light);
+            return;
         }
-        rail({back,p.lock.y},{start,p.lock.y},Gold,1.5f);
-        socket({start,p.lock.y},Paper,charge);
-        const float lead=live ? start+p.hand()*age*272.f : std::lerp(start,p.lock.x,charge);
-        for(float edge:{-1.f,1.f}) {
-            const float y=gap.y+edge*14.f;
-            inkLine({start,y},{p.lock.x+p.hand()*76.f,y},1.f,Teal,.67f);
-            for(int i=0;i<5;++i) {
-                const float x=lead-p.hand()*i*9.f;
-                inkLine({x,y+edge*3.f},{x-p.hand()*5.f,y+edge*3.f},2.f,Paper,.92f-i*.09f);
+        const float dir=p.typeDirection(), head=p.typeHead(), back=head-dir*18.f;
+        const float blank=p.typeBlank();
+        // The empty row stays marked at the pilot's crossing plane until the
+        // last, slower row arrives. The type itself goes dark after release.
+        for(float side:{-1.f,1.f}) {
+            const float edge=blank+side*12.f, mark=p.typeDepth();
+            inkLine(p.typePoint(edge,mark-6.f),p.typePoint(edge,mark+6.f),1.6f,Teal,.92f);
+            inkLine(p.typePoint(edge,mark),p.typePoint(edge+side*5.f,mark),1.4f,Paper,.82f);
+        }
+        if(live) light*=ease((p.typeTail()+CathedralPress::SourceAfterglow-age)/CathedralPress::SourceAfterglow);
+        if(light<=0.f) return;
+        rail(p.typePoint(blank-54.f,back),p.typePoint(blank+54.f,back),0xa38e81,2.4f);
+        std::array<float,CathedralPress::TypePorts> flashes{};
+        if(live) for(bool second:{false,true}) {
+            const int rounds=p.count(second);
+            for(int i=0;i<rounds;++i) {
+                const float since=age-p.typeRelease(second,i);
+                if(since<0.f) break;
+                auto& flash=flashes[p.typePort(second,i)];
+                flash=std::max(flash,1.f-since/.075f);
             }
+        }
+        for(int port=0;port<CathedralPress::TypePorts;++port) {
+            const auto muzzle=p.typeMuzzle(port);
+            rail(p.typePoint(p.typeLane(port),back),muzzle,port ? Gold : Red,1.5f);
+            socket(muzzle,port ? Gold : Paper,charge);
+            if(flashes[port]>0.f) {
+                const auto at=p.paper(muzzle);
+                shape(art::Halo,at.x,at.y,11.f,11.f,Gold,.86f*flashes[port]);
+            }
+        }
+        if(deployed<.99f) return;
+        constexpr float seated=CathedralPress::TypeLock+CathedralPress::TypeDeploy;
+        const float progress=std::clamp((charge-seated)/(1.f-seated),0.f,1.f);
+        const float lead=live ? head+dir*age*p.typeSpeed(false) : std::lerp(head,p.typeDepth(),progress);
+        const float end=std::clamp(p.typeDepth()+dir*60.f,4.f,p.typeVertical() ? 636.f : 476.f);
+        for(float edge:{-1.f,1.f}) {
+            const float guide=blank+edge*13.f;
+            inkLine(p.typePoint(guide,head),p.typePoint(guide,end),1.f,Teal,.70f);
+            inkLine(p.typePoint(guide-edge*3.f,lead-dir*5.f),p.typePoint(guide,lead),1.6f,Paper,.95f);
+        }
+        if(!live) {
+            inkLine(p.typeMuzzle(0),p.lock,1.f,Gold,.46f);
+            const auto tip=p.paper(p.typePoint(p.typeAcross(),lead));
+            shape(art::Gem,tip.x,tip.y,4.5f,4.5f,Gold,.88f);
         }
     } else if(p.bar==5) {
         const float sign=p.hand(), duration=p.swingTime();
@@ -75,27 +110,37 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
             return;
         }
         const int teeth=p.penTeeth();
+        const float firstTail=p.penTail(false);
+        const float retune=firstTail+.055f;
+        const bool overprint=p.penOverprint();
+        const bool secondTrace=overprint && live && age>=retune;
+        const float markLight=light;
+        if(secondTrace) {
+            const float last=p.penTail(true);
+            light*=ease((last+CathedralPress::SourceAfterglow-age)/CathedralPress::SourceAfterglow);
+        }
         int outerLow=0,outerHigh=0,innerLow=-1,innerHigh=-1;
         const auto across=[&](Vec2 at){return p.penWall() ? at.y : at.x;};
-        const float seam=across(p.penGate(1.f));
-        for(int i=0;i<teeth;++i) {
-            const float col=across(p.penLanding(i));
-            if(col<across(p.penLanding(outerLow))) outerLow=i;
-            if(col>across(p.penLanding(outerHigh))) outerHigh=i;
-            if(col<seam && (innerLow<0 || col>across(p.penLanding(innerLow)))) innerLow=i;
-            if(col>seam && (innerHigh<0 || col<across(p.penLanding(innerHigh)))) innerHigh=i;
+        const float seam=across(p.penGate(1.f,secondTrace));
+        float low=p.penExtent()+1.f,high=-1.f,below=-1.f,above=low;
+        for(int i=0;light>0.f && i<teeth;++i) {
+            const float col=across(p.penLanding(i,secondTrace));
+            if(col<low) { low=col; outerLow=i; }
+            if(col>high) { high=col; outerHigh=i; }
+            if(col<seam && col>below) { below=col; innerLow=i; }
+            if(col>seam && col<above) { above=col; innerHigh=i; }
         }
         rail(p.penMuzzle(outerLow),p.penMuzzle(outerHigh),0xaf977b,2.2f);
-        for(int i=0;i<teeth;++i) {
-            const auto first=p.path(false,i);
-            const bool late=live && age>first.hold+.10f;
-            const auto shot=late ? p.path(true,i) : first;
+        for(int i=0;light>0.f && i<teeth;++i) {
+            const float firstHold=p.penRelease(false,i);
+            const bool late=overprint ? secondTrace : live && age>firstHold+.10f;
+            const auto shot=p.path(late,i);
             const auto port=p.penMuzzle(i);
             const auto axis=droneDirection({shot.velocity.x/p.aspect,shot.velocity.y});
             const Vec2 base{port.x-7.f*axis.x,port.y-7.f*axis.y};
             rail(base,port,i==0 ? Red : Gold,1.55f);
             const float remaining=live ? shot.hold-age : (1.f-charge)*windup+shot.hold;
-            const float sweepTime=late ? std::max(.01f,shot.hold-first.hold-.10f)
+            const float sweepTime=late ? std::max(.01f,shot.hold-(overprint ? retune : firstHold+.10f))
                                        : (1.f-CathedralPress::PenLock-penDeployment)*windup+shot.hold;
             const float progress=std::clamp(1.f-remaining/sweepTime,0.f,1.f);
             socket(port,i==0 ? Paper : Gold,progress);
@@ -103,8 +148,9 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
             if(live) {
                 float lastFired=-1.f;
                 for(bool second:{false,true}) {
-                    for(int row=i;row<p.count(second);row+=teeth) {
-                        const float release=p.path(second,row).hold;
+                    const int count=p.count(second);
+                    for(int row=i;row<count;row+=teeth) {
+                        const float release=p.penRelease(second,row);
                         if(release>age) break;
                         lastFired=std::max(lastFired,release);
                     }
@@ -116,21 +162,38 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
             if(remaining<0.f) continue;
             if(i==0 || i==outerLow || i==outerHigh || i==innerLow || i==innerHigh) {
                 // Trace only as far as the plane that the pilot saw at lock.
-                const auto landing=p.paper(p.penLanding(i));
-                const float travel=std::hypot(landing.x-shot.origin.x,landing.y-shot.origin.y)/
-                                   std::max(1.f,std::hypot(shot.velocity.x,shot.velocity.y));
+                const float travel=p.penFlight(late);
                 guideSweep(shot,{shot.hold,shot.hold+travel},9,p.plateWidth,progress,
                            i==0 ? Red : Gold,light*(i==0 ? .86f : .59f),Paper);
             }
         }
-        const auto passage=p.penGate(1.f);
-        for(float side:{-1.f,1.f}) {
-            const Vec2 inner=p.penWall() ? Vec2{passage.x,passage.y+side*12.f}
-                                         : Vec2{passage.x+side*12.f,passage.y};
-            const Vec2 rim=p.penWall() ? Vec2{inner.x,inner.y+side*5.f} : Vec2{inner.x+side*5.f,inner.y};
-            const Vec2 span=p.penWall() ? Vec2{9.f,0.f} : Vec2{0.f,9.f};
-            inkLine({inner.x-span.x,inner.y-span.y},{inner.x+span.x,inner.y+span.y},1.5f,Teal,.90f);
-            inkLine(inner,rim,1.4f,Paper,.88f);
+        light=markLight;
+        const auto markFold=[&](bool second,int color,float alpha) {
+            const auto passage=p.penGate(1.f,second);
+            for(float side:{-1.f,1.f}) {
+                const Vec2 inner=p.penWall() ? Vec2{passage.x,passage.y+side*12.f}
+                                             : Vec2{passage.x+side*12.f,passage.y};
+                const Vec2 rim=p.penWall() ? Vec2{inner.x,inner.y+side*5.f} : Vec2{inner.x+side*5.f,inner.y};
+                const Vec2 span=p.penWall() ? Vec2{9.f,0.f} : Vec2{0.f,9.f};
+                inkLine({inner.x-span.x,inner.y-span.y},{inner.x+span.x,inner.y+span.y},1.5f,color,.90f*alpha);
+                inkLine(inner,rim,1.4f,Paper,.88f*alpha);
+            }
+        };
+        if(!secondTrace) markFold(false,Teal,1.f);
+        else {
+            // Turning the nibs previews the new fold. The bright prompt to
+            // move waits for the last old row to pass the pilot's plane.
+            if(age<p.penTransfer()) {
+                markFold(false,Teal,1.f);
+                markFold(true,Ice,.34f);
+                return;
+            }
+            const auto from=p.penGate(1.f),to=p.penGate(1.f,true);
+            const Vec2 middle{std::midpoint(from.x,to.x),std::midpoint(from.y,to.y)};
+            const auto mid=p.paper(middle);
+            shape(art::Chev,mid.x,mid.y,8.f,6.f,Paper,.92f*light,
+                  std::atan2(to.y-from.y,to.x-from.x)-Pi*.5f);
+            markFold(true,Ice,1.f);
         }
     }
 }

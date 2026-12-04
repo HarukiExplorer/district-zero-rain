@@ -1448,7 +1448,7 @@ void checkBossTell(Game game) {
         }
         if (tell.pattern == AttackPattern::None) continue;
         if (warningTicks == 0) locked = tell;
-        if(tell.press.bar==7 && previous<CathedralPress::PenLock) locked.press=tell.press;
+        if(previous<tell.press.aimLock()) locked.press=tell.press;
         ++warningTicks;
         require(tell.angle == locked.angle && tell.echo.angle == locked.echo.angle && tell.gateX == locked.gateX,
                 "Enemy retargeted while displaying its warning");

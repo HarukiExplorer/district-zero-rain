@@ -1,9 +1,11 @@
 #pragma once
 #include "Game.hpp"
+#include "CathedralOverprintChecks.hpp"
 #include <stdexcept>
 
 namespace neon::cathedralPressTests {
 inline void check() {
+    checkOverprint();
     const auto require=[](bool ok,const char* error){ if(!ok) throw std::runtime_error(error); };
     const auto distance=[](Vec2 a,Vec2 b){ return std::hypot(a.x-b.x,a.y-b.y); };
     for(auto rank:allDifficulties) for(int bar:{3,5,7}) for(int volley:{0,1}) {
@@ -14,13 +16,12 @@ inline void check() {
             require(p.sourceDuration()>=ray.hold+CathedralPress::SourceAfterglow-.0001f,
                     "The press disappeared before its last outlet finished firing");
             if(bar==3) {
-                const float setback=(p.typeHead()-ray.origin.x)*p.hand();
-                require(setback>=0.f && setback<=24.f && (ray.origin.y==p.lock.y || std::abs(gap.y-ray.origin.y)<=55.f),
-                        "A type slug appeared outside the carriage teeth");
+                require(ray.origin==p.typeMuzzle(p.typePort(second,i)) && ray.hold==p.typeRelease(second,i),
+                        "A type slug left a different tooth or beat than the muzzle flash");
             }
             if(bar==7) {
                 const int tooth=i%p.penTeeth();
-                const auto muzzle=p.penMuzzle(tooth),mark=p.penLanding(tooth);
+                const auto muzzle=p.penMuzzle(tooth),mark=p.penLanding(tooth,second);
                 const float crossing=(mark.y-muzzle.y)/ray.velocity.y;
                 require(ray.origin==p.paper(muzzle) && ray.velocity.y>0.f &&
                         distance(ray.pointAt(ray.hold+crossing),mark)<.01f &&
@@ -52,24 +53,25 @@ inline void check() {
                 for(bool echo:{false,true}) for(int i=0;i<pen.count(echo);++i) {
                     const auto shot=pen.path(echo,i);
                     const int tooth=i%pen.penTeeth();
-                    const auto socket=pen.penMuzzle(tooth),crossing=pen.penLanding(tooth);
+                    const auto socket=pen.penMuzzle(tooth),crossing=pen.penLanding(tooth,echo);
                     const float approach=wall ? shot.velocity.x : shot.velocity.y;
                     const float dx=pen.lock.x-socket.x,dy=pen.lock.y-socket.y;
                     const float flight=(wall ? dx : dy)/approach;
                     require(socket.y>=CathedralPress::RoofLip && socket.y<=636.f &&
                             socket.x>=4.f && socket.x<=476.f && shot.origin==socket &&
-                            flight>.2f && shot.velocity.x*dx+shot.velocity.y*dy>0.f &&
+                            flight>.2f && ((echo && pen.penOverprint()) || shot.velocity.x*dx+shot.velocity.y*dy>0.f) &&
                             distance(shot.pointAt(shot.hold+flight),crossing)<.01f,
                             "A stroke was aimed behind the ship or was hidden by the top HUD");
-                    if(wall) require((socket.x<240.f)==(pen.lock.x>=240.f) &&
-                                     std::abs(shot.velocity.x)>std::abs(shot.velocity.y),
+                    if(wall) require((socket.x<240.f)==(pen.lock.x>=240.f) && shot.velocity.x*dx>0.f &&
+                                     ((echo && pen.penOverprint()) || std::abs(shot.velocity.x)>std::abs(shot.velocity.y)),
                                      "The upper pilot was not covered from the far wall");
                     else require(socket.y==CathedralPress::RoofLip && shot.velocity.y>0.f,
                                  "The upper rail sent a cartridge into the empty roof");
-                    const auto dd=Vec2{gap.x-socket.x,gap.y-socket.y};
+                    const auto opening=pen.penGate(1.f,echo);
+                    const auto dd=Vec2{opening.x-socket.x,opening.y-socket.y};
                     const float speed2=shot.velocity.x*shot.velocity.x+shot.velocity.y*shot.velocity.y;
                     const float closest=std::max(0.f,(dd.x*shot.velocity.x+dd.y*shot.velocity.y)/speed2);
-                    closestGap=std::min(closestGap,distance(gap,shot.pointAt(shot.hold+closest)));
+                    closestGap=std::min(closestGap,distance(opening,shot.pointAt(shot.hold+closest)));
                     if(!wall && tooth==0) {
                         // Charge directly toward the upper rail from the lock at cruise speed.
                         const float lead=pen.cruiseReach/PlayerCruiseSpeed;
@@ -83,6 +85,37 @@ inline void check() {
                 }
                 require(closestGap>8.5f && (wall || closestCharger<6.5f),
                         "The aimed press missed a blind charge or closed the marked opening");
+            }
+        }
+        if(bar==3) {
+            for(Vec2 start:{Vec2{11,14},Vec2{469,119},Vec2{11,120},Vec2{469,414},
+                            Vec2{224,315},Vec2{256,320},Vec2{240,625}}) {
+                auto type=p; type.lock=start;
+                const float windup=1.18f*difficultyTuning(rank).warningTime*(rank==Difficulty::Easy ? 1.12f : 1.f);
+                const float lead=(1.f-type.aimLock())*windup;
+                const float direction=type.typeDirection(),depth=type.typeDepth(),across=type.typeAcross();
+                const auto registration=type.path(false,0);
+                const float crossing=CathedralPress::TypeRun/272.f;
+                require(distance(registration.pointAt(crossing),start)<.02f &&
+                        type.typeVertical()==(start.y<120.f),"The first type slug missed the captured pilot");
+                float rushDistance=999.f;
+                for(int frame=0;frame<=120;++frame) {
+                    const float t=frame/120.f;
+                    const auto rush=type.typePoint(across,depth-direction*PlayerCruiseSpeed*(lead+t));
+                    rushDistance=std::min(rushDistance,distance(rush,registration.pointAt(t)));
+                }
+                require(rushDistance<6.f,"A full-speed rush crossed the type block before its first slug");
+                for(bool second:{false,true}) for(int i=0;i<type.count(second);++i) {
+                    const auto ray=type.path(second,i);
+                    const auto target=type.margin();
+                    require(ray.origin==type.typeMuzzle(type.typePort(second,i)) &&
+                            ray.origin.x>=6.f && ray.origin.x<=474.f && ray.origin.y>=62.f && ray.origin.y<=635.f,
+                            "A type cartridge left the field or fired underneath the status bar");
+                    const float time=ray.hold+CathedralPress::TypeRun/(second ? 213.f : 272.f);
+                    require(type.sourceDuration()>=time && distance(start,target)<PlayerFocusSpeed*(lead+time-.08f) &&
+                            distance(ray.pointAt(time),target)>=16.9f,
+                            "The focused crossing did not clear both type banks in time");
+                }
             }
         }
         if(bar==5) {
@@ -108,10 +141,11 @@ inline void check() {
                 require(distance(clear,start)<PlayerFocusSpeed*.58f,"The edge pushed the dry margin out of reach");
                 for(bool echo:{false,true}) for(int i=0;i<edge.count(echo);++i) {
                     const auto ray=edge.path(echo,i);
-                    const Vec2 delta{clear.x-ray.origin.x,clear.y-ray.origin.y};
+                    const auto opening=bar==7 ? edge.penGate(1.f,echo) : clear;
+                    const Vec2 delta{opening.x-ray.origin.x,opening.y-ray.origin.y};
                     const auto speed=std::hypot(ray.velocity.x,ray.velocity.y);
                     const float along=std::max(0.f,(delta.x*ray.velocity.x+delta.y*ray.velocity.y)/(speed*speed));
-                    require(distance(clear,ray.pointAt(ray.hold+along))>8.f,
+                    require(distance(opening,ray.pointAt(ray.hold+along))>8.f,
                             "A live nib passed through the marked dry margin at the edge");
                 }
             }
@@ -138,7 +172,7 @@ inline void check() {
             const auto& tell=game.enemies.front().tell;
             if(!tell.press.bar) continue;
             if(!warned) { first=tell.press.lock; warned=true; }
-            if(tell.progress>=CathedralPress::PenLock) {
+            if(tell.progress>=tell.press.aimLock()) {
                 if(!sawLock) { locked=tell.press.lock; sawLock=true; }
                 require(distance(tell.press.lock,locked)<.01f,"The ink followed the pilot after the nib touched paper");
             }
@@ -146,7 +180,7 @@ inline void check() {
         const auto& shot=game.bossDischarge.attack;
         require(warned && sawLock && shot.press.bar==bar && shot.curtain.count()==0 && shot.crossfire.count()==0,
                 "A cathedral bar did not run its own announced volley in a live encounter");
-        require(bar==7 ? distance(first,locked)>12.f : distance(first,locked)<.01f,
+        require(bar==5 ? distance(first,locked)<.01f : distance(first,locked)>12.f,
                 "A press preview used the wrong tracking interval");
         require(!game.bullets.empty() && distance(game.bullets.front().pos,shot.rayPath({},false,0).pointAt(dt))<.02f,
                 "Released ink missed the position engraved by the warning");
