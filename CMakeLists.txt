@@ -30,6 +30,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     # The pinned AssetManager uses std::format without including its libc++ header.
     set_property(SOURCE "${engine_dir}/Tsukino.Engine/src/Asset/AssetManager.cpp"
         TARGET_DIRECTORY Tsukino.Engine APPEND PROPERTY COMPILE_OPTIONS -include format)
+    # These two engine sources use FLT_MAX for their geometry bounds.
+    set_property(SOURCE "${engine_dir}/Tsukino.EngineIntegration/src/ECS/System/HeightmapGenerationSystem.cpp"
+        TARGET_DIRECTORY Tsukino.EngineIntegration APPEND PROPERTY COMPILE_OPTIONS -include cfloat)
 endif()
 include(cmake/tsukino-font-cache/Backport.cmake)
 include(cmake/OverlayDepth.cmake)
