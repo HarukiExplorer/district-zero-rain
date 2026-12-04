@@ -103,6 +103,7 @@ jobs:
           app=bin/Release/DistrictZeroRain.app
           lipo -verify_arch arm64 "$app/Contents/MacOS/DistrictZeroRain"
           plutil -lint "$app/Contents/Info.plist"
+          python3 tools/check_macos_bundle.py "$app"
           codesign --force --sign - --timestamp=none "$app"
           codesign --verify --strict --verbose=2 "$app"
           mkdir -p dist
@@ -113,3 +114,17 @@ jobs:
           path: dist/DistrictZeroRain-macOS-arm64.zip
           compression-level: 0
           if-no-files-found: error
+      - name: Check launch from the packaged ZIP
+        run: |
+          install_dir="$(mktemp -d)"
+          ditto -x -k dist/DistrictZeroRain-macOS-arm64.zip "$install_dir"
+          app="$install_dir/DistrictZeroRain.app"
+          codesign --verify --strict "$app"
+          status=0
+          python3 tools/check_macos_launch.py "$app" || status=$?
+          if [[ "$status" == 77 ]]; then
+            echo "::warning::No Metal display device on this runner. Gameplay rendering still requires a physical Mac."
+            echo "Metal launch check unavailable on this runner." >> "$GITHUB_STEP_SUMMARY"
+          else
+            exit "$status"
+          fi
