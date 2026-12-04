@@ -7,8 +7,12 @@ if (-not $env:DISTRICT_ZERO_EFFECTS_KEY) {
 }
 
 $bank = Join-Path $PSScriptRoot '../.github/assets/district-zero-effects.zip.gpg'
-$gpg = Join-Path $env:ProgramFiles 'Git/usr/bin/gpg.exe'
-if (-not (Test-Path -LiteralPath $gpg)) { $gpg = (Get-Command gpg.exe).Source }
+if ($env:OS -eq 'Windows_NT') {
+    $gpg = Join-Path $env:ProgramFiles 'Git/usr/bin/gpg.exe'
+    if (-not (Test-Path -LiteralPath $gpg)) { $gpg = (Get-Command gpg.exe).Source }
+} else {
+    $gpg = (Get-Command gpg -CommandType Application -ErrorAction Stop).Source
+}
 $archive = Join-Path ([IO.Path]::GetTempPath()) ("district-zero-" + [Guid]::NewGuid() + ".zip")
 try {
     $env:DISTRICT_ZERO_EFFECTS_KEY | & $gpg --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-fd 0 --output $archive --decrypt $bank
