@@ -116,7 +116,7 @@ jobs:
       - name: Package the app
         run: |
           app=bin/Release/DistrictZeroRain.app
-          lipo -verify_arch arm64 "$app/Contents/MacOS/DistrictZeroRain"
+          lipo "$app/Contents/MacOS/DistrictZeroRain" -verify_arch arm64
           plutil -lint "$app/Contents/Info.plist"
           python3 tools/check_macos_bundle.py "$app"
           codesign --force --sign - --timestamp=none "$app"
