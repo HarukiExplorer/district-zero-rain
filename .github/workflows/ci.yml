@@ -84,6 +84,9 @@ jobs:
         run: |
           if ! brew list --versions assimp >/dev/null; then brew install assimp; fi
           if ! command -v gpg >/dev/null; then brew install gnupg; fi
+          if ! command -v ccache >/dev/null; then brew install ccache; fi
+          echo "CCACHE_DIR=$HOME/.cache/district-zero-rain/ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=600M" >> "$GITHUB_ENV"
       - name: Restore the game effects for embedding
         shell: pwsh
         env:
@@ -92,10 +95,22 @@ jobs:
           $cues = Join-Path $env:RUNNER_TEMP 'district-zero-effects'
           ./tools/restore_effects.ps1 -Destination $cues
           "DISTRICT_ZERO_PRIVATE_EFFECTS_DIR=$cues" >> $env:GITHUB_ENV
+      - uses: actions/cache/restore@v4
+        id: compiler-cache
+        with:
+          path: ~/.cache/district-zero-rain/ccache
+          key: macos26-arm64-objects-v1-${{ github.sha }}
+          restore-keys: macos26-arm64-objects-v1-
       - name: Configure
-        run: cmake --preset macos-arm64-release
+        run: cmake --preset macos-arm64-release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
+        id: build
         run: cmake --build --preset macos-arm64-release --parallel 3
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') && steps.compiler-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: ~/.cache/district-zero-rain/ccache
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
       - name: Test
         run: ctest --preset macos-arm64-release --output-on-failure
       - name: Package the app
