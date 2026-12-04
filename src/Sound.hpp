@@ -21,6 +21,7 @@ public:
     void previewEffects(float gain = 1.f);
     void toggleMute();
     bool muted() const;
+    bool playingScore(const Game& game) const;
 
 private:
     struct Impl;

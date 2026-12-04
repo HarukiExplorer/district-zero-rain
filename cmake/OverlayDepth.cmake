@@ -19,8 +19,14 @@ function(district_enable_overlay_depth)
     if(WIN32)
         set(window_depth D32F)
     endif()
+    set(window_color RGBA8)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        # CAMetalLayer exposes BGRA8 drawables. bgfx negotiates a fallback at
+        # initialization but requires a supported explicit format on resize.
+        set(window_color BGRA8)
+    endif()
     string(REPLACE "${anchor}"
-        "swapChain.formatDepthStencil = bgfx::TextureFormat::${window_depth};\n            ${anchor}" source "${source}")
+        "swapChain.formatDepthStencil = bgfx::TextureFormat::${window_depth};\n            swapChain.formatColor  = bgfx::TextureFormat::${window_color};" source "${source}")
     set(patched "${CMAKE_CURRENT_BINARY_DIR}/district-renderer/GraphicsContext.cpp")
     file(CONFIGURE OUTPUT "${patched}" CONTENT "${source}" @ONLY)
     get_target_property(sources Tsukino.Renderer SOURCES)

@@ -1,6 +1,7 @@
 /bin/
 /dist/
 /Assets/Shaders/dxbc/
+/Assets/Shaders/metal/
 /Cache/
 /Logs/
 /.vs/

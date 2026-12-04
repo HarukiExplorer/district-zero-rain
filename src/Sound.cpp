@@ -561,6 +561,11 @@ Sound::~Sound() {
     }
 }
 
+bool Sound::playingScore(const Game& game) const {
+    const auto& track = impl_->clips[music::selectedTrack(game)];
+    return impl_->mixer && track && impl_->mixer->IsPlaying(*track);
+}
+
 void Sound::update(const Game& game, float deltaTime) {
     if (!impl_->mixer) return;
     const float dt = std::clamp(deltaTime, 0.0f, .25f);

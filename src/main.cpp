@@ -11,6 +11,7 @@
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
 #include <Tsukino/EngineIntegration/EngineIntegration.hpp>
+#include <Tsukino/Renderer/Renderer.hpp>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_timer.h>
@@ -22,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <string_view>
 
 namespace {
 using namespace Tsukino::EngineIntegration;
@@ -35,8 +37,11 @@ bool suspended(const Tsukino::Core::Window& window) {
 
 class FlightScene final : public GameSceneBase {
 public:
-    FlightScene(EngineContext& context, bool& running)
-        : context_(context), running_(running), sound_(context) {}
+    FlightScene(EngineContext& context, bool& running, bool checkLaunch)
+        : context_(context), running_(running), checkLaunch_(checkLaunch), sound_(context) {}
+
+    void startPracticeCheck() { game_.startPractice(1); }
+    bool playingScore() const { return sound_.playingScore(game_); }
 
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
@@ -49,6 +54,7 @@ private:
     };
     EngineContext& context_;
     bool& running_;
+    bool checkLaunch_;
     neon::FlightRecord record_;
     std::filesystem::path recordDirectory_;
     bool recordDirty_{};
@@ -103,7 +109,7 @@ private:
     }
 
     void OnInitialize(EngineAPI&) override {
-        loadRecord();
+        if (!checkLaunch_) loadRecord();
         record_.restoreSelections(game_);
         actions_.SetBinding(Fire, {{Key::Z, Key::Space}, {Pad::A}});
         actions_.SetBinding(Focus, {{Key::Shift}, {Pad::LeftShoulder}});
@@ -176,7 +182,7 @@ private:
             pointerActive_ = true;
         previousMouseX_ = mouseX;
         previousMouseY_ = mouseY;
-        const bool focused = context_.window->IsFocused() && !suspended(*context_.window);
+        const bool focused = checkLaunch_ || (context_.window->IsFocused() && !suspended(*context_.window));
         // A pad held through Alt-Tab is reported as a new press when polling restarts.
         if (!focused) menuArmed_ = false;
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
@@ -313,13 +319,40 @@ private:
 };
 } // namespace
 
-int main(int, char*[]) {
+int main(int argc, char* argv[]) {
+    const bool checkLaunch = argc == 2 && std::string_view(argv[1]) == "--check-launch";
     Tsukino::Core::Log::SetLogFile("Logs/Tsukino.log");
     bool running = true;
     EngineIntegration engine;
     if (!engine.Initialize(1280, 720, "零番街の電子雨 — District Zero Rain")) return EXIT_FAILURE;
     EngineAPI api(engine.GetContext());
-    api.ChangeScene(std::make_unique<FlightScene>(engine.GetContext(), running));
+    auto flight = std::make_unique<FlightScene>(engine.GetContext(), running, checkLaunch);
+    auto* scene = flight.get();
+    api.ChangeScene(std::move(flight));
+    if (checkLaunch) {
+        for (bool practice : {false, true}) {
+            if (practice) scene->startPracticeCheck();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            int frames = 0;
+            do {
+                if (!api.ProcessMessages() || suspended(*engine.GetContext().window)) return EXIT_FAILURE;
+                api.Update(1.f / 60.f);
+                api.Render();
+                if (engine.GetContext().renderer->GetFrameStats().overlayDrawCalls == 0) {
+                    Tsukino::Core::Log::Error("Launch check: no overlay draws submitted.");
+                    return EXIT_FAILURE;
+                }
+                if (std::chrono::steady_clock::now() >= deadline) {
+                    Tsukino::Core::Log::Error("Launch check: the expected score did not start in time.");
+                    return EXIT_FAILURE;
+                }
+                ++frames;
+                SDL_Delay(16);
+            } while (frames < 6 || !scene->playingScore());
+        }
+        Tsukino::Core::Log::Info("Launch check: rendered the title and the Old Quarter.");
+        return EXIT_SUCCESS;
+    }
     auto previous = std::chrono::steady_clock::now();
     while (running && api.ProcessMessages()) {
         const auto now = std::chrono::steady_clock::now();

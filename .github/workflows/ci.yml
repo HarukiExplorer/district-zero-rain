@@ -2,13 +2,22 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build and test
+        type: choice
+        default: windows
+        options:
+          - windows
+          - macos-arm64
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.platform || 'windows' }}
   cancel-in-progress: true
 
 jobs:
   gameplay-tests:
+    if: inputs.platform != 'macos-arm64'
     name: Gameplay tests (${{ matrix.compiler }})
     runs-on: ubuntu-24.04
     strategy:
@@ -24,6 +33,7 @@ jobs:
         run: ./GameTests
 
   windows:
+    if: inputs.platform != 'macos-arm64'
     name: Windows MSVC (${{ matrix.config }})
     runs-on: windows-2022
     strategy:
@@ -54,3 +64,82 @@ jobs:
           name: DistrictZeroRain-Windows-x64
           path: dist/*.zip
           if-no-files-found: error
+
+  macos:
+    if: inputs.platform == 'macos-arm64'
+    name: macOS Apple Silicon (Release)
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Check native toolchain
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          cmake --version
+          ninja --version
+      - name: Install asset build tools
+        run: |
+          if ! brew list --versions assimp >/dev/null; then brew install assimp; fi
+          if ! command -v gpg >/dev/null; then brew install gnupg; fi
+          if ! command -v ccache >/dev/null; then brew install ccache; fi
+          echo "CCACHE_DIR=$HOME/.cache/district-zero-rain/ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=600M" >> "$GITHUB_ENV"
+      - name: Restore the game effects for embedding
+        shell: pwsh
+        env:
+          DISTRICT_ZERO_EFFECTS_KEY: ${{ secrets.DISTRICT_ZERO_EFFECTS_KEY }}
+        run: |
+          $cues = Join-Path $env:RUNNER_TEMP 'district-zero-effects'
+          ./tools/restore_effects.ps1 -Destination $cues
+          "DISTRICT_ZERO_PRIVATE_EFFECTS_DIR=$cues" >> $env:GITHUB_ENV
+      - uses: actions/cache/restore@v4
+        id: compiler-cache
+        with:
+          path: ~/.cache/district-zero-rain/ccache
+          key: macos26-arm64-objects-v1-${{ github.sha }}
+          restore-keys: macos26-arm64-objects-v1-
+      - name: Configure
+        run: cmake --preset macos-arm64-release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        id: build
+        run: cmake --build --preset macos-arm64-release --parallel 3
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') && steps.compiler-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: ~/.cache/district-zero-rain/ccache
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+      - name: Test
+        run: ctest --preset macos-arm64-release --output-on-failure
+      - name: Package the app
+        run: |
+          app=bin/Release/DistrictZeroRain.app
+          lipo "$app/Contents/MacOS/DistrictZeroRain" -verify_arch arm64
+          plutil -lint "$app/Contents/Info.plist"
+          python3 tools/check_macos_bundle.py "$app"
+          codesign --force --sign - --timestamp=none "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "$app" dist/DistrictZeroRain-macOS-arm64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DistrictZeroRain-macOS-arm64
+          path: dist/DistrictZeroRain-macOS-arm64.zip
+          compression-level: 0
+          if-no-files-found: error
+      - name: Check launch from the packaged ZIP
+        run: |
+          install_dir="$(mktemp -d)"
+          ditto -x -k dist/DistrictZeroRain-macOS-arm64.zip "$install_dir"
+          app="$install_dir/DistrictZeroRain.app"
+          codesign --verify --strict "$app"
+          status=0
+          python3 tools/check_macos_launch.py "$app" || status=$?
+          if [[ "$status" == 77 ]]; then
+            echo "::warning::No Metal display device on this runner. Gameplay rendering still requires a physical Mac."
+            echo "Metal launch check unavailable on this runner." >> "$GITHUB_STEP_SUMMARY"
+          else
+            exit "$status"
+          fi

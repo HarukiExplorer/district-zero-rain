@@ -26,15 +26,27 @@ if(WIN32)
 endif()
 
 add_subdirectory(External/TsukinoEngine)
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    # The pinned AssetManager uses std::format without including its libc++ header.
+    set_property(SOURCE "${engine_dir}/Tsukino.Engine/src/Asset/AssetManager.cpp"
+        TARGET_DIRECTORY Tsukino.Engine APPEND PROPERTY COMPILE_OPTIONS -include format)
+    # These two engine sources use FLT_MAX for their geometry bounds.
+    set_property(SOURCE "${engine_dir}/Tsukino.EngineIntegration/src/ECS/System/HeightmapGenerationSystem.cpp"
+        TARGET_DIRECTORY Tsukino.EngineIntegration APPEND PROPERTY COMPILE_OPTIONS -include cfloat)
+endif()
 include(cmake/tsukino-font-cache/Backport.cmake)
 include(cmake/OverlayDepth.cmake)
 include(cmake/music-loop/MusicLoop.cmake)
 set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets")
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
     set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    # MacBundle.cmake puts the runtime forms directly in Contents/Resources.
+    set(game_assets "")
 endif()
 tsukino_add_app(DistrictZeroRain
     SOURCES src/main.cpp src/Game.cpp src/Presentation.cpp src/Sound.cpp
+    BUNDLE_ID "io.github.harukiexplorer.district-zero-rain"
     ASSET_DIRS ${game_assets}
 )
 tsukino_add_shaders(DistrictZeroRain "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
@@ -44,11 +56,11 @@ target_compile_definitions(DistrictZeroRain PRIVATE
 set_target_properties(DistrictZeroRain PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin/$<CONFIG>"
 )
-if(WIN32)
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "" CACHE PATH "Directory of game-ready Audiostock edits")
     if(NOT DISTRICT_ZERO_PRIVATE_EFFECTS_DIR AND DEFINED ENV{DISTRICT_ZERO_PRIVATE_EFFECTS_DIR})
         set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "$ENV{DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}")
-    elseif(NOT DISTRICT_ZERO_PRIVATE_EFFECTS_DIR AND DEFINED ENV{LOCALAPPDATA})
+    elseif(WIN32 AND NOT DISTRICT_ZERO_PRIVATE_EFFECTS_DIR AND DEFINED ENV{LOCALAPPDATA})
         set(DISTRICT_ZERO_PRIVATE_EFFECTS_DIR "$ENV{LOCALAPPDATA}/district-zero-rain/licensed-cues")
     endif()
     file(TO_CMAKE_PATH "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}" DISTRICT_ZERO_PRIVATE_EFFECTS_DIR)
@@ -82,4 +94,6 @@ endif()
 
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
     include(cmake/Portable.cmake)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    include(cmake/MacBundle.cmake)
 endif()
