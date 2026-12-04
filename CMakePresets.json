@@ -24,6 +24,20 @@
       "displayName": "Windows x64 Release",
       "inherits": "windows-common",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TSUKINO_BUILD_SANDBOX": "OFF" }
+    },
+    {
+      "name": "macos-arm64-release",
+      "displayName": "macOS Apple Silicon Release",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/macos-arm64-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
+        "TSUKINO_BUILD_SANDBOX": "OFF",
+        "TSUKINO_WITH_ASSIMP": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -36,10 +50,16 @@
       "name": "windows-release",
       "configurePreset": "windows-release",
       "targets": ["DistrictZeroRain", "GameTests", "MusicLoopTests", "FontCacheTests"]
+    },
+    {
+      "name": "macos-arm64-release",
+      "configurePreset": "macos-arm64-release",
+      "targets": ["DistrictZeroRain", "GameTests", "MusicLoopTests"]
     }
   ],
   "testPresets": [
     { "name": "windows-debug", "configurePreset": "windows-debug", "output": { "outputOnFailure": true } },
-    { "name": "windows-release", "configurePreset": "windows-release", "output": { "outputOnFailure": true } }
+    { "name": "windows-release", "configurePreset": "windows-release", "output": { "outputOnFailure": true } },
+    { "name": "macos-arm64-release", "configurePreset": "macos-arm64-release", "output": { "outputOnFailure": true } }
   ]
 }

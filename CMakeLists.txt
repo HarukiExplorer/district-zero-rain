@@ -32,9 +32,13 @@ include(cmake/music-loop/MusicLoop.cmake)
 set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets")
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
     set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    # MacBundle.cmake puts the runtime forms directly in Contents/Resources.
+    set(game_assets "")
 endif()
 tsukino_add_app(DistrictZeroRain
     SOURCES src/main.cpp src/Game.cpp src/Presentation.cpp src/Sound.cpp
+    BUNDLE_ID "io.github.harukiexplorer.district-zero-rain"
     ASSET_DIRS ${game_assets}
 )
 tsukino_add_shaders(DistrictZeroRain "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
@@ -82,4 +86,6 @@ endif()
 
 if(WIN32 AND MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release")
     include(cmake/Portable.cmake)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    include(cmake/MacBundle.cmake)
 endif()
