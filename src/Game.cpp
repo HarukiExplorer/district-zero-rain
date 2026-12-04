@@ -1700,7 +1700,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                 lockEncounter(e);
                 if(e.tell.progress>=SignaturePlan::RailAimLock) cueCounter(e,e.tell.signature,0,e.shotTimer);
             }
-            if(e.tell.press.bar==7 && previousProgress<CathedralPress::PenLock)
+            if(previousProgress<e.tell.press.aimLock())
                 e.tell.press.aim(player.pos);
             if(e.tell.optics.figure==OpticalNormal::Figure::Parallax && previousProgress<OpticalNormal::capture)
                 e.tell.optics.second=e.tell.optics.plate(player.pos);
