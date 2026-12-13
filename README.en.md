@@ -141,6 +141,8 @@ When an arrow reaches the end of its warning line, the volley fires. In the Spir
 
 After a district boss falls, your fighter climbs out of sight and the score for that district appears. Confirm to enter the next district with your lives and weapon power intact. You receive one more bomb, up to eight. Take control as your fighter finishes its approach from below.
 
+Campaign results compare each district with your best clear on the same difficulty. New district records appear in gold. Points from an unfinished district still count toward your overall high score. Extra has its own high score. Stage Practice scores stay separate.
+
 At the score screen after districts 1–4, choose **中断して戻る** (Q / Back) to save your flight and return to the title. Choose **本編 → 続きから** to enter the next district with the same pilot and difficulty. Resuming uses up the single save. You can practise, play Extra or start a new campaign without losing it unless you confirm an overwrite.
 
 In 「ステージ練習」 (Stage Practice), choose the approach (「道中から」), midboss (「中ボス」) or guardian (「ボス」) in any of the five districts or Extra. Pick a health bar to practice from there to the end of that fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
