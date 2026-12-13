@@ -210,6 +210,7 @@ struct BossDischarge {
     AttackTell attack{};
     float firedAt{};
     int beat{};
+    float opticalAge{}; // The first bullet tick already consumed part of the relay delay.
 };
 enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, PlayerHit,
                        SectorChange, BossPhase, Pause, Resume, Victory, GameOver, SignalAcquired,
