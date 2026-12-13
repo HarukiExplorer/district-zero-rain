@@ -141,7 +141,7 @@ struct FlightEffect {
     int bossPhase;
     EnemyKind target;
     std::optional<HullBreak> hullBreak;
-    float grazeAngle{};
+    float contactAngle{};
 };
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
@@ -618,6 +618,8 @@ struct Presentation::Impl {
     void deployedDrone(int sector,bool midboss,Vec2 launchHull,Vec2 muzzle,Vec2 bearing,int slot,
                        float travel,float charge,float flash,float opacity,float size=26.f,int launchSide=0);
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
+    void guardianGlass(const Enemy& hull,float left,float glow);
+    void shotImpact(const FlightEffect& e,int ink,float glow);
     struct FormationArt { Art sprite; art::Tile fallback; float span, bank; };
     static FormationArt formationArt(EnemyKind kind,float age,int variant);
     void formationJets(const Enemy& enemy,const FormationArt& hull);
@@ -1764,6 +1766,7 @@ void Presentation::Impl::event(const Event& e) {
         if (e.value>0) return; // The boss hull itself carries the flash of the volley it fired.
         duration=.13f; break;
     case EventKind::ShotImpact: duration=.15f; break;
+    case EventKind::ShieldDeflect: duration=.21f; break;
     case EventKind::PlayerHit:
         duration=.82f; alarm=.42f; bank=0; lastFlyTime=-1; kick(.38f,7.f);
         withdrawRounds(e.pos,false);
@@ -1804,7 +1807,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
     default: return;
     }
-    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak});
+    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak,e.impactAngle});
 }
 
 void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity) {
@@ -4577,6 +4580,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const float discharge=armed && fired.attack.pattern!=AttackPattern::None
             ? ease(1.f-(g.elapsed-fired.firedAt)/.23f) : 0.f;
         enemyCraft(e,sector,phase,discharge);
+        if(counterpart && e.hp>0 && !e.retreat && !filming && g.phaseBreak>0.f)
+            guardianGlass(e,g.phaseBreak,g.settings.glow());
         if(counterpart && e.hp>0 && !filming) for(const auto& drone:e.returningDrones) {
             const bool mid=e.kind==EnemyKind::Midboss;
             const auto approach=droneRecovery(drone.from,drone.bearing,e.pos,mid,drone.slot,drone.launchSide);
@@ -4722,7 +4727,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     interceptor(g);
     // Keep hostile cores on top of ship art, fire and explosions even in dense patterns.
     for(const auto& e:effects) {
-        if (e.hullBreak || e.type==EventKind::BossPhase) continue;
+        if (e.hullBreak || e.type==EventKind::BossPhase || e.type==EventKind::ShieldDeflect) continue;
         const float u=std::clamp(e.age/e.duration,0.f,1.f), fade=1-u;
         const float x=e.position.x,y=e.position.y;
         if(e.type==EventKind::PhaseDecoded) continue; // Displayed on the visor beside the phase bar.
@@ -4756,14 +4761,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         } else if(e.type==EventKind::Deathbomb) {
             rescueRelease({x,y},u,fade*(.6f+.4f*g.settings.glow()));
         } else if(e.type==EventKind::ShotImpact) {
-            shape(art::Halo,x,y,22*fade+7,17*fade+7,shotInk,.61f*fade);
-            shape(art::Needle,x,y,12*fade+3,2.6f,Paper,fade);
-            for(int i=0;i<3;++i) {
-                const float angle=-2.78f+i*1.13f+.11f*(e.seed%3);
-                const float nx=std::cos(angle),ny=std::sin(angle);
-                const float radius=2+u*10;
-                line(x+nx*radius,y+ny*radius,x+nx*(radius+2+4*fade),y+ny*(radius+2+4*fade),1.4f,shotInk,fade);
-            }
+            shotImpact(e,shotInk,g.settings.glow());
         } else if(e.type==EventKind::EnemyShot) {
             shape(art::Halo,x,y,23+u*9,20+u*8,Red,.60f*fade);
             shape(art::Needle,x,y,22.f*fade,1.7f,Paper,.89f*fade);
@@ -4784,7 +4782,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         } else if(e.type==EventKind::Graze) {
             // Split along the tangent at the point of the near miss. Empty
             // space around the collision core stays readable in long chains.
-            const float nx=std::cos(e.grazeAngle),ny=std::sin(e.grazeAngle);
+            const float nx=std::cos(e.contactAngle),ny=std::sin(e.contactAngle);
             const float offset=1.f+ease(u)*6.f, run=4.f+ease(u)*12.f;
             for(int side:{-1,1}) {
                 const float sx=x+nx*offset-ny*side*run, sy=y+ny*offset+nx*side*run;
@@ -5155,7 +5153,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
         for(auto& e:effects) {
             if(e.age==0.f && e.type==EventKind::Graze)
-                e.grazeAngle=std::atan2(e.position.y-game.player.pos.y,e.position.x-game.player.pos.x);
+                e.contactAngle=std::atan2(e.position.y-game.player.pos.y,e.position.x-game.player.pos.x);
             e.age+=dt;
         }
         std::erase_if(effects,[&](const auto& e){

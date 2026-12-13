@@ -128,3 +128,63 @@ void Presentation::Impl::phaseBurst(const FlightEffect& e,int accent) {
         arc(x,y,r+4.f,r*.73f+3.f,a-sweep*.5f,sweep*.60f,1.1f,Paper,.86f*fade);
     }
 }
+
+// Six plates match the six pieces that peel away on a broken bar. The
+// inner glass stays at the real contact radius. The outer rim drains in
+// opposed pairs over the last second and disappears on the first live tick.
+void Presentation::Impl::guardianGlass(const Enemy& hull,float left,float glow) {
+    const float x=hull.pos.x,y=hull.pos.y,r=hull.radius+3.f;
+    const float status=std::min(1.f,left);
+    const float light=.33f+.67f*glow;
+    const auto diameter=[](float radius) {
+        return 2.f*radius*(art::Cell-2.f)/(art::Cell*art::ShieldRadius);
+    };
+    shape(art::ShieldGlass,x,y,diameter(r),diameter(r),0xffffff);
+    for(int i=0;i<6;++i) {
+        const float open=std::clamp(status*3.f-float(i%3),0.f,1.f);
+        if(open<=0.f) continue;
+        const float size=diameter(r+3.2f+1.2f*open);
+        shape(art::ShieldLip,x,y,size,size,Paper,.89f*open,i*(Pi/3.f));
+    }
+    for(const auto& e:effects) {
+        if(e.type!=EventKind::ShieldDeflect || e.target!=hull.kind) continue;
+        const float t=ease(e.age/e.duration),fade=1.f-t;
+        const float angle=e.contactAngle;
+        // The split follows a moving hull. It never becomes a free-flying
+        // spark that could be mistaken for a hostile shot.
+        const float cx=x+r*std::cos(angle),cy=y+r*std::sin(angle);
+        shape(art::Halo,cx,cy,36.f,18.f,ArcBlue,fade*.86f*glow,angle+.5f*Pi);
+        for(int side:{-1,1}) {
+            const float head=angle+side*(.12f+.86f*t);
+            const float tail=-side*(.10f+.21f*std::sin(Pi*t));
+            arc(x,y,r,r,head,tail,6.f,ArcBlue,.54f*fade*light);
+            arc(x,y,r,r,head,tail,2.8f,Paper,fade);
+            arc(x,y,r+5.f,r+5.f,head,tail*.66f,1.8f,Paper,.86f*fade);
+        }
+    }
+}
+
+void Presentation::Impl::shotImpact(const FlightEffect& e,int ink,float glow) {
+    const float x=e.position.x,y=e.position.y;
+    const float u=std::clamp(e.age/e.duration,0.f,1.f),fade=1.f-u;
+    const bool plated=e.target==EnemyKind::Boss || e.target==EnemyKind::Midboss;
+    const float a=e.contactAngle,dx=std::cos(a),dy=std::sin(a);
+    const float span=plated?1.f:.73f;
+    shape(art::Halo,x,y,span*(29.f*fade+7.f),span*(20.f*fade+7.f),ink,.67f*glow*fade,a+Pi*.5f);
+    shape(art::Needle,x,y,span*(18.f*fade+3.f),2.6f,Paper,fade,a+Pi*.5f);
+    // A short cut travels into the struck hull. The two filings turn away
+    // from its surface, including when a seeker arrives from the side.
+    const float offset=span*(1.f+u*9.f);
+    const float end=offset+span*fade*12.f;
+    line(x-dx*offset,y-dy*offset,x-dx*end,y-dy*end,1.9f,Paper,fade);
+    for(int side:{-1,1}) {
+        const float theta=a+side*(1.28f+.22f*u);
+        const float tx=std::cos(theta),ty=std::sin(theta);
+        const float tip=span*(3.f+17.f*(1.f-fade*fade));
+        const float tail=tip-span*(1.6f+6.f*fade);
+        line(x+tx*tail,y+ty*tail,x+tx*tip,y+ty*tip,1.6f,ink,fade);
+        if(plated)
+            line(x+tx*tail-dx*2.f,y+ty*tail-dy*2.f,x+tx*tip-dx*4.f,y+ty*tip-dy*4.f,
+                 1.1f,Paper,.81f*fade);
+    }
+}

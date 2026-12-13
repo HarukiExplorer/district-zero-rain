@@ -19,11 +19,12 @@ constexpr int FirstDistrictPalette = CrossfirePalette + 1;
 constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket, Vapour, Jet,
-            FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
+            ShieldGlass, ShieldLip, FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
 constexpr int Rows = (Count + Columns - 1) / Columns;
 constexpr float RimRadius = .94f;
+constexpr float ShieldRadius = .884f;
 static_assert(Count <= Rows * Columns);
 struct Point { float x, y; };
 
@@ -289,6 +290,30 @@ inline std::vector<std::uint8_t> pixels() {
             float alpha = 1.f;
             unsigned rgb = 0xffffff;
             switch (tile) {
+            case ShieldGlass:
+            case ShieldLip: {
+                // The annulus is sampled once at startup. Keep the hub and
+                // the six seams clear so that neither the pilot's aim nor
+                // the moving hull is hidden by a solid disk.
+                const float rim=r-ShieldRadius;
+                if(r<.45f || rim>.059f) { alpha=0.f; break; }
+                const float sector=std::abs(std::cos(3.f*std::atan2(y,x)));
+                const float plate=edge((sector-.10f)*r/3.f);
+                if(tile==ShieldLip) {
+                    // The sector on the right is repeated in opposing pairs.
+                    alpha=x>.86f*r ? plate*edge(.016f-std::abs(rim)) : 0.f;
+                    break;
+                }
+                const float band=edge(.042f-std::abs(rim));
+                const float depth=std::clamp((r-.45f)/.40f,0.f,1.f);
+                const float glass=rim<0.f ? depth*depth*depth : 0.f;
+                const float glint=edge(.016f-std::abs(rim));
+                const float bevel=edge(.011f-std::abs(rim+.065f));
+                const float edgeLight=std::clamp(.82f*glint+.52f*bevel,0.f,1.f);
+                rgb=mixRgb(mixRgb(0x42ccf2,0x06192e,band),0xc4ffff,edgeLight);
+                alpha=plate*std::max({.28f*glass*(1.f-band),.87f*band,.42f*bevel});
+                break;
+            }
             case Disc: alpha = edge(.94f - r); break;
             case Ring: alpha = edge(.94f - r) * edge(r - .80f); break;
             case Rim: alpha = edge(.013f - std::abs(r-RimRadius)); break;
