@@ -98,6 +98,43 @@ inline void check() {
     send({.select=true});
     require(menu.visible() && controls==defaults && g.screen==Screen::Paused && g.elapsed==age,
             "Reset advanced combat or failed to restore the factory layout");
+
+    FlightDevices devices;
+    require(!devices.update(3,1,false) && !devices.update(1,0,false) && devices.piloting==1,
+            "Disconnecting an unused pad interrupted the flight");
+    require(devices.update(0,0,false) && !devices.update(0,0,false),
+            "A released pad failed to pause on disconnect or paused twice");
+    devices.update(2,2,false);
+    devices.update(2,0,true);
+    require(!devices.update(0,0,false),"An old pad interrupted the keyboard pilot");
+    devices.update(3,1,false);
+    devices.update(3,2,false);
+    require(!devices.update(2,0,false) && devices.update(0,0,false),"Pad handoff used the device count as identity");
+
+    Game active;
+    active.startPractice(1);
+    active.player.invulnerable=0.f;
+    active.bullets.push_back({active.player.pos,{},BulletKind::Orb,3.f});
+    active.bullets.push_back({{140.f,200.f},{0.f,145.f},BulletKind::Orb,3.f});
+    active.update(dt,{});
+    const auto timer=active.player.deathbombTime,when=active.elapsed;
+    require(timer>0.f && !active.bullets.empty(),"Disconnect test did not start with live rounds");
+    const float y=active.bullets.back().pos.y;
+    active.update(dt,Input{.lostPad=true});
+    require(active.screen==Screen::Paused && active.pausedByDisconnect &&
+            active.events.size()==1 && active.events.front().kind==EventKind::Pause,
+            "A pad disconnect did not pause before the next tick");
+    for(int i=0;i<30;++i)active.update(.1f,{});
+    require(active.player.deathbombTime==timer && active.player.bombs==3 && active.player.lives==3 &&
+            active.bullets.back().pos.y==y && active.elapsed==when,"A disconnect spent an input or advanced a round");
+    active.update(dt,Input{.pause=true});
+    require(!active.pausedByDisconnect && active.reentryLeft>0.f,"A reconnect skipped normal reentry");
+    for(int i=0;i<180 && active.reentryLeft>0.f;++i)active.update(dt,{});
+    active.update(dt,Input{.bomb=true});
+    require(active.screen==Screen::Playing && active.player.bombs==2 && active.player.lives==3 &&
+            active.player.deathbombTime==0.f,"A buffered contact became unavoidable on reconnection");
+    active.update(dt,Input{.pause=true});
+    require(!active.pausedByDisconnect,"Manual pause repeated a stale disconnect warning");
 }
 
 } // namespace neon::binding_tests

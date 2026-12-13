@@ -161,6 +161,8 @@ New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and p
 
 Open Settings from the title or pause screen, then choose **操作設定** (T / Y). Click a field or select it with the arrows or D-pad and confirm. Press the key or button you want. If another action uses it, the two trade places. Press Esc or the controller's Back button to cancel a pending assignment.
 
+If the controller you’re flying with disconnects during combat, the game pauses. Reconnecting it keeps the game paused until you press Start or Esc to resume.
+
 Your layout applies in combat and in flight training. Menu controls stay fixed, and you can always steer with the arrow keys, left stick or D-pad. The table below shows the defaults.
 
 With automatic fire enabled, hold your shot button to stop shooting while you line up a target.
