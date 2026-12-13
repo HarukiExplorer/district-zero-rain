@@ -358,8 +358,8 @@ struct Presentation::Impl {
         resources = &context->renderer->GetResources();
         context->renderer->SetClearColor(.002f,.004f,.007f,1.f);
         auto pixels = art::pixels();
-        atlas = resources->CreateTexture(art::Cell*art::Columns, art::Cell*art::Rows,
-            Tsukino::GraphicsCommon::TextureFormat::RGBA8_sRGB, pixels.data(), art::Cell*art::Columns*4);
+        atlas = resources->CreateTexture(art::Width, art::Height,
+            Tsukino::GraphicsCommon::TextureFormat::RGBA8_sRGB, pixels.data(), art::Width*4);
         auto font = std::static_pointer_cast<Tsukino::Asset::DynamicFontAsset>(
             context->assetManager->Get(context->builtinAssets->fonts.defaultFont));
         if (font && !font->fontFileData.empty())
@@ -429,9 +429,9 @@ struct Presentation::Impl {
         quads.reserve(4000);
     }
 
-    Image tile(art::Tile id) const {
-        const int x = id % art::Columns * art::Cell, y = id / art::Columns * art::Cell;
-        return {atlas,{x+1,y+1,x+art::Cell-1,y+art::Cell-1}};
+    Image tile(art::Tile id,float diameter=art::Cell) const {
+        const auto p=art::patch(id,diameter);
+        return {atlas,{p.x,p.y,p.x+p.side,p.y+p.side}};
     }
     void image(Image img,float cx,float cy,float w,float h,int tint=0xffffff,float a=1,float angle=0,bool mirror=false) {
         if (!img.texture.IsValid() || a<=0 || w<=0 || h<=0) return;
@@ -518,7 +518,7 @@ struct Presentation::Impl {
         cover(id,x,y,w,h,.54f,.24f,1.18f,opacity);
     }
     void shape(art::Tile id,float x,float y,float w,float h,int tint,float alpha=1,float angle=0) {
-        image(tile(id),x,y,w,h,tint,alpha,angle);
+        image(tile(id,w*zoom),x,y,w,h,tint,alpha,angle);
     }
     void rect(float x,float y,float w,float h,int tint,float alpha=1) {
         shape(art::Solid,x+w*.5f,y+h*.5f,w,h,tint,alpha);

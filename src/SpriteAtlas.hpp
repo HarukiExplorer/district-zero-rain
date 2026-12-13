@@ -22,10 +22,29 @@ enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             ShieldGlass, ShieldLip, FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
-constexpr int Rows = (Count + Columns - 1) / Columns;
+// Each round owns five filtered patches in a 96 x 50 strip. One clear texel
+// around every patch protects adjacent palettes on rotated sprite samples.
+// Fixed-size HUD tiles and long additive trails stay at their original scale.
+struct Patch { int x,y,side; };
+constexpr Patch lenses[]{{1,1,48},{51,1,24},{77,1,16},{51,27,12},{65,27,8}};
+constexpr int Width=Columns*Cell;
+constexpr int BaseHeight=Cell*((FirstProjectile+Columns-1)/Columns);
+constexpr int StripHeight=50;
+constexpr int Height=BaseHeight+StripHeight*((Count-FirstProjectile+Columns-1)/Columns);
+constexpr Patch lensArea(Tile id,Patch lens) {
+    const int n=id-FirstProjectile;
+    return {n%Columns*Cell+lens.x,BaseHeight+n/Columns*StripHeight+lens.y,lens.side};
+}
+constexpr Patch patch(Tile id,float diameter) {
+    if(id<FirstProjectile) return {id%Columns*Cell+1,id/Columns*Cell+1,Cell-2};
+    // About 1.5 texels per screen pixel keeps a single-pixel outline
+    // between crossing volleys after the sprite sampler's bilinear pass.
+    const float target=1.5f*diameter;
+    return lensArea(id,lenses[target<9.8f?4:target<13.8f?3:target<19.6f?2:target<34.f?1:0]);
+}
 constexpr float RimRadius = .94f;
 constexpr float ShieldRadius = .884f;
-static_assert(Count <= Rows * Columns);
+static_assert(Cell==2*lenses[0].side);
 struct Point { float x, y; };
 
 constexpr bool twinBand(std::uint32_t relayId) { return relayId != 0 && relayId % 2 == 0; }
@@ -115,6 +134,22 @@ inline constexpr auto projectileInks=[] {
 }();
 constexpr unsigned projectileTileInk(Tile tile) { return projectileInks[tile-FirstProjectile]; }
 
+// Lift dark district colours and concentrate the pigment at the edge.
+// The luminous centre carries the value contrast independently of hue.
+constexpr unsigned enamel(unsigned ink) {
+    const auto peak=std::max({ink>>16,(ink>>8)&255,ink&255});
+    const auto channel=[&](int shift){
+        const int delta=int(peak)-int((ink>>shift)&255);
+        return unsigned(std::max(0,255-(255-int(peak))/4-17*delta/12))<<shift;
+    };
+    return channel(16)|channel(8)|channel(0);
+}
+inline constexpr auto enamels=[] {
+    auto result=projectileInks;
+    for(auto& pigment:result) pigment=enamel(pigment);
+    return result;
+}();
+
 // Painted once at startup. A dark shell separates adjacent rounds and keeps
 // the illuminated charge visible over lamps, player fire and white explosions.
 inline unsigned projectilePixel(Tile tile, float x, float y) {
@@ -144,25 +179,35 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
         edge = std::max({ax,ay,.73f*(ax+ay)});
     else if(signature==BossSignature::SplitPrism || signature==BossSignature::FirstLight)
         edge = std::max(ay,.87f*ax+.50f*ay);
+    else if(!orb && !facet)
+        edge=std::max(edge,y+.75f*ax);
     const float alpha = std::clamp((.94f-edge)*Cell*.5f+.5f,0.f,1.f);
     if (alpha == 0.f) return 0;
-    const unsigned shell = mixRgb(0x080d1c,ink,.17f);
-    unsigned paint = shell;
-    if (edge < .76f) {
-        const float light = orb ? std::clamp(.44f + .35f*(1.f-edge) - .23f*x - .37f*y,0.f,1.f) :
-                            facet ? (x < 0.f ? .97f : y < 0.f ? .66f : .44f) :
-                                    std::clamp(.82f-.42f*x+.14f*y,0.f,1.f);
-        paint = mixRgb(mixRgb(shell,ink,.52f),ink,light);
-        const float dx = x + (orb ? .12f : .055f), dy = y + (orb ? .12f : .04f);
-        const float core = facet ? std::abs(dx)+std::abs(dy) : std::sqrt(dx*dx + dy*dy);
-        const float hot = std::clamp((.45f-core)*4.4f,0.f,1.f);
-        paint = mixRgb(paint,0xfff8f1,hot);
+    const unsigned shell=mixRgb(0x040a1c,ink,.09f);
+    unsigned paint=shell;
+    if (edge < .73f) {
+        // Keep the plate in the gun's colour. Round glass catches a cool
+        // rim, diamonds carry four cuts and needles light up at the nose.
+        const float dx=x+(orb?.045f:0.f),dy=y+(orb?.05f:facet?0.f:-.13f);
+        const float core=facet?std::max(.74f*ax,ay)+.42f*std::min(ax,ay):
+                         std::sqrt(dx*dx*(orb?1.f:1.55f)+dy*dy);
+        const float bevel=orb ? std::clamp(.65f+1.15f*(x+y),0.f,1.f) :
+                          facet ? (x<0.f ? (y<0.f?.35f:1.f) : (y<0.f?.04f:.68f)) :
+                                  std::clamp(.53f-.82f*x+y*.62f,0.f,1.f);
+        paint=mixRgb(enamels[index],0xffffff,.09f*bevel);
+        if(edge>.55f)
+            paint=mixRgb(paint,shell,std::clamp((edge-.55f)*3.0f*(1.f-bevel),0.f,1.f));
+        const float hot=std::clamp(((facet?.425f:.48f)-core)*5.1f,0.f,1.f);
+        paint=mixRgb(paint,0xfffef6,hot);
+        // A small isolated upper reflection reads even when the centre
+        // is crossed by a relay's registration marks.
+        if(orb && x<-.1f && y<-.1f && edge>.47f && edge<.62f) paint=mixRgb(ink,0xffffff,.66f);
         if (crossfire && std::abs(y+.35f-.46f*ax)<.13f)
             paint=shell;
         else if (district==2 && !orb && std::abs(y+.25f-.70f*ax)<.095f)
             paint=mixRgb(ink,0xfff9ec,.76f);
         else if (district==3 && orb && std::abs(edge-.58f)<.075f)
-            paint=mixRgb(shell,ink,.35f);
+            paint=mixRgb(shell,ink,.88f);
         else if (district==5 && facet && std::abs(x+.23f)<.07f && ay<.42f)
             paint=mixRgb(ink,0xffefd2,.75f);
         else if (signature == BossSignature::RoseWindow && core>.42f && x>.19f)
@@ -278,10 +323,44 @@ inline std::uint32_t craft(Tile tile, float x, float y) {
     return color;
 }
 
+// Supersample the same inset as a full cell. Filter in premultiplied,
+// approximately linear light, then put straight RGBA back for SpriteBatch.
+// Empty texels cannot darken a partially covered luminous edge.
+inline void paintLenses(std::vector<std::uint8_t>& pixels,Tile tile) {
+    const auto offset=[](Patch p,int x,int y){return ((p.y+y)*Width+p.x+x)*4;};
+    const auto write=[&](Patch p,int scale,auto sample) {
+        for(int y=0;y<p.side;++y) for(int x=0;x<p.side;++x) {
+            unsigned red=0,green=0,blue=0,coverage=0;
+            for(int sy=y*scale;sy<(y+1)*scale;++sy) for(int sx=x*scale;sx<(x+1)*scale;++sx) {
+                const auto rgba=sample(sx,sy);
+                const unsigned a=rgba&255u, r=rgba>>24, g=(rgba>>16)&255u, b=(rgba>>8)&255u;
+                red+=r*r*a; green+=g*g*a; blue+=b*b*a; coverage+=a;
+            }
+            if(!coverage) continue;
+            const int i=offset(p,x,y);
+            const auto channel=[&](unsigned sum){return std::uint8_t(std::sqrt(float(sum)/coverage)+.5f);};
+            pixels[i]=channel(red);
+            pixels[i+1]=channel(green);
+            pixels[i+2]=channel(blue);
+            pixels[i+3]=std::uint8_t((coverage+scale*scale/2)/(scale*scale));
+        }
+    };
+    const Patch source=lensArea(tile,lenses[0]);
+    write(source,2,[&](int x,int y){
+        constexpr auto position=[](int v){return ((v+.5f)*2/Cell-1.f)*((Cell-2.f)/Cell);};
+        return projectilePixel(tile,position(x),position(y));
+    });
+    for(const auto lens:lenses) if(lens.side!=source.side) {
+        write(lensArea(tile,lens),source.side/lens.side,[&](int x,int y) {
+            const int i=offset(source,x,y);
+            return (unsigned(pixels[i])<<24) | (pixels[i+1]<<16) | (pixels[i+2]<<8) | pixels[i+3];
+        });
+    }
+}
+
 inline std::vector<std::uint8_t> pixels() {
-    constexpr int width = Cell * Columns;
-    std::vector<std::uint8_t> out(width * Cell * Rows * 4, 0);
-    for (int tileId = 0; tileId < Count; ++tileId) {
+    std::vector<std::uint8_t> out(Width * Height * 4, 0);
+    for (int tileId = 0; tileId < FirstProjectile; ++tileId) {
         const auto tile = static_cast<Tile>(tileId);
         for (int py = 0; py < Cell; ++py) for (int px = 0; px < Cell; ++px) {
             const float x = (px + .5f) * 2 / Cell - 1, y = (py + .5f) * 2 / Cell - 1;
@@ -358,20 +437,16 @@ inline std::vector<std::uint8_t> pixels() {
                 const unsigned rgba = craft(tile,x,y);
                 rgb = rgba >> 8; alpha = (rgba & 255)/255.f; break;
             }
-            default:
-                if (tile >= FirstProjectile) {
-                    const unsigned rgba = projectilePixel(tile,x,y);
-                    rgb = rgba >> 8; alpha = (rgba & 255)/255.f;
-                }
-                break;
+            default: break;
             }
-            const int i = ((py + tileId/Columns*Cell)*width + px + tileId%Columns*Cell)*4;
+            const int i = ((py + tileId/Columns*Cell)*Width + px + tileId%Columns*Cell)*4;
             out[i] = static_cast<std::uint8_t>(rgb >> 16);
             out[i+1] = static_cast<std::uint8_t>(rgb >> 8);
             out[i+2] = static_cast<std::uint8_t>(rgb);
             out[i+3] = static_cast<std::uint8_t>(alpha * 255.f + .5f);
         }
     }
+    for(int id=FirstProjectile;id<Count;++id) paintLenses(out,static_cast<Tile>(id));
     return out;
 }
 } // namespace neon::art
