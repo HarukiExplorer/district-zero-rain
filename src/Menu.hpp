@@ -17,7 +17,7 @@ enum class MenuCommand {
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
-    StudyPrevious, StudyNext, StudyPlay
+    StudyPrevious, StudyNext, StudyPlay, OpenExpress
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -69,7 +69,8 @@ struct MenuButton {
 inline constexpr MenuButton LanguageButton{411, 37, 167, 39};
 inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
 inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
-inline constexpr MenuButton ExtraButton{LaunchButton.x,605,PracticeButton.x+PracticeButton.width-LaunchButton.x,45};
+inline constexpr MenuButton ExtraButton{LaunchButton.x,605,LaunchButton.width,45};
+inline constexpr MenuButton ExpressButton{PracticeButton.x,605,PracticeButton.width,45};
 inline constexpr MenuButton OptionsButton{PracticeButton.x,481,PracticeButton.width,43};
 inline constexpr MenuButton TrainingButton{LaunchButton.x,OptionsButton.y,LaunchButton.width,OptionsButton.height};
 inline constexpr MenuButton PauseOptionsButton{651,304,155,39};
@@ -379,7 +380,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
                           bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false,
-                          bool studying=false) {
+                          bool studying=false,bool express=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
@@ -395,6 +396,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
         if (ExtraButton.contains(x, y)) return MenuCommand::OpenExtra;
+        if (ExpressButton.contains(x,y)) return MenuCommand::OpenExpress;
         break;
     case Screen::DifficultySelect:
         for (Difficulty level : allDifficulties)
@@ -463,6 +465,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::GameOver:
     case Screen::Victory:
         if(canReview && ResultReviewButton.contains(x,y)) return MenuCommand::OpenReview;
+        if(express && HitPracticeButton.contains(x,y)) return MenuCommand::OpenExpress;
         if(techniqueAction && HitPracticeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (RetryButton.contains(x, y)) return MenuCommand::Launch;
         if (ResultReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;

@@ -911,7 +911,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     const bool titleConfirm=screen==Screen::Title && launchPressed && !input.menu.campaign &&
-        !input.menu.openExtra && !input.menu.openPractice && !input.menu.training;
+        !input.menu.openExtra && !input.menu.openExpress && !input.menu.openPractice && !input.menu.training;
     if ((input.menu.options || (titleConfirm && titleAction==TitleAction::Settings)) &&
         (screen == Screen::Title || screen == Screen::Paused)) {
         options.open = true;
@@ -944,6 +944,14 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     const bool result = screen == Screen::GameOver || screen == Screen::Victory || screen == Screen::PracticeClear;
+    if(screen==Screen::PracticeClear && express.entered() && input.menu.openExpress) {
+        resetFlight();
+        screen=Screen::PilotSelect;
+        titleAction=TitleAction::Express;
+        express.step=ExpressRun::Step::Select;
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
     if(input.menu.techniques && ((drillIndex>=0 && (screen==Screen::Playing || screen==Screen::Paused)) ||
        (canRevisitHit() && (result || (practice && screen==Screen::Paused))))) {
         if(drillIndex<0 && hitTake_) (extra?observatoryJournal:journal)[hitTechnique]=*hitTake_;
@@ -957,12 +965,14 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (input.menu.back && (screen == Screen::Paused || result)) {
-        const bool selectStage = practice && training.lesson==Lesson::Off;
+        const bool fromExpress=express.entered();
+        const bool selectStage = !fromExpress && practice && training.lesson==Lesson::Off;
         const int stage = practiceSector;
         const auto plan = practicePlan;
         const int previousDrill=drillIndex;
         const bool fromObservatory=extra;
         resetFlight();
+        if(fromExpress) titleAction=TitleAction::Express;
         if (selectStage) {
             screen = Screen::PracticeSelect;
             practice = true;
@@ -981,6 +991,11 @@ void Game::update(float dt, const Input& input) {
     if (screen == Screen::Title) {
         if(input.menu.training || (titleConfirm && titleAction==TitleAction::Training)) {
             training.lesson=Lesson::ChoosePilot;
+            screen=Screen::PilotSelect;
+            events.push_back({EventKind::MenuConfirm});
+        } else if(input.menu.openExpress || (titleConfirm && titleAction==TitleAction::Express)) {
+            express.step=ExpressRun::Step::Select;
+            titleAction=TitleAction::Express;
             screen=Screen::PilotSelect;
             events.push_back({EventKind::MenuConfirm});
         } else if(input.menu.openExtra || (titleConfirm && titleAction==TitleAction::Extra)) {
@@ -1108,7 +1123,10 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::PilotSelect) {
         if (input.menu.back) {
-            if(extra || training.lesson==Lesson::ChoosePilot) resetFlight();
+            if(express.selected()) {
+                resetFlight();
+                titleAction=TitleAction::Express;
+            } else if(extra || training.lesson==Lesson::ChoosePilot) resetFlight();
             else if(practice && practiceSector==ExtraSector) screen=Screen::PracticeSelect;
             else screen = Screen::DifficultySelect;
             events.push_back({EventKind::MenuBack});
@@ -1127,7 +1145,9 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::PilotSelect || result) {
         if (launchPressed) {
-            if (training.lesson==Lesson::ChoosePilot) {
+            if (express.selected() || express.entered()) {
+                startExpress();
+            } else if (training.lesson==Lesson::ChoosePilot) {
                 startTraining();
             } else if (training.lesson==Lesson::Complete) {
                 resetFlight();
@@ -1204,8 +1224,9 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::Paused) {
-        if(input.menu.restartPractice && canRestartPractice()) {
-            startRun(practiceSector,true,practicePlan);
+        if(input.menu.restartPractice && canRestart()) {
+            if(express.flying()) startExpress();
+            else startRun(practiceSector,true,practicePlan);
             startHeld_=input.start;
             bombHeld_=input.bomb;
             return;
@@ -1250,7 +1271,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
-    if(practice || player.lives==1) rememberPractice();
+    if(!express.entered() && (practice || player.lives==1)) rememberPractice();
     if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f &&
         (!training.active() || training.bombLive() || training.testing())) useBomb();
     for (auto& e : enemies) e.impactSent = false;
@@ -1337,6 +1358,10 @@ void Game::advance(float dt, const Input& input) {
         return;
     }
     elapsed += dt;
+    if(express.flying()) {
+        advanceExpress(dt,input);
+        return;
+    }
     if(training.active()) {
         advanceTraining(dt,input);
         return;
@@ -1455,7 +1480,7 @@ void Game::advanceFlight(float dt,const Input& input) {
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt, playerStart);
     if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
-        if (!training.active() && !midbossActive() && midbossState_ != MidbossState::Clearing) updateSignal(dt);
+        if (!training.active() && !express.entered() && !midbossActive() && midbossState_ != MidbossState::Clearing) updateSignal(dt);
         updatePickups(dt);
     }
 }
@@ -1659,6 +1684,7 @@ void Game::tuneSignal(float dt) {
 
 #include "FlightTraining.inl"
 #include "TestFlight.inl"
+#include "ExpressRun.inl"
 #include "PracticeReturn.inl"
 
 void Game::spawnFormation() {
@@ -1693,6 +1719,39 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Scout, center + slot * 43.0f, -20.0f - std::abs(slot) * 19.0f, i);
         }
     };
+    if(express.flying()) {
+        // Two groups for every ticket. The first bank descends on the
+        // same side as the gold pickup. Its reply comes from across the rail.
+        const int ticket=wave/2, leg=ticket/5;
+        const bool reply=wave%2!=0;
+        const int flank=express.path(.0f,480.f).x<240.f ? -1 : 1;
+        const float bank=240.f+flank*104.f;
+        const float opposite=480.f-bank;
+        nextFormation_=scheduled+3.f;
+        if(!reply) {
+            if(leg==2 && ticket%2==0) spawn(EnemyKind::Warden,opposite,-32,6);
+            else if(leg>0) spawn(EnemyKind::Lancer,opposite,-29,6);
+            if(ticket%3==2) {
+                spawn(EnemyKind::Relay,bank,-31,0,true);
+                for(int i:{-1,1}) spawn(EnemyKind::Scout,bank+i*58.f,-73,2+i);
+            } else {
+                wedge(bank,3+leg);
+            }
+        } else if(leg==0) {
+            spawn(EnemyKind::Lancer,opposite,-28,0);
+            wedge(bank,3);
+        } else if(ticket%2!=0) {
+            spawn(EnemyKind::Relay,opposite,-26,0);
+            for(int i:{-1,1}) spawn(EnemyKind::Lancer,bank+i*56.f,-40-(i+1)*27.f,3+i);
+        } else {
+            for(int i=0;i<4+leg;++i) {
+                const float offset=i-(3+leg)*.5f;
+                spawn(i%3==1?EnemyKind::Lancer:EnemyKind::Scout,
+                      240.f+flank*offset*62.f,-20.f-i*22.f,i);
+            }
+        }
+        return;
+    }
     if (sector == 1) {
         // V formations alternate with solo enemies so the player can learn each attack in isolation.
         switch (wave % 4) {
@@ -3095,7 +3154,7 @@ void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::
                         b.kind==BulletKind::Diamond ? ContactKind::Diamond : ContactKind::Orb;
         review.plot(b.trace,position,b.radius,kind,struck);
     }
-    if(source && (practice || player.lives==1)) pinPractice(elapsed-dt*(1.f-fraction));
+    if(source && !express.entered() && (practice || player.lives==1)) pinPractice(elapsed-dt*(1.f-fraction));
     review.commit(source && player.bombs>0 ? rescueWindow() : 0.f);
 }
 
@@ -3233,7 +3292,7 @@ void Game::awardScore(int points) {
     player.score += std::min(points, std::numeric_limits<int>::max() - previousScore);
     const int crossed = player.score / ExtendScoreInterval - previousScore / ExtendScoreInterval;
     const int gained = std::min(crossed, MaxLives - player.lives);
-    if (gained > 0 && player.lives > 0 && drillIndex < 0) {
+    if (gained > 0 && player.lives > 0 && drillIndex < 0 && !express.entered()) {
         player.lives += gained;
         if(!practice) practiceMemory_={};
         events.push_back({EventKind::LifeExtended, player.pos, gained});
@@ -3250,6 +3309,12 @@ void Game::hurtPlayer() {
     }
     if(training.barrier()) {
         repeatGate();
+        return;
+    }
+    if(express.flying()) {
+        express.hit();
+        player.pos={fieldWidth*.5f,550.f};
+        player.invulnerable=express.recovery;
         return;
     }
     if (--player.lives == 0) {

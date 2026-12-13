@@ -50,7 +50,7 @@ public:
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
                                  Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio,
-                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage };
+                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage, Express };
     static constexpr double Tick = 1.0 / 60.0;
     Tsukino::Input::InputAxisBinding movement_{};
     EngineContext& context_;
@@ -135,6 +135,7 @@ private:
         actions_.SetBinding(AdvanceDialogue, {{Key::LButton, Key::Enter, Key::Space}, {Pad::A}});
         actions_.SetBinding(Practice, {{Key::T}, {Pad::Y}});
         actions_.SetBinding(Extra, {{Key::E}, {Pad::X}});
+        actions_.SetBinding(Express, {{Key::R}, {Pad::LeftThumb}});
         actions_.SetBinding(Options, {{Key::O}, {Pad::RightShoulder}});
         actions_.SetBinding(Training, {{Key::H}, {Pad::LeftShoulder}});
         actions_.SetBinding(History, {{Key::L}, {Pad::Y}});
@@ -215,7 +216,7 @@ private:
             neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
                                          context_.window->GetHeight(), game_.practice,quickDrill,
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount,
-                                         game_.practicePlan.direct(),game_.canRestartPractice(),game_.canReview(),game_.canSuspend(),game_.studyingTechnique);
+                                         game_.practicePlan.direct(),game_.canRestart(),game_.canReview(),game_.canSuspend(),game_.studyingTechnique,game_.express.entered());
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -358,8 +359,13 @@ private:
             pending_ = {};
             pending_.menu.back = true;
             changedMenu = true;
+        } else if(result && game_.express.entered() && (pressed(Practice) || clicked==neon::MenuCommand::OpenExpress)) {
+            pending_.menu.openExpress=true;
+            changedMenu=true;
         } else if (game_.screen == Screen::Title && (pressed(Extra) || clicked == neon::MenuCommand::OpenExtra)) {
             pending_.menu.openExtra = true;
+        } else if(game_.screen==Screen::Title && (pressed(Express) || clicked==neon::MenuCommand::OpenExpress)) {
+            pending_.menu.openExpress=true;
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
             pending_.menu.openPractice = true;
         } else if (game_.screen == Screen::Title) {
@@ -414,7 +420,7 @@ private:
             }
         } else if (game_.screen == Screen::Paused) {
             using Command = neon::MenuCommand;
-            if(game_.canRestartPractice() && (pressed(RestartPractice) || clicked==Command::RestartPractice)) {
+            if(game_.canRestart() && (pressed(RestartPractice) || clicked==Command::RestartPractice)) {
                 pending_.menu.restartPractice=true;
                 changedMenu=true;
             }
@@ -471,7 +477,7 @@ private:
             menuArmed_=false;
         }
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
-                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.training ||
+                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.openExpress || pending_.menu.training ||
                                 pending_.menu.options || pending_.menu.back || pending_.menu.suspend ||
                                 pending_.menu.changeLanguage || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
@@ -510,6 +516,7 @@ private:
                     event.kind==neon::EventKind::BossDown || event.kind==neon::EventKind::MidbossDown;
                 if ((clearedBar && game_.encounters!=record_.encounters) ||
                     (event.kind==neon::EventKind::CleanDrill && game_.drillRecord) ||
+                    (event.kind==neon::EventKind::ExpressSplit && event.value==3) ||
                     event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
                     saveRecord();
             }

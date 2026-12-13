@@ -1,0 +1,163 @@
+#pragma once
+
+#include "FlightRecord.hpp"
+#include "Menu.hpp"
+#include "Music.hpp"
+
+#include <sstream>
+#include <stdexcept>
+
+namespace neon::expressChecks {
+
+inline void check() {
+    constexpr float step=1.f/60.f;
+    const auto expect=[](bool condition,const char* message) {
+        if(!condition) throw std::runtime_error(message);
+    };
+    Input down,right,confirm,pause,back,express,restart,test;
+    down.menu.direction=right.menu.horizontal=1;
+    confirm.start=pause.pause=back.menu.back=express.menu.openExpress=true;
+    restart.menu.restartPractice=test.menu.training=true;
+    for(int width:{540,922,1280,2560}) {
+        const auto v=practiceViewport(width,720);
+        const auto click=[&](Screen page,MenuButton b) {
+            return menuAt(page,int(v.x+(b.x+b.width*.5f)*v.scale),int(v.y+(b.y+b.height*.5f)*v.scale),
+                          width,720,true,false,0,false,false,false,true,true,false,false,true);
+        };
+        expect(click(Screen::Title,ExpressButton)==MenuCommand::OpenExpress &&
+               click(Screen::PracticeClear,HitPracticeButton)==MenuCommand::OpenExpress &&
+               click(Screen::PracticeClear,RetryButton)==MenuCommand::Launch &&
+               click(Screen::PracticeClear,ResultReviewButton)==MenuCommand::OpenReview,
+               "Express buttons disagree with the responsive menu");
+    }
+
+    Game g(991);
+    g.difficulty=Difficulty::Savage;
+    g.update(step,down);
+    g.update(step,right);
+    g.update(step,confirm);
+    expect(g.screen==Screen::PilotSelect && g.express.selected(),"Express should not ask for a rank");
+    g.update(step,down);
+    g.update(step,test);
+    expect(g.training.testing(),"Express should permit a test flight");
+    g.update(step,back);
+    expect(g.screen==Screen::PilotSelect && g.express.selected() && g.pilot==Pilot::Kohaku,
+           "Test flight lost its return ticket");
+    g.update(step,confirm);
+    expect(g.express.flying() && g.practice && !g.extra && g.player.power==3 && g.difficulty==Difficulty::Hard &&
+           g.campaignDifficulty()==Difficulty::Savage && music::selectedTrack(g)==music::Viaduct,
+           "Express changed the campaign rank or started with the wrong equipment");
+    for(int i=0;i<310;++i) g.update(step,{});
+    g.update(step,pause);
+    const auto beforePause=g.express.clock;
+    for(int i=0;i<35;++i) g.update(step,{});
+    expect(g.screen==Screen::Paused && g.express.clock==beforePause && g.canRestart() && !g.canRetryContact(),
+           "Paused Express ran its clock or offered a rewind");
+    g.update(step,restart);
+    expect(g.express.clock==0 && g.express.flying() && g.player.score==0 &&
+           g.campaignDifficulty()==Difficulty::Savage && !g.bests.express.best(g.pilot).score(),
+           "Aborted Express leaked a split or lost the pilot preference");
+
+    int active=0,missed=0,splits=0;
+    for(int i=0;i<6600 && g.screen==Screen::Playing;++i) {
+        const double now=g.express.clock;
+        g.update(step,{});
+        if(g.express.clock>now) ++active;
+        expect(g.player.lives==3 && !g.midbossPhase && !g.bossPhase && !g.recordScore(),
+               "Express applied story progress, extends or decremented lives");
+        for(const auto& e:g.events) {
+            if(e.kind==EventKind::PlayerHit) ++missed;
+            if(e.kind==EventKind::ExpressSplit) {
+                ++splits;
+                expect(e.value==splits && active==1800*splits &&
+                       g.express.result.splits[splits-1]==g.player.score,
+                       "Express timing drifted or a split omitted points");
+            }
+        }
+    }
+    expect(g.screen==Screen::PracticeClear && active==5400 && splits==3 && missed>0 &&
+           g.express.result.misses==missed && g.express.result.collected<3 && g.canReview() &&
+           std::all_of(g.express.stamps.begin(),g.express.stamps.end(),[](int value){return value==-1 || value==1;}),
+           "Express must play all 90 seconds even without input");
+    const auto first=g.express.result;
+    g.update(step,confirm);
+    expect(g.screen==Screen::Playing && g.express.record==first && g.pilot==Pilot::Kohaku,
+           "Quick retry switched pilots or dropped its reference run");
+
+    // Isolate the fare table from steering and damage. The path sampled for
+    // drawing must place all fifteen tickets in reach on the same simulation tick.
+    int stamped=0;
+    for(int i=0;i<5600 && g.screen==Screen::Playing;++i) {
+        if(g.express.flying()) {
+            g.player.invulnerable=100.f;
+            g.player.pos=g.express.path(g.express.progress(),g.fieldWidth);
+        }
+        g.update(step,{});
+        for(const auto& e:g.events) if(e.kind==EventKind::TicketStamped) {
+            ++stamped;
+            expect(e.value==3 && g.express.lastFare==1200*std::min(stamped,4),"Wrong gold fare");
+        }
+    }
+    const auto best=g.express.result;
+    expect(stamped==15 && best.gold==15 && !best.misses && best.score()>=82800 &&
+           g.express.ticketPoints==64800 && g.express.newRecord() && g.bests.express.best(g.pilot)==best,
+           "Clean Express lost a stamp, multiplier, bonus or best score");
+
+    FlightRecord save;
+    save.capture(g,false,8,9);
+    std::stringstream file;
+    save.write(file);
+    file<<"express-v1 1 4000 100 999999 1 1 2 0\n"
+        <<"express-v1 0 300 600 700 0 1 0 0\n"
+        <<"express-v1 -1 300 600 700 2 2 1 1\n";
+    auto copy=FlightRecord::read(file);
+    copy.express.credit(Pilot::Kohaku,{{70000,70100,72000},2,2,0,0});
+    expect(copy==save && copy.express.best(Pilot::Kohaku)==best && !copy.express.best(Pilot::Nagi).score() &&
+           !copy.bestFor(Difficulty::Hard) && !copy.extraBest && copy.difficulty==Difficulty::Savage,
+           "Express mixed sectors from different attempts or corrupted campaign scores");
+    g.update(step,express);
+    expect(g.screen==Screen::PilotSelect && g.express.selected() && g.difficulty==Difficulty::Savage,
+           "Change pilot went back to the campaign");
+    g.update(step,back);
+    expect(g.screen==Screen::Title && g.titleAction==TitleAction::Express && !g.express.selected(),
+           "Express return left the wrong title selection");
+    g.update(step,express);
+    g.update(step,confirm);
+    g.update(step,pause);
+    g.update(step,back);
+    expect(g.screen==Screen::Title && g.difficulty==Difficulty::Savage && !g.practice && !g.express.entered(),
+           "Exit from an Express pause entered stage practice");
+
+    // The last contact belongs to the closing leg. Delay the award until
+    // the player has taken or declined the same rescue as any other hit.
+    for(bool rescue:{false,true}) {
+        Game race;
+        race.update(step,express);
+        race.update(step,confirm);
+        race.express.clock=90.-step;
+        race.express.finished=2;
+        race.player.invulnerable=0.f;
+        race.bullets.push_back({race.player.pos,{},BulletKind::Orb,3.f});
+        race.update(step,{});
+        expect(race.player.deathbombTime>0.f && race.express.finished==2,"Express scored before last contact");
+        race.update(step,Input{.bomb=rescue});
+        for(int i=0;i<20 && race.express.finished==2;++i) race.update(step,{});
+        expect(race.express.finished==3 && race.express.hits[2]==int(!rescue) &&
+               (race.express.result.score()>=ExpressRun::CleanBonus)==rescue,
+               "Last-frame damage was credited to the wrong sector");
+    }
+
+    // A late pickup is worth less but keeps the streak. Damage deliberately
+    // costs a short lockout, never an invisible successful stamp.
+    ExpressRun line;
+    line.step=ExpressRun::Step::Flying;
+    line.clock=2.8;
+    expect(line.available() && line.collect()==700 && !line.available(),"Cyan fare repeated");
+    line.clock=10.95;
+    expect(line.collect()==700,"White fare broke the chain");
+    line.clock=14.2;
+    line.hit();
+    expect(!line.available() && !line.chain && line.hits[0]==1,"Damage left ticket collection enabled");
+}
+
+} // namespace neon::expressChecks

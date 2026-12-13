@@ -2,6 +2,7 @@
 
 #include "Difficulty.hpp"
 #include "DistrictBosses.hpp"
+#include "ExpressRun.hpp"
 #include <algorithm>
 #include <array>
 
@@ -12,6 +13,7 @@ namespace neon {
 struct FlightBests {
     std::array<int,allDifficulties.size()> bestScores{};
     int extraBest{};
+    ExpressRecords express;
     std::array<std::array<int,FinalSector>,allDifficulties.size()> districtScores{};
 
     bool operator==(const FlightBests&) const = default;

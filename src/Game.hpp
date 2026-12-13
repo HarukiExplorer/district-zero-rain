@@ -220,10 +220,10 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill };
+                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill, TicketStamped, ExpressSplit };
 
 struct MenuInput {
-    bool openPractice{}, back{}, openExtra{};
+    bool openPractice{}, back{}, openExtra{}, openExpress{};
     int direction{}, practiceStage{};
     std::optional<PracticeStart> practiceStart{};
     std::optional<Pilot> pilot{};
@@ -523,18 +523,20 @@ public:
     }
     SettingsMenu options{};
     TitleAction titleAction{TitleAction::Campaign};
+    ExpressRun express{};
     FlightTraining training{};
     TestFlight testFlight{};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     bool practice{};
     bool extra{};
-    Difficulty campaignDifficulty() const { return extra ? beforeExtra_ : difficulty; }
+    Difficulty campaignDifficulty() const { return express.entered() ? express.previousRank : extra ? beforeExtra_ : difficulty; }
     float interceptionTime() const { return extra ? ExtraMidbossTime : MidbossTime; }
     float roadDuration() const { return extra ? ExtraSectorDuration : SectorDuration; }
     int practiceSector{1};
     PracticePlan practicePlan{};
-    bool canRestartPractice() const { return practice && !training.active() && drillIndex<0; }
+    bool canRestartPractice() const { return practice && !training.active() && drillIndex<0 && !express.entered(); }
+    bool canRestart() const { return canRestartPractice() || express.flying(); }
     bool canRetryContact() const {
         return canRestartPractice() && canReview() && practiceMemory_.contact && practiceMemory_.lead>0.f;
     }
@@ -631,6 +633,8 @@ private:
     Pilot drillReturnPilot_{};
     Difficulty drillReturnDifficulty_{};
     void startDrill(int index);
+    void startExpress();
+    void advanceExpress(float dt,const Input& input);
 
     struct PracticeMemory {
         std::shared_ptr<const Game> recent,previous,contact;
