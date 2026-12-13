@@ -66,6 +66,20 @@ void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+void checkShieldGlass() {
+    const auto pixels=art::pixels();
+    const auto alpha=[&](art::Tile tile,int dx,int dy) {
+        const int x=(int(tile)%art::Columns)*art::Cell+art::Cell/2+dx;
+        const int y=(int(tile)/art::Columns)*art::Cell+art::Cell/2+dy;
+        return pixels.at((y*art::Columns*art::Cell+x)*4+3);
+    };
+    const int edge=int(art::ShieldRadius*art::Cell*.5f);
+    require(alpha(art::ShieldGlass,0,0)==0 && alpha(art::ShieldGlass,edge,0)>180 &&
+            alpha(art::ShieldGlass,0,edge)==0, "Shield obscured the hub or lost its six seams");
+    require(alpha(art::ShieldLip,edge,0)>180 && alpha(art::ShieldLip,-edge,0)==0 &&
+            alpha(art::ShieldLip,0,edge)==0, "A shield timing sector lit another bank");
+}
+
 void checkDistrictBulletShells() {
     const auto brightness=[](unsigned rgba) {
         return (54*((rgba>>24)&255)+183*((rgba>>16)&255)+19*((rgba>>8)&255))/256;
@@ -1311,6 +1325,7 @@ void checkShotImpact() {
     for (const auto& e : game.events) if (e.kind == EventKind::ShotImpact) {
         require((e.pos.x == 180.f || e.pos.x == 280.f) && e.pos.y > 119.f && e.pos.y < 126.f,
                 "Shot impact did not land on the incoming shot path at the target surface");
+        require(std::sin(e.impactAngle)>.85f,"Formation impact did not follow the surface of the hull");
     }
     for (const auto& e : game.enemies) {
         require(e.hp == 3, "Suppressing duplicate hit feedback suppressed real damage");
@@ -1353,6 +1368,17 @@ void checkShotImpact() {
     require(shielded.enemies.front().hp == 1 && shielded.shots.empty() &&
             countEvent(shielded, EventKind::ShotImpact) == 0 && countEvent(shielded, EventKind::ShieldDeflect) == 1 &&
             deflect->impactTarget == EnemyKind::Boss, "Shield contacts damaged the boss or duplicated feedback");
+    for(int side:{-1,1}) {
+        const auto center=shielded.enemies.front().pos;
+        shielded.shots.push_back({{center.x+side*54.f,center.y},{-side*1080.f,0.f}});
+        shielded.update(Tick,{});
+        const auto bounce=std::find_if(shielded.events.begin(),shielded.events.end(),
+            [](const Event& e){return e.kind==EventKind::ShieldDeflect;});
+        require(bounce!=shielded.events.end() && std::cos(bounce->impactAngle)*side>.96f &&
+                std::abs(std::hypot(bounce->pos.x-shielded.enemies.front().pos.x,
+                                    bounce->pos.y-shielded.enemies.front().pos.y)-44.f)<.02f,
+                "Shield reflection lost the incoming side of a moving guardian");
+    }
     shielded.phaseBreak = 0.0f;
     placeNearMiss(shielded);
     shielded.update(Tick, {});
@@ -2268,6 +2294,7 @@ void checkPilotSelection() {
 int main() {
     try {
         checkMusicLoopMetadata();
+        checkShieldGlass();
         checkDistrictBulletShells();
         neon::extraFlightChecks::check();
         checkMusicTransitions();

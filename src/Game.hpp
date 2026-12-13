@@ -405,6 +405,7 @@ struct Event {
     int beat{};
     int bossPhase{};
     std::optional<HullBreak> hullBreak{}; // Drones also emit Destroy, but have no formation hull.
+    float impactAngle{}; // Outward normal at the time of the shot, before the hull moves again.
 };
 
 // A flight can be banked only between districts. The next district creates

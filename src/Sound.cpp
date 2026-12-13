@@ -85,7 +85,10 @@ struct Effect {
 
     Clip cooldownKey() const {
         if (priority == Priority::Weapon) return Pulse;
-        if (priority == Priority::Contact && clip != ValveStrike) return ArmorRivet;
+        // A deflection on the last protected tick must not mute the first
+        // real hit. Keep each material rate-limited and the per-tick mix cap.
+        if (priority == Priority::Contact && clip != ValveStrike && clip != ShieldDeflect)
+            return ArmorRivet;
         return clip;
     }
 };

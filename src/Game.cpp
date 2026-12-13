@@ -2895,7 +2895,9 @@ void Game::updateShots(float dt) {
                 damageEnemy(e, 1, DamageSource::Shot,contact);
                 if (!e.impactSent && (shielded || (e.hp > 0 && !hasPhaseShield(e)))) {
                     events.push_back({.kind = shielded ? EventKind::ShieldDeflect : EventKind::ShotImpact,
-                                      .pos = contact, .impactTarget = e.kind});
+                                      .pos = contact, .impactTarget = e.kind,
+                                      .impactAngle = distanceSquared(contact,e.pos)>.001f ?
+                                          std::atan2(contact.y-e.pos.y,contact.x-e.pos.x) : Pi*.5f});
                 }
                 e.impactSent = true;
                 return true;
