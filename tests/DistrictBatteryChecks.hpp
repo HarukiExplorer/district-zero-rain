@@ -109,6 +109,11 @@ inline void checkCarrierInterruption(int sector,int target,bool bomb) {
         throw std::runtime_error("A destroyed battery did not disable its carriage and shield its partner");
     if(game.phaseSeal.interception!=(bomb ? 0 : 200) || game.player.score!=game.phaseSeal.interception)
         throw std::runtime_error("Only a direct interception may earn the bar's drone bonus");
+    const auto loss=std::find_if(game.events.begin(),game.events.end(),[](const auto& event){
+        return event.kind==EventKind::Destroy && event.droneBreak;
+    });
+    if(loss==game.events.end() || loss->value!=(bomb?0:200) || loss->droneBreak->span!=droneSpan(rack.carrierSize()))
+        throw std::runtime_error("A broken carriage carried the wrong silhouette or intercept award");
     if(!bomb && std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){return b.trainingVolley==713;})!=oldLive)
         throw std::runtime_error("Destroying the mobile gun removed shots already travelling");
     if(rack.carriers()==2) {

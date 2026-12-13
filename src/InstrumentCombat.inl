@@ -162,7 +162,7 @@ void Game::damageInstrument(InstrumentSet& set,int beat,int slot,int damage,cons
     const auto tag=set.tag(beat,slot);
     std::erase_if(bullets,[&](const EnemyBullet& round) {return round.instrumentTag==tag && round.holdTime>0.f;});
     set.protectSurvivor(beat,slot);
-    droneImpact(EventKind::Destroy,c.centre,hit);
+    breakDrone(c.centre,c.size,c.pose.angle,c.travel<1.f,hit);
 }
 
 void Game::damageBatteryCarrier(Enemy& e,int slot,int damage,const ShotContact* hit) {
@@ -171,6 +171,11 @@ void Game::damageBatteryCarrier(Enemy& e,int slot,int damage,const ShotContact* 
     const int lost=rack.damageCarrier(slot,damage);
     if(rack.carrierFlash[slot]>0.f && rack.alive(slot)) return;
     rack.carrierFlash[slot]=DroneImpactTime;
-    const auto kind=!lost ? EventKind::ShieldDeflect : rack.alive(slot) ? EventKind::ShotImpact : EventKind::Destroy;
-    droneImpact(kind,at,hit);
+    if(rack.alive(slot)) {
+        droneImpact(lost ? EventKind::ShotImpact : EventKind::ShieldDeflect,at,hit);
+        return;
+    }
+    const float travel=rack.carrierTravel();
+    const auto pose=rack.carrierCourse(slot).sample(travel);
+    breakDrone(at,rack.carrierSize(),pose.angle,!rack.hasFiredFromFormation() && travel<1.f,hit);
 }

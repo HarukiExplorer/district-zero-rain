@@ -142,6 +142,7 @@ struct FlightEffect {
     EnemyKind target;
     std::optional<HullBreak> hullBreak;
     float contactAngle{};
+    std::optional<DroneBreak> droneBreak;
 };
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
@@ -608,6 +609,9 @@ struct Presentation::Impl {
     void fallbackQuarterTrack(const Game& game,float cameraZ);
     void escortCar(const Game& game,bool rainGlass);
     Image bossArtwork(EnemyKind kind,int sector);
+    Image droneArt(int sector,bool midboss);
+    void interceptMark(float x,float y,int points,float space,float height,float opacity);
+    void breakDrone(const FlightEffect& e,int sector,float glow);
     void droneBody(int sector,bool midboss,Vec2 centre,float angle,float size,float opacity);
     void droneArmour(const DroneFlightPose& pose,float size,float opacity,float deflection=0.f);
     void returningDrone(int sector,bool midboss,const DroneCourse& approach,float progress,float size,bool armoured,float health);
@@ -1773,7 +1777,8 @@ void Presentation::Impl::event(const Event& e) {
         withdrawRounds(e.pos,false);
         break;
     case EventKind::Destroy:
-        duration=!e.hullBreak ? .41f : e.impactTarget==EnemyKind::Scout ? .42f : .56f;
+        if(e.droneBreak) duration=e.value ? .92f : .42f;
+        else duration=!e.hullBreak ? .41f : e.impactTarget==EnemyKind::Scout ? .42f : .56f;
         break;
     case EventKind::Graze: duration=.28f; break;
     case EventKind::GrazeTier: duration=.32f; break;
@@ -1808,7 +1813,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
     default: return;
     }
-    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak,e.impactAngle});
+    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak,e.impactAngle,e.droneBreak});
 }
 
 void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity) {
@@ -2091,7 +2096,7 @@ Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
     return hull;
 }
 
-void Presentation::Impl::droneBody(int sector,bool midboss,Vec2 centre,float angle,float size,float opacity) {
+Image Presentation::Impl::droneArt(int sector,bool midboss) {
     Image cell=artwork(BossDroneAirframes);
     if(cell.texture.IsValid()) {
         const int w=cell.area.right/ExtraSector,h=cell.area.bottom/2;
@@ -2099,6 +2104,11 @@ void Presentation::Impl::droneBody(int sector,bool midboss,Vec2 centre,float ang
     } else {
         cell=tile(art::Relay);
     }
+    return cell;
+}
+
+void Presentation::Impl::droneBody(int sector,bool midboss,Vec2 centre,float angle,float size,float opacity) {
+    const auto cell=droneArt(sector,midboss);
     image(cell,centre.x+1.2f,centre.y+2.f,size,size,Ink,.65f*opacity,angle);
     image(cell,centre.x,centre.y,size,size,0xffffff,opacity,angle);
 }
@@ -4558,7 +4568,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
 
     flightSpray(g);
     // Falling hardware belongs below live targets, firing guides and drops.
-    if(!filming) for(const auto& effect:effects) if(effect.hullBreak) breakHull(effect);
+    if(!filming) for(const auto& effect:effects) {
+        if(effect.hullBreak) breakHull(effect);
+        if(effect.droneBreak) breakDrone(effect,sector,g.settings.glow());
+    }
     const auto lightStart=quads.size();
     for(const auto& bomb:g.bombsInFlight) pilotBomb(bomb);
     fadeSpritesFrom(lightStart,g.settings.glow());
@@ -4728,7 +4741,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     interceptor(g);
     // Keep hostile cores on top of ship art, fire and explosions even in dense patterns.
     for(const auto& e:effects) {
-        if (e.hullBreak || e.type==EventKind::BossPhase || e.type==EventKind::ShieldDeflect) continue;
+        if (e.hullBreak || e.droneBreak || e.type==EventKind::BossPhase || e.type==EventKind::ShieldDeflect) continue;
         const float u=std::clamp(e.age/e.duration,0.f,1.f), fade=1-u;
         const float x=e.position.x,y=e.position.y;
         if(e.type==EventKind::PhaseDecoded) continue; // Displayed on the visor beside the phase bar.
@@ -4916,6 +4929,15 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             const float alpha=ease(award->age/.10f)*ease((award->duration-award->age)/.22f);
             if(gauge.opacity<1.f || boss==g.enemies.end()) rect(cx-70,9,140,18,Ink,.75f*alpha);
             text("+"+digits(award->value),cx,23,13,ArcBlue,Type::Mono,.5f,alpha);
+        } else if(gauge.opacity>0.f && boss!=g.enemies.end() && bar>=295.f && g.phaseSeal.interception) {
+            const auto cut=std::find_if(effects.rbegin(),effects.rend(),[&](const FlightEffect& e) {
+                return e.droneBreak && e.value==g.phaseSeal.interception && e.droneBreak->midboss==midboss;
+            });
+            if(cut!=effects.rend()) {
+                const float light=gauge.opacity*ease(cut->age/.08f)*ease((cut->duration-cut->age)/.20f);
+                interceptMark(cx,18.f,cut->value,24.f+6.f*ease(cut->age/.22f),4.f,light);
+                text("+"+digits(cut->value),cx,23,13,cut->value==400?Gold:Teal,Type::Mono,.5f,light);
+            }
         }
     }
     // Top-edge escape routes can pass under the gauge. Let the ship and its

@@ -70,7 +70,7 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 ### Reading the Guardians
 
-Shoot down a drone to stop its next volley. Watch out for rounds already in flight. The first drone you destroy with your shot on each midboss or guardian HP bar earns 200 points, doubled to 400 if you catch it on its way into position. When blue armour deflects your shots, shift your aim back to the carrier.
+Shoot down a drone to stop its next volley. Watch out for rounds already in flight. On each midboss or guardian HP bar, the first drone you shoot down earns a bonus. Catch it on the way out for twin gold wings and 400 points. Once it reaches its firing position, a single pair of teal wings marks a 200-point hit. When blue armour deflects your shots, shift your aim back to the carrier.
 
 Watch for one, two, then three white notches beside an opening. Remember where each appeared. After the third mark goes dark, there is a short pause before the shots arrive in the same order. Line up with the first opening, then move as each volley passes.
 

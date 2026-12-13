@@ -10,9 +10,10 @@ struct Game::ShotContact {
         InstrumentSet* set{};
     };
     Vec2 from, to;
+    float seconds;
     Surface target{};
     float time{2.f};
-    Vec2 normal{};
+    Vec2 normal{},movement{};
 
     // Sweep relative to the moving target. A grazing hit may have BOTH
     // endpoints outside. Work in the target's frame until the contact is known.
@@ -36,6 +37,7 @@ struct Game::ShotContact {
         // A tie favours an open port, then the hull covering its launch bay.
         if(t>time || (t==time && surface.part>=target.part)) return;
         target=surface;
+        movement=travel;
         time=t;
         normal={p.x+d.x*t,p.y+d.y*t};
     }
@@ -57,9 +59,9 @@ struct Game::ShotContact {
                 sample(c.step,c.visible && c.hp,[&]{return c.centre;});
     }
 
-    void scan(Enemy& e,float dt) {
+    void scan(Enemy& e) {
         if(e.hp<=0) return;
-        const Vec2 travel{e.flightVelocity.x*dt,e.flightVelocity.y*dt};
+        const Vec2 travel{e.flightVelocity.x*seconds,e.flightVelocity.y*seconds};
         if(e.pos.y>=0.f) test({&e,Part::Hull},e.pos,e.radius,travel);
         if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss) return;
         if(e.tideValve.open()) test({&e,Part::Valve},e.tideValve.position(e.pos),TideValve::Radius,travel);
@@ -84,19 +86,33 @@ struct Game::ShotContact {
 };
 
 void Game::droneImpact(EventKind kind,Vec2 centre,const ShotContact* hit) {
-    // An explosion follows the body. A ricochet starts at the struck edge.
-    const bool rim=hit && kind!=EventKind::Destroy;
-    events.push_back({.kind=kind,.pos=rim ? hit->point() : centre,.impactTarget=EnemyKind::Relay,
-                      .impactAngle=rim ? hit->angle() : 0.f});
+    events.push_back({.kind=kind,.pos=hit ? hit->point() : centre,.impactTarget=EnemyKind::Relay,
+                      .impactAngle=hit ? hit->angle() : 0.f});
+}
+
+void Game::breakDrone(Vec2 centre,float size,float heading,bool deploying,const ShotContact* hit) {
+    int bonus=0;
+    Vec2 velocity{};
+    if(hit) {
+        // A shot breaks the hull where it was intercepted. A bomb detonates
+        // around the current position and can never claim a direct-hit award.
+        const auto point=hit->point();
+        centre={point.x-hit->normal.x,point.y-hit->normal.y};
+        if(hit->seconds>0.f) velocity={hit->movement.x/hit->seconds,hit->movement.y/hit->seconds};
+        if(!phaseSeal.interception && drillIndex<0) {
+            bonus=deploying ? 400 : 200;
+            phaseSeal.interception=bonus;
+        }
+    }
+    events.push_back({.kind=EventKind::Destroy,.pos=centre,.value=bonus,.impactTarget=EnemyKind::Relay,
+                      .droneBreak=DroneBreak{velocity,droneSpan(size),heading,midbossPhase>0}});
+    if(bonus) awardScore(bonus);
 }
 
 void Game::applyShot(const ShotContact& hit) {
     const auto& target=hit.target;
     auto& e=*target.owner;
     using Part=ShotContact::Part;
-    // Only shots enter this path. Bombs can clear the wing without spending
-    // the bar's single interception opportunity.
-    bool deploying=false, destroyed=false;
     switch(target.part) {
     case Part::Hull: {
         const bool shielded=hasPhaseShield(e);
@@ -117,28 +133,14 @@ void Game::applyShot(const ShotContact& hit) {
         damageEnemy(e,3,DamageSource::Shot,valve);
         return;
     }
-    case Part::Instrument: {
-        const auto& carrier=target.set->banks[target.beat][target.slot];
-        deploying=carrier.travel<1.f;
+    case Part::Instrument:
         damageInstrument(*target.set,target.beat,target.slot,1,&hit);
-        destroyed=carrier.hp==0;
-        break;
-    }
-    case Part::Relay: {
-        auto& relay=e.funnels[target.slot];
-        deploying=relay.mode==FunnelMode::Launching;
-        damageFunnel(relay,1,&hit);
-        destroyed=relay.hp==0;
-        break;
-    }
+        return;
+    case Part::Relay:
+        damageFunnel(e.funnels[target.slot],1,&hit);
+        return;
     case Part::Battery:
-        deploying=!e.battery.hasFiredFromFormation() && e.battery.carrierTravel()<1.f;
         damageBatteryCarrier(e,target.slot,1,&hit);
-        destroyed=!e.battery.alive(target.slot);
-        break;
-    }
-    if(destroyed && !phaseSeal.interception && drillIndex<0) {
-        phaseSeal.interception=deploying ? 400 : 200;
-        awardScore(phaseSeal.interception);
+        return;
     }
 }

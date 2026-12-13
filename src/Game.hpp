@@ -397,6 +397,11 @@ struct HullBreak {
     float age;
     int variant;
 };
+struct DroneBreak {
+    Vec2 velocity;
+    float span,heading;
+    bool midboss;
+};
 struct Event {
     EventKind kind{};
     Vec2 pos{};
@@ -409,6 +414,7 @@ struct Event {
     int bossPhase{};
     std::optional<HullBreak> hullBreak{}; // Drones also emit Destroy, but have no formation hull.
     float impactAngle{}; // Outward normal at the time of the shot, before the hull moves again.
+    std::optional<DroneBreak> droneBreak{}; // Destroy.value carries just this interception's award.
 };
 
 // A flight can be banked only between districts. The next district creates
@@ -600,6 +606,7 @@ private:
     struct ShotContact;
     void applyShot(const ShotContact& hit);
     void droneImpact(EventKind kind,Vec2 centre,const ShotContact* hit);
+    void breakDrone(Vec2 centre,float size,float heading,bool deploying,const ShotContact* hit);
     void damageFunnel(RelayFunnel& funnel,int damage,const ShotContact* hit=nullptr);
     AttackTell planVolley(const Enemy& enemy, float duration);
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
