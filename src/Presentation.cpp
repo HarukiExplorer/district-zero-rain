@@ -1384,7 +1384,9 @@ void Presentation::Impl::sectorResult(const Game& g) {
     code(digits(g.sectorScore(),8),center,372,54,Paper,.5f);
     const int previous=g.extra?std::max(0,g.report.previousBest):g.report.districts[g.sector-1].previous;
     const int delta=g.sectorScore()-previous;
-    if(previous>0) {
+    if(g.report.restarts) {
+        fitted(tr("再開後の参考スコア","Continued flight  /  unranked"),center,407,430,17,Ice,Type::Japanese,.5f);
+    } else if(previous>0) {
         text(tr("前のベスト","Prior best"),left+44,407,15,Ice);
         code(digits(previous,8),left+129,407,16,Paper);
         const auto comparison=delta>0?"NEW BEST  "+scoreChange(delta):delta?"DIFF  "+scoreChange(delta):"TIE";
@@ -1864,7 +1866,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         rect(46-face,encounter?30.f:46.f,13,2,pilot.accent);
         if(express) code(clockText(std::ceil(g.express.remaining())),55,first,16,g.express.remaining()<=10.f?Red:Gold);
         else if(extendFlash>0.f) code("1UP",55,first,13,Teal);
-        else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":"STG ")+digits(sector,2),55,first,12,Ice);
+        else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":g.report.restarts?"CNT ":"STG ")+digits(sector,2),55,first,12,Ice);
         if(express) code("x"+digits(std::max(1,g.express.chain)),122,first,15,Teal);
         else if(g.extra) code(g.bossPhase?"ORRERY":g.midbossActive()?"ASTROLABE":"ORBIT",111,first,12,Gold);
         else code(difficultyName(g.difficulty),111,first,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
@@ -1922,7 +1924,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     if(express) expressPanel(g,left,w);
     else if(g.drillIndex>=0) drillCard(g,left,w);
     else {
-        code(g.practice?"PRACTICE":g.extra?"EXTRA":"FLIGHT ROUTE",left,208,14,Teal);
+        code(g.practice?"PRACTICE":g.extra?"EXTRA":g.report.restarts?"CONTINUE":"FLIGHT ROUTE",left,208,14,Teal);
         code(g.extra?(w>=216.f?"DAWN OBSERVATORY":"OBSERVATORY"):digits(sector,2)+" / "+digits(FinalSector,2),
              left+w,208,13,Ice,1);
         constexpr std::array<std::string_view,FinalSector> routeNames{

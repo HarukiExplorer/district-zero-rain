@@ -75,8 +75,19 @@ void Presentation::Impl::modal(const Game& g,int best) {
     } else {
         fitted(tr("通信途絶","Out of Reach"),x-4,compact?105.f:176.f,panel,compact?49.f:77.f,Paper,Type::Display);
         text(district.name.in(language),x,compact?142.f:218.f,compact?18.f:23.f,accent);
-        fitted(lostSignal[std::clamp(g.sector,1,ExtraSector)-1].in(language),x,compact?172.f:262.f,panel,compact?16.f:19.f,Paper);
-        text(tr("まだ間に合う。もう一度、雨の中へ。","There’s still time. Back into the rain."),x,compact?198.f:295.f,compact?16.f:18.f,Ice);
+        const bool retry=g.canContinueDistrict();
+        const float lineY=compact?(retry?163.f:172.f):(retry?253.f:262.f);
+        fitted(lostSignal[std::clamp(g.sector,1,ExtraSector)-1].in(language),x,lineY,panel,compact?16.f:19.f,Paper);
+        if(retry) {
+            const auto b=districtRetryButton(compact);
+            const bool hot=hover==MenuCommand::ContinueDistrict;
+            rect(b.x,b.y,b.width,b.height,hot?0x214542:Navy,.96f);
+            stroke(b.x,b.y,b.width,b.height,Teal,hot?.94f:.57f);
+            key(b.x+13,b.y+(b.height-22.f)*.5f,66,"R / X",Teal);
+            const float baseline=b.y+b.height*.5f+7;
+            fitted(tr("この地区から再開","Retry this district"),b.x+96,baseline,236,20,hot?Teal:Paper);
+            fitted(tr("記録対象外","Unranked"),b.x+b.width-16,baseline-1,164,16,Ice,Type::Japanese,1);
+        } else text(tr("まだ間に合う。もう一度、雨の中へ。","There’s still time. Back into the rain."),x,compact?198.f:295.f,compact?16.f:18.f,Ice);
     }
 
     const bool chart=!g.extra && (victory || g.sector>1);
@@ -88,7 +99,10 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const int old=g.report.previousBest;
     const bool improved=old>=0 && g.player.score>old;
     const float labelY=y+(compact?24.f:36.f);
-    if(improved) {
+    if(g.report.restarts) {
+        code("CONTINUE  "+digits(g.report.restarts),x+panel,labelY,15,Gold,1);
+        fitted(tr("参考スコア","Unranked"),x+panel,labelY+24,150,17,Ice,Type::Japanese,1);
+    } else if(improved) {
         if(old) code("NEW BEST",x+panel,labelY,15,Gold,1);
         else text(tr("初記録","First run"),x+panel,labelY+9,18,Gold,Type::Japanese,1);
         recordFlare(x,y+(compact?56.f:79.f),panel,g.settings.glow());
@@ -124,7 +138,8 @@ void Presentation::Impl::modal(const Game& g,int best) {
                 continue;
             }
             code(digits(missed?g.sectorScore():row.points,8),scoreEnd,baseline,compact?17.f:19.f,Paper,1);
-            if(missed || !row.previous)
+            if(g.report.restarts && !missed && !row.previous) code("--",right,baseline,15,Muted,1);
+            else if(missed || !row.previous)
                 text(missed?tr("未完","Lost"):tr("初記録","First run"),right,baseline,15,missed?Ice:Gold,Type::Japanese,1);
             else if(!delta) text(tr("同点","Tied"),right,baseline,15,Ice,Type::Japanese,1);
             else code(scoreChange(delta),right,baseline,compact?17.f:19.f,delta>0?Gold:Ice,1);
@@ -151,7 +166,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     stroke(retry.x,retry.y,retry.width,retry.height,accent,.74f);
     rect(retry.x,retry.y,3,retry.height,accent);
     key(retry.x+16,retry.y+15,78,"ENTER / A");
-    text(tr("再出撃","Fly again"),retry.x+120,retry.y+34,21,Paper);
+    fitted(g.canContinueDistrict()?tr("最初から","New run"):tr("再出撃","Fly again"),retry.x+115,retry.y+34,136,21,Paper);
     text(tr("ESC  タイトルへ","ESC  Title"),ResultReturnButton.x+7,ResultReturnButton.y+27,16,
          hover==MenuCommand::ReturnToTitle?Teal:Ice);
     if(g.canReview()) reviewButton(g);

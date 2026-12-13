@@ -240,7 +240,7 @@ struct MenuInput {
     bool restartPractice{};
     bool review{}, toggleReview{};
     int reviewFrame{-1};
-    bool suspend{};
+    bool suspend{},continueDistrict{};
     std::optional<bool> secondChoice{};
     BindingInput bindings{};
 };
@@ -477,7 +477,7 @@ struct SuspendedFlight {
 };
 
 struct Intermission {
-    enum class Prompt { None, Resume, Replace };
+    enum class Prompt { None, Resume, Replace, Continue };
     enum class Write { None, Suspend, Resume };
     std::optional<SuspendedFlight> slot;
     Prompt prompt{};
@@ -496,7 +496,8 @@ public:
     void setFieldWidth(float width);
     // Start the selected 1-based stage with a fresh ship and local practice score.
     void startPractice(int number);
-    int recordScore() const { return practice ? 0 : player.score; }
+    bool ranked() const { return !practice && !report.restarts; }
+    int recordScore() const { return ranked() ? player.score : 0; }
     int sectorScore() const { return player.score - sectorStartScore_; }
     int scoreToNextExtend() const { return ExtendScoreInterval - player.score % ExtendScoreInterval; }
     float transitThrust() const;
@@ -508,6 +509,12 @@ public:
     ContactReview review{};
     Intermission intermission{};
     bool canSuspend() const { return screen==Screen::SectorClear && !practice && !extra && sector<FinalSector; }
+    bool canContinueDistrict() const {
+        return screen==Screen::GameOver && !practice && !extra && districtEntry_ && districtEntry_->nextSector==sector;
+    }
+    const SuspendedFlight& intermissionPreview() const {
+        return intermission.prompt==Intermission::Prompt::Continue ? *districtEntry_ : *intermission.slot;
+    }
     std::optional<SuspendedFlight> slotForSave() const;
     void finishIntermission(bool saved);
     // The window freezes the field. At 60 Hz this gives trainees 30 input
@@ -650,6 +657,9 @@ private:
     void retryContact(const Input& input);
     void beginReentry(bool count);
 
+    std::optional<SuspendedFlight> districtEntry_;
+    SuspendedFlight captureEntry(int nextSector) const;
+    void resumeEntry(SuspendedFlight state);
     void chooseIntermission(const MenuInput& menu,bool confirm);
     void resetFlight();
     void startRun(int number, bool isPractice, PracticePlan plan = {});

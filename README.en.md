@@ -161,7 +161,9 @@ After a district boss falls, your fighter climbs out of sight and the score for 
 
 Campaign results compare each district with your best clear on the same difficulty. New district records appear in gold. Points from an unfinished district still count toward your overall high score. Extra has its own high score. Stage Practice scores stay separate.
 
-At the score screen after districts 1–4, choose **中断して戻る** (Q / Back) to save your flight and return to the title. Choose **本編 → 続きから** to enter the next district with the same pilot and difficulty. Resuming uses up the single save. You can practise, play Extra or start a new campaign without losing it unless you confirm an overwrite.
+If you lose your last ship in districts 2–5, press **R / X** to retry that district. Keep your choices, points and power from the earlier districts. You return with at least three ships and three bombs. You can still save and finish the story. Scores after a continue are unranked, and new boss marks count as practice. Press **Enter / A** on the defeat screen to start a fresh ranked run.
+
+At the score screen after districts 1–4, choose **Save & quit** (Q / Back) to save your flight and return to the title. Choose **Campaign → Resume** to enter the next district with the same pilot and difficulty. Resuming uses up the single save. You can practise, play Extra or start a new campaign without losing it unless you confirm an overwrite.
 
 In 「ステージ練習」 (Stage Practice), choose the approach (「道中から」), midboss (「中ボス」) or guardian (「ボス」) in any of the five districts or Extra. Pick a health bar to practice from there to the end of that fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
 
@@ -239,6 +241,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Pause / Resume | Esc / P | Start |
 | Open or close contact replay | H while paused or on results | LB |
 | Play or pause the replay | Enter | A |
+| Retry a district after defeat in districts 2–5 | R on the defeat screen | X |
 | Practice the last hit from a campaign or Extra run | T in the game over replay | Y |
 | Rewind in Stage Practice | R during contact replay | X during contact replay |
 | Step back or forward one frame | Left or Right, or click the timeline to jump | D-pad left or right |

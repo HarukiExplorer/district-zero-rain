@@ -217,7 +217,8 @@ private:
                                          context_.window->GetHeight(), game_.practice,quickDrill,
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount,
                                          game_.practicePlan.direct(),game_.canRestart(),game_.canReview(),game_.canSuspend(),game_.studyingTechnique,
-                                         game_.express.entered(),game_.canCompareLine());
+                                         {.express=game_.express.entered(),.toggleGhost=game_.canCompareLine(),
+                                          .continueDistrict=game_.canContinueDistrict()});
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -361,6 +362,9 @@ private:
             pending_ = {};
             pending_.menu.back = true;
             changedMenu = true;
+        } else if(game_.canContinueDistrict() && (pressed(RestartPractice) || clicked==neon::MenuCommand::ContinueDistrict)) {
+            pending_.menu.continueDistrict=true;
+            changedMenu=true;
         } else if(result && game_.express.entered() && (pressed(Practice) || clicked==neon::MenuCommand::OpenExpress)) {
             pending_.menu.openExpress=true;
             changedMenu=true;
@@ -448,7 +452,7 @@ private:
         }
 
         const auto axis = Tsukino::Input::ReadAxis(input, movement_);
-        if(!reviewing && !configuring && quickDrill && (stageSelect || result || game_.screen==Screen::Paused ||
+        if(!reviewing && !configuring && !stopping && quickDrill && (stageSelect || result || game_.screen==Screen::Paused ||
            (game_.screen==Screen::Playing && game_.drillIndex>=0)))
             pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::OpenTechniques;
         pending_.moveX = static_cast<float>(axis.x);

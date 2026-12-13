@@ -22,7 +22,7 @@ inline void check() {
         const auto v=practiceViewport(width,720);
         const auto click=[&](Screen page,MenuButton b) {
             return menuAt(page,int(v.x+(b.x+b.width*.5f)*v.scale),int(v.y+(b.y+b.height*.5f)*v.scale),
-                          width,720,true,false,0,false,false,false,true,true,false,false,true);
+                          width,720,true,false,0,false,false,false,true,true,false,false,{.express=true});
         };
         expect(click(Screen::Title,ExpressButton)==MenuCommand::OpenExpress &&
                click(Screen::PracticeClear,HitPracticeButton)==MenuCommand::OpenExpress &&

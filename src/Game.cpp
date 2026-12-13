@@ -564,7 +564,7 @@ void Game::resetFlight() {
     const auto preferences=settings;
     const auto slot=intermission.slot;
     auto book=bests;
-    if(!practice) book.credit(difficulty,extra,player.score);
+    if(ranked()) book.credit(difficulty,extra,player.score);
     *this = Game{};
     bests=book;
     intermission.slot=slot;
@@ -667,8 +667,12 @@ void Game::startRun(int number, bool isPractice, PracticePlan plan) {
 std::optional<SuspendedFlight> Game::slotForSave() const {
     if(intermission.write==Intermission::Write::Resume) return std::nullopt;
     if(intermission.write!=Intermission::Write::Suspend) return intermission.slot;
+    return captureEntry(sector+1);
+}
+
+SuspendedFlight Game::captureEntry(int nextSector) const {
     return SuspendedFlight{
-        .nextSector=sector+1,.pilot=pilot,.difficulty=difficulty,
+        .nextSector=nextSector,.pilot=pilot,.difficulty=difficulty,
         .score=player.score,.lives=player.lives,.bombs=player.bombs,.power=player.power,
         .grazes=player.grazes,.bestChain=player.bestGrazeChain,.bestLink=player.link.best,
         .powerInterval=killsUntilPower_,.bombInterval=armoredKillsUntilBomb_,
@@ -696,6 +700,11 @@ void Game::finishIntermission(bool saved) {
     }
     const auto state=*intermission.slot;
     intermission.slot.reset();
+    resumeEntry(state);
+}
+
+void Game::resumeEntry(SuspendedFlight state) {
+    // Taken by value because resetFlight replaces both possible sources.
     resetFlight();
     pilot=state.pilot;
     difficulty=state.difficulty;
@@ -726,13 +735,19 @@ void Game::finishIntermission(bool saved) {
 void Game::chooseIntermission(const MenuInput& menu,bool confirm) {
     auto& rest=intermission;
     const bool replace=rest.prompt==Intermission::Prompt::Replace;
+    const bool retry=rest.prompt==Intermission::Prompt::Continue;
     if(menu.back) {
         rest.prompt=Intermission::Prompt::None;
         rest.failed=false;
         events.push_back({EventKind::MenuBack});
     } else if(confirm || menu.secondChoice.has_value()) {
         const bool second=menu.secondChoice.value_or(rest.second);
-        if(second) {
+        if(retry) {
+            if(second || !canContinueDistrict()) {
+                rest.prompt=Intermission::Prompt::None;
+                events.push_back({EventKind::MenuBack});
+            } else resumeEntry(*districtEntry_);
+        } else if(second) {
             rest.prompt=Intermission::Prompt::None;
             rest.failed=false;
             if(!replace) {
@@ -752,6 +767,16 @@ void Game::chooseIntermission(const MenuInput& menu,bool confirm) {
 }
 
 void Game::enterSector(int number) {
+    // Capture before the arrival bomb, signals and route draws. A district
+    // retry is in memory only and never consumes a separate saved flight.
+    districtEntry_.reset();
+    if(!practice && !extra && number>1 && number<=FinalSector) {
+        auto& start=districtEntry_.emplace(captureEntry(number));
+        start.report.restarts=std::min(report.restarts+1,9999);
+        start.lives=std::max(3,start.lives);
+        start.bombs=std::max(2,start.bombs); // Arrival supplies one more.
+        start.shield=std::max(2.f,start.shield);
+    }
     review={};
     practiceMemory_={};
     pendingTake_.reset();
@@ -949,6 +974,12 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     const bool result = screen == Screen::GameOver || screen == Screen::Victory || screen == Screen::PracticeClear;
+    if(input.menu.continueDistrict && canContinueDistrict()) {
+        intermission.prompt=Intermission::Prompt::Continue;
+        intermission.failed=intermission.second=false;
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
     if(screen==Screen::PracticeClear && express.entered() && input.menu.openExpress) {
         resetFlight();
         screen=Screen::PilotSelect;
@@ -2980,7 +3011,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         });
         pendingTake_.reset();
         const int bonus = phaseSeal.finish(sector, phase, difficulty);
-        if(encounters.mark(sector,difficulty,interceptor,phase,bonus>0,practice) && bonus>0)
+        if(encounters.mark(sector,difficulty,interceptor,phase,bonus>0,!ranked()) && bonus>0)
             ++phaseSeal.newDecodes;
         if (bonus > 0) {
             awardScore(bonus);
