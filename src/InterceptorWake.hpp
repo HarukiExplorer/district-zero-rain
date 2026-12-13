@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "InterceptorProfile.hpp"
 #include <cmath>
 
 namespace neon {
@@ -38,12 +39,13 @@ struct InterceptorWake {
         last={centre,bank,time};
     }
 
-    static Vec2 point(const Sample& sample,int side,float age) {
+    static Vec2 point(const Sample& sample,int side,float age,Pilot pilot=Pilot::Nagi) {
         const float u=age/Lifetime;
-        const float wing=side*(6.8f+u*u*5.2f);
+        const auto deck=interceptorProfile(pilot);
+        const float wing=side*(deck.spacing*deck.squeeze(sample.bank)+u*u*5.2f);
         const float ca=std::cos(sample.bank),sa=std::sin(sample.bank);
-        return {sample.centre.x+wing*ca-14.f*sa,
-                sample.centre.y+wing*sa+14.f*ca+age*(PlayerCruiseSpeed+67.f)};
+        return {sample.centre.x+wing*ca-deck.aft*sa,
+                sample.centre.y+wing*sa+deck.aft*ca+age*(PlayerCruiseSpeed+67.f)};
     }
 };
 

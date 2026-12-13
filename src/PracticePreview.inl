@@ -97,16 +97,18 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     } else {
         // Track the pilot's formation over this district without firing at
         // the player on a menu screen.
-        const auto ship=artwork(Ship);
         for(int i:{-1,1,0}) {
+            const auto who=static_cast<Pilot>((int(g.pilot)+i+int(pilots.size()))%int(pilots.size()));
+            const auto deck=interceptorProfile(who);
+            const auto tint=pilotInfo(who).accent;
             const float cx=x+145.f+i*67.f,cy=y+143.f+std::abs(i)*58.f+3.f*std::sin(clock*1.2f+i*.4f);
-            const float scale=i?.63f:1.f;
+            const float scale=(i?.63f:1.f)*80.f/45.f;
             for(int wing:{-1,1}) {
-                const float tail=cx+wing*10.f*scale;
-                shape(art::Halo,tail,cy+41.f*scale,17*scale,83*scale,Teal,.48f);
-                line(tail,cy+21*scale,tail,cy+60*scale,1.7f,Teal,.55f);
+                const float tail=cx+wing*deck.spacing*scale, aft=cy+deck.aft*scale;
+                shape(art::Halo,tail,aft+10.f*scale,9*scale,46*scale,tint,.48f);
+                line(tail,aft,tail,aft+21*scale,1.7f,tint,.55f);
             }
-            image(ship,cx,cy,80*scale,80*scale,0xffffff);
+            fighter(who,cx,cy,scale);
         }
     }
     shape(art::FadeY,x+w*.5f,y+h-59,w,118,Ink,.92f,Pi);

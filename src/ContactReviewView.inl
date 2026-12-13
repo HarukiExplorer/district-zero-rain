@@ -62,7 +62,7 @@ void Presentation::Impl::contactChart(const Game& g,const MenuButton& chart) {
         }
     };
     for(const auto& mark:frame.marks) if(mark.id!=reel.source()) hazard(mark,false);
-    fitArt(Ship,art::Fighter,cx,cy,45*scale,48*scale,.34f);
+    fighter(g.pilot,cx,cy,scale,.34f);
     if(frame.shield) {
         shape(art::Halo,cx,cy,49*scale,49*scale,ArcBlue,.28f);
         shieldClock({cx,cy},21.f*scale,frame.shield,1.f);
