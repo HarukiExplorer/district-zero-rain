@@ -62,7 +62,7 @@ constexpr std::size_t StreetConstants = 9 * 4;
 constexpr std::size_t RainWreckOffset = StreetConstants + 4 + 8 * std::tuple_size_v<decltype(BombAttack::strikes)>;
 constexpr std::size_t RainRailOffset = RainWreckOffset+8;
 constexpr std::size_t RainConstants = RainRailOffset+8;
-static_assert(RainConstants==96); // RainGlass and StationMarkers share the screen quad.
+static_assert(RainConstants==96); // RainGlass, Canopy and StationMarkers share the screen quad.
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
@@ -206,6 +206,7 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> rainPipeline;
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
+    std::shared_ptr<Tsukino::Renderer::PipelineState> canopyPipeline;
     std::shared_ptr<Tsukino::Renderer::PipelineState> stationPipeline;
     Tsukino::Renderer::BufferHandle stationConstants;
     FlightCamera camera;
@@ -260,6 +261,7 @@ struct Presentation::Impl {
     PilotPreview pilotPreview;
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     Screen renderedScreen{Screen::Title};
+    float canopyFocus{};
     float reportAge{};
     float powerFlash{};
     float linkFlash{};
@@ -375,6 +377,11 @@ struct Presentation::Impl {
             rainPipeline = resources->GetPipelineFactory()->Create(*vs,*ps,Tsukino::GraphicsCommon::VertexFormat::Sprite,
                     Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Opaque,Tsukino::Renderer::CullMode::None);
             rainConstants = resources->CreateUserConstantBuffer(sizeof(float)*RainConstants);
+        }
+        const auto canopyPS=shader("Canopy.ps.sc");
+        if(vs && canopyPS) {
+            canopyPipeline=resources->GetPipelineFactory()->Create(*vs,*canopyPS,Tsukino::GraphicsCommon::VertexFormat::Sprite,
+                Tsukino::Renderer::DepthMode::None,Tsukino::Renderer::BlendMode::Opaque,Tsukino::Renderer::CullMode::None);
         }
         const auto stationPS=shader("StationMarkers.ps.sc");
         if(vs && stationPS) {
@@ -576,6 +583,25 @@ struct Presentation::Impl {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
+    void drawIllustration(const Image& sheet,Tsukino::Renderer::PipelineState* pipeline,
+                          Tsukino::Renderer::BufferHandle constants,const std::array<float,RainConstants>& values) {
+        if(!quads.empty()) flush();
+        resources->UpdateUserConstantBuffer(constants,values.data(),sizeof(values));
+        auto& queue=context->renderer->GetDrawQueue();
+        auto& material=queue.AllocMaterial();
+        material.SetPipeline(pipeline);
+        material.SetTexture(sheet.texture);
+        material.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
+        Tsukino::Renderer::DrawCommand cmd{};
+        cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
+        cmd.sortOrder=layer++;
+        cmd.transform=Tsukino::Core::Math::matrix::identity();
+        cmd.material=&material;
+        cmd.mesh=rainQuad;
+        cmd.userConstantBuffer=constants;
+        queue.Push(cmd);
+    }
+    void canopy(const Game& game,float left,float top,float span,float height,bool compact);
     void title(const Game& game,int best,bool muted);
     void trainingHud(const Game& game,const FlightLayout& view);
     void trainingReport(const Game& game);
@@ -724,24 +750,58 @@ struct Presentation::Impl {
     void render(const Game& game,float dt,int best,bool muted);
 };
 
+void Presentation::Impl::canopy(const Game& g,float left,float top,float span,float height,bool compact) {
+    const float aspect=span/height;
+    const float narrow=ease((16.f/9.f-aspect)/.52f);
+    const float wide=ease((aspect-16.f/9.f)/.58f);
+    const float focus=ease(canopyFocus);
+    const float fx=std::lerp(.55f+.15f*focus,.77f,narrow);
+    const float fy=std::lerp(.48f,.26f,wide);
+    const float scale=1.012f+.008f*wave(clock*.13f)+.029f*focus;
+    const auto& sheet=artImages[Key];
+    if(canopyPipeline && rainConstants.IsValid() && rainQuad && sheet.texture.IsValid()) {
+        // A floating crop keeps a slow push-in from stepping in whole texels.
+        const float sw=static_cast<float>(sheet.area.right),sh=static_cast<float>(sheet.area.bottom);
+        const float coverScale=std::max(span/sw,height/sh)*scale;
+        const float rx=span/(sw*coverScale),ry=height/(sh*coverScale);
+        const std::array<float,RainConstants> values{
+            -1.f,1.f,2.f,-2.f,
+            fx*(1.f-rx),fy*(1.f-ry),rx,ry,
+            clock,g.settings.glow()
+        };
+        drawIllustration(sheet,canopyPipeline.get(),rainConstants,values);
+    } else {
+        rect(left,top,span,height,Ink);
+        cover(Key,left,top,span,height,fx,fy,scale);
+    }
+    if(focus>0.f) rect(left,top,span,height,Ink,focus*(compact?.42f:.12f));
+}
+
 void Presentation::Impl::title(const Game& g,int best,bool muted) {
     const int windowWidth=context->window->GetWidth(),windowHeight=context->window->GetHeight();
     const auto view=practiceViewport(windowWidth,windowHeight);
     zoom=view.scale; originX=view.x; originY=view.y;
     const float width=view.compact?640.f:1280.f;
-    const float top=view.compact?-originY/zoom:0.f;
-    const float height=720.f-2*top;
-    rect(0,top,width,height,Ink);
-    cover(Key,0,top,width,height,view.compact?.77f:.55f,.48f,1.012f+.008f*wave(clock*.13f));
-    shape(art::FadeX,view.compact?219.f:345.f,360,view.compact?455.f:710.f,height,Ink,.78f);
-    shape(art::FadeY,width*.5f,650,width,142,Ink,.85f,Pi);
-    rain(0,top,width,height,view.compact?44:72,clock,.16f);
+    // Keep the menu and its hit targets on the original canvas. The
+    // illustration extends to the window edges independently of that canvas.
+    const float left=-originX/zoom,top=-originY/zoom;
+    const float span=windowWidth/zoom,height=windowHeight/zoom;
+    canopy(g,left,top,span,height,view.compact);
+    const float veil=(view.compact?580.f:710.f)-left;
+    shape(art::FadeX,left+veil*.5f,360,veil,height,Ink,view.compact?.90f:.78f);
+    shape(art::FadeY,width*.5f,650-top*.5f,span,142-top,Ink,.85f,Pi);
+    rain(left,top,span,height,view.compact?44:72,clock,.16f);
     insignia(66,42,32,Red);
     code("DISTRICT ZERO  /  FLIGHT DIVISION",109,65,15,Paper);
     rect(68,98,40,2,Red);
     code("NEON DANMAKU",120,103,12,Ice);
-    text("零番街の",63,266,view.compact?76.f:93.f,Paper,Type::Display);
-    text("電子雨",58,389,view.compact?108.f:131.f,Paper,Type::Display);
+    const auto mark=[&](float dx,float dy,int ink,float strength) {
+        text("零番街の",63+dx,266+dy,view.compact?76.f:93.f,ink,Type::Display,0,strength);
+        text("電子雨",58+dx,389+dy,view.compact?108.f:131.f,ink,Type::Display,0,strength);
+    };
+    // At portrait widths the light edge of the cockpit strut crosses the type.
+    if(view.compact) mark(1.5f,2.5f,Ink,.88f);
+    mark(0,0,Paper,1.f);
     rect(70,415,4,24,Red);
     code("D I S T R I C T   Z E R O   R A I N",86,435,18,Paper);
     constexpr std::array activities{MenuCommand::OpenTraining, MenuCommand::OpenOptions, MenuCommand::Launch,
@@ -815,10 +875,11 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
     const float w=winW/zoom,h=winH/zoom;
     const auto firstRow=difficultyRow(allDifficulties.front(),view.compact);
     const auto& selected=difficultyCaptions[difficultyIndex(g.difficulty)];
-    rect(left,top,w,h,Ink);
-    cover(Key,left,top,w,h,.75f,.40f,1.03f,view.compact?.58f:.88f);
-    shape(art::FadeX,firstRow.x+firstRow.width*.48f,360,firstRow.width*1.56f,h,Ink,.92f);
-    rain(left,top,w,h,view.compact?32:52,clock,.13f);
+    canopy(g,left,top,w,h,view.compact);
+    const float begin=std::min(left,firstRow.x-firstRow.width*.30f);
+    const float end=firstRow.x+firstRow.width*1.26f;
+    shape(art::FadeX,(begin+end)*.5f,360,end-begin,h,Ink,.92f);
+    rain(left,top,w,h,view.compact?44:72,clock,.16f);
     insignia(firstRow.x,44,26,selected.accent);
     std::string mission="本編";
     if(g.practice) {
@@ -1268,7 +1329,6 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
     const float pictureOpacity=.95f*ease(age/.48f)*opacity;
     rect(x,y,w,h,Ink,opacity);
     if(backdrop==LeveeStation && stationPipeline && stationConstants.IsValid() && rainQuad && pictureOpacity>0.f) {
-        flush();
         const float sw=static_cast<float>(sheet.area.right),sh=static_cast<float>(sheet.area.bottom);
         // Follow the second page once, even if another page opens before the lamps have settled.
         const float change=stationReversedAt<0.f?0.f:clock-stationReversedAt;
@@ -1279,20 +1339,7 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
             crop.area.left/sw,crop.area.top/sh,(crop.area.right-crop.area.left)/sw,(crop.area.bottom-crop.area.top)/sh,
             red,white,pictureOpacity,feather
         };
-        resources->UpdateUserConstantBuffer(stationConstants,values.data(),sizeof(values));
-        auto& queue=context->renderer->GetDrawQueue();
-        auto& material=queue.AllocMaterial();
-        material.SetPipeline(stationPipeline.get());
-        material.SetTexture(sheet.texture);
-        material.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
-        Tsukino::Renderer::DrawCommand cmd{};
-        cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
-        cmd.sortOrder=layer++;
-        cmd.transform=Tsukino::Core::Math::matrix::identity();
-        cmd.material=&material;
-        cmd.mesh=rainQuad;
-        cmd.userConstantBuffer=stationConstants;
-        queue.Push(cmd);
+        drawIllustration(sheet,stationPipeline.get(),stationConstants,values);
     } else {
         image(crop,x+w*.5f,y+h*shotHeight*.5f,w,h*shotHeight,0xffffff,pictureOpacity);
         if(feather>0.f) {
@@ -5297,6 +5344,11 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
     reportAge=game.screen==renderedScreen?std::min(1.f,reportAge+dt):0.f;
+    if(game.screen==Screen::Title || game.screen==Screen::DifficultySelect) {
+        const float target=game.screen==Screen::DifficultySelect?1.f:0.f;
+        if(renderedScreen!=Screen::Title && renderedScreen!=Screen::DifficultySelect) canopyFocus=target;
+        else canopyFocus+=std::clamp(target-canopyFocus,-dt/.43f,dt/.43f);
+    }
     renderedScreen=game.screen;
     if(game.screen!=Screen::Paused && game.reentryLeft<=0.f) {
         if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
@@ -5388,7 +5440,7 @@ bool Presentation::graphicsReady() const {
     // must also cover the real textures requested by the frames just drawn.
     return impl_ && !impl_->artworkFailed && impl_->atlas.IsValid() &&
         impl_->rainPipeline && impl_->rainQuad && impl_->rainConstants.IsValid() &&
-        impl_->stationPipeline && impl_->stationConstants.IsValid() &&
+        impl_->canopyPipeline && impl_->stationPipeline && impl_->stationConstants.IsValid() &&
         impl_->facadeDepthPipeline && impl_->facadePipeline && impl_->facadeConstants.IsValid() &&
         impl_->airframePipeline && impl_->airframeConstants.IsValid() &&
         std::all_of(impl_->airframeMeshes.begin(),impl_->airframeMeshes.end(),[](const auto& mesh){return bool(mesh.gpu);});
