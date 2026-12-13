@@ -209,7 +209,9 @@ inline void checkMenuGeometry() {
             hit(Screen::PracticeClear, select, ResultReturnButton) != Command::ReturnToTitle ||
             hit(Screen::GameOver, select, RetryButton, true) != Command::Launch ||
             hit(Screen::GameOver, select, ResultReturnButton, true) != Command::ReturnToTitle ||
-            hit(Screen::GameOver, base, RetryButton) != Command::Launch)
+            hit(Screen::GameOver, select, RetryButton) != Command::Launch ||
+            hit(Screen::Victory, select, RetryButton) != Command::Launch ||
+            hit(Screen::Victory, select, ResultReturnButton) != Command::ReturnToTitle)
             throw std::runtime_error("Practice retry or back is unreachable");
         if (hit(Screen::Paused, pause, MusicDownButton) != Command::MusicDown ||
             hit(Screen::Paused, pause, MusicUpButton) != Command::MusicUp ||

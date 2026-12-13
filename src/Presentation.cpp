@@ -254,6 +254,8 @@ struct Presentation::Impl {
     static constexpr float WaveSpeed=2100.f;
     PilotPreview pilotPreview;
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
+    Screen renderedScreen{Screen::Title};
+    float reportAge{};
     float powerFlash{};
     float linkFlash{};
     float extendFlash{},chipFlash{};
@@ -684,6 +686,7 @@ struct Presentation::Impl {
     bool atmosphere(const Game& game, Art background,const FlightRect& bounds);
     void flightSpray(const Game& game);
     void projectActor(std::size_t first,Vec2 centre,float altitude);
+    void recordFlare(float x,float y,float width,float glow);
     void modal(const Game& game,int best);
     void districtCard(const Game& game);
     void bossWarning(const Game& game);
@@ -775,6 +778,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
 
 #include "SettingsPanel.inl"
 #include "ContactReviewView.inl"
+#include "FlightReportView.inl"
 #include "RescueCue.inl"
 #include "IntermissionView.inl"
 #include "FlightTrainingHud.inl"
@@ -957,7 +961,9 @@ void Presentation::Impl::techniqueButton(const MenuButton& b,std::string_view la
     rect(b.x,b.y,b.width,b.height,hot?0x213a43:Ink,.93f);
     stroke(b.x,b.y,b.width,b.height,hot?Teal:Ice,hot?.86f:.42f);
     code("T / Y",b.x+15,b.y+b.height*.63f,14,Teal);
-    text(label,b.x+73,b.y+b.height*.68f,19,hot?Teal:Paper);
+    const float measured=japanese ? float(japanese->MeasureString(label).x) : 0.f;
+    const float size=std::min(19.f,(b.width-87.f)*32.f/std::max(1.f,measured));
+    text(label,b.x+73,b.y+b.height*.5f+size*.36f,size,hot?Teal:Paper);
 }
 
 #include "PracticePreview.inl"
@@ -1133,22 +1139,31 @@ void Presentation::Impl::sectorResult(const Game& g) {
     static_assert(std::size(dialogue::reports)==ExtraSector);
     rect(-originX/zoom,-originY/zoom,w/zoom,h/zoom,Ink,.64f);
     const bool canSuspend=g.canSuspend();
-    const float cardHeight=canSuspend?(g.intermission.failed?485.f:454.f):396.f;
-    rect(left,112,cardWidth,cardHeight,Navy,.97f);
-    stroke(left,112,cardWidth,cardHeight,district.accent,.58f);
-    rect(left,112,62,3,district.accent);
-    code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,148,16,district.accent,.5f);
-    text(district.name,center,201,39,Paper,Type::Display,.5f);
-    rect(left+26,217,cardWidth-52,1,Ice,.30f);
-    float baseline=247.f;
+    const float cardHeight=canSuspend?(g.intermission.failed?520.f:489.f):431.f;
+    rect(left,77,cardWidth,cardHeight,Navy,.97f);
+    stroke(left,77,cardWidth,cardHeight,district.accent,.58f);
+    rect(left,77,62,3,district.accent);
+    code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,113,16,district.accent,.5f);
+    text(district.name,center,166,39,Paper,Type::Display,.5f);
+    rect(left+26,182,cardWidth-52,1,Ice,.30f);
+    float baseline=212.f;
     for(const auto& reply:dialogue::reports[g.sector-1].afterBoss) {
         text(reply.name,left+28,baseline,15,district.accent);
         text(reply.text,left+94,baseline,17,Paper);
         baseline+=27.f;
     }
-    rect(left+26,320,cardWidth-52,1,Ice,.30f);
-    code("STAGE SCORE",center,350,14,Ice,.5f);
-    code(digits(g.sectorScore(),8),center,407,54,Paper,.5f);
+    rect(left+26,285,cardWidth-52,1,Ice,.30f);
+    code("STAGE SCORE",center,315,14,Ice,.5f);
+    code(digits(g.sectorScore(),8),center,372,54,Paper,.5f);
+    const int previous=g.extra?std::max(0,g.report.previousBest):g.report.districts[g.sector-1].previous;
+    const int delta=g.sectorScore()-previous;
+    if(previous>0) {
+        text("前のベスト",left+44,407,15,Ice);
+        code(digits(previous,8),left+129,407,16,Paper);
+        const auto comparison=delta>0?"NEW BEST  "+scoreChange(delta):delta?"DIFF  "+scoreChange(delta):"TIE";
+        code(comparison,left+cardWidth-44,407,16,delta>0?Gold:Ice,1);
+        if(delta>0) recordFlare(left+cardWidth-218,416,174,g.settings.glow());
+    } else text("初記録",center,406,17,Gold,Type::Japanese,.5f);
     const auto button=sectorContinueButton(view.compact);
     rect(button.x,button.y,button.width,button.height,hover==MenuCommand::Launch?0x234149:Ink);
     stroke(button.x,button.y,button.width,button.height,district.accent,.86f);
@@ -5117,110 +5132,14 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
 
 #include "GuardianWreckVisuals.inl"
 
-void Presentation::Impl::modal(const Game& g,int best) {
-    const bool victory=g.screen==Screen::Victory;
-    const float savedX=originX, savedY=originY, savedZoom=zoom;
-    const float windowWidth=static_cast<float>(context->window->GetWidth());
-    const float windowHeight=static_cast<float>(context->window->GetHeight());
-    const bool narrow=victory && windowWidth/windowHeight<1.55f;
-    if (narrow) {
-        zoom=windowHeight/720.f;
-        originX=originY=0;
-    }
-    const auto buttonOnCanvas=[&](MenuButton b) {
-        return MenuButton{(savedX+b.x*savedZoom-originX)/zoom,(savedY+b.y*savedZoom-originY)/zoom,
-                          b.width*savedZoom/zoom,b.height*savedZoom/zoom};
-    };
-    const auto retry=buttonOnCanvas(RetryButton), back=buttonOnCanvas(ResultReturnButton);
-    const float width=narrow?windowWidth/zoom:1280.f;
-    const float left=narrow?std::clamp(width*.055f,13.f,46.f):74.f;
-    if(victory) {
-        rect(0,0,width,720,Ink);
-        cover(g.extra?scenery[ExtraSector-1].horizon:artImages[Dawn].texture.IsValid()?Dawn:Key,0,0,width,720,narrow?.76f:.5f,.5f);
-        if (narrow) {
-            rect(0,0,width,720,Ink,.29f);
-            shape(art::FadeX,width*.47f,360,width*.94f,720,Ink,.91f);
-            shape(art::FadeY,width*.5f,222,width,444,Ink,.77f);
-        } else {
-            shape(art::FadeX,360,360,720,720,Ink,.94f);
-            shape(art::FadeY,640,658,1280,124,Ink,.82f,Pi);
-        }
-    } else {
-        rect(0,0,1280,720,Ink);
-        cover(Key,514,0,766,720,.86f,.40f,1.08f,.70f);
-        shape(art::FadeX,675,360,324,720,Ink);
-    }
-    const int accent=!victory?Red:g.extra?Gold:g.story.gateLink?(g.story.carriageVoice?Teal:ArcBlue):
-                                g.story.carriageVoice?Gold:Ice;
-    insignia(left-5,narrow?25.f:44.f,narrow?26.f:31.f,accent);
-    code(g.extra?"EXTRA  /  DAWN OBSERVATORY":victory?"DISTRICT ZERO  /  SIGNAL RESTORED":"DISTRICT ZERO  /  SIGNAL LOST",
-         left+35,narrow?45.f:66.f,narrow?12.f:15.f,Ice);
-    code(victory?"M I S S I O N   C L E A R":"F L I G H T   R E P O R T",left-1,
-         narrow?99.f:victory?151.f:176.f,narrow?13.f:16.f,accent);
-    auto lastLine=0.f;
-    if (victory) {
-        const auto ending=g.extra?observatoryEnding:endingFor(g.story);
-        const float area=narrow?width-2*left:550.f;
-        auto* titleFont=display?display.get():japanese.get();
-        float titleSize=narrow?std::clamp(width*.095f,28.f,54.f):68.f;
-        if (titleFont) titleSize=std::min(titleSize,area*32.f/std::max(1.f,float(titleFont->MeasureString(ending.title).x)));
-        text(ending.title,left-4,narrow?157.f:229.f,titleSize,Paper,Type::Display);
-        const float size=narrow?std::clamp(width*.042f,14.f,21.f):19.f;
-        const float firstEnd=wrapped(ending.first,left,narrow?199.f:265.f,area,size,size+5);
-        lastLine=wrapped(ending.second,left,firstEnd+size+8,area,size,size+5,1,Ice);
-    } else {
-        text("通信途絶",68,267,78,Paper,Type::Display);
-        text(lostSignal[std::clamp(g.sector,1,ExtraSector)-1],74,307,19,Paper);
-        text("まだ間に合う。もう一度、雨の中へ。",74,337,18,Ice);
-    }
-    if (narrow) {
-        const float sy=std::max(lastLine+32,retry.y-110);
-        rect(left,sy-17,width-2*left,1,Ice,.36f);
-        code("FINAL SCORE  /  "+std::string(g.extra?"EXTRA":difficultyName(g.difficulty)),left,sy,12,accent);
-        code(digits(g.player.score,8),left-2,sy+43,43,Paper);
-        const float small=std::clamp((width-2*left)/24.f,9.f,13.f);
-        code("BEST  "+digits(std::max(g.player.score,best),8)+"    GRAZE  "+digits(g.player.grazes,4)+
-             "    "+clockText(g.elapsed),left,sy+64,small,Ice);
-        code("MAX CHAIN  "+digits(g.player.bestGrazeChain)+"    BEST LINK  "+digits(g.player.link.best)+
-             "    SEALS  "+digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted),left,sy+83,small,ArcBlue);
-    } else {
-        rect(74,353,491,1,Ice,.37f);
-        code("FINAL SCORE  /  "+std::string(g.extra?"EXTRA":difficultyName(g.difficulty)),74,388,14,accent);
-        code(digits(g.player.score,8),70,450,61,Paper);
-        code("BEST       "+digits(std::max(g.player.score,best),8),75,492,17,Ice);
-        code("GRAZE      "+digits(g.player.grazes,4),75,520,16,Ice);
-        code("MAX CHAIN  "+digits(g.player.bestGrazeChain),300,520,16,Ice);
-        code("BEST LINK  "+digits(g.player.link.best),75,547,16,ArcBlue);
-        code("SEALS      "+digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted),300,547,16,ArcBlue);
-        code("TIME       "+clockText(g.elapsed),75,573,15,Ice);
-        if(g.phaseSeal.newDecodes>0) {
-            sealMark(307,567,6,true,Gold);
-            text("新たに解読  "+digits(g.phaseSeal.newDecodes)+" 本",325,573,15,Gold);
-        }
-    }
-    rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
-    stroke(retry.x,retry.y,retry.width,retry.height,accent,.67f);
-    rect(retry.x,retry.y,narrow?2.f:3.f,retry.height,accent);
-    if (narrow) {
-        text("Enter　再出撃",retry.x+retry.width*.5f,retry.y+retry.height*.74f,
-             std::clamp(retry.height*.57f,9.f,18.f),Paper,Type::Japanese,.5f);
-        text("Esc  タイトルへ",back.x+2,back.y+back.height*.71f,std::clamp(back.height*.6f,9.f,16.f),
-             hover==MenuCommand::ReturnToTitle?Teal:Ice);
-    } else {
-        key(91,602,61,"ENTER"); text("再出撃",172,621,21,Paper);
-        text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
-    }
-    originX=savedX; originY=savedY; zoom=savedZoom;
-    if(g.canReview()) reviewButton(g);
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
-}
-
 void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if (!context || !context->window) return;
     const float w=static_cast<float>(context->window->GetWidth()),h=static_cast<float>(context->window->GetHeight());
     if(w<=0 || h<=0) return;
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
+    reportAge=game.screen==renderedScreen?std::min(1.f,reportAge+dt):0.f;
+    renderedScreen=game.screen;
     if(game.screen!=Screen::Paused && game.reentryLeft<=0.f) {
         if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
         for(auto& e:effects) {

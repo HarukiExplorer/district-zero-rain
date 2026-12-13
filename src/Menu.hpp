@@ -326,13 +326,13 @@ inline SettingsHit settingsAt(int px, int py, int width, int height) {
     return {};
 }
 
-inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false,
+inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
                           bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
-        screen == Screen::SectorClear || (practice && screen == Screen::GameOver)) view = practiceViewport(width, height);
+        screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
     const float y = (py - view.y) / view.scale;
