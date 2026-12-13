@@ -17,7 +17,7 @@ enum class MenuCommand {
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
-    StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost
+    StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -202,6 +202,9 @@ inline MenuViewport pauseViewport(int width, int height) {
 }
 
 inline constexpr MenuButton PauseReviewButton{468,304,175,39};
+inline constexpr MenuButton districtRetryButton(bool compact) {
+    return compact?MenuButton{44,171,552,40}:MenuButton{74,273,536,46};
+}
 inline constexpr MenuButton ResultReviewButton{350,652,260,45};
 
 struct IntermissionLayout {
@@ -380,10 +383,13 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
     return {};
 }
 
+struct MenuActions {
+    bool express{},toggleGhost{},continueDistrict{};
+};
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
                           bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false,
-                          bool studying=false,bool express=false,bool canToggleGhost=false) {
+                          bool studying=false,MenuActions actions={}) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
@@ -408,7 +414,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (difficultyBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PilotSelect:
-        if(canToggleGhost && ghostButton(view.compact).contains(x,y)) return MenuCommand::ToggleGhost;
+        if(actions.toggleGhost && ghostButton(view.compact).contains(x,y)) return MenuCommand::ToggleGhost;
         for (std::size_t i = 0; i < pilots.size(); ++i) {
             const auto pilot = static_cast<Pilot>(i);
             if (pilotCard(pilot, view.compact).contains(x, y)) return pilotCommand(pilot);
@@ -451,7 +457,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         break;
     case Screen::Paused:
         if(canReview && PauseReviewButton.contains(x,y)) return MenuCommand::OpenReview;
-        if(canToggleGhost && PauseTechniqueButton.contains(x,y)) return MenuCommand::ToggleGhost;
+        if(actions.toggleGhost && PauseTechniqueButton.contains(x,y)) return MenuCommand::ToggleGhost;
         if (PauseOptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
         if(canRestart && RestartPracticeButton.contains(x,y)) return MenuCommand::RestartPractice;
         if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
@@ -470,7 +476,9 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::GameOver:
     case Screen::Victory:
         if(canReview && ResultReviewButton.contains(x,y)) return MenuCommand::OpenReview;
-        if(express && HitPracticeButton.contains(x,y)) return MenuCommand::OpenExpress;
+        if(screen==Screen::GameOver && actions.continueDistrict && districtRetryButton(view.compact).contains(x,y))
+            return MenuCommand::ContinueDistrict;
+        if(actions.express && HitPracticeButton.contains(x,y)) return MenuCommand::OpenExpress;
         if(techniqueAction && HitPracticeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (RetryButton.contains(x, y)) return MenuCommand::Launch;
         if (ResultReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
