@@ -10,6 +10,7 @@
 #include "InterceptorFlight.hpp"
 #include "InterceptorWake.hpp"
 #include "FlightLayout.hpp"
+#include "ReentryLayout.hpp"
 #include "Menu.hpp"
 #include "PilotPreview.hpp"
 #include "SignatureMounts.hpp"
@@ -1735,6 +1736,7 @@ void Presentation::Impl::event(const Event& e) {
     float duration{};
     switch(e.kind) {
     case EventKind::Start:
+    case EventKind::PracticeReturn:
     case EventKind::SectorChange:
         effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
         seenRounds.clear(); withdrawn.clear();
@@ -4937,7 +4939,7 @@ void Presentation::Impl::reentry(const Game& g) {
         line(x,y,x-side*8,y,1.7f,tone,.94f);
         line(x,y,x,y-v*8,1.7f,tone,.94f);
     }
-    const float x=g.fieldWidth*.5f,y=position.y<FieldHeight*.5f?FieldHeight-91.f:99.f;
+    const auto [x,y]=reentryAnchor(g);
     shape(art::Disc,x,y,70,70,Ink,.86f);
     for(int i=0;i<3;++i) {
         const float start=-Pi*.5f+2*Pi*i/3.f+.046f,sweep=2*Pi/3.f-.092f;

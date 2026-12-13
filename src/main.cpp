@@ -194,7 +194,7 @@ private:
         const bool reviewing=game_.review.open();
         const bool stopping=game_.intermission.visible();
         const auto reviewHit=reviewing ? neon::reviewAt(mouseX,mouseY,context_.window->GetWidth(),
-                                                       context_.window->GetHeight(),game_.review.lastIndex()) : neon::ReviewHit{};
+                                                       context_.window->GetHeight(),game_.review.lastIndex(),game_.canRetryContact()) : neon::ReviewHit{};
         const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,context_.window->GetWidth(),
                                                         context_.window->GetHeight()) : neon::SettingsHit{};
         const auto target = stopping ? neon::intermissionAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight()) :
@@ -259,6 +259,8 @@ private:
             using Command=neon::MenuCommand;
             if (back || pressed(Training) || pressed(Pause) || clicked==Command::CloseReview ||
                 (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) pending_.menu.back=true;
+            else if(game_.canRetryContact() && (pressed(RestartPractice) || clicked==Command::RetryContact))
+                pending_.menu.restartPractice=true;
             else if (pressed(Launch) || clicked==Command::PlayReview) pending_.menu.toggleReview=true;
             else if (focused && menuArmed_ && input.IsKeyDown(Key::LButton) && reviewHit.frame>=0)
                 pending_.menu.reviewFrame=reviewHit.frame;

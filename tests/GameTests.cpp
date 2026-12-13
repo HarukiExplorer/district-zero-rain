@@ -31,6 +31,7 @@
 #include "ContactReviewChecks.hpp"
 #include "IntermissionChecks.hpp"
 #include "RescueChecks.hpp"
+#include "PracticeReturnChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -2290,6 +2291,7 @@ int main() {
         neon::arcade_tests::check();
         checkDeathbomb();
         rescue_tests::check();
+        practice_return_tests::check();
         checkPilotBombs();
         checkInterceptorWake();
         checkShotImpact();

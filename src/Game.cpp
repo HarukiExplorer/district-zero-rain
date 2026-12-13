@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace neon {
 namespace {
@@ -466,6 +467,7 @@ void Game::setFieldWidth(float width) {
             return;
         }
     }
+    practiceMemory_={};
     const float ratio = width / fieldWidth;
     fieldWidth = width;
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
@@ -737,6 +739,7 @@ void Game::chooseIntermission(const MenuInput& menu,bool confirm) {
 
 void Game::enterSector(int number) {
     review={};
+    practiceMemory_={};
     pendingTake_.reset();
     liveTakes_.clear();
     firingTake_=-1;
@@ -788,6 +791,8 @@ void Game::enterSector(int number) {
 
 void Game::beginBossDialogue() {
     review.cut();
+    practiceMemory_.previous.reset();
+    practiceMemory_.recent.reset();
     screen = Screen::Dialogue;
     tidePrimer = {};
     bossDischarge = {};
@@ -845,6 +850,10 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (review.open()) {
+        if(input.menu.restartPractice && canRetryContact()) {
+            retryContact(input);
+            return;
+        }
         if (input.menu.back || input.menu.review || input.pause) {
             review.close();
             events.push_back({EventKind::MenuBack});
@@ -1125,12 +1134,8 @@ void Game::update(float dt, const Input& input) {
             return;
         }
         if (input.pause || input.start) {
-            screen = Screen::Playing;
             const bool threats=!bullets.empty() || !enemies.empty() || training.barrier() || player.deathbombTime>0.f;
-            if(threats && !bossIntro.active() && departure==0.f && arrival==0.f && finale==0.f && drillResetIn<=0.f)
-                reentryLeft=settings.reentryDuration();
-            if(reentryLeft>0.f) events.push_back({EventKind::ReentryBeat,player.pos,3});
-            else events.push_back({EventKind::Resume,player.pos});
+            beginReentry(threats && !bossIntro.active() && departure==0.f && arrival==0.f && finale==0.f && drillResetIn<=0.f);
         }
         return;
     }
@@ -1166,6 +1171,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
+    if(practice) rememberPractice();
     if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f &&
         (!training.active() || training.bombLive())) useBomb();
     for (auto& e : enemies) e.impactSent = false;
@@ -1515,6 +1521,7 @@ void Game::tuneSignal(float dt) {
 }
 
 #include "FlightTraining.inl"
+#include "PracticeReturn.inl"
 
 void Game::spawnFormation() {
     const int wave = formation_++;
@@ -2909,6 +2916,7 @@ void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::
                         b.kind==BulletKind::Diamond ? ContactKind::Diamond : ContactKind::Orb;
         review.plot(b.trace,position,b.radius,kind,struck);
     }
+    if(source && practice) pinPractice(elapsed-dt*(1.f-fraction));
     review.commit(source && player.bombs>0 ? rescueWindow() : 0.f);
 }
 

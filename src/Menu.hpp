@@ -15,7 +15,7 @@ enum class MenuCommand {
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
-    SuspendFlight, RestPrimary, RestSecondary, RestBack
+    SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -218,15 +218,20 @@ inline ReviewLayout reviewLayout(int width,int height) {
             {693,537,120,57},{823,537,201,57},{1034,537,120,57},{1006,49,148,45}};
 }
 
+inline constexpr MenuButton reviewReturnButton(bool compact) {
+    return compact?MenuButton{62,666,516,43}:MenuButton{693,610,461,54};
+}
+
 struct ReviewHit {
     MenuCommand target{};
     int frame{-1};
 };
 
-inline ReviewHit reviewAt(int px,int py,int width,int height,int last) {
+inline ReviewHit reviewAt(int px,int py,int width,int height,int last,bool retry=false) {
     if(width<=0 || height<=0) return {};
     const auto area=reviewLayout(width,height);
     const float x=(px-area.view.x)/area.view.scale,y=(py-area.view.y)/area.view.scale;
+    if(retry && reviewReturnButton(area.view.compact).contains(x,y)) return {MenuCommand::RetryContact};
     if(area.close.contains(x,y)) return {MenuCommand::CloseReview};
     if(area.play.contains(x,y)) return {MenuCommand::PlayReview};
     if(area.previous.contains(x,y)) return {MenuCommand::StepBack};
