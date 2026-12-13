@@ -132,6 +132,7 @@ struct FlightRecord : FlightBests {
             difficulty = game.campaignDifficulty();
             pilot = game.pilot;
         }
+        if(game.express.finished==3) express.credit(game.pilot,game.express.result);
         journal=game.journal;
         observatoryJournal=game.observatoryJournal;
         encounters=game.encounters;
@@ -228,6 +229,15 @@ struct FlightRecord : FlightBests {
         while (std::getline(file,line)) {
             std::istringstream row(line);
             if(!(row>>format)) continue;
+            if(format=="express-v1") {
+                int who{};
+                ExpressScore scorecard;
+                auto& splits=scorecard.splits;
+                if(row>>who>>splits[0]>>splits[1]>>splits[2]>>scorecard.collected>>scorecard.gold>>
+                   scorecard.misses>>scorecard.grazes && who>=0 && who<int(pilots.size()))
+                    result.express.credit(static_cast<Pilot>(who),scorecard);
+                continue;
+            }
             if(format=="district-score-v1") {
                 int level{},sector{},points{};
                 if(row>>level>>sector>>points && level>=0 && level<int(allDifficulties.size()) &&
@@ -335,6 +345,13 @@ struct FlightRecord : FlightBests {
         for(auto rank:allDifficulties) for(int i=0;i<FinalSector;++i) {
             const int pts=districtScores[difficultyIndex(rank)][i];
             if(pts>0) file<<"district-score-v1 "<<difficultyIndex(rank)<<' '<<i+1<<' '<<pts<<'\n';
+        }
+        for(int i=0;i<int(pilots.size());++i) {
+            const auto& run=express.personal[i];
+            if(!run.valid()) continue;
+            file<<"express-v1 "<<i;
+            for(int points:run.splits) file<<' '<<points;
+            file<<' '<<run.collected<<' '<<run.gold<<' '<<run.misses<<' '<<run.grazes<<'\n';
         }
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);

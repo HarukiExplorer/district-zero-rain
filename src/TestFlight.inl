@@ -1,5 +1,5 @@
 void Game::startTestFlight() {
-    const TestFlight::Selection origin{titleAction,training.lesson,practice,extra,practiceSector,practicePlan};
+    const TestFlight::Selection origin{titleAction,training.lesson,practice,extra,practiceSector,practicePlan,express.selected()};
     startRun(1,true);
     testFlight.selection=origin;
     training.enter(Lesson::TestFlight);
@@ -18,6 +18,7 @@ void Game::leaveTestFlight() {
     practice=origin.practice;
     practiceSector=origin.district;
     practicePlan=origin.plan;
+    if(origin.express) express.step=ExpressRun::Step::Select;
     if(origin.extra) {
         extra=true;
         sector=ExtraSector;

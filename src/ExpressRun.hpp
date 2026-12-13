@@ -1,0 +1,118 @@
+#pragma once
+
+#include "BossBarrage.hpp"
+#include "Difficulty.hpp"
+#include "Pilots.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace neon {
+
+// One run per pilot is the reference for all three splits. Mixing individually
+// fastest sectors would show a rival the player never actually flew against.
+struct ExpressScore {
+    std::array<int,3> splits{};
+    int collected{},gold{},misses{},grazes{};
+    bool operator==(const ExpressScore&) const = default;
+    int score() const { return splits.back(); }
+    bool valid() const {
+        return score()>0 && splits[0]>=0 && splits[0]<=splits[1] && splits[1]<=score() &&
+               collected>=0 && collected<=15 && gold>=0 && gold<=collected &&
+               misses>=0 && misses<=100 && grazes>=0 && grazes<=1000000;
+    }
+};
+
+struct ExpressRecords {
+    std::array<ExpressScore,pilots.size()> personal{};
+    bool operator==(const ExpressRecords&) const = default;
+    const ExpressScore& best(Pilot pilot) const { return personal[static_cast<unsigned>(pilot)]; }
+    void credit(Pilot pilot,const ExpressScore& run) {
+        auto& saved=personal[static_cast<unsigned>(pilot)];
+        if(run.valid() && run.score()>saved.score()) saved=run;
+    }
+};
+
+struct ExpressRun {
+    static constexpr float Sector=30.f, Duration=3*Sector, Interval=6.f, Travel=4.8f;
+    static constexpr float Radius=26.f;
+    static constexpr int CleanBonus=6000, ChainLimit=4;
+    enum class Step { Off, Select, Flying, Arrived };
+    Step step{};
+    Difficulty previousRank{};
+    ExpressScore record{}, result{};
+    std::array<int,15> stamps{}; // 0 pending, -1 missed, 1-3 by pickup band
+    std::array<int,3> hits{};
+    int chain{},bestChain{},finished{},ticketPoints{},lastFare{},lastIndex{-1};
+    float receipt{},lapFlash{},recovery{};
+    Vec2 stampedAt{};
+    double clock{};
+    bool selected() const { return step==Step::Select; }
+    bool flying() const { return step==Step::Flying; }
+    bool entered() const { return flying() || step==Step::Arrived; }
+    int index() const { return std::clamp(int(clock/Interval),0,14); }
+    int lap() const { return index()/5; }
+    float remaining() const { return std::max(0.f,Duration-float(clock)); }
+    float age() const { return float(clock-Interval*index()); }
+    float progress() const { return std::clamp((age()-.7f)/Travel,0.f,1.f); }
+    bool visible() const { return flying() && !stamps[index()] && age()<.7f+Travel; }
+    bool available() const { return visible() && age()>=.7f && recovery<=0.f; }
+    bool newRecord() const { return finished==3 && result.score()>record.score(); }
+    int nextChain() const { return std::min(chain+1,ChainLimit); }
+    int tier() const { return band(progress()); }
+    static int band(float progress) { return progress<.33f?3:progress<.66f?2:1; }
+    static int price(int tier,int multiplier) { return (tier==3?1200:tier==2?700:350)*multiplier; }
+
+    // Deliberate, mirrored routes. One metro line per lap: a straight
+    // descent, a crossing and an S bend. The uncollected ticket follows
+    // the same curve used by the preview and the multiplier boundaries.
+    Vec2 path(float u,float width) const {
+        constexpr std::array lanes{.50f,.24f,.76f,.32f,.68f, .23f,.77f,.36f,.64f,.23f, .64f,.36f,.64f,.36f,.5f};
+        const float home=lanes[index()];
+        constexpr float pi=3.14159265359f;
+        float x=home;
+        if(lap()==1) x=std::lerp(home,1.f-home,.5f-.5f*std::cos(pi*u));
+        if(lap()==2) x=home+(index()%2?-1.f:1.f)*.18f*std::sin(2.f*pi*u);
+        return {x*width,130.f+474.f*u};
+    }
+    // The story hands this track to a radio camera. Here the pilot keeps
+    // accelerating through the same turnout. Match the speed at the joint
+    // with a Hermite tangent, then integrate a smooth gain at each split.
+    static double travelBeyondApproach(double seconds,double junction,double approach) {
+        constexpr double cruise=91.;
+        const double t=seconds-junction;
+        if(t<0.) {
+            const double u=std::clamp(1.+t/approach,0.,1.);
+            return cruise*approach*u*u*(u-1.);
+        }
+        const auto gain=[seconds](double start,double rise,double speed) {
+            const double age=std::max(0.,seconds-start);
+            const double u=std::min(1.,age/rise);
+            return speed*(rise*u*u*u*(1.-.5*u)+std::max(0.,age-rise));
+        };
+        return cruise*t+gain(Sector-1.8,3.6,28.)+gain(2.*Sector-1.8,3.6,33.)
+            +gain(Duration-8.,7.,45.);
+    }
+    void hit() {
+        ++result.misses;
+        ++hits[std::min(2,finished)];
+        chain=0;
+        recovery=1.45f;
+    }
+    int collect() {
+        const int grade=tier();
+        stamps[index()]=grade;
+        ++result.collected;
+        if(grade==3) ++result.gold;
+        chain=nextChain();
+        bestChain=std::max(bestChain,chain);
+        lastIndex=index();
+        lastFare=price(grade,chain);
+        ticketPoints+=lastFare;
+        receipt=.86f;
+        return lastFare;
+    }
+};
+
+} // namespace neon

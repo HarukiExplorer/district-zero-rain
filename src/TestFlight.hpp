@@ -17,6 +17,7 @@ struct TestFlight {
         bool practice, extra;
         int district;
         PracticePlan plan;
+        bool express{};
     } selection{};
 
     static constexpr float Charge = 2.2f;
