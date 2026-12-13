@@ -1,9 +1,9 @@
-// Keep two recent starting points during real stage practice and pin just
-// one of them when contact occurs. No recording of a campaign or a drill.
+// Keep two short-lived checkpoints during stage practice and on the last
+// life of a ranked flight. Only a finished defeat may open the latter.
 // The full game state, including moving devices and the random generator,
 // is needed to let a different steering input change the outcome.
 void Game::rememberPractice() {
-    if(!canRestartPractice() || screen!=Screen::Playing || reentryLeft>0.f ||
+    if((practice ? !canRestartPractice() : player.lives!=1) || screen!=Screen::Playing || reentryLeft>0.f ||
        departure>0.f || arrival>0.f || finale>0.f || player.deathbombTime>0.f) return;
     auto& points=practiceMemory_;
     constexpr float interval=1.25f;
@@ -34,7 +34,27 @@ void Game::retryContact(const Input& input) {
     const auto log=encounters;
     const auto preferences=settings;
     const auto savedSlot=intermission.slot;
+    auto book=bests;
+    if(!practice) book.credit(difficulty,extra,player.score);
     *this=*state;
+    // A defeat is a one-way transfer to the rehearsal deck. The copied
+    // snapshot may itself be reused by R before a second contact happens.
+    if(!practice) {
+        practice=true;
+        practiceSector=sector;
+        if(midbossActive()) practicePlan={PracticeStart::Midboss,midbossPhase};
+        else if(bossPhase>0) practicePlan={PracticeStart::Guardian,bossPhase};
+        else practicePlan={};
+        // Keep once-per-bar interception credit spent. Only the rehearsal's
+        // own bars belong on the practice result sheet.
+        const int intercepted=phaseSeal.interception;
+        phaseSeal={};
+        if(practicePlan.direct()) {
+            phaseSeal.begin();
+            phaseSeal.interception=intercepted;
+        }
+    }
+    bests=book;
     settings=preferences;
     intermission.slot=savedSlot;
     encounters=log;

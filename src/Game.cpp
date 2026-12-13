@@ -858,7 +858,8 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (review.open()) {
-        if(input.menu.restartPractice && canRetryContact()) {
+        if((input.menu.restartPractice && canRetryContact()) ||
+           (input.menu.openPractice && canStudyDefeat())) {
             retryContact(input);
             return;
         }
@@ -1201,7 +1202,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
-    if(practice) rememberPractice();
+    if(practice || player.lives==1) rememberPractice();
     if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f &&
         (!training.active() || training.bombLive() || training.testing())) useBomb();
     for (auto& e : enemies) e.impactSent = false;
@@ -2989,7 +2990,7 @@ void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::
                         b.kind==BulletKind::Diamond ? ContactKind::Diamond : ContactKind::Orb;
         review.plot(b.trace,position,b.radius,kind,struck);
     }
-    if(source && practice) pinPractice(elapsed-dt*(1.f-fraction));
+    if(source && (practice || player.lives==1)) pinPractice(elapsed-dt*(1.f-fraction));
     review.commit(source && player.bombs>0 ? rescueWindow() : 0.f);
 }
 
@@ -3127,6 +3128,7 @@ void Game::awardScore(int points) {
     const int gained = std::min(crossed, MaxLives - player.lives);
     if (gained > 0 && player.lives > 0 && drillIndex < 0) {
         player.lives += gained;
+        if(!practice) practiceMemory_={};
         events.push_back({EventKind::LifeExtended, player.pos, gained});
     }
 }
