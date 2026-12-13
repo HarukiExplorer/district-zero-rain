@@ -25,6 +25,7 @@
 #include "FlightRecordChecks.hpp"
 #include "FlightControlsChecks.hpp"
 #include "FlightTrainingChecks.hpp"
+#include "TestFlightChecks.hpp"
 #include "RadioChecks.hpp"
 #include "ReentryChecks.hpp"
 #include "EncounterPracticeChecks.hpp"
@@ -2442,6 +2443,7 @@ int main() {
         checkMusicTransitions();
         checkMenuGeometry();
         checkFlightTraining();
+        test_flight_checks::check();
         checkRadioPlayback();
         reentry_tests::check();
         encounter_practice_tests::check();

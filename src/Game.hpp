@@ -7,6 +7,7 @@
 #include "FlightSettings.hpp"
 #include "FlightReport.hpp"
 #include "FlightTraining.hpp"
+#include "TestFlight.hpp"
 #include "RadioPlayback.hpp"
 #include "PracticePlan.hpp"
 #include "EncounterLog.hpp"
@@ -491,6 +492,7 @@ public:
     SettingsMenu options{};
     TitleAction titleAction{TitleAction::Campaign};
     FlightTraining training{};
+    TestFlight testFlight{};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     bool practice{};
@@ -638,6 +640,9 @@ private:
     void fireCurtain(const AttackTell& attack);
     void advanceFlight(float dt,const Input& input);
     void startTraining();
+    void startTestFlight();
+    void leaveTestFlight();
+    void advanceTestFlight(float dt,const Input& input);
     void advanceTraining(float dt,const Input& input);
     void repeatGate();
     void hurtPlayer();

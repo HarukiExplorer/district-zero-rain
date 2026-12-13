@@ -10,7 +10,7 @@ enum class MenuCommand {
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
-    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining,
+    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining, OpenTestFlight,
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
@@ -138,11 +138,15 @@ inline constexpr MenuButton pilotCard(Pilot pilot, bool compact) {
 }
 
 inline constexpr MenuButton pilotBackButton(bool compact) {
-    return {compact ? 24.f : 64.f, 622.f, 180.f, 54.f};
+    return {compact ? 24.f : 64.f, 622.f, compact ? 158.f : 180.f, 54.f};
 }
 
 inline constexpr MenuButton pilotLaunchButton(bool compact) {
-    return {compact ? 380.f : 956.f, 622.f, compact ? 236.f : 260.f, 54.f};
+    return {compact ? 400.f : 956.f, 622.f, compact ? 216.f : 260.f, 54.f};
+}
+
+inline constexpr MenuButton pilotTestButton(bool compact) {
+    return {compact ? 198.f : 532.f, 622.f, compact ? 186.f : 216.f, 54.f};
 }
 
 inline constexpr MenuCommand pilotCommand(Pilot pilot) {
@@ -383,6 +387,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             const auto pilot = static_cast<Pilot>(i);
             if (pilotCard(pilot, view.compact).contains(x, y)) return pilotCommand(pilot);
         }
+        if (pilotTestButton(view.compact).contains(x, y)) return MenuCommand::OpenTestFlight;
         if (pilotLaunchButton(view.compact).contains(x, y)) return MenuCommand::Launch;
         if (pilotBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;

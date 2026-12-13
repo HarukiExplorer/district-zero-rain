@@ -16,7 +16,7 @@ constexpr TitleAction navigateTitle(TitleAction previous,int vertical,int horizo
     return previous;
 }
 
-enum class Lesson { Off, ChoosePilot, Receiver, Target, Pickup, Gate, Bomb, Complete };
+enum class Lesson { Off, ChoosePilot, Receiver, Target, Pickup, Gate, Bomb, TestFlight, Complete };
 
 // Only the lesson sequence and the two gate placements are specific to training.
 // Movement, signal tuning, shots, the curtain emitter and collisions are shared.
@@ -27,6 +27,7 @@ struct FlightTraining {
     bool crossed{}, usedBomb{}, saved{};
 
     bool active() const { return lesson>=Lesson::Receiver && lesson<Lesson::Complete; }
+    bool testing() const { return lesson==Lesson::TestFlight; }
     bool barrier() const { return lesson==Lesson::Gate || lesson==Lesson::Bomb; }
     float lead() const { return lesson==Lesson::Bomb ? 1.55f : passed ? 1.85f : 2.4f; }
     float halfGap() const { return lesson==Lesson::Bomb ? 0.f : passed ? 36.f : 52.f; }

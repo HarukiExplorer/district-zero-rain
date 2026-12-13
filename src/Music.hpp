@@ -18,6 +18,7 @@ inline constexpr std::array<Track, ExtraSector> StageTracks{OldQuarter, Viaduct,
 inline constexpr std::array<Track, ExtraSector> BossTracks{BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral, BossObservatory};
 
 inline Track selectedTrack(const Game& game) {
+    if(game.training.testing()) return CelticDanmaku;
     if(game.extra) {
         switch(game.screen) {
         case Screen::SectorClear: case Screen::Victory: return RollCallMusic;

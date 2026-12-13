@@ -926,6 +926,11 @@ void Game::update(float dt, const Input& input) {
         events.push_back({EventKind::MenuConfirm});
         return;
     }
+    if (input.menu.back && training.testing() && (screen==Screen::Playing || screen==Screen::Paused)) {
+        leaveTestFlight();
+        startHeld_=input.start;
+        return;
+    }
     if (input.menu.back && (screen == Screen::Paused || result)) {
         const bool selectStage = practice && training.lesson==Lesson::Off;
         const int stage = practiceSector;
@@ -1046,6 +1051,12 @@ void Game::update(float dt, const Input& input) {
             else if(practice && practiceSector==ExtraSector) screen=Screen::PracticeSelect;
             else screen = Screen::DifficultySelect;
             events.push_back({EventKind::MenuBack});
+            return;
+        }
+        if(input.menu.training) {
+            startTestFlight();
+            startHeld_=input.start;
+            bombHeld_=input.bomb;
             return;
         }
         const Pilot previous = pilot;
@@ -1179,7 +1190,7 @@ void Game::update(float dt, const Input& input) {
 
     if(practice) rememberPractice();
     if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f &&
-        (!training.active() || training.bombLive())) useBomb();
+        (!training.active() || training.bombLive() || training.testing())) useBomb();
     for (auto& e : enemies) e.impactSent = false;
     // A slow render frame still runs small collision steps. Ignore time lost to a suspended window.
     float remaining = std::clamp(dt, 0.0f, 0.25f);
@@ -1359,6 +1370,7 @@ void Game::advanceFlight(float dt,const Input& input) {
         if(player.wingsReady && !player.focused) {
             player.wingsReady=false;
             wingVolley(pilot,player.pos,[&](PlayerShot shot){shots.push_back(shot);});
+            if(training.testing()) ++testFlight.volleys;
             events.push_back({EventKind::WingVolley,player.pos});
         }
     }
@@ -1537,6 +1549,7 @@ void Game::tuneSignal(float dt) {
 }
 
 #include "FlightTraining.inl"
+#include "TestFlight.inl"
 #include "PracticeReturn.inl"
 
 void Game::spawnFormation() {
@@ -2820,6 +2833,11 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) {
         events.push_back({.kind=EventKind::Destroy,.pos=e.pos,.impactTarget=e.kind,
                           .hullBreak=HullBreak{e.flightVelocity,e.age,e.variant}});
+        if(training.testing()) {
+            ++testFlight.destroyed;
+            testFlight.rebuild[e.variant]=.80f;
+            return;
+        }
         if (source == DamageSource::Shot) {
             awardScore(player.link.addKill());
             if (player.link.count >= 2) events.push_back({EventKind::LinkStep, e.pos, player.link.count});
@@ -2964,7 +2982,7 @@ void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::
 
 void Game::updateThreats(float dt, Vec2 playerStart) {
     const Vec2 travel{player.pos.x - playerStart.x, player.pos.y - playerStart.y};
-    const bool vulnerable=player.invulnerable==0.f && (!training.active() || training.barrier());
+    const bool vulnerable=player.invulnerable==0.f && (!training.active() || training.barrier() || training.testing());
     float fraction=1.f;
     const std::uint32_t* source=nullptr;
     const EnemyBullet* round=nullptr;
@@ -2977,7 +2995,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             round=shot;
         }
     };
-    if(vulnerable) for(const auto& e:enemies) if(e.hp>0) {
+    if(vulnerable && !training.testing()) for(const auto& e:enemies) if(e.hp>0) {
         consider(ThreatPath(e,dt),e.trace);
         for(const auto& f:e.funnels) if(f.exposed()) consider(ThreatPath(f),f.trace);
     }
@@ -3089,6 +3107,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
 }
 
 void Game::awardScore(int points) {
+    if(training.testing()) return;
     const int previousScore = player.score;
     player.score += std::min(points, std::numeric_limits<int>::max() - previousScore);
     const int crossed = player.score / ExtendScoreInterval - previousScore / ExtendScoreInterval;
@@ -3103,6 +3122,10 @@ void Game::hurtPlayer() {
     review.resolve(ContactResult::Miss);
     events.push_back({EventKind::PlayerHit, player.pos});
     bullets.clear();
+    if(training.testing()) {
+        player.invulnerable=.9f;
+        return;
+    }
     if(training.barrier()) {
         repeatGate();
         return;
