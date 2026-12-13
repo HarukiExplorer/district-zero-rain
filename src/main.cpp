@@ -42,6 +42,7 @@ public:
 
     void startPracticeCheck() { game_.startPractice(1); }
     bool playingScore() const { return sound_.playingScore(game_); }
+    bool graphicsReady() const { return presentation_.graphicsReady(); }
 
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
@@ -338,6 +339,10 @@ int main(int argc, char* argv[]) {
                 if (!api.ProcessMessages() || suspended(*engine.GetContext().window)) return EXIT_FAILURE;
                 api.Update(1.f / 60.f);
                 api.Render();
+                if (!scene->graphicsReady()) {
+                    Tsukino::Core::Log::Error("Launch check: missing artwork or graphics pipeline.");
+                    return EXIT_FAILURE;
+                }
                 if (engine.GetContext().renderer->GetFrameStats().overlayDrawCalls == 0) {
                     Tsukino::Core::Log::Error("Launch check: no overlay draws submitted.");
                     return EXIT_FAILURE;
