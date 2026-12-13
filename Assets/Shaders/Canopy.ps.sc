@@ -79,6 +79,30 @@ void main()
     float t=u_user0[2].x;
     float glow=u_user0[2].y;
 
+    // The carriage window ends behind the glove. A pair of station lamps
+    // reflects in the wet pane, briefly catching the raised cassette.
+    if(u_user0[2].z>0.5) {
+        float edge=956.0-0.093*p.y-168.0*smoothstep(274.0,451.0,p.y);
+        float window=(1.0-smoothstep(edge-33.0,edge,p.x))*
+            (1.0-smoothstep(772.0,799.0,p.y+p.x*0.17));
+        vec4 beadLight=vec4(0.0,0.0,0.0,0.0);
+        if(window>0.0) beadLight=bead(p*0.96,t*0.79)*window;
+        vec2 film=p+beadLight.xy;
+        vec3 ink=texture2D(s_albedo,film/sheet).rgb;
+        float ray=film.x+film.y*0.139-(fract(t/8.8)*2100.0-350.0);
+        float bar=1.0-smoothstep(0.0,132.0,abs(ray));
+        float bar2=1.0-smoothstep(0.0,32.0,abs(ray+202.0));
+        float shine=(bar+bar2*0.45)*glow;
+        vec3 spill=vec3(0.47,0.73,0.82);
+        ink=ink*(1.0-beadLight.w)+spill*beadLight.z*(0.48+0.52*glow);
+        ink+=spill*window*shine*(0.046+0.24*ink.g);
+        vec2 tape=film-vec2(933.0,380.0);
+        float shell=softSpot(vec2((tape.x-0.29*tape.y)/130.0,(tape.y+0.29*tape.x)/83.0));
+        ink+=vec3(0.34,0.24,0.12)*shell*shine*smoothstep(0.19,0.84,ink.r);
+        gl_FragColor=vec4(ink,1.0);
+        return;
+    }
+
     // Keep glass on the city side of the diagonal cockpit brace. The
     // reflected glove is slightly farther left than the painted metalwork.
     float rim=min(907.0+0.50*p.y,1020.0-0.282*p.y);

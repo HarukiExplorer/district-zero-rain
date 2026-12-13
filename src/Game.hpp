@@ -8,6 +8,7 @@
 #include "FlightReport.hpp"
 #include "FlightTraining.hpp"
 #include "TestFlight.hpp"
+#include "ListeningRoom.hpp"
 #include "RadioPlayback.hpp"
 #include "PracticePlan.hpp"
 #include "EncounterLog.hpp"
@@ -125,7 +126,7 @@ struct SignalObjective {
     float confirmed{}, expired{};   // Seconds remaining in the success or missed-signal display.
 };
 
-enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect, SectorClear, Prologue };
+enum class Screen { Title, Playing, Paused, GameOver, Victory, Dialogue, PracticeSelect, PracticeClear, PilotSelect, DifficultySelect, TechniqueSelect, SectorClear, Prologue, ListeningRoom };
 enum class EnemyKind { Scout, Lancer, Relay, Boss, Midboss, Warden };
 enum class AttackPattern { None, Fan, Ring, Curtain, Signature };
 enum class EnemyAttack { Needle, Fan, Ring, BossSalvo, BossSpiral, Curtain, WardenSalvo, Signature };
@@ -243,6 +244,8 @@ struct MenuInput {
     bool suspend{},continueDistrict{};
     std::optional<bool> secondChoice{};
     BindingInput bindings{};
+    bool openMusic{}, showCover{}, changeRepeat{};
+    int musicTab{-1}, musicRow{-1};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -538,6 +541,7 @@ public:
         return review.available() && (screen==Screen::Paused || screen==Screen::GameOver || screen==Screen::PracticeClear);
     }
     SettingsMenu options{};
+    music::ListeningRoom listening{};
     TitleAction titleAction{TitleAction::Campaign};
     ExpressRun express{};
     FlightTraining training{};
@@ -669,6 +673,7 @@ private:
     SuspendedFlight captureEntry(int nextSector) const;
     void resumeEntry(SuspendedFlight state);
     void chooseIntermission(const MenuInput& menu,bool confirm);
+    void stepFrame(float dt,const Input& input);
     void resetFlight();
     void startRun(int number, bool isPractice, PracticePlan plan = {});
     void enterSector(int number);

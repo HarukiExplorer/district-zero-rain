@@ -230,7 +230,7 @@ struct Presentation::Impl {
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
-        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, YardPavement,
+        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
@@ -247,7 +247,7 @@ struct Presentation::Impl {
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
     std::array<bool,ExtraSector> sceneryRequested{}, texturesRequested{};
-    std::array<bool,EchoHull-KohakuPortrait+1> artRequested{};
+    std::array<bool,TapeSleeve-KohakuPortrait+1> artRequested{};
     Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
@@ -465,15 +465,15 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=EchoHull) {
+        if (id>=KohakuPortrait && id<=TapeSleeve) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
                 "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","boss-drone-airframes","levee-station",
                 "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
                 "observatory-airframes","observatory-approach","horizon-observatory",
-                "interceptor-kite","interceptor-echo"};
-            static_assert(names.size()==EchoHull-KohakuPortrait+1);
+                "interceptor-kite","interceptor-echo","listening-room"};
+            static_assert(names.size()==TapeSleeve-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -638,6 +638,7 @@ struct Presentation::Impl {
     }
     void canopy(const Game& game,float left,float top,float span,float height,bool compact);
     void title(const Game& game,int best,bool muted);
+    void listeningRoom(const Game& game,bool muted);
     void trainingHud(const Game& game,const FlightLayout& view);
     void trainingReport(const Game& game);
     void testFlightGuide(const Game& game);
@@ -858,10 +859,10 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     rect(70,415,4,24,Red);
     code("D I S T R I C T   Z E R O   R A I N",86,435,18,Paper);
     constexpr std::array activities{MenuCommand::OpenTraining, MenuCommand::OpenOptions, MenuCommand::Launch,
-                                    MenuCommand::OpenPractice, MenuCommand::OpenExtra, MenuCommand::OpenExpress};
+                                    MenuCommand::OpenPractice, MenuCommand::OpenExtra, MenuCommand::OpenExpress, MenuCommand::OpenMusic};
     const auto focused=activities[static_cast<int>(g.titleAction)];
     const auto selected=hover==MenuCommand::None?focused:hover;
-    constexpr std::array titleButtons{TrainingButton,OptionsButton,LaunchButton,PracticeButton,ExtraButton,ExpressButton};
+    constexpr std::array titleButtons{TrainingButton,OptionsButton,LaunchButton,PracticeButton,ExtraButton,ExpressButton,MusicButton};
     const auto& cursor=titleButtons[static_cast<int>(g.titleAction)];
     const float centre=cursor.y+cursor.height*.5f;
     const int cursorInk=focused==MenuCommand::Launch?Red:focused==MenuCommand::OpenExtra?Gold:Teal;
@@ -874,6 +875,12 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
         key(b.x+19,b.y+10,59,hint);
         text(label,b.x+94,b.y+29,19,active?Teal:Paper);
     };
+    const bool listening=selected==MenuCommand::OpenMusic;
+    const auto musicEntry=MusicButton;
+    rect(musicEntry.x,musicEntry.y,musicEntry.width,musicEntry.height,listening?0x173841:Ink,listening?.94f:.6f);
+    stroke(musicEntry.x,musicEntry.y,musicEntry.width,musicEntry.height,listening?Teal:Ice,listening?.9f:.26f);
+    key(musicEntry.x+10,musicEntry.y+8.5f,61,"Q / BACK",listening?Teal:Ice);
+    fitted(tr("音楽室","Music room"),musicEntry.x+118,musicEntry.y+25,83,16,listening?Teal:Paper,Type::Japanese,.5f);
     utility(TrainingButton,MenuCommand::OpenTraining,"H / LB",tr("飛行訓練","Flight school"));
     utility(OptionsButton,MenuCommand::OpenOptions,"O / RB",tr("設定","Settings"));
     constexpr float inset=19.f, keyGap=16.f;
@@ -921,6 +928,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
            tr("     ESC  終了","     Esc  Quit"),width-70,693,view.compact?269.f:520.f,14,Paper,Type::Japanese,1);
 }
 
+#include "ListeningRoomView.inl"
 #include "SettingsPanel.inl"
 #include "ContactReviewView.inl"
 #include "FlightReportView.inl"
@@ -5630,6 +5638,8 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         settingsPanel(game,muted);
     } else if(game.screen==Screen::Title) {
         title(game,best,muted);
+    } else if(game.screen==Screen::ListeningRoom) {
+        listeningRoom(game,muted);
     } else if(game.screen==Screen::DifficultySelect) {
         difficultySelect(game,best);
     } else if(game.screen==Screen::PilotSelect) {

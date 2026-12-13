@@ -7,17 +7,12 @@
 
 namespace neon::music {
 
-enum Track : std::size_t {
-    CelticDanmaku,
-    OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral, Observatory,
-    BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral, BossObservatory,
-    RollCallMusic, VoicesMusic, KnocksMusic, FirstTrainMusic, TrackCount
-};
-
+static_assert(ExtraSector==BossOldQuarter-OldQuarter);
 inline constexpr std::array<Track, ExtraSector> StageTracks{OldQuarter, Viaduct, RelayDistrict, Tideworks, Cathedral, Observatory};
 inline constexpr std::array<Track, ExtraSector> BossTracks{BossOldQuarter, BossViaduct, BossRelay, BossTideworks, BossCathedral, BossObservatory};
 
 inline Track selectedTrack(const Game& game) {
+    if(game.screen==Screen::ListeningRoom) return game.listening.playing;
     if(game.training.testing()) return CelticDanmaku;
     if(game.extra) {
         switch(game.screen) {
@@ -41,6 +36,7 @@ inline Track selectedTrack(const Game& game) {
     }
     switch (game.screen) {
     case Screen::Title:
+    case Screen::ListeningRoom:
     case Screen::DifficultySelect:
     case Screen::PilotSelect:
     case Screen::Prologue:
@@ -57,6 +53,19 @@ inline Track selectedTrack(const Game& game) {
         return (game.bossPhase > 0 ? BossTracks : StageTracks).at(game.sector - 1);
     }
     return CelticDanmaku;
+}
+
+// Unlock on reaching the cue, even if the player has muted audio.
+// Reprises on a defeat screen or in Extra never disclose an ending.
+inline void collect(Game& game) {
+    auto& records=game.listening.records;
+    if(records.mask==Collection::All || game.training.active()) return;
+    if(game.screen==Screen::Victory && !game.extra && !game.practice && game.sector==FinalSector) {
+        records.add(selectedTrack(game));
+    } else if(game.screen==Screen::Playing || game.screen==Screen::Dialogue) {
+        const auto track=selectedTrack(game);
+        if(track<RollCallMusic) records.add(track);
+    }
 }
 
 }  // namespace neon::music

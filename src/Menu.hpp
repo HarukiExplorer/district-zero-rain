@@ -17,7 +17,8 @@ enum class MenuCommand {
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
-    StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict
+    StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict,
+    OpenMusic, CoverArt, RepeatMode, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -66,6 +67,25 @@ struct MenuButton {
     }
 };
 
+inline constexpr MenuButton MusicButton{411,86,167,39};
+struct TapeLayout {
+    bool compact;
+    constexpr float left() const { return compact?40.f:64.f; }
+    constexpr float width() const { return compact?560.f:484.f; }
+    constexpr MenuButton tab(int i) const {
+        const float step=(width()+9.f)/3.f;
+        return {left()+step*i,compact?206.f:154.f,step-9.f,38.f};
+    }
+    constexpr MenuButton row(int i) const {
+        return {left(),compact?251.f+42.f*i:203.f+47.f*i,width(),compact?41.f:46.f};
+    }
+    constexpr MenuButton footer(int i) const {
+        const float step=(width()+8.f)/3.f;
+        return {left()+step*i,650.f,step-8.f,40.f};
+    }
+};
+inline constexpr MenuCommand musicTab(int i) { return MenuCommand(int(MenuCommand::TapeTab)+i); }
+inline constexpr MenuCommand musicRow(int i) { return MenuCommand(int(MenuCommand::TapeRow)+i); }
 inline constexpr MenuButton LanguageButton{411, 37, 167, 39};
 inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
 inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
@@ -385,6 +405,8 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
 
 struct MenuActions {
     bool express{},toggleGhost{},continueDistrict{};
+    int tapeRows{};
+    bool cover{};
 };
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
@@ -392,13 +414,24 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
                           bool studying=false,MenuActions actions={}) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::ListeningRoom || screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
         screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
     const float y = (py - view.y) / view.scale;
     switch (screen) {
+    case Screen::ListeningRoom: {
+        if(actions.cover) return MenuCommand::CoverArt;
+        const TapeLayout layout{view.compact};
+        for(int i=0;i<3;++i) if(layout.tab(i).contains(x,y)) return musicTab(i);
+        for(int i=0;i<actions.tapeRows;++i) if(layout.row(i).contains(x,y)) return musicRow(i);
+        if(layout.footer(0).contains(x,y)) return MenuCommand::RepeatMode;
+        if(layout.footer(1).contains(x,y)) return MenuCommand::CoverArt;
+        if(layout.footer(2).contains(x,y)) return MenuCommand::ReturnToTitle;
+        break;
+    }
     case Screen::Title:
+        if (MusicButton.contains(x,y)) return MenuCommand::OpenMusic;
         if (LanguageButton.contains(x,y)) return MenuCommand::ChangeLanguage;
         if (OptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
         if (TrainingButton.contains(x,y)) return MenuCommand::OpenTraining;
