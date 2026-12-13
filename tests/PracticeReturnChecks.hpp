@@ -11,6 +11,16 @@ inline constexpr Input study{.menu={.review=true}},again{.menu={.restartPractice
 
 inline void check() {
     const auto require=[](bool ok,const char* why){if(!ok) throw std::runtime_error(why);};
+    for(const auto [w,h]:std::array{std::pair{1280,720},std::pair{540,720},std::pair{2560,1080}}) {
+        const auto layout=reviewLayout(w,h);
+        const auto b=reviewReturnButton(layout.view.compact);
+        const int x=int(layout.view.x+layout.view.scale*(b.x+b.width*.5f));
+        const int y=int(layout.view.y+layout.view.scale*(b.y+b.height*.5f));
+        require(b.y>layout.play.y+layout.play.height && b.y+b.height<=720 &&
+                reviewAt(x,y,w,h,54,true).target==MenuCommand::RetryContact &&
+                reviewAt(x,y,w,h,54).target==MenuCommand::None,
+                "Practice rewind hit target overlapped controls or leaked into a live replay");
+    }
     // The shot is already in flight when the checkpoint is taken. Nothing
     // is respawned when we step back into the same encounter.
     for(const bool lethal:{false,true}) {
@@ -68,6 +78,41 @@ inline void check() {
         require(dodge.elapsed==moment && dodge.bullets.front().pos.y==y,"Second rehearsal mutated the shared starting point");
         dodge.startPractice(2);
         require(!dodge.canRetryContact() && !dodge.review.available(),"A new stage inherited an earlier rewind");
+    }
+    // Replaying the same inputs must bring back the very same point of
+    // contact even in a moving guardian formation with a late bar selected.
+    for(int district:{FinalSector,ExtraSector}) {
+        Game g(99711);
+        g.pilot=Pilot::Kohaku;
+        g.difficulty=Difficulty::Ultimate;
+        g.practice=true;
+        g.practicePlan={PracticeStart::Guardian,bossFor(district).phases};
+        g.practiceSector=district;
+        g.screen=Screen::PilotSelect;
+        g.update(step,{.start=true});
+        const auto path=[](int tick) {
+            const int beat=tick%186;
+            return Input{.moveX=beat<45?1.f:beat>=93 && beat<138?-1.f:0.f,.focus=tick%349<251};
+        };
+        int end=0;
+        for(;end<1200 && !g.player.deathbombTime;++end) g.update(step,path(end));
+        require(g.player.deathbombTime>0.f,"Practice fixture did not reach its first contact");
+        const auto at=g.elapsed;
+        const auto count=g.bullets.size();
+        const auto hit=g.review.frame(g.review.lastIndex()).find(g.review.source())->centre;
+        g.update(step,{.bomb=true});
+        g.update(step,pause);
+        g.update(step,study);
+        g.update(step,again);
+        for(int i=0;i<170 && g.reentryLeft>0.f;++i) g.update(step,{});
+        const int first=end-int(std::lround((at-g.elapsed)/step));
+        require(first>=0 && first<end && !g.review.open(),"No playable lead-in to a guardian contact");
+        for(int i=first;i<end;++i)g.update(step,path(i));
+        require(g.elapsed==at && g.player.deathbombTime>0.f && g.bullets.size()==count,
+                "A live guardian volley drifted after a rewind");
+        const auto repeated=g.review.frame(g.review.lastIndex()).find(g.review.source());
+        require(repeated && repeated->centre.x==hit.x && repeated->centre.y==hit.y,
+                "Rewinding changed which round hit the player");
     }
     for(const bool extra:{true,false}) {
         Game live(99);

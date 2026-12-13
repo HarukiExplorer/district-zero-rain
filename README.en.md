@@ -169,6 +169,8 @@ Blue arcs flank your fighter during invulnerability, including after a respawn o
 
 This works in the campaign, Extra and Stage Practice. You can also check the replay on the game over or practice results screen before you retry. The latest contact is kept until you start a fresh flight or enter the next district.
 
+**Try a different dodge in Stage Practice.** Press R / X in contact replay to take control a few seconds before the hit. Bullets and drones resume from the positions they had then. Try switching to Focus or slipping past the other side. A bar resumed partway through cannot earn a clean-clear diamond.
+
 <details>
 <summary>Show controls</summary>
 
@@ -198,6 +200,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Pause / Resume | Esc / P | Start |
 | Open or close contact replay | H while paused or on results | LB |
 | Play or pause the replay | Enter | A |
+| Rewind in Stage Practice | R during contact replay | X during contact replay |
 | Step back or forward one frame | Left or Right, or click the timeline to jump | D-pad left or right |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
