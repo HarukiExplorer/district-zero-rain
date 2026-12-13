@@ -27,7 +27,7 @@ inline Vec2 reentryAnchor(const Game& g) {
             if(enemy.hp<=0) continue;
             const bool guardian=enemy.kind==EnemyKind::Boss || enemy.kind==EnemyKind::Midboss;
             cover(enemy.pos,guardian?std::max(88.f,enemy.radius):enemy.radius+12.f,guardian?1024.f:24.f);
-            for(const auto& drone:enemy.funnels) if(drone.exposed()) cover(drone.pos,22.f,8.f);
+            for(const auto& drone:enemy.funnels) if(drone.exposed()) cover(drone.bodyCentre(),22.f,8.f);
         }
         if(g.signal.kind!=SignalKind::None) cover(g.signal.pos,g.signal.radius,12.f);
         for(const auto& item:g.pickups) cover(item.pos,11.f,1.f);

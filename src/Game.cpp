@@ -1764,8 +1764,7 @@ static bool aimedWingFor(const AttackTell& tell,Difficulty rank) {
 void Game::moveEnemies(float dt,float pilotVelocityY) {
     for (Enemy& e : enemies) {
         const auto previous=e.pos;
-        if(!shots.empty() && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss))
-            ShotContact::sampleDrones(e,true);
+        ShotContact::sampleDrones(e,true,!shots.empty());
         for(auto& returning:e.returningDrones) returning.age+=dt;
         std::erase_if(e.returningDrones,[](const auto& flight){return flight.age>=flight.duration || !flight.hp;});
         const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
@@ -2867,8 +2866,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
 }
 
 void Game::updateShots(float dt) {
-    if(!shots.empty()) for(auto& e:enemies)
-        if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) ShotContact::sampleDrones(e,false);
+    for(auto& e:enemies) ShotContact::sampleDrones(e,false,!shots.empty());
     std::erase_if(shots, [&](PlayerShot& shot) {
         const Vec2 start = shot.pos;
         if (shot.kind == ShotKind::Seeker) guideSeeker(shot, enemies, player.focused, dt);
@@ -2883,21 +2881,71 @@ void Game::updateShots(float dt) {
     std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0 && e.kind != EnemyKind::Midboss; });
 }
 
+namespace {
+// All three threats are traced relative to the same moving pilot. Rounds
+// may be dormant at the beginning or absorbed before the end of a tick.
+struct ThreatPath {
+    Vec2 pos,travel;
+    float radius,active{1.f},until{1.f};
+    ThreatPath(const Enemy& e,float dt)
+        : pos(e.pos),travel{e.flightVelocity.x*dt,e.flightVelocity.y*dt},radius(e.radius) {}
+    explicit ThreatPath(const RelayFunnel& f)
+        : pos(f.step.centre),travel(f.step.travel),radius(RelayFunnel::Radius) {}
+    explicit ThreatPath(const EnemyBullet& b)
+        : pos(b.pos),travel(b.travel),radius(b.radius),active(b.activeFraction),until(b.endFraction) {}
+
+    Vec2 at(float fraction) const {
+        if(fraction>=until || active<=0.f) return pos;
+        const float back=std::min(1.f,(until-fraction)/active);
+        return {pos.x-back*travel.x,pos.y-back*travel.y};
+    }
+
+    struct Pass {
+        Vec2 normal{};
+        float back{};
+    };
+    bool touches(Vec2 pilot,Vec2 motion,float pilotRadius,float* entry,Pass* pass=nullptr) const {
+        if(active<=0.f) return false;
+        const float reach=pilotRadius+radius;
+        const Vec2 end{pos.x-pilot.x+motion.x*(1.f-until),pos.y-pilot.y+motion.y*(1.f-until)};
+        const Vec2 step{travel.x-motion.x*active,travel.y-motion.y*active};
+        if(std::abs(end.x)>reach+std::abs(step.x) || std::abs(end.y)>reach+std::abs(step.y)) return false;
+        const float length2=step.x*step.x+step.y*step.y;
+        const float projection=length2>0.f ? (end.x*step.x+end.y*step.y)/length2 : 0.f;
+        const float t=std::clamp(projection,0.f,1.f);
+        const Vec2 closest{end.x-t*step.x,end.y-t*step.y};
+        if(closest.x*closest.x+closest.y*closest.y>reach*reach) return false;
+        if(pass) *pass={closest,t};
+        if(entry) {
+            // Project backwards from the end to the first contact, even
+            // if both ends of the segment are outside the collision core.
+            float back=1.f;
+            if(length2>0.f) {
+                const Vec2 normal{end.x-projection*step.x,end.y-projection*step.y};
+                const float inside=reach*reach-normal.x*normal.x-normal.y*normal.y;
+                back=std::clamp(projection+std::sqrt(std::max(0.f,inside)/length2),0.f,1.f);
+            }
+            *entry=std::clamp(until-back*active,0.f,1.f);
+        }
+        return true;
+    }
+};
+}
+
 void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::uint32_t* source) {
     const Vec2 centre{std::lerp(playerStart.x,player.pos.x,fraction),
                       std::lerp(playerStart.y,player.pos.y,fraction)};
     review.begin(centre,elapsed-dt*(1.f-fraction),player.invulnerable);
     for(auto& e:enemies) if(e.hp>0) {
-        review.plot(e.trace,e.pos,e.radius,ContactKind::Hull,source==&e.trace);
+        review.plot(e.trace,ThreatPath(e,dt).at(fraction),e.radius,ContactKind::Hull,source==&e.trace);
         for(auto& f:e.funnels) if(f.exposed())
-            review.plot(f.trace,f.pos,RelayFunnel::Radius,ContactKind::Funnel,source==&f.trace);
+            review.plot(f.trace,ThreatPath(f).at(fraction),RelayFunnel::Radius,ContactKind::Funnel,source==&f.trace);
     }
     for(auto& b:bullets) {
         const bool struck=source==&b.trace;
         if(b.activeFraction<=0.f || (!struck && (fraction>b.endFraction ||
                                                fraction<b.endFraction-b.activeFraction))) continue;
-        const float back=fraction==1.f ? 0.f : std::clamp((b.endFraction-fraction)/b.activeFraction,0.f,1.f);
-        const Vec2 position{b.pos.x-back*b.travel.x,b.pos.y-back*b.travel.y};
+        const auto position=ThreatPath(b).at(fraction);
         const auto kind=b.kind==BulletKind::Needle ? ContactKind::Needle :
                         b.kind==BulletKind::Diamond ? ContactKind::Diamond : ContactKind::Orb;
         review.plot(b.trace,position,b.radius,kind,struck);
@@ -2908,53 +2956,23 @@ void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::
 
 void Game::updateThreats(float dt, Vec2 playerStart) {
     const Vec2 travel{player.pos.x - playerStart.x, player.pos.y - playerStart.y};
-    const auto passesWithin = [&](const EnemyBullet& bullet, float playerRadius, float* entry=nullptr) {
-        if (bullet.activeFraction == 0.f) return false;
-        const float radius = playerRadius + bullet.radius;
-        Vec2 end{bullet.pos.x - player.pos.x, bullet.pos.y - player.pos.y};
-        if(bullet.endFraction<1.f) {
-            end.x+=travel.x*(1.f-bullet.endFraction);
-            end.y+=travel.y*(1.f-bullet.endFraction);
-        }
-        const Vec2 step{bullet.travel.x - travel.x * bullet.activeFraction,
-                        bullet.travel.y - travel.y * bullet.activeFraction};
-        if (std::abs(end.x) > radius + std::abs(step.x) || std::abs(end.y) > radius + std::abs(step.y)) return false;
-        // Trace both moving centres over this simulation step, including a fast diagonal graze.
-        const float length2 = step.x * step.x + step.y * step.y;
-        const float t = length2 > 0.f ? std::clamp((end.x * step.x + end.y * step.y) / length2, 0.f, 1.f) : 0.f;
-        const Vec2 closest{end.x - t * step.x, end.y - t * step.y};
-        const bool touches=closest.x*closest.x+closest.y*closest.y<=radius*radius;
-        if(touches && entry) {
-            // The collision rule above is unchanged. Solve for the first
-            // touching instant along the same segment for the last replay
-            // frame, before a fast shot exits the other side of the core.
-            float back=1.f;
-            if(length2>0.f) {
-                const float projection=(end.x*step.x+end.y*step.y)/length2;
-                const Vec2 normal{end.x-projection*step.x,end.y-projection*step.y};
-                const float inside=radius*radius-normal.x*normal.x-normal.y*normal.y;
-                back=std::clamp(projection+std::sqrt(std::max(0.f,inside)/length2),0.f,1.f);
-            }
-            *entry=std::clamp(bullet.endFraction-back*bullet.activeFraction,0.f,1.f);
-        }
-        return touches;
-    };
-    const bool vulnerable = player.invulnerable == 0.f && (!training.active() || training.barrier());
+    const bool vulnerable=player.invulnerable==0.f && (!training.active() || training.barrier());
     float fraction=1.f;
     const std::uint32_t* source=nullptr;
-    bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
-        if (e.hp<=0) return false;
-        if (overlaps(e.pos,player.pos,e.radius+PlayerHitRadius)) {
-            source=&e.trace;
-            return true;
+    const EnemyBullet* round=nullptr;
+    const auto consider=[&](const ThreatPath& path,const std::uint32_t& trace,const EnemyBullet* shot=nullptr) {
+        if(source && fraction<=0.f) return;
+        float entry{};
+        if(path.touches(player.pos,travel,PlayerHitRadius,&entry) && (!source || entry<fraction)) {
+            source=&trace;
+            fraction=entry;
+            round=shot;
         }
-        return std::any_of(e.funnels.begin(),e.funnels.end(),[&](const auto& f) {
-            if(!f.exposed() || !overlaps(f.pos,player.pos,RelayFunnel::Radius+PlayerHitRadius)) return false;
-            source=&f.trace;
-            return true;
-        });
-    });
-    if(hit && drillIndex<0) { hitTechnique=-1; hitTake_.reset(); }
+    };
+    if(vulnerable) for(const auto& e:enemies) if(e.hp>0) {
+        consider(ThreatPath(e,dt),e.trace);
+        for(const auto& f:e.funnels) if(f.exposed()) consider(ThreatPath(f),f.trace);
+    }
     bool releasedInk = false;
     for (auto& b : bullets) {
         float moving = dt;
@@ -2994,20 +3012,22 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         }
         b.pos.x += b.travel.x;
         b.pos.y += b.travel.y;
-        if (vulnerable && !hit && passesWithin(b, PlayerHitRadius,&fraction)) {
-            hit = true;
-            source=&b.trace;
-            const auto take=std::find_if(liveTakes_.begin(),liveTakes_.end(),[&](const auto& v){return v.id==b.trainingVolley;});
-            hitTechnique=take!=liveTakes_.end() ? take->journalEntry : -1;
-            if(take!=liveTakes_.end()) hitTake_=take->take;
-            else hitTake_.reset();
-        }
+        if(vulnerable) consider(ThreatPath(b),b.trace,&b);
+    }
+    // Only the first crossing chooses the replay and the technique drill.
+    // A later shot in the vector can be earlier on the simulation clock.
+    if(source && (round || drillIndex<0)) {
+        const auto take=round ? std::find_if(liveTakes_.begin(),liveTakes_.end(),
+            [&](const auto& v){return v.id==round->trainingVolley;}) : liveTakes_.end();
+        hitTechnique=take!=liveTakes_.end() ? take->journalEntry : -1;
+        if(take!=liveTakes_.end()) hitTake_=take->take;
+        else hitTake_.reset();
     }
     // A shot may hit on the first tick after respawn protection expires.
     // Preserve the approach through the shield and show its timing on the tape.
     if(!training.active() && drillIndex<0) recordContact(dt,playerStart,fraction,source);
     else review.cut();
-    if (hit) {
+    if (source) {
         phaseSeal.eligible = false;
         player.link.clear();
         player.resetGrazeChain();
@@ -3019,7 +3039,9 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         }
     } else if (vulnerable) {
         for (auto& b : bullets) {
-            if (b.grazed || !passesWithin(b, PlayerGrazeRadius)) continue;
+            ThreatPath::Pass pass{};
+            if(b.grazed || !ThreatPath(b).touches(player.pos,travel,PlayerGrazeRadius,nullptr,&pass)) continue;
+            const Vec2 point{b.pos.x-pass.back*b.travel.x,b.pos.y-pass.back*b.travel.y};
             b.grazed = true;
             const int previous = player.grazeMultiplier();
             ++player.grazes;
@@ -3028,8 +3050,8 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             player.chainTime = GrazeWindow;
             const int multiplier = player.grazeMultiplier();
             awardScore(50 * multiplier);
-            events.push_back({EventKind::Graze, b.pos});
-            if (player.link.bridge()) events.push_back({EventKind::LinkBridge, b.pos});
+            events.push_back({.kind=EventKind::Graze,.pos=point,.impactAngle=std::atan2(pass.normal.y,pass.normal.x)});
+            if (player.link.bridge()) events.push_back({EventKind::LinkBridge, point});
             if (multiplier > previous) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
         }
     }

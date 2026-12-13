@@ -302,7 +302,7 @@ struct RelayFunnel {
     float timer{}, duration{}, flash{}, heading{}, hitFlash{};
     std::uint32_t trace{};
     DroneStep step{};
-    bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
+    bool exposed() const { return hp>0 && (mode==FunnelMode::Patrolling || mode==FunnelMode::Charging); }
     bool vulnerable() const { return mode!=FunnelMode::Docked && mode!=FunnelMode::Rebuilding && hp>0; }
     Vec2 bodyCentre() const { return DroneFlightPose{{},pos,heading}.bodyCentre(31.f); }
     float rayAngle(int ray) const {
@@ -413,7 +413,7 @@ struct Event {
     int beat{};
     int bossPhase{};
     std::optional<HullBreak> hullBreak{}; // Drones also emit Destroy, but have no formation hull.
-    float impactAngle{}; // Outward normal at the time of the shot, before the hull moves again.
+    float impactAngle{}; // Contact normal at impact, or nearest approach for a graze.
     std::optional<DroneBreak> droneBreak{}; // Destroy.value carries just this interception's award.
 };
 
