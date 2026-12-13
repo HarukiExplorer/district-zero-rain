@@ -41,7 +41,7 @@ public:
     FlightScene(EngineContext& context, bool& running, bool checkLaunch)
         : context_(context), running_(running), checkLaunch_(checkLaunch), sound_(context) {}
 
-    void startPracticeCheck() { game_.startPractice(1); }
+    void startPracticeCheck(neon::Pilot pilot) { game_.pilot=pilot; game_.startPractice(1); }
     bool playingScore() const { return sound_.playingScore(game_); }
     bool graphicsReady() const { return presentation_.graphicsReady(); }
 
@@ -516,8 +516,10 @@ int main(int argc, char* argv[]) {
     auto* scene = flight.get();
     api.ChangeScene(std::move(flight));
     if (checkLaunch) {
-        for (bool practice : {false, true}) {
-            if (practice) scene->startPracticeCheck();
+        // Each pilot has a separate, lazily loaded skin. Exercise all three
+        // against the same route, including packaged builds without PNGs.
+        for(int seat=-1;seat<int(neon::pilots.size());++seat) {
+            if(seat>=0) scene->startPracticeCheck(static_cast<neon::Pilot>(seat));
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
             int frames = 0;
             do {
@@ -540,6 +542,7 @@ int main(int argc, char* argv[]) {
                 SDL_Delay(16);
             } while (frames < 6 || !scene->playingScore());
         }
+        Tsukino::Core::Log::Info("Launch check: verified all three pilot airframes.");
         Tsukino::Core::Log::Info("Launch check: rendered the title and the Old Quarter.");
         return EXIT_SUCCESS;
     }
