@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "ReentryLayout.hpp"
 #include <stdexcept>
 
 namespace neon::reentry_tests {
@@ -15,6 +16,21 @@ inline void check() {
     const auto require=[](bool condition,const char* message) { if(!condition) throw std::runtime_error(message); };
     constexpr float tick=1.f/60.f;
     const Input pause{.pause=true};
+    {
+        Game stage;
+        stage.player.pos={210,560};
+        auto& boss=stage.enemies.emplace_back();
+        boss.hp=1;
+        boss.kind=EnemyKind::Boss;
+        boss.pos={FieldWidth*.5f,99.f};
+        const auto a=reentryAnchor(stage);
+        require(a.y<190.f && std::abs(a.x-boss.pos.x)>127.f,"Countdown covered the boss launch ports");
+        stage.bullets.push_back({a,{},BulletKind::Orb,4.f});
+        const auto b=reentryAnchor(stage);
+        require(std::abs(a.x-b.x)>100.f && b.y==a.y,"Countdown hid a projectile despite a free corner");
+        stage.player.pos.y=60.f;
+        require(reentryAnchor(stage).y>FieldHeight*.7f,"Countdown stayed in the player's escape lane");
+    }
     for(int duration:{0,1,2}) {
         Game game;
         game.settings.set(Setting::Reentry,duration);
