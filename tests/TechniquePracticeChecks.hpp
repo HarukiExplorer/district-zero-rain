@@ -35,6 +35,26 @@ inline void checkPreview(const TechniqueTake& saved) {
     require(!g.elapsed,"Half speed skipped the first frame");
     preview.update(take,dt,true);
     require(g.elapsed==dt,"Half speed ran the wrong number of ticks");
+    for(int frame=1;frame<125;++frame) preview.update(take,dt,false);
+    const auto volley=preview.flight()->bullets;
+    const int shots=int(volley.size());
+    require(shots>0 && preview.frame()==125,"Missing live preview for stepping");
+    const auto stopped=preview.flight()->elapsed;
+    preview.update(take,.1f,true,true);
+    require(preview.flight()->elapsed==stopped,"Paused sample kept moving");
+    for(int i=1;i<=32;++i) preview.update(take,dt,true,true,-i);
+    require(preview.frame()==93,"Step back skipped its checkpoint");
+    for(int i=-31;i<=0;++i) preview.update(take,dt,true,true,i);
+    require(preview.frame()==125 && preview.flight()->bullets.size()==volley.size(),
+            "Frame stepping did not recover the same salvo");
+    for(int i=0;i<shots;++i) {
+        const auto& a=volley[i];
+        const auto& b=preview.flight()->bullets[i];
+        require(a.pos.x==b.pos.x && a.pos.y==b.pos.y && a.holdTime==b.holdTime &&
+                a.velocity.x==b.velocity.x && a.velocity.y==b.velocity.y &&
+                a.kind==b.kind && a.signature==b.signature,"Reverse stepping changed a projectile");
+    }
+    preview.clear();
     bool warned=false,live=false,finished=false;
     for(int i=0;i<900;++i) {
         const auto& frame=preview.update(take,dt,false);
@@ -53,7 +73,12 @@ inline void checkPreview(const TechniqueTake& saved) {
     require(warned && live && finished && preview.flight()->elapsed<.1f && log==menu.journal &&
             menu.player.score==15100 && menu.screen==Screen::TechniqueSelect && menu.drillIndex<0,
             "A study changed the live pilot or did not loop the whole exercise");
+    menu.update(dt,Input{.menu={.techniques=true}});
+    menu.update(dt,Input{.menu={.horizontal=-1}});
+    require(menu.studyingTechnique && menu.studyPaused && menu.techniqueCursor==1 && menu.studyStep==-1,
+            "Frame controls launched a drill or selected another row");
     menu.update(dt,Input{.menu={.direction=-1}});
+    require(!menu.studyPaused && !menu.studyStep,"Changed rows without resuming playback");
     const auto& other=preview.update(menu.journal[menu.techniqueAt(menu.techniqueCursor)],dt,true);
     require(other.pilot==alternate.pilot && other.bullets.empty() && !other.elapsed,
             "A new row kept the previous sample");
@@ -77,7 +102,7 @@ inline void checkPreview(const TechniqueTake& saved) {
             return menuAt(Screen::TechniqueSelect,x,y,width,720,true,true,5,true,true,false,false,false,false,watching);
         };
         using enum MenuCommand;
-        require(at(StudyButton,false)==StudyTechnique && at(layout.start,true)==Launch &&
+        require(at(StudyButton,false)==StudyTechnique && at(layout.start,true)==Launch && at(layout.play,true)==StudyPlay &&
                 at(layout.back,true)==StudyTechnique && at(layout.previous,true)==StudyPrevious &&
                 at(layout.next,true)==StudyNext && at(layout.field,true)==None &&
                 (view.compact || at(InlinePattern,false)==StudyTechnique),

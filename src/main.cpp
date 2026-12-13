@@ -214,7 +214,7 @@ private:
             neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
                                          context_.window->GetHeight(), game_.practice,quickDrill,
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount,
-                                         game_.practicePlan.direct(),game_.canRestartPractice(),game_.canReview(),game_.canSuspend());
+                                         game_.practicePlan.direct(),game_.canRestartPractice(),game_.canReview(),game_.canSuspend(),game_.studyingTechnique);
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -371,6 +371,10 @@ private:
                 pending_.menu.horizontal=horizontal;
                 pointerActive_=false;
             }
+        } else if(techniqueSelect && (pressed(Training) || clicked==neon::MenuCommand::StudyTechnique)) {
+            pending_.menu.studyTechnique=true;
+            pending_.menu.techniqueRow=neon::techniqueRowFor(hover);
+            changedMenu=true;
         } else if (pilotSelect && (pressed(Training) || clicked==neon::MenuCommand::OpenTestFlight)) {
             pending_.menu.training=true;
             changedMenu=true;
@@ -396,7 +400,12 @@ private:
             }
             if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;
             if (const auto difficulty = neon::difficultyForCommand(clicked)) pending_.menu.difficulty = difficulty;
-            if(techniqueSelect) {
+            if(techniqueSelect && game_.studyingTechnique) {
+                const int step=int(pressed(Right) || clicked==neon::MenuCommand::StudyNext)-
+                               int(pressed(Left) || clicked==neon::MenuCommand::StudyPrevious);
+                if(step) pending_.menu.horizontal=step;
+                pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::StudyPlay;
+            } else if(techniqueSelect) {
                 pending_.menu.techniqueRow=neon::techniqueRowFor(clicked);
                 pending_.menu.techniquePage=int(pressed(Right) || clicked==neon::MenuCommand::TechniqueNext)-
                                               int(pressed(Left) || clicked==neon::MenuCommand::TechniquePrevious);

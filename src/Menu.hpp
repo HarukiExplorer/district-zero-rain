@@ -17,7 +17,7 @@ enum class MenuCommand {
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
-    StudyPrevious, StudyNext
+    StudyPrevious, StudyNext, StudyPlay
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -87,11 +87,11 @@ inline constexpr MenuButton JournalButton{277,603,252,46};
 inline constexpr MenuButton StudyButton{277,603,252,46}, InlinePattern{714,72,396,528};
 
 struct PatternStudyLayout {
-    MenuButton field, back, start, previous, next;
+    MenuButton field, back, play, start, previous, next;
 };
 inline constexpr PatternStudyLayout patternStudyLayout(bool compact) {
     const float cx=compact?320.f:640.f;
-    return {{cx-216,62,432,576},{cx-216,652,203,46},{cx+2,652,214,46},
+    return {{cx-216,62,432,576},{cx-290,652,162,46},{cx-114,652,184,46},{cx+84,652,206,46},
             {cx-290,295,55,110},{cx+235,295,55,110}};
 }
 inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
@@ -428,6 +428,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             const auto study=patternStudyLayout(view.compact);
             if(study.back.contains(x,y)) return MenuCommand::StudyTechnique;
             if(study.start.contains(x,y)) return MenuCommand::Launch;
+            if(study.play.contains(x,y)) return MenuCommand::StudyPlay;
             if(study.previous.contains(x,y)) return MenuCommand::StudyPrevious;
             if(study.next.contains(x,y)) return MenuCommand::StudyNext;
             return MenuCommand::None;

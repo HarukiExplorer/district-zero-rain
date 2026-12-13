@@ -546,7 +546,8 @@ public:
     TechniqueJournal journal;
     EncounterLog encounters;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
-    bool studyingTechnique{};
+    bool studyingTechnique{}, studyPaused{};
+    int studyStep{};
     float drillResetIn{};
     float reentryLeft{};
     bool pausedByDisconnect{};
