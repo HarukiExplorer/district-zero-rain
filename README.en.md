@@ -54,6 +54,10 @@ You launch with three lives and three bombs. Earn an extra life every 50,000 poi
 
 Blue diamond chips are worth 200 points each. Relays and Wardens drop a green P core, and every eighth one also drops a gold B case. Midbosses drop one of each. A B case restores one bomb, or awards 600 points if you already have eight.
 
+**Graze collection** starts at three grazes. Hold focus and blue lights will appear at your wingtips. You can now draw in score chips from farther away. At ten grazes you can reach every chip on screen. Each chip keeps the multiplier it had when it started moving toward you, even if you let go of focus.
+
+Against a midboss or guardian, keep the chain going and use focused shots to bring the current health bar to half. Each cancelling bullet in range scores 10 points times your multiplier, up to the nearest 12 bullets.
+
 On the approach, destroy another enemy with your guns within 2.25 seconds to build a **SIGNAL LINK**. If the next target is a little too far away, graze a bullet to buy another 0.8 seconds. You get one extension per kill.
 
 To open an escape route, watch the bands on a relay’s wings. Its rounds carry matching bands. Shoot down the relay and its rounds disappear together, while shots from the rest of the formation keep flying.
