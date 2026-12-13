@@ -167,7 +167,8 @@ void Presentation::Impl::contactReview(const Game& g) {
     button(area.play,MenuCommand::PlayReview,reel.playing()?"Enter / A  停止":
            reel.index()==reel.lastIndex()?"Enter / A  再生":"Enter / A  続き",reel.lastIndex()>0);
     button(area.next,MenuCommand::StepForward,"1コマ   →",reel.index()<reel.lastIndex());
-    if(g.canRetryContact()) {
+    const bool study=g.canStudyDefeat();
+    if(study || g.canRetryContact()) {
         const auto b=reviewReturnButton(small);
         const bool hot=hover==MenuCommand::RetryContact;
         const int tenths=std::max(1,int(std::round(10.f*g.contactLead())));
@@ -175,8 +176,9 @@ void Presentation::Impl::contactReview(const Game& g) {
         rect(b.x,b.y,b.width,b.height,hot?0x24414a:Navy,.98f);
         rect(b.x,b.y,3,b.height,Teal);
         stroke(b.x,b.y,b.width,b.height,Teal,hot?.99f:.71f);
-        key(b.x+15,b.y+(b.height-22)*.5f,61,"R / X",Teal);
-        text("接触の "+offset+" 秒前からやり直す",b.x+97,b.y+b.height*.5f+7,19,hot?Teal:Paper);
+        key(b.x+15,b.y+(b.height-22)*.5f,61,study?"T / Y":"R / X",Teal);
+        text("接触の "+offset+(study?" 秒前から練習する":" 秒前からやり直す"),
+             b.x+97,b.y+b.height*.5f+7,19,hot?Teal:Paper);
         const float cy=b.y+b.height*.5f;
         for(int i=0;i<2;++i) {
             const float x=b.x+b.width-29-i*7;
