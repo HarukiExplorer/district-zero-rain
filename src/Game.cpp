@@ -1497,6 +1497,7 @@ static bool aimedWingFor(const AttackTell& tell,Difficulty rank) {
 
 void Game::moveEnemies(float dt,float pilotVelocityY) {
     for (Enemy& e : enemies) {
+        const auto previous=e.pos;
         for(auto& returning:e.returningDrones) returning.age+=dt;
         std::erase_if(e.returningDrones,[](const auto& flight){return flight.age>=flight.duration || !flight.hp;});
         const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
@@ -1572,6 +1573,8 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                 e.pos.y=std::lerp(e.pos.y,212.f,sweep);
             }
         }
+        if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss && dt>0.f)
+            e.flightVelocity={(e.pos.x-previous.x)/dt,(e.pos.y-previous.y)/dt};
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
             e.sequence = {};
@@ -2519,7 +2522,8 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     }
     e.hp = 0;
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) {
-        events.push_back({EventKind::Destroy, e.pos});
+        events.push_back({.kind=EventKind::Destroy,.pos=e.pos,.impactTarget=e.kind,
+                          .hullBreak=HullBreak{e.flightVelocity,e.age,e.variant}});
         if (source == DamageSource::Shot) {
             awardScore(player.link.addKill());
             if (player.link.count >= 2) events.push_back({EventKind::LinkStep, e.pos, player.link.count});

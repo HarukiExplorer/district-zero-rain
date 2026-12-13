@@ -30,6 +30,7 @@
 #include "MenuChecks.hpp"
 #include "MidbossChecks.hpp"
 #include "PilotPreviewChecks.hpp"
+#include "InterceptorWake.hpp"
 #include "SpriteAtlas.hpp"
 
 #include <algorithm>
@@ -1243,6 +1244,25 @@ void checkDeathbomb() {
             countEvent(shipHit, EventKind::CriticalContact) == 0, "A delayed frame double-charged the same contact");
 }
 
+void checkInterceptorWake() {
+    InterceptorWake wake;
+    wake.follow({160,450},0.f,0.f,true);
+    wake.follow({192,450},.3f,.08f,false);
+    wake.follow({160,450},-.3f,.16f,false);
+    require(wake.count>=9 && wake.count<=int(wake.samples.size()),"A slow frame truncated the exhaust trail");
+    const auto& turn=wake.samples[4];
+    const auto a=InterceptorWake::point(turn,-1,.16f-turn.time);
+    const auto b=InterceptorWake::point(turn,1,.16f-turn.time);
+    require(a.x>166.f && b.x>a.x && a.y>464.f && b.y>a.y,"Reversing across the lane dragged both past nozzles sideways");
+    const int count=wake.count;
+    wake.follow({160,450},-.3f,.16f,false);
+    require(wake.count==count,"A paused frame advanced the wake");
+    wake.follow({240,550},0.f,.17f,true);
+    require(wake.count==1 && wake.samples[0].centre.x==240.f,"Respawn left a trail to the last hit");
+    wake.follow({410,550},0.f,.48f,false);
+    require(wake.count==1 && wake.samples[0].centre.x==410.f,"Suspending the window drew a line across the field");
+}
+
 void checkShotImpact() {
     for (const auto kind : {EnemyKind::Scout, EnemyKind::Lancer, EnemyKind::Relay, EnemyKind::Warden,
                             EnemyKind::Midboss, EnemyKind::Boss}) {
@@ -1293,6 +1313,12 @@ void checkShotImpact() {
     game.update(Tick, {});
     require(countEvent(game, EventKind::Destroy) == 2 && countEvent(game, EventKind::ShotImpact) == 0,
             "Lethal shots also emitted ordinary armor impact feedback");
+    for(const auto& event:game.events) if(event.kind==EventKind::Destroy) {
+        require(event.impactTarget==EnemyKind::Lancer && event.hullBreak &&
+                event.hullBreak->age>0.f && std::abs(event.hullBreak->velocity.x)>1.f &&
+                event.hullBreak->velocity.y==0.f, // These lancers have just levelled off at y=105.
+                "A destroyed formation hull lost its type or last flight velocity");
+    }
 
     Game shielded = collisionFixture();
     shielded.sector = FinalSector;
@@ -2239,6 +2265,7 @@ int main() {
         neon::arcade_tests::check();
         checkDeathbomb();
         checkPilotBombs();
+        checkInterceptorWake();
         checkShotImpact();
         checkPractice();
         checkResize();
