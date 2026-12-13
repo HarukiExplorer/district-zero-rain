@@ -141,6 +141,8 @@ In 「ステージ練習」 (Stage Practice), choose the approach (「道中か�
 
 Press R or controller X while paused to restart at the same point. Practice scores are kept separate from campaign and Extra high scores.
 
+Empty a health bar to earn a check mark. Clear the whole bar without taking a hit or using a bomb to decode it. A blue diamond marks a clean run in Stage Practice. A gold diamond means you did it in the campaign or an Extra sortie. Your strongest result for each bar is saved separately by difficulty and shared across pilots.
+
 Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Pick an attack to start just before its warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
 
 ### Controls and visibility

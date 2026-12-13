@@ -69,7 +69,13 @@ inline void check() {
                 }),"Half HP did not announce the chosen bar's technique");
                 g.shots.insert(g.shots.end(),enemy.hp+4,PlayerShot{enemy.pos,{}});
                 g.update(dt,{});
-                require(g.phaseSeal.taken==1 && g.recordScore()==0,"Practice counted skipped bars as earned seals");
+                require(g.phaseSeal.taken==1 && g.phaseSeal.newDecodes==1 && g.recordScore()==0,
+                        "Practice counted skipped bars as earned seals");
+                const auto& marks=g.encounters.marks(district,g.difficulty,intercept);
+                require(marks.grade(bar)==BarGrade::Rehearsed && marks.cleared==EncounterMarks::bit(bar) &&
+                        marks.decodedCount()==1 && !marks.inFlight &&
+                        !g.encounters.marks(district,g.difficulty,!intercept).cleared,
+                        "Practice recorded the wrong phase, encounter or kind of flight");
                 if(bar<target.phases) {
                     require((intercept?g.midbossPhase:g.bossPhase)==bar+1 && g.phaseSeal.attempted==2,
                             "Starting partway through an encounter skipped the next bar");
@@ -85,6 +91,8 @@ inline void check() {
                     g.update(dt,pause);
                 }
                 g.update(dt,back);
+                require(g.encounters.marks(district,g.difficulty,intercept).grade(bar)==BarGrade::Rehearsed,
+                        "The practice selector forgot the last seal");
                 require(g.screen==Screen::PracticeSelect && g.practiceSector==district && g.practicePlan==plan &&
                         g.difficulty==Difficulty::Hard && !g.extra,"Leaving practice lost the course or changed campaign difficulty");
             }

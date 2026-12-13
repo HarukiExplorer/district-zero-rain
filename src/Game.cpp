@@ -564,6 +564,7 @@ void Game::resetFlight() {
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
     const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : campaignDifficulty();
     auto savedJournal = std::move(journal);
+    const auto log=encounters;
     const auto bags=routeBags_;
     const auto random=routeRandom_;
     const auto preferences=settings;
@@ -572,6 +573,7 @@ void Game::resetFlight() {
     routeBags_=bags;
     routeRandom_=random;
     journal = std::move(savedJournal);
+    encounters=log;
     pilot = selected;
     difficulty = selectedDifficulty;
     setFieldWidth(width);
@@ -2604,6 +2606,8 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         });
         pendingTake_.reset();
         const int bonus = phaseSeal.finish(sector, phase, difficulty);
+        if(encounters.mark(sector,difficulty,interceptor,phase,bonus>0,practice) && bonus>0)
+            ++phaseSeal.newDecodes;
         if (bonus > 0) {
             awardScore(bonus);
             events.push_back({.kind=EventKind::PhaseDecoded, .pos=e.pos, .value=bonus, .impactTarget=e.kind, .bossPhase=phase});

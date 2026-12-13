@@ -84,6 +84,10 @@ inline void check() {
             game.shots.insert(game.shots.end(),boss.hp + 3,PlayerShot{boss.pos,{}});
             game.update(tick,{});
             if (clean) ++won;
+            require(game.encounters.marks(district,game.difficulty,false).grade(phase)==
+                    (clean?BarGrade::Rehearsed:BarGrade::Cleared) && game.phaseSeal.newDecodes==won &&
+                    game.phaseSeal.decoded.test(phase-1)==clean,
+                    "A broken seal was promoted to a clean clear");
             const int award = (district + phase)*750; // Normal
             const int phaseChange = phase < phases ? 1500 : 0;
             const auto successes = std::count_if(game.events.begin(),game.events.end(),[&](const Event& e) {

@@ -564,8 +564,10 @@ struct Presentation::Impl {
     void pilotBomb(const BombAttack& attack);
     void practiceSelect(const Game& game);
     void practiceEncounter(const Game& game,int preview);
+    void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
     void practiceResult(const Game& game);
+    void practicePortrait(const Game& game,bool cleared);
     void sectorResult(const Game& game);
     void pause(const Game& game,bool muted);
     void reentry(const Game& game);
@@ -804,6 +806,8 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
     rect(firstRow.x,551,283,38,Ink,.89f);
     code("BEST  /  "+std::string(difficultyName(g.difficulty)),firstRow.x+12,576,15,selected.accent);
     code(digits(best,8),firstRow.x+270,576,18,Paper,1);
+    if(g.practice && g.practicePlan.direct())
+        barRecord(g,g.practiceSector,g.practicePlan.firstBar,firstRow.x+firstRow.width,570,false);
     const auto back=difficultyBackButton(view.compact),next=difficultyNextButton(view.compact);
     rect(back.x,back.y,back.width,back.height,Ink,.90f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.85f:.40f);
@@ -1001,6 +1005,7 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         return;
     }
     text("ステージ練習",70,132,48,Paper,Type::Display);
+    if(g.practicePlan.direct()) barRecord(g,preview,preview==sector?g.practicePlan.firstBar:1,529,65,true);
     for(int i=1;i<=ExtraSector;++i) {
         const auto row=practiceRow(i);
         const bool selected=i==sector;
@@ -1061,7 +1066,8 @@ void Presentation::Impl::practiceResult(const Game& g) {
     const bool cleared=g.screen==Screen::PracticeClear;
     const int accent=cleared?districts[index].accent:Red;
     rect(left,top,w,h,Ink);
-    cover(backgrounds[index],left,top,w,h,.54f,.45f,1.05f,view.compact?.49f:.88f);
+    cover(backgrounds[index],left,top,w,h,.54f,.45f,1.05f,view.compact?.49f:.77f);
+    if(!view.compact) practicePortrait(g,cleared);
     shape(art::FadeX,view.compact?300.f:370.f,360,view.compact?600.f:740.f,h,Ink,.99f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
     insignia(74,48,27,accent);
@@ -1073,6 +1079,10 @@ void Presentation::Impl::practiceResult(const Game& g) {
     text(cleared?"練習クリア":"練習終了",69,245,65,Paper,Type::Display);
     rect(74,278,451,1,Ice,.42f);
     code("SCORE",75,324,16,accent);
+    if(g.phaseSeal.newDecodes>0) {
+        sealMark(382,317,6.5f,true,ArcBlue);
+        text("新たに解読  "+digits(g.phaseSeal.newDecodes)+" 本",525,324,17,ArcBlue,Type::Japanese,1);
+    }
     code(digits(g.player.score,8),71,390,68,Paper);
     code("GRAZE",75,445,15,Ice);
     code(digits(g.player.grazes),259,445,23,Paper,1);
@@ -5075,6 +5085,10 @@ void Presentation::Impl::modal(const Game& g,int best) {
         code("BEST LINK  "+digits(g.player.link.best),75,547,16,ArcBlue);
         code("SEALS      "+digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted),300,547,16,ArcBlue);
         code("TIME       "+clockText(g.elapsed),75,573,15,Ice);
+        if(g.phaseSeal.newDecodes>0) {
+            sealMark(307,567,6,true,Gold);
+            text("新たに解読  "+digits(g.phaseSeal.newDecodes)+" 本",325,573,15,Gold);
+        }
     }
     rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
     stroke(retry.x,retry.y,retry.width,retry.height,accent,.67f);

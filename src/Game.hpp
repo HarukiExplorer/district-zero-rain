@@ -7,6 +7,7 @@
 #include "FlightTraining.hpp"
 #include "RadioPlayback.hpp"
 #include "PracticePlan.hpp"
+#include "EncounterLog.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "InstrumentSet.hpp"
@@ -29,8 +30,6 @@ inline constexpr float FieldHeight = 640.0f;
 inline constexpr float FieldWidth = 480.0f;
 inline constexpr float PlayerHitRadius = 3.0f;
 inline constexpr float PlayerGrazeRadius = 18.0f;
-inline constexpr int FinalSector = 5;
-inline constexpr int ExtraSector = FinalSector + 1;
 inline constexpr float RadioWindow = 4.0f;
 inline constexpr float SectorDuration = 28.0f;
 inline constexpr float MidbossTime = SectorDuration * .5f;
@@ -425,6 +424,7 @@ public:
     PracticePlan practicePlan{};
     bool canRestartPractice() const { return practice && !training.active() && drillIndex<0; }
     TechniqueJournal journal;
+    EncounterLog encounters;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
     float drillResetIn{};
     float reentryLeft{};

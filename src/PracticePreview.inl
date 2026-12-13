@@ -1,3 +1,62 @@
+void Presentation::Impl::practicePortrait(const Game& g,bool cleared) {
+    auto figure=artwork(standingFor(g.pilot));
+    if(!figure.texture.IsValid()) return;
+    const auto& pilot=pilotInfo(g.pilot);
+    const float x=928.f,y=302.f;
+    const bool complete=cleared && g.phaseSeal.taken>0 && g.phaseSeal.taken==g.phaseSeal.attempted;
+    const int ink=!cleared?Red:complete?Gold:pilot.accent;
+    shape(art::Halo,x,y,762,762,Ink,.70f);
+    shape(art::Halo,x,y,641,641,ink,cleared?.46f:.21f);
+    for(int i=0;i<4;++i) {
+        const float angle=i*Pi*.5f;
+        arc(x,y,249,249,angle+.05f+clock*.07f,Pi*.46f,1.3f,ink,.65f);
+        arc(x,y,237,237,angle+.42f-clock*.05f,Pi*.24f,2.7f,ink,.28f);
+    }
+    // A partial practice run only owns the bars the player challenged.
+    const int count=g.phaseSeal.attempted;
+    for(int i=0;i<count;++i) {
+        const float a=Pi-(i-(count-1)*.5f)*.125f;
+        const float cx=x+std::cos(a)*274,cy=y+std::sin(a)*274;
+        const bool decoded=g.phaseSeal.decoded.test(i);
+        if(decoded) shape(art::Halo,cx,cy,35,35,ink,.52f);
+        sealMark(cx,cy,8,decoded,ink,.96f);
+    }
+    const float scale=std::min(593.f/figure.area.right,1230.f/figure.area.bottom);
+    const float h=figure.area.bottom*scale,w=figure.area.right*scale;
+    image(figure,x+4,59+h*.5f,w,h,Ink,.54f,0,g.pilot!=Pilot::Nagi);
+    image(figure,x,51+h*.5f,w,h,cleared?0xffffff:0xc9ccdc,cleared?1.f:.87f,0,g.pilot!=Pilot::Nagi);
+    const float bottom=360.f+context->window->GetHeight()*.5f/zoom;
+    shape(art::FadeY,640,(bottom+486)*.5f,context->window->GetWidth()/zoom,bottom-486,Ink,.96f,Pi);
+    rect(700,614,4,48,ink);
+    code(pilot.callsign,719,625,15,ink);
+    text(pilot.name,716,662,32,Paper,Type::Display);
+    if(complete) {
+        const bool partial=g.practicePlan.firstBar>1;
+        code(partial?"NO MISS / NO BOMB":"ALL SEALS",1190,626,17,ink,1);
+        text(partial?"無傷で突破":"全バー解読",1190,661,25,Paper,Type::Japanese,1);
+    }
+}
+
+void Presentation::Impl::barRecord(const Game& g,int district,int bar,float right,float y,bool showRank) {
+    const auto& marks=g.encounters.marks(district,g.difficulty,g.practicePlan.interceptor());
+    const auto grade=marks.grade(bar);
+    const bool gold=grade==BarGrade::InFlight;
+    const bool blue=grade==BarGrade::Rehearsed;
+    const int ink=gold?Gold:blue?ArcBlue:grade==BarGrade::Cleared?Paper:Ice;
+    const std::string_view label=gold?(district==ExtraSector?"実戦で解読":"本編で解読"):
+                                 blue?"練習で解読":grade==BarGrade::Cleared?"突破済み":"未突破";
+    const float x=right-194;
+    rect(x,y-19,194,38,Ink,.91f);
+    if(showRank) code(district==ExtraSector?"EXTRA":difficultyName(g.difficulty),x+11,y+6,15,Ice);
+    else code("P"+digits(bar),x+11,y+6,16,Ice);
+    if(gold || blue) sealMark(x+88,y,6.5f,true,ink);
+    else if(grade==BarGrade::Cleared) {
+        line(x+83,y,x+87,y+4,1.8f,Paper);
+        line(x+87,y+4,x+94,y-5,1.8f,Paper);
+    }
+    text(label,right-11,y+6,15,ink,Type::Japanese,1);
+}
+
 void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     constexpr float x=598,y=100,w=610,h=376;
     const auto& area=districts[preview-1];
@@ -58,21 +117,38 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     if(plan.direct()) {
         text(std::string(target.name)+"  /  "+std::string(target.pilotName),x+24,y+h+49,25,Paper);
         code(target.callsign,x+w-24,y+h+47,17,accent,1);
+        const auto& marks=g.encounters.marks(preview,g.difficulty,mid);
         const float pitch=(w-44)/target.phases;
         for(int i=1;i<=target.phases;++i) {
             const float left=x+24+(i-1)*pitch;
+            const float center=left+(pitch-5)*.5f;
+            const auto grade=marks.grade(i);
             rect(left,y+h+76,pitch-5,5,accent,i<first?.2f:i==first?1.f:.48f);
-            if(i==first) shape(art::Gem,left+(pitch-5)*.5f,y+h+78,10,15,Paper);
+            if(i==first) shape(art::Gem,center,y+h+78,10,15,Paper);
+            if(grade==BarGrade::InFlight || grade==BarGrade::Rehearsed)
+                sealMark(center,y+h+94,6.f,true,grade==BarGrade::InFlight?Gold:ArcBlue);
+            else if(grade==BarGrade::Cleared) {
+                line(center-4,y+h+94,center,y+h+98,1.6f,Ice);
+                line(center,y+h+98,center+6,y+h+90,1.6f,Ice);
+            }
         }
-        text("残り "+digits(target.phases-first+1)+" 本",x+24,y+h+124,17,Ice);
-        code("POWER   "+digits(preview==ExtraSector?4:mid?2:3)+" / 4",x+w-24,y+h+124,16,Teal,1);
+        text("残り "+digits(target.phases-first+1)+" 本",x+24,y+h+132,17,Ice);
+        text("解読  "+digits(marks.decodedCount())+" / "+digits(target.phases),x+191,y+h+132,17,ArcBlue);
+        code("POWER   "+digits(preview==ExtraSector?4:mid?2:3)+" / 4",x+w-24,y+h+132,16,Teal,1);
     } else {
         const auto& firstContact=midbossFor(preview);
         code("MIDBOSS",x+24,y+h+43,15,firstContact.accent);
         code("BOSS",x+320,y+h+43,15,target.accent);
         text(std::string(firstContact.name)+"  /  "+std::string(firstContact.pilotName),x+24,y+h+91,23,Paper);
         text(std::string(target.name)+"  /  "+std::string(target.pilotName),x+320,y+h+91,23,Paper);
-        rect(x+292,y+h+32,1,73,Ice,.36f);
+        for(int slot=0;slot<2;++slot) {
+            const int count=g.encounters.marks(preview,g.difficulty,!slot).decodedCount();
+            const int phases=slot?target.phases:firstContact.phases;
+            const float left=x+24+slot*296;
+            text("解読  "+digits(count)+" / "+digits(phases),left,y+h+131,16,count?ArcBlue:Ice);
+            code(preview==ExtraSector?"EXTRA":difficultyName(g.difficulty),left+238,y+h+131,14,Ice,1);
+        }
+        rect(x+292,y+h+32,1,102,Ice,.36f);
     }
     stroke(x,y+h,w,164,Ice,.28f);
 }

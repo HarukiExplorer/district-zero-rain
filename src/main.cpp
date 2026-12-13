@@ -391,7 +391,10 @@ private:
             pending_.radio = {.skipHeld=game_.onRadio() && pending_.radio.skipHeld};
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
-                if (event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
+                const bool clearedBar=event.kind==neon::EventKind::BossPhase ||
+                    event.kind==neon::EventKind::BossDown || event.kind==neon::EventKind::MidbossDown;
+                if ((clearedBar && game_.encounters!=record_.encounters) ||
+                    event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
                     saveRecord();
             }
             sound_.update(game_, static_cast<float>(Tick));
