@@ -2,6 +2,7 @@
 
 #include "FlightLayout.hpp"
 #include "DistrictBuildings.hpp"
+#include "DistrictStreet.hpp"
 
 #include <Tsukino/Core/Math/Matrix.hpp>
 #include <Tsukino/GraphicsCommon/Mesh/MeshData.hpp>
@@ -18,12 +19,6 @@ namespace neon {
 // The road reaches the district's three-dimensional street before its first
 // interception. Both radio calls and the flight between them share this ground.
 inline constexpr float YardApproachSeconds = 7.f;
-inline constexpr int YardRows = 24;
-inline constexpr float YardRowSpacing = 138.f;
-inline constexpr float YardPeriod = YardRows * YardRowSpacing;
-inline float yardTravelPhase(double totalDistance) {
-    return static_cast<float>(std::fmod(totalDistance, static_cast<double>(YardPeriod)));
-}
 inline float yardCameraTravel(float sectorTime,float interception=MidbossTime) {
     const float t=std::clamp((sectorTime-interception+YardApproachSeconds)/YardApproachSeconds,0.f,1.f);
     return -940.f*(1.f-t)*(1.f-t)*(1.f+2.f*t);
@@ -75,9 +70,9 @@ struct FlightCamera {
         const float playerZ = FieldHeight * .5f - game.player.pos.y;
         const hlslpp::float3 target(blend * (.60f * (game.player.pos.x - width * .5f) + lateralAim),
                                    blend * 24.f, blend * (std::clamp(playerZ, -235.f, 30.f) + 115.f));
-        eye = target - forward * std::lerp(730.f, boom, blend);
+        eye = target - forward * std::lerp(OverheadAltitude, boom, blend);
         const float boost = game.bossIntro.thrust();
-        focalPixels = layout.scale() * std::lerp(730.f, 630.f, blend) * (1.f-.065f*boost*blend);
+        focalPixels = layout.scale() * std::lerp(OverheadAltitude, 630.f, blend) * (1.f-.065f*boost*blend);
         const float fovy = 2.f * std::atan(frame.height / (2.f * focalPixels));
         using Tsukino::Core::Math::matrix;
         viewProjection = hlslpp::mul(matrix::lookAtLH(eye, target, up),
@@ -108,9 +103,9 @@ struct FlightCamera {
     }
 };
 
-// One mesh per district for depth, facade and reflection. Each face has local coordinates
-// measured in metres so strips, mullions and warning lights keep their scale.
-inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
+// Bake consecutive lots into one section. Each face keeps its original row
+// and local coordinates in metres across depth, facade and reflection passes.
+inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector,int section,YardExtent& extent) {
     using namespace Tsukino::GraphicsCommon;
     MeshData mesh;
     mesh.format = VertexFormat::PositionNormalUV;
@@ -204,7 +199,8 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
     };
     // Each row owns a 138-unit lot. Keep the tower and its signs behind the
     // full footprint of the railway or street frontage, including roof caps.
-    for (int row=YardRows-1; row>=0; --row) {
+    const int end=YardRows-section*RowsPerSection;
+    for (int row=end-1; row>=end-RowsPerSection; --row) {
         lotRow=row;
         for (int side : {-1,1}) {
             const unsigned key=static_cast<unsigned>(row*73+(side+2)*19+sector*37);
@@ -548,6 +544,8 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
             }
         }
     }
+    extent={};
+    for(const auto& vertex:vertices) extent.include(vertex.position.y,vertex.position.z);
     mesh.vertexCount=static_cast<Tsukino::u32>(vertices.size());
     mesh.indexCount=static_cast<Tsukino::u32>(mesh.indices.size());
     mesh.vertexData.resize(vertices.size()*sizeof(VertexPNUV));
