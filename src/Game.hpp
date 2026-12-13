@@ -220,7 +220,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill, TicketStamped, ExpressSplit };
+                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill, TicketStamped, ExpressSplit, WingArmed };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{}, openExpress{};
@@ -287,11 +287,19 @@ struct Player {
     float chainTime{}, deathbombTime{}; // Remaining simulation seconds; both freeze while paused.
     SignalLink link{};
     bool wingsReady{}; // One salvo, never a stockpile.
-    int grazeMultiplier() const {
-        if (grazeChain >= 10) return 4;
-        if (grazeChain >= 6) return 3;
-        return grazeChain >= 3 ? 2 : 1;
+    // The sight and the arming tick read the same sequence. Holding one
+    // salvo never changes the next milestone or the scoring multiplier.
+    struct GrazeStep {
+        int filled, total, multiplier;
+        bool lastPassNext() const { return filled+1==total; }
+    };
+    GrazeStep grazeStep() const {
+        if(grazeChain<3) return {grazeChain,3,1};
+        if(grazeChain<6) return {grazeChain-3,3,2};
+        if(grazeChain<10) return {grazeChain-6,4,3};
+        return {grazeChain%10,10,4};
     }
+    int grazeMultiplier() const { return grazeStep().multiplier; }
     int collectionTier() const { return focused ? grazeMultiplier() : 1; }
     void resetGrazeChain() { grazeChain=0; chainTime=0.f; wingsReady=false; }
 };

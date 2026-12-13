@@ -3285,7 +3285,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             if(b.grazed || !ThreatPath(b).touches(player.pos,travel,PlayerGrazeRadius,nullptr,&pass)) continue;
             const Vec2 point{b.pos.x-pass.back*b.travel.x,b.pos.y-pass.back*b.travel.y};
             b.grazed = true;
-            const int previous = player.grazeMultiplier();
+            const auto previous=player.grazeStep();
             ++player.grazes;
             ++player.grazeChain;
             player.bestGrazeChain = std::max(player.bestGrazeChain, player.grazeChain);
@@ -3293,12 +3293,14 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             const int multiplier = player.grazeMultiplier();
             // Earn on 3/6/10, then once per ten more. A long chain never
             // needs to be dropped deliberately to earn another release.
-            if(player.focused && (multiplier>previous || player.grazeChain%10==0))
+            if(player.focused && !player.wingsReady && previous.lastPassNext()) {
                 player.wingsReady=true;
+                events.push_back({EventKind::WingArmed,player.pos,player.grazeChain});
+            }
             awardScore(50 * multiplier);
             events.push_back({.kind=EventKind::Graze,.pos=point,.impactAngle=std::atan2(pass.normal.y,pass.normal.x)});
             if (player.link.bridge()) events.push_back({EventKind::LinkBridge, point});
-            if (multiplier > previous) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
+            if (multiplier > previous.multiplier) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
         }
     }
     // The leading row can cross a bottom-edge pilot and leave the field in the same tick.

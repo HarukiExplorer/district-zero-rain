@@ -283,6 +283,10 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {Clip(EchoLink1+(event.value==2?1:0)), Notice, .58f, .18f};
     case EventKind::PhaseDecoded: return {Decoded, Notice, .86f, .20f};
     case EventKind::TechniqueShift: return {ArmorSeam, Notice, .70f, .10f};
+    case EventKind::WingArmed:
+        // Up to ten the scoring tier already sounds on this frame.
+        if(event.value>10) return {Slipstream4, Notice, .78f, .30f, .12f};
+        return {};
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};

@@ -24,6 +24,16 @@ inline void check() {
             g.bullets.push_back({{g.player.pos.x+(i%2?-13.f:13.f),g.player.pos.y},{0.f,-1440.f},BulletKind::Orb,3.f});
         g.update(tick,in);
     };
+    for(int chain=0;chain<=200;++chain) {
+        Player p;
+        p.grazeChain=chain;
+        const auto step=p.grazeStep();
+        expect(step.filled>=0 && step.filled<step.total,"Gauge outside the visible scale");
+        const int goal=chain<3?3:chain<6?6:chain<10?10:10*(chain/10+1);
+        expect(step.total-step.filled==goal-chain && step.lastPassNext()==(goal==chain+1),
+               "Sight disagrees with the next wing charge");
+        expect(step.multiplier==(chain<3?1:chain<6?2:chain<10?3:4),"Graze payout changed");
+    }
     for(auto pilot:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) for(bool automatic:{false,true}) {
         Game g;
         start(g,pilot);
@@ -71,10 +81,11 @@ inline void check() {
         Game g;
         start(g);
         pass(g,3,{.fire=true});
-        expect(!g.player.wingsReady,"Cruising should not arm the focused counter");
+        expect(!g.player.wingsReady && !count(g,EventKind::WingArmed),"Cruising should not signal a charge");
         for(int n=4;n<=20;++n) {
             pass(g,1,{.focus=true});
             expect(g.player.wingsReady==(n==6 || n==10 || n==20),"Charge was lost or farmed between milestones");
+            expect(count(g,EventKind::WingArmed)==int(g.player.wingsReady),"Wing charge cue out of sync");
             g.update(tick,{.fire=true});
         }
     }
@@ -82,6 +93,9 @@ inline void check() {
         Game g;
         start(g);
         pass(g,10,{.focus=true});
+        expect(count(g,EventKind::WingArmed)==1,"One salvo sounded more than once");
+        pass(g,10,{.focus=true});
+        expect(!count(g,EventKind::WingArmed),"A held wing volley sounded again");
         g.update(tick,{});
         expect(g.player.wingsReady,"Moving without firing spent the stored volley");
         Game expired=g,bomb=g,contact=g;
