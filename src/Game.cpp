@@ -2218,7 +2218,8 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         // Finish the far mirror and its launch flash before feeding the next lamp.
         tell.interval=duration+.31f+optics.echoDelay();
         if(optics.twoSources() || optics.figure==OpticalNormal::Figure::Prism)
-            tell.echo={tell.count-2, BulletKind::Orb,0.f,0.f,tell.speed*.86f};
+            tell.echo={tell.count-2, BulletKind::Orb,0.f,0.f,
+                       optics.figure==OpticalNormal::Figure::Sextant ? tell.speed : tell.speed*.86f};
         tell.optics=optics;
         return tell;
     }
@@ -2545,9 +2546,13 @@ void Game::fireVolley(Enemy& e) {
         }
         if (boss) bossDischarge = {attack, elapsed};
         const Vec2 muzzle=attack.optics.active() ? attack.optics.field(attack.optics.node(attack.optics.emitter(false))) : e.pos;
-        events.push_back({.kind=EventKind::EnemyShot, .pos=muzzle, .value=boss ? sector : 0,
-                          .enemyAttack=volleyKind(e.kind,attack.pattern), .impactTarget=e.kind, .relayId=e.relayId,
-                          .bossPhase=phase,.patrol=attack.patrolLamps()});
+        // A destroyed arm can leave delayed shots on the other mirrors.
+        // Keep their clock, but do not sound a shot at the empty mount.
+        const auto* primary=attack.optics.active() ? e.instruments.instrument(0,0) : nullptr;
+        if(!primary || primary->hp)
+            events.push_back({.kind=EventKind::EnemyShot, .pos=muzzle, .value=boss ? sector : 0,
+                              .enemyAttack=volleyKind(e.kind,attack.pattern), .impactTarget=e.kind, .relayId=e.relayId,
+                              .bossPhase=phase,.patrol=attack.patrolLamps()});
     }
     if(phase>0 && sector<=FinalSector && !e.techniqueActive) {
         auto& rack=e.battery;

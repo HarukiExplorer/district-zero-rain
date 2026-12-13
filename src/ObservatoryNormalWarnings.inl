@@ -67,6 +67,42 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
         const auto a=at(0),b=at(1);
         line(a.x,a.y,b.x,b.y,3.f,Ink,.58f*opacity);
         line(a.x,a.y,b.x,b.y,1.45f,Ice,opacity*(.38f+.32f*charge));
+    } else if(opt.figure==Sextant) {
+        const auto axle=at(1);
+        const float centre=opt.first.y<320.f ? -Pi*.5f : Pi*.5f;
+        const float reach=OpticalNormal::armLength,half=OpticalNormal::sectorAngle;
+        const float scale=opt.width/480.f;
+        arc(axle.x,axle.y,reach*scale,reach,centre-half,2.f*half,1.15f,Gold,.5f*opacity);
+        for(int j=-6;j<=6;++j) {
+            const float a=centre+half*j/6.f,dx=std::cos(a)*scale,dy=std::sin(a);
+            const float r=reach+(j%3 ? 4.f : 9.f);
+            line(axle.x+reach*dx,axle.y+reach*dy,axle.x+r*dx,axle.y+r*dy,1.25f,Gold,.7f*opacity);
+        }
+        if(intact(0)) lightPath(1,0,charge/.72f);
+        if(intact(2)) lightPath(1,2,(charge-.16f)/.72f);
+        // First and second readings are offset by half a division.
+        // Notches on opposite sides of the row belong to opposite arms.
+        for(bool echo:{false,true}) {
+            if(!intact(opt.emitter(echo)) || (live && (!echo || age>=opt.echoDelay()))) continue;
+            const int color=bulletInk(echo ? tell.echo.kind : tell.kind,ExtraSector);
+            const float alpha=ease((charge-.38f)/.20f)*opacity;
+            for(int j=-3;j<=3;++j) {
+                const auto mark=opt.field(opt.reading(echo,float(j)));
+                const float y=mark.y+(echo ? 5.f : -5.f);
+                line(mark.x-3.5f,mark.y,mark.x,y,1.5f,color,alpha);
+                line(mark.x+3.5f,mark.y,mark.x,y,1.5f,color,alpha);
+            }
+        }
+    } else if(opt.figure==Hourglass) {
+        const float fall=std::clamp((charge-.15f)/.67f,0.f,1.f)*2.f;
+        lightPath(0,1,fall); lightPath(4,3,fall);
+        lightPath(1,2,fall-1.f); lightPath(3,2,fall-1.f);
+        const auto neck=at(2);
+        for(int i:{0,4}) {
+            const auto p=at(i);
+            line(p.x,p.y,neck.x,neck.y,1.2f,Gold,.49f*opacity);
+        }
+        if(!live && intact(2)) sight(opt.first,ease((charge-.38f)/.22f));
     } else if(opt.figure==Parallax) {
         for(int i=0;i<2;++i) {
             const auto a=at(i),target=i?opt.second:opt.first,b=opt.field(target);
@@ -199,6 +235,13 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
         if(reading==0.f) continue;
         for(int ray:{0,bank.count/2,bank.count-1}) {
             const auto path=tell.rayPath({},echo,ray);
+            if(opt.figure==Sextant || opt.figure==Hourglass) {
+                const float reach=opt.figure==Hourglass ? path.curveTime+.20f :
+                                  (opt.first.y-path.origin.y)/path.velocity.y;
+                guideSweep(path,{path.hold,path.hold+reach},13,opt.width,reading,
+                           bulletInk(path.kind,ExtraSector),opacity*(ray==bank.count/2?.82f:.60f),Paper);
+                continue;
+            }
             const float reach=opt.rulers() ? .62f : .38f;
             guideSweep(path,{path.hold,path.hold+reach},5,opt.width,reading,
                        echo ? Teal : tint,opacity*(ray==bank.count/2?.85f:.55f),Paper);
