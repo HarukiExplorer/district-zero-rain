@@ -21,28 +21,23 @@ vec3 fixtureLight(float finish, vec3 world, vec3 normal, float time, float camer
     float sky=0.5+0.5*dot(normal,vec3(-0.28,0.78,-0.55));
     if (finish<8.5) {
         // Two lenses on one signal share a single, slowly alternating phase.
-        float phase=sin(time*3.4)*(finish<7.5?1.0:-1.0);
-        float lens=smoothstep(-0.68,0.68,phase)*(0.52+0.48*max(-normal.z,0.0));
+        float lens=crossingLens(finish<7.5?-1.0:1.0,time)*(0.52+0.48*max(-normal.z,0.0));
         return vec3(0.10,0.031,0.024)*sky+vec3(0.55,0.095,0.037)*lens*exposure;
     }
     if (finish<9.5) {
         // Lamps are spaced by 46 metres. The two tracks carry opposing waves.
-        float runner=smoothstep(-0.65,0.85,cos(world.z*(6.2831853/276.0)-sign(world.x)*time*1.9));
+        float runner=railLamp(world.z,sign(world.x),time);
         return vec3(0.045,0.086,0.095)*sky+vec3(0.058,0.29,0.32)*runner*exposure;
     }
     if (finish<10.5) {
-        vec3 sweep=vec3(sin(time*0.43)*0.72,0.66,cos(time*0.43)*0.72);
-        float sheen=smoothstep(0.49,0.98,dot(normal,sweep));
+        float sheen=relaySheen(normal,time);
         return vec3(0.12,0.109,0.16)*sky+vec3(0.16,0.093,0.24)*sheen*exposure;
     }
     if (finish<11.5) {
-        float ripple=sin(world.x*0.20+world.y*0.27+time*1.35)
-                    +sin(world.y*0.16-world.z*0.12-time*0.85);
-        float reflected=smoothstep(0.34,1.74,ripple);
+        float reflected=gateRipple(world,time);
         return vec3(0.26,0.19,0.088)*sky+vec3(0.092,0.19,0.13)*reflected*exposure;
     }
-    float amber=smoothstep(-0.72,0.74,sin(world.x*0.42+world.y*0.31));
-    vec3 glass=mix(vec3(0.35,0.050,0.075),vec3(0.50,0.25,0.08),amber);
+    vec3 glass=roseGlass(world.xy);
     return glass*(0.30+0.38*sky+0.32*exposure*(0.86+0.14*sin(time*0.85+world.y*0.09)));
 }
 
@@ -83,6 +78,7 @@ void main()
     float bay = 9.0 + mod(id,5.0);
     float seams=strip(p.y,19.0,0.023);
     float ribs=strip(p.x,23.0,0.027);
+    vec2 footprint=fwidth(p);
     float row=floor(p.y/12.0), column=floor(p.x/bay);
     float seed=fract(sin(dot(vec2(column,row),vec2(28.7,47.3))+id*3.7)*1593.7);
     float lights=strip(p.x,bay,0.26)*strip(p.y,12.0,0.17);
@@ -94,6 +90,21 @@ void main()
         if (roof) base+=vec3(0.045,0.047,0.052)*strip(world.x+world.z,21.0,0.025);
     } else if (roof) {
         base = base*(1.0-ribs*0.41-seams*0.23) + vec3(0.025,0.037,0.049)*bolt;
+        // The lit edges of each coping start at the two local UV origins.
+        // Fade the bevel before it falls below a pixel on the distant roofs.
+        float pitch=max(footprint.x,footprint.y);
+        float edge=min(p.x,p.y);
+        float detail=1.0-smoothstep(1.4,4.6,pitch);
+        float lip=1.0-smoothstep(0.36,1.56+pitch*0.65,edge);
+        float recess=1.0-smoothstep(0.35,1.52+pitch*0.60,abs(edge-2.65));
+        // The same reflected city image supplies the roughness mask. Water
+        // collects between raised panels, leaving fittings and seams dry.
+        float wet=smoothstep(0.045,0.33,dot(reflection,vec3(0.24,0.61,0.15)));
+        float film=wet*(1.0-0.65*max(ribs,seams))*smoothstep(2.0,5.0,edge);
+        vec3 sky=mix(vec3(0.33,0.56,0.65),palette,0.36);
+        base*=1.0-0.47*recess*detail;
+        base+=sky*lip*detail*(0.11+0.14*wet);
+        base+=(sky*0.085+reflection*0.18)*film*(0.52+0.48*detail);
         if (finish>2.5 && finish<3.5)
             base+=vec3(0.12,0.088,0.048)*strip(p.x+6.0,38.0,0.022)*step(0.34,fract(p.y/32.0));
     } else if (finish<0.5) {

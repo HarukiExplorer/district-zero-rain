@@ -33,6 +33,71 @@ vec2 cityUv(vec2 p)
     return vec2(mix(clamp(p.x, 0.001, 0.999),wrappedX,u_user0[4].w), 1.0 - abs(fract(p.y*0.5)*2.0-1.0));
 }
 
+// Mirror districtArchitecture's 24 lots, including the setback of the
+// fixture on each side. Only wet pavement beside the flight lane receives
+// the wash. The soft footprint ends before its nearest-lot boundary.
+vec3 streetSpill(vec2 ground,float sector,float t,vec3 paint)
+{
+    float side=sign(ground.x), x=abs(ground.x);
+    if (x<68.0 || x>238.0) return vec3(0.0,0.0,0.0);
+    float dx=0.0, dz=0.0;
+    vec3 lamp=vec3(0.0,0.0,0.0);
+    if (sector>1.5 && sector<2.5) {
+        // Three lamps per span, 25 units inboard from the track centre.
+        float z=floor((ground.y+399.0)/46.0+0.5)*46.0-399.0;
+        dx=(x-(side<0.0 ? 128.0 : 149.0))/39.0;
+        dz=(ground.y-z)/22.0;
+        lamp=vec3(0.026,0.145,0.171)*(0.16+0.84*railLamp(z,side,t));
+    } else {
+        float shift=sector<1.5 ? -55.0 : sector<3.5 ? -1.0 : sector<4.5 ? 38.0 :
+                    sector<5.5 ? -44.0 : side*11.0;
+        float index=floor((ground.y+399.0-shift)/138.0);
+        float z=-330.0+138.0*index+shift;
+        float row=index-24.0*floor(index/24.0);
+        float lot=mod(row+sector+(side<0.0?0.0:3.0),6.0);
+        // Tall blocks replace these fixtures. The vacant lot at the early
+        // turnout must also stay dark before the first crossing is visible.
+        if ((index<0.0 && u_user0[8].y< -40.0) || lot==1.0 || lot==3.0 || lot==4.0)
+            return vec3(0.0,0.0,0.0);
+        dz=(ground.y-z)/60.0;
+        if (sector<1.5) {
+            if (lot==2.0) return vec3(0.0,0.0,0.0);
+            float left=crossingLens(-1.0,t);
+            dx=(x-117.0-side*(3.0-6.0*left))/33.0;
+            lamp=vec3(0.193,0.046,0.019);
+        } else {
+            // Same integer lot key as FlightCinematic.hpp. Repeating at 24
+            // rows keeps the lamp fixed when the camera wraps at 3312.
+            uint key=uint(row*73.0+(side+2.0)*19.0+sector*37.0);
+            uint seed=(key*key*731u+key*9863u+743u)^((key*23059u)>>5);
+            float anchor=148.0+float((seed>>7)%57u);
+            dx=(x-anchor+25.0)/59.0;
+            if (sector<3.5) {
+                float shine=relaySheen(vec3(-side*0.39,0.59,-0.72),t);
+                lamp=lot==2.0 ? vec3(0.051,0.037,0.069) :
+                     vec3(0.113,0.065,0.182)*(0.28+0.72*shine);
+            } else if (sector<4.5) {
+                float hoist=lot==5.0 ? 74.0 : 61.0;
+                float wave=gateRipple(vec3(side*anchor,hoist,z-index*138.0+row*138.0),t);
+                lamp=mix(vec3(0.087,0.057,0.021),vec3(0.059,0.154,0.124),wave);
+            } else if (sector<5.5) {
+                vec3 pane=roseGlass(vec2(side*anchor+dx*6.0,42.0+dz*6.0));
+                lamp=pane*(0.39+0.047*sin(t*0.85+42.0*0.09));
+            } else {
+                lamp=mix(vec3(0.129,0.071,0.020),vec3(0.042,0.150,0.180),railLamp(z,side,t));
+            }
+        }
+    }
+    float span=max(0.0,1.0-dx*dx-dz*dz);
+    float pool=smoothstep(0.021,0.22,dot(paint,vec3(0.24,0.61,0.15)));
+    float edge=smoothstep(68.0,89.0,x)*(1.0-smoothstep(210.0,238.0,x));
+    // Narrow glints break across the ridges in the wet paving. The sampling
+    // phase is local to the lot, so nothing swims as the camera pitches.
+    float seam=sin(dz*51.0+4.0*pool+dx*1.4);
+    float shine=(1.0-smoothstep(0.0,0.47,abs(dx+0.09*seam)))*(0.87+0.32*seam);
+    return lamp*span*span*(0.37+1.23*pool+shine)*edge;
+}
+
 vec3 yardSurface(vec2 ground,float sector,float t)
 {
     // One painted location spans the flight corridor. Three mirror pairs in Z
@@ -43,10 +108,9 @@ vec3 yardSurface(vec2 ground,float sector,float t)
     vec3 surface=paint*.76+vec3(.006,.008,.010);
     float wetness=smoothstep(.04,.34,max(paint.r,max(paint.g,paint.b)));
     if (sector<1.5) {
-        // The alternating crossing lamps reflect off the curbs.
+        // Warm shopfronts beyond the crossing signals.
         float curb=exp(-abs(abs(ground.x)-149.0)*.030);
-        float lamp=.5+.5*sin(t*3.6+sign(ground.x)*1.57);
-        surface+=vec3(.076,.016,.005)*curb*wetness*lamp;
+        surface+=vec3(.038,.008,.0025)*curb*wetness;
     } else if (sector<2.5) {
         float steel=smoothstep(.008,.060,paint.b-paint.r);
         surface+=vec3(.008,.022,.032)*steel*wetness;
@@ -69,7 +133,7 @@ vec3 yardSurface(vec2 ground,float sector,float t)
         float reflection=pow(max(dot(radial,direction)/max(.04,length(radial)),0.0),12.0);
         surface+=vec3(.13,.066,.019)*brass*wetness*(.18+.82*reflection);
     }
-    return surface;
+    return surface+streetSpill(ground,sector,t,paint);
 }
 
 vec3 runningLine(vec3 ground,vec2 p)
@@ -223,7 +287,19 @@ void main()
                + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
     wet += u_user0[9].rgb*discharge*(0.13+0.13*shimmer) + vec3(0.30,0.035,0.12)*boss*sweep*0.09;
-    if (u_user0[20].w>0.5) {
+    if (u_user0[20].w>1.5) {
+        // A bar break has no charge-up. Only the wet surface catches the
+        // travelling light, under the HUD, airframes and collapsing rounds.
+        vec2 delta=(screenUv-u_user0[20].xy)*vec2(aspect,1.0);
+        float radius=length(delta);
+        float age=u_user0[20].z;
+        float front=radius-age*u_user0[21].w;
+        float crest=smoothstep(-0.121,-0.015,front)*(1.0-smoothstep(-0.015,0.032,front));
+        float shine=smoothstep(0.031,0.32,dot(wet,vec3(.24,.62,.14)));
+        float flash=(1.0-smoothstep(0.0,0.32,age))*(1.0-smoothstep(0.0,0.34,radius));
+        float spill=crest*(1.0-smoothstep(.16,.36,age))+flash*.78;
+        wet+=u_user0[21].rgb*(.055+.38*shine)*spill;
+    } else if (u_user0[20].w>0.5) {
         // Reflected light belongs to the street. The travelling crest catches bright
         // roof edges and streaks of standing water without bleaching ships or instruments.
         vec2 delta=(screenUv-u_user0[20].xy)*vec2(aspect,1.0);
