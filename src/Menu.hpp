@@ -16,7 +16,8 @@ enum class MenuCommand {
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
-    OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage
+    OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
+    StudyPrevious, StudyNext, StudyPlay
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -83,6 +84,16 @@ inline constexpr MenuButton GuardianButton{384, 457, 145, 45};
 inline constexpr MenuButton PreviousBarButton{74, 517, 93, 49};
 inline constexpr MenuButton NextBarButton{436, 517, 93, 49};
 inline constexpr MenuButton JournalButton{277,603,252,46};
+inline constexpr MenuButton StudyButton{277,603,252,46}, InlinePattern{714,72,396,528};
+
+struct PatternStudyLayout {
+    MenuButton field, back, play, start, previous, next;
+};
+inline constexpr PatternStudyLayout patternStudyLayout(bool compact) {
+    const float cx=compact?320.f:640.f;
+    return {{cx-216,62,432,576},{cx-290,652,162,46},{cx-114,652,184,46},{cx+84,652,206,46},
+            {cx-290,295,55,110},{cx+235,295,55,110}};
+}
 inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
 inline constexpr MenuButton HitPracticeButton{350,587,260,51};
 inline constexpr MenuButton RestartPracticeButton{495,595,304,38};
@@ -366,7 +377,8 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
 
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
-                          bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false) {
+                          bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false,
+                          bool studying=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
@@ -412,6 +424,17 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (PracticeBackButton.contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::TechniqueSelect:
+        if(studying) {
+            const auto study=patternStudyLayout(view.compact);
+            if(study.back.contains(x,y)) return MenuCommand::StudyTechnique;
+            if(study.start.contains(x,y)) return MenuCommand::Launch;
+            if(study.play.contains(x,y)) return MenuCommand::StudyPlay;
+            if(study.previous.contains(x,y)) return MenuCommand::StudyPrevious;
+            if(study.next.contains(x,y)) return MenuCommand::StudyNext;
+            return MenuCommand::None;
+        }
+        if(visibleRows && (StudyButton.contains(x,y) || (!view.compact && InlinePattern.contains(x,y))))
+            return MenuCommand::StudyTechnique;
         for(int row=0;row<visibleRows;++row)
             if(journalRow(row+1).contains(x,y)) return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Technique1)+row);
         if(previousPage && TechniquePreviousButton.contains(x,y)) return MenuCommand::TechniquePrevious;

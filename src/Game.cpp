@@ -1003,6 +1003,7 @@ void Game::update(float dt, const Input& input) {
             techniqueCursor=0;
             for(int row=0;row<techniqueCount();++row)
                 if(journal[techniqueAt(row)].sector==practiceSector) { techniqueCursor=row; break; }
+            studyingTechnique=false;
             screen=Screen::TechniqueSelect;
             events.push_back({EventKind::MenuConfirm});
             return;
@@ -1029,21 +1030,47 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if(screen==Screen::TechniqueSelect) {
+        if(input.menu.studyTechnique || (studyingTechnique && input.menu.back)) {
+            if(!studyingTechnique && input.menu.techniqueRow>=0) {
+                const int row=(techniqueCursor/5)*5+input.menu.techniqueRow;
+                if(row<techniqueCount()) techniqueCursor=row;
+            }
+            studyingTechnique=!studyingTechnique && !journal.empty();
+            studyPaused=false;
+            studyStep=0;
+            events.push_back({studyingTechnique?EventKind::MenuConfirm:EventKind::MenuBack});
+            return;
+        }
         if(input.menu.back) {
             screen=Screen::PracticeSelect;
             events.push_back({EventKind::MenuBack});
             return;
         }
+        if(studyingTechnique && input.menu.techniques) {
+            studyPaused=!studyPaused;
+            studyStep=0;
+            events.push_back({EventKind::MenuConfirm});
+            return;
+        }
+        if(studyPaused && input.menu.horizontal) {
+            studyStep+=input.menu.horizontal;
+            return;
+        }
         const int count=techniqueCount();
         const int previous=techniqueCursor;
+        const int direction=input.menu.direction ? input.menu.direction : input.menu.horizontal;
         const int choice=input.menu.techniqueRow>=0 ? (techniqueCursor/5)*5+input.menu.techniqueRow :
-                         techniqueCursor+input.menu.direction+input.menu.techniquePage*5;
+                         techniqueCursor+direction+input.menu.techniquePage*5;
         techniqueCursor=std::clamp(choice,0,std::max(0,count-1));
         if((launchPressed || (input.menu.techniqueRow>=0 && choice<count)) && count) {
             startDrill(techniqueAt(techniqueCursor));
             startHeld_=input.start;
             events.push_back({EventKind::MenuConfirm});
-        } else if(previous!=techniqueCursor) events.push_back({EventKind::MenuMove});
+        } else if(previous!=techniqueCursor) {
+            studyPaused=false;
+            studyStep=0;
+            events.push_back({EventKind::MenuMove});
+        }
         return;
     }
     if (screen == Screen::DifficultySelect) {
