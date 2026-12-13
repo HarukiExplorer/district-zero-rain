@@ -33,6 +33,10 @@ struct TechniqueTake {
     bool relayReplies{true};
     bool ruledSeal{true};
     SealStroke sealStroke{SealStroke::Down};
+    // Personal best for this exercise, shared only across new locks with
+    // the same pilot, difficulty and rules. Never part of the shot plan.
+    static constexpr int CleanGoal=3;
+    int perfectRun{};
 
     bool hasStepVariants() const {
         using enum BossSignature;
@@ -115,7 +119,9 @@ using TechniqueJournal = std::vector<TechniqueTake>;
 inline int recordTechnique(TechniqueJournal& journal,const TechniqueTake& take) {
     const auto it=std::find_if(journal.begin(),journal.end(),[&](const auto& saved){return saved.sameExercise(take);});
     if(it!=journal.end()) {
+        const int record=std::max(it->perfectRun,take.perfectRun);
         *it=take;
+        it->perfectRun=record;
         return static_cast<int>(it-journal.begin());
     }
     journal.push_back(take);

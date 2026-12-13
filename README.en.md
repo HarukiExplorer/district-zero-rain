@@ -165,6 +165,8 @@ Highlight a pattern and press **H / LB** to study its openings at half speed. Pa
 
 Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
 
+Each dodge without a hit or a bomb lights a diamond. Three in a row turn the diamonds gold. Restarting mid-pattern or using a bomb breaks your streak. The best streak for each pattern stays in the list, separate from your story score and health bar awards.
+
 ### Controls and visibility
 
 New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.

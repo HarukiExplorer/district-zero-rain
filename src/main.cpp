@@ -509,6 +509,7 @@ private:
                 const bool clearedBar=event.kind==neon::EventKind::BossPhase ||
                     event.kind==neon::EventKind::BossDown || event.kind==neon::EventKind::MidbossDown;
                 if ((clearedBar && game_.encounters!=record_.encounters) ||
+                    (event.kind==neon::EventKind::CleanDrill && game_.drillRecord) ||
                     event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
                     saveRecord();
             }

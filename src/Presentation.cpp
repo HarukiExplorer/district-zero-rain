@@ -650,6 +650,8 @@ struct Presentation::Impl {
     void playerShot(const PlayerShot& shot,int accent);
     void pilotBomb(const BombAttack& attack);
     void practiceSelect(const Game& game,float dt);
+    void drillCard(const Game& g,float x,float w);
+    void drillMarks(float x,float y,float radius,int count,float pulse=0.f);
     void patternSample(const Game& menu,const TechniqueTake& take,const MenuButton& bounds,float dt);
     void studyPattern(const Game& g,bool compact,float dt);
     void practiceEncounter(const Game& game,int preview);
@@ -1183,9 +1185,10 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             stroke(b.x,b.y,b.width,b.height,hot||selected?district.accent:Ice,hot||selected?.83f:.3f);
             if(selected) rect(b.x,b.y,4,b.height,district.accent);
             const auto part=recordingPart(take);
-            fitted(take.name(language),b.x+17,b.y+(part.empty()?32.f:25.f),b.width*.48f,22,Paper);
-            if(!part.empty()) text(part,b.x+18,b.y+43,13,Ice);
-            fitted(std::string(district.name.in(language))+(take.midboss()?tr("  中ボス P","  Mid P"):"  P")+digits(take.phase),b.x+b.width-14,b.y+21,b.width*.42f,15,Ice,Type::Japanese,1);
+            fitted(take.name(language),b.x+17,b.y+(part.empty()?32.f:25.f),b.width*.405f,22,Paper);
+            if(!part.empty()) fitted(part,b.x+18,b.y+43,b.width*.405f,13,Ice);
+            if(take.perfectRun>0) drillMarks(b.x+b.width*.51f,b.y+26,4.6f,take.perfectRun);
+            fitted(std::string(district.name.in(language))+(take.midboss()?tr("  中ボス P","  Mid P"):"  P")+digits(take.phase),b.x+b.width-14,b.y+21,b.width*.40f,15,Ice,Type::Japanese,1);
             text(std::string(take.rankName())+"  /  "+std::string(pilotInfo(take.pilot,language).name),
                  b.x+b.width-14,b.y+42,14,district.accent,Type::Japanese,1);
         }
@@ -1213,6 +1216,8 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             text(tr("半速で観察","Slow preview"),b.x+97,b.y+30,18,hot?Teal:Paper);
         }
         text(tr("Enter / A  開始     T / Y  練習中にやり直す","Enter / A  Start     T / Y  Restart during drill"),74,677,16,Ice);
+        drillMarks(97,697,5,TechniqueTake::CleanGoal);
+        fitted(tr("被弾・ボムなしで3回連続回避","Dodge 3 times in a row without hits or bombs"),135,702,395,14,Ice);
         return;
     }
     text(tr("ステージ練習","Practice"),70,132,48,Paper,Type::Display);
@@ -1866,28 +1871,31 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     text("零番街の電子雨",left-2,124,titleSize,Paper,Type::Display);
     code("DISTRICT ZERO RAIN",left,150,12,Muted);
     rect(left,177,w,1,Ice,.31f);
-    code(g.practice?"PRACTICE":g.extra?"EXTRA":"FLIGHT ROUTE",left,208,14,Teal);
-    code(g.extra?(w>=216.f?"DAWN OBSERVATORY":"OBSERVATORY"):digits(sector,2)+" / "+digits(FinalSector,2),
-         left+w,208,13,Ice,1);
-    constexpr std::array<std::string_view,FinalSector> routeNames{
-        "OLD QUARTER","THE VIADUCT","SPIRE NETWORK","TIDEWORKS","CENTRAL CORE"
-    };
-    constexpr std::array<std::string_view,4> orbitNames{"観測環外周","測星儀","観測環内周","天球儀"};
-    constexpr std::array<std::string_view,4> orbitCalls{"OUTER RING","ASTROLABE","INNER RING","ORRERY"};
-    const int stops=g.extra?int(orbitNames.size()):FinalSector;
-    const int current=g.extra?(g.bossPhase || g.finale>0.f?3:g.midbossCleared()?2:g.midbossActive()?1:0):sector-1;
-    for(int i=0;i<stops;++i) {
-        const float y=245.f+i*47.f;
-        const bool here=i==current;
-        const bool cleared=!g.practice && i<current;
-        if(i+1<stops) rect(left+5,y+6,1,35,Ice,.22f);
-        shape(here?art::Gem:art::Disc,left+5,y,here?12.f:6.f,here?14.f:6.f,
-              here?Red:cleared?Teal:Muted,here||cleared?1.f:.44f);
-        if(here) shape(art::Disc,left+5,y,3,3,Paper);
-        code(digits(i+1,2),left+19,y+5,12,here?Red:Muted);
-        const auto name=g.extra ? (english()?orbitCalls[i]:orbitNames[i]) : districts[i].name.in(language);
-        fitted(name,left+47,y+5,w-47.f,18,here?Paper:Muted);
-        if(!english()) code(g.extra?orbitCalls[i]:routeNames[i],left+48,y+20,10,here?Ice:Muted);
+    if(g.drillIndex>=0) drillCard(g,left,w);
+    else {
+        code(g.practice?"PRACTICE":g.extra?"EXTRA":"FLIGHT ROUTE",left,208,14,Teal);
+        code(g.extra?(w>=216.f?"DAWN OBSERVATORY":"OBSERVATORY"):digits(sector,2)+" / "+digits(FinalSector,2),
+             left+w,208,13,Ice,1);
+        constexpr std::array<std::string_view,FinalSector> routeNames{
+            "OLD QUARTER","THE VIADUCT","SPIRE NETWORK","TIDEWORKS","CENTRAL CORE"
+        };
+        constexpr std::array<std::string_view,4> orbitNames{"観測環外周","測星儀","観測環内周","天球儀"};
+        constexpr std::array<std::string_view,4> orbitCalls{"OUTER RING","ASTROLABE","INNER RING","ORRERY"};
+        const int stops=g.extra?int(orbitNames.size()):FinalSector;
+        const int current=g.extra?(g.bossPhase || g.finale>0.f?3:g.midbossCleared()?2:g.midbossActive()?1:0):sector-1;
+        for(int i=0;i<stops;++i) {
+            const float y=245.f+i*47.f;
+            const bool here=i==current;
+            const bool cleared=!g.practice && i<current;
+            if(i+1<stops) rect(left+5,y+6,1,35,Ice,.22f);
+            shape(here?art::Gem:art::Disc,left+5,y,here?12.f:6.f,here?14.f:6.f,
+                  here?Red:cleared?Teal:Muted,here||cleared?1.f:.44f);
+            if(here) shape(art::Disc,left+5,y,3,3,Paper);
+            code(digits(i+1,2),left+19,y+5,12,here?Red:Muted);
+            const auto name=g.extra ? (english()?orbitCalls[i]:orbitNames[i]) : districts[i].name.in(language);
+            fitted(name,left+47,y+5,w-47.f,18,here?Paper:Muted);
+            if(!english()) code(g.extra?orbitCalls[i]:routeNames[i],left+48,y+20,10,here?Ice:Muted);
+        }
     }
 
     code("DIFFICULTY",left,478,12,Muted);

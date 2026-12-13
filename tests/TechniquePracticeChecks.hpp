@@ -9,6 +9,98 @@
 
 namespace neon::technique_practice_tests {
 
+inline void checkPersonalBest(const TechniqueTake& sample) {
+    const auto require=[](bool ok,const char* why){ if(!ok) throw std::runtime_error(why); };
+    constexpr float dt=TechniquePreview::Tick;
+    Input start,again,pause,back,bomb;
+    start.start=true; again.menu.techniques=true; pause.pause=true; back.menu.back=true; bomb.bomb=true;
+    Game g(77);
+    g.practice=true;
+    g.screen=Screen::TechniqueSelect;
+    g.journal={sample};
+    g.update(dt,start);
+    // Test the final contact window without depending on the route draw.
+    auto last=[&](bool contact=false) {
+        g.elapsed=4.f;
+        g.bossDischarge.firedAt=2.f;
+        ++g.enemies.front().volley;
+        if(contact) {
+            auto& b=g.bullets.emplace_back();
+            b.pos=g.player.pos;
+            b.radius=3.f;
+        }
+        g.update(dt,{});
+    };
+    auto nextLoop=[&] {
+        for(int i=0;i<65 && g.drillResetIn>0;++i) g.update(dt,{});
+        require(g.drillResetIn==0 && g.player.lives==3 && g.elapsed==0 && !g.drillRecord,"Practice did not advance");
+    };
+    auto awarded=[&] { return std::count_if(g.events.begin(),g.events.end(),[](const auto& e){return e.kind==EventKind::CleanDrill;}); };
+    last();
+    require(awarded()==1 && g.drillRecord && g.drillStreak==1 && g.journal.front().perfectRun==1,
+            "An unassisted drill did not earn its first mark");
+    const float hold=g.drillResetIn;
+    g.update(dt,pause); g.update(dt,{});
+    require(g.drillResetIn==hold && !awarded(),"A paused result repeated or consumed its award");
+    g.update(dt,again);
+    require(g.drillStreak==1 && !g.drillRecord,"Skipping a completed result broke its streak");
+    g.update(dt,again);
+    require(g.drillStreak==0 && g.journal.front().perfectRun==1,"Discarding a live attempt kept its streak");
+    last(); require(!g.drillRecord,"Equal streak was treated as a new record"); nextLoop();
+    last(true);
+    require(g.player.deathbombTime>0 && !g.drillResetIn && !awarded(),"Pending final collision awarded a clean dodge");
+    g.bullets.clear();
+    g.update(dt,{});
+    require(g.drillResetIn<=0 && g.player.deathbombTime>0,"Last round left the screen before the collision verdict");
+    g.update(dt,bomb);
+    require(g.drillResetIn>0 && !g.drillStreak && !awarded(),"Rescue bomb earned a clean mark");
+    nextLoop();
+    last(); nextLoop();
+    g.update(dt,bomb); g.player.bombs=StartingBombs; g.player.invulnerable=0;
+    last();
+    require(g.drillResetIn>0 && !g.drillStreak && !awarded(),"Refilling a bomb hid its use");
+    nextLoop();
+    last(); nextLoop();
+    last(true); g.bullets.clear();
+    for(int i=0;i<60 && !g.drillResetIn;++i) g.update(dt,{});
+    require(g.player.lives==2 && !g.drillStreak && !awarded(),"A real loss preserved the run");
+    nextLoop();
+    for(int n=1;n<=4;++n) {
+        last();
+        require(g.drillStreak==std::min(n,3) && g.journal.front().perfectRun==g.drillStreak &&
+                g.drillRecord==(n==2 || n==3) && awarded()==1 && g.recordScore()==0,
+                "A capped streak duplicated its prize or affected scoring");
+        nextLoop();
+    }
+    g.update(dt,pause); g.update(dt,back);
+    require(g.screen==Screen::TechniqueSelect && g.drillStreak==0,"Journal kept an active streak");
+    auto lock=sample;
+    lock.playerX=.29f;
+    recordTechnique(g.journal,lock);
+    require(g.journal.size()==1 && g.journal.front().perfectRun==3 && g.journal.front().playerX==.29f,
+            "Learning a new lock lost the best run");
+    lock.pilot=sample.pilot==Pilot::Nagi?Pilot::Shion:Pilot::Nagi;
+    recordTechnique(g.journal,lock);
+    require(g.journal.size()==2 && !g.journal.back().perfectRun,"Marks jumped between pilots");
+    FlightRecord fresh;
+    fresh.capture(g,false,8,7);
+    std::stringstream file;
+    fresh.write(file);
+    const auto saved=FlightRecord::read(file);
+    require(saved==fresh,"Drill marks did not survive reload");
+    const auto line=file.str();
+    const auto marker=line.find(" clean 3");
+    require(marker!=std::string::npos,"Missing clean mark field");
+    for(const std::string& value:{std::string{},std::string{" clean -2"},std::string{" clean 100000000000000"}}) {
+        auto legacy=line;
+        legacy.replace(marker,8,value);
+        std::istringstream old(legacy);
+        const auto read=FlightRecord::read(old);
+        require(read.journal.size()==2 && read.journal[0].perfectRun==0 && read.journal[1]==lock && read.settings==fresh.settings,
+                "Optional record damage affected another field");
+    }
+}
+
 inline void checkPreview(const TechniqueTake& saved) {
     const auto require=[](bool ok,const char* what){if(!ok) throw std::runtime_error(what);};
     constexpr float dt=TechniquePreview::Tick;
@@ -142,6 +234,7 @@ inline void check() {
     require(g.journal.size()==1 && original.kind==BossSignature::Palimpsest,"Real discharge missing from journal");
     const auto saved=g.journal[0];
     checkPreview(saved);
+    checkPersonalBest(saved);
     require(saved.valid() && saved.phase==3 && saved.beats==3 && saved.power==3,"Lost final vertical stroke on capture");
     require(!g.bullets.empty(),"No printed type to test collision bookmark");
     // Simulate impact from the recorded live projectile. Drop its hold and place

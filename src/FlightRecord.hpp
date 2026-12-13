@@ -214,6 +214,10 @@ struct FlightRecord : FlightBests {
                 int stroke{};
                 if(!(row>>stroke)) continue;
                 t.sealStroke=static_cast<SealStroke>(stroke);
+                std::string field;
+                int run{};
+                if(row>>field>>run && field=="clean" && run>0 && run<=TechniqueTake::CleanGoal)
+                    t.perfectRun=run;
             }
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
@@ -316,13 +320,16 @@ struct FlightRecord : FlightBests {
         // observatory IDs and still find all scores and options after them.
         file << "techniques-v15 " << journal.size()+observatoryJournal.size() << '\n'
              << std::setprecision(std::numeric_limits<float>::max_digits10);
-        for(const auto* volume:{&journal,&observatoryJournal}) for(const auto& t:*volume)
+        for(const auto* volume:{&journal,&observatoryJournal}) for(const auto& t:*volume) {
             file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
                 <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '
                 <<int(t.fullField)<<' '<<int(t.crossfireEnabled)<<' '<<int(t.revisedSteps)<<' '<<int(t.distinctFigures)<<' '
                 <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<' '<<int(t.liveAmmunition)<<' '
-                <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<' '<<int(t.sealStroke)<<'\n';
+                <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<' '<<int(t.sealStroke);
+            if(t.perfectRun>0) file<<" clean "<<t.perfectRun;
+            file<<'\n';
+        }
         file<<"extra-best-v1 "<<extraBest<<'\n';
         if(suspended) flight_save::write(file,*suspended);
         for(auto rank:allDifficulties) for(int i=0;i<FinalSector;++i) {

@@ -590,6 +590,9 @@ int Game::techniqueAt(int row) const {
 void Game::startDrill(int index) {
     if(index<0 || index>=techniqueCount()) return;
     const auto take=practiceJournal()[index];
+    // A confirmed result carries to the next loop, including a manual
+    // skip of the result hold. Restarting a live attempt breaks the run.
+    const int streak=drillIndex==index && drillResetIn>0.f ? drillStreak : 0;
     const int selectedDistrict=practiceSector;
     const auto route=practicePlan;
     const bool interceptor=take.midboss();
@@ -601,6 +604,7 @@ void Game::startDrill(int index) {
     drillReturnDifficulty_=campaignDifficulty();
     pilot=take.pilot; difficulty=take.difficulty;
     drillIndex=index;
+    drillStreak=streak;
     player.pos={clampPlayerX(take.playerX*fieldWidth,fieldWidth),take.playerY};
     player.power=take.power;
     player.invulnerable=phaseBreak=0.f;
@@ -1233,8 +1237,9 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if(drillIndex>=0 && drillResetIn>0.f) {
-        drillResetIn-=std::clamp(dt,0.f,.25f);
-        if(drillResetIn<=0.f) startDrill(drillIndex);
+        const float step=std::clamp(dt,0.f,.25f);
+        if(step>=drillResetIn) startDrill(drillIndex);
+        else drillResetIn-=step;
         return;
     }
 
@@ -1262,8 +1267,18 @@ void Game::update(float dt, const Input& input) {
             // Give the last discharge time to cross the field, including the Tide's counterattack.
             if(player.lives<3 || (emitted && boss.sequence.kind==BossSignature::None && boss.tideValve.remaining<=0.f &&
                !boss.counter.active() && !boss.aperture.active() && boss.partingScore.kind==BossSignature::None &&
-               bullets.empty() && elapsed-bossDischarge.firedAt>=.65f)) {
+               bullets.empty() && player.deathbombTime<=0.f && elapsed-bossDischarge.firedAt>=.65f)) {
                 drillResetIn=.85f;
+                // Phase eligibility is lost at first contact or bomb use,
+                // including a rescue on the last projectile. A demonstration
+                // plays with an invulnerable ghost and cannot win marks.
+                if(phaseSeal.eligible && player.lives==3 && player.invulnerable<=0.f) {
+                    auto& saved=(extra?observatoryJournal:journal)[drillIndex];
+                    drillStreak=std::min(TechniqueTake::CleanGoal,drillStreak+1);
+                    drillRecord=drillStreak>saved.perfectRun;
+                    if(drillRecord) saved.perfectRun=drillStreak;
+                    events.push_back({EventKind::CleanDrill,player.pos,drillStreak});
+                } else drillStreak=0;
                 break;
             }
         }
@@ -2727,7 +2742,9 @@ void Game::recordFiringTake(BossSignature kind) {
             return std::none_of(bullets.begin(),bullets.end(),[&](const auto& b){return b.trainingVolley==v.id;});
         });
         ++firingTake_;
-        liveTakes_.push_back({firingTake_,recordTechnique(extra?observatoryJournal:journal,*pendingTake_),*pendingTake_});
+        auto& volume=extra?observatoryJournal:journal;
+        const int entry=recordTechnique(volume,*pendingTake_);
+        liveTakes_.push_back({firingTake_,entry,volume[entry]});
         pendingTake_.reset();
     }
 }

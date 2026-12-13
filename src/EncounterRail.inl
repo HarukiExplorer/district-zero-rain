@@ -19,9 +19,16 @@ void Presentation::Impl::encounterRail(const Game& g,const FlightLayout& view,co
         const auto& contact=take.midboss()?midbossFor(sector):guardian;
         rect(0,0,FieldWidth,19,Ink,.92f);
         nameplate(contact,1.f);
-        rect(left,9,378.f-left,1,contact.accent,.57f);
-        if(g.drillResetIn>0.f)
-            text(g.player.lives<3?tr("再挑戦","Retry"):g.player.bombs<3?tr("通過","Clear"):tr("回避成功","Perfect"),473,15,14,g.player.lives<3?Red:Teal,Type::Japanese,1);
+        rect(left,9,43,1,contact.accent,.57f);
+        fitted(tr("連続回避","Clean streak"),162,14,98,13,Ice);
+        drillMarks(299,9.5f,5.8f,g.drillStreak,g.drillStreak?std::sin(Pi*ease(1.f-g.drillResetIn/.85f)):0.f);
+        rect(333,9,39,1,contact.accent,.57f);
+        if(g.drillResetIn>0.f) {
+            const bool gold=g.drillStreak==TechniqueTake::CleanGoal;
+            const auto result=g.player.lives<3?tr("再挑戦","Retry"):!g.drillStreak?tr("通過","Clear"):
+                              gold?tr("三連回避","Triple clear"):tr("回避成功","Perfect");
+            fitted(result,473,15,95,14,g.player.lives<3?Red:gold?Gold:Teal,Type::Japanese,1);
+        }
         else code("P"+digits(take.phase)+"   LOOP",473,14,13,Teal,1);
         fadeSpritesFrom(start,visibility);
         return;
