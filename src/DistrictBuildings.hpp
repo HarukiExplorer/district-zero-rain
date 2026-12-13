@@ -6,7 +6,7 @@
 namespace neon {
 
 // The face finish is packed in the mesh UVs for DistrictFacades.ps.sc.
-enum FixtureFinish { CrossingLeft=7, CrossingRight, GuideLamp, Reflector, GateBrass, RoseGlass };
+enum FixtureFinish { CrossingLeft=7, CrossingRight, GuideLamp, Reflector, GateBrass, RoseGlass, PaintedRoof, TrackSurface, PitchedRoof, TankCrown };
 
 // The rear bank starts beyond the widest tower and its service apron.
 // Break the silhouette into connected bays. No geometry crosses a row
@@ -112,8 +112,12 @@ void districtFrontage(int district,int side,float x,float z,const Box& box,const
         for (int k=0;k<sides;++k) {
             const auto a=point(k,width,depth,y), b=point(k+1,width,depth,y);
             const auto c=point(k+1,topWidth,topDepth,y+height), d=point(k,topWidth,topDepth,y+height);
-            surface(finish,a,b,c,d,hlslpp::normalize(hlslpp::cross(d-a,b-a)),
-                    float(hlslpp::length(b-a)),float(hlslpp::length(d-a)));
+            const auto n=hlslpp::normalize(hlslpp::cross(d-a,b-a));
+            // Cover the long sloping panels, not the little vertical ends.
+            const bool pitched=sides==4 && (district==5?k%2==1:k%2==0);
+            const bool tank=district==4 && finish==3 && topWidth<width*.5f;
+            if(pitched || tank) surface(pitched?PitchedRoof:TankCrown,a,b,c,d,n,128.f,128.f);
+            else surface(finish,a,b,c,d,n,float(hlslpp::length(b-a)),float(hlslpp::length(d-a)));
             if (k%2==0) {
                 const auto e=point(k+2,topWidth,topDepth,y+height);
                 surface(finish,float3(cx,y+height,cz),d,c,e,up,topWidth*.5f,topDepth*.5f);

@@ -224,7 +224,7 @@ struct Presentation::Impl {
     };
     std::array<std::array<StreetSection,YardSections>,ExtraSector> facades{};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
-        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
+        Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet, RoofSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
@@ -339,6 +339,9 @@ struct Presentation::Impl {
         }
         auto texture=std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
         if(texture && texture->width && texture->height) {
+            // Direct PNG launches can have an older one-level local cache.
+            // The packaged atlases already contain the filtered levels.
+            if(id==RoofSheet || id==FacadeSheet) texture->generateMips=true;
             artImages[id]={resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
             if(artImages[id].texture.IsValid()) return;
         }
@@ -362,7 +365,7 @@ struct Presentation::Impl {
         constexpr std::array paths{
             "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay",
             "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing",
-            "distant-skyline","flyby-facade"
+            "distant-skyline","flyby-facade","district-roofs"
         };
         static_assert(paths.size()==KohakuPortrait);
         const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
@@ -4349,7 +4352,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         values[12]=float(accent.x); values[13]=float(accent.y); values[14]=float(accent.z);
         const auto& facadeSheet=artImages[FacadeSheet];
         const bool painted=facadeSheet.texture.IsValid() && facadeSheet.area.bottom>0;
-        values[34]=painted?1.f:0.f;
+        const auto roofs=artImages[RoofSheet].texture;
+        values[34]=painted?(roofs.IsValid()?2.f:1.f):0.f;
         values[35]=painted?static_cast<float>(facadeSheet.area.right)/facadeSheet.area.bottom:1.f;
         // Use the same lots and the same view for both passes. The reflected
         // city is always behind the pavement, so the real depth pass can
@@ -4364,6 +4368,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             auto& surfaces=queue.AllocMaterial();
             surfaces.SetPipeline(facadePipeline.get());
             surfaces.SetTexture(painted?facadeSheet.texture:img.texture);
+            // The custom street pipeline reserves its fifth sample for the roof atlas.
+            surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::AO,roofs.IsValid()?roofs:img.texture);
             surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::MetallicRoughness,
                                 floor.IsValid()?floor:img.texture);
             surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
