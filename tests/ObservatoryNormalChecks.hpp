@@ -10,6 +10,19 @@ namespace neon::observatoryNormalTests {
 inline void require(bool ok,const char* why) { if(!ok) throw std::runtime_error(why); }
 inline float range(Vec2 a,Vec2 b) { return std::hypot(a.x-b.x,a.y-b.y); }
 inline float missDistance(const BarragePath& shot,Vec2 target) {
+    if(shot.curveTime>0.f) {
+        float nearest=10000.f;
+        Vec2 a=shot.origin;
+        // Subdivide the quadratic, then test the entire exit ray.
+        for(int i=1;i<=64;++i) {
+            const auto b=shot.pointAt(shot.hold+shot.curveTime*i/64.f);
+            const float dx=b.x-a.x,dy=b.y-a.y;
+            const float u=std::clamp(((target.x-a.x)*dx+(target.y-a.y)*dy)/std::max(.0001f,dx*dx+dy*dy),0.f,1.f);
+            nearest=std::min(nearest,range(target,{a.x+u*dx,a.y+u*dy}));
+            a=b;
+        }
+        return std::min(nearest,missDistance({a,shot.velocityAt(shot.hold+shot.curveTime)},target));
+    }
     const float x=target.x-shot.origin.x,y=target.y-shot.origin.y;
     const auto v=shot.velocity;
     const float time=std::max(0.f,(x*v.x+y*v.y)/(v.x*v.x+v.y*v.y));
@@ -261,15 +274,124 @@ inline void live(bool mid,int bar) {
     throw std::runtime_error("An observatory instrument never opened fire");
 }
 
+inline void checkReading(OpticalNormal opt) {
+    using enum OpticalNormal::Figure;
+    if(opt.figure==Sextant) {
+        const auto axle=opt.node(1);
+        for(int frame=0;frame<=60;++frame) for(int slot:{0,2})
+            require(std::abs(range(axle,opt.node(slot,frame/60.f))-OpticalNormal::armLength)<.01f,
+                    "An arm slipped off its graduation");
+        const auto first=opt.ray(false,11,23,346.f,BulletKind::Diamond);
+        const auto echo=opt.ray(true,10,21,346.f,BulletKind::Orb);
+        const float reach=(opt.first.y-first.origin.y)/first.velocity.y;
+        require(range(first.origin,echo.origin)>300.f && echo.hold>.30f &&
+                range(first.pointAt(reach),opt.first)<.01f &&
+                range(echo.pointAt(reach+echo.hold),opt.reading(true,0))<.01f,
+                "The second observation failed to divide the original spacing in half");
+        for(bool right:{false,true}) {
+            const int rays=right ? 21 : 23;
+            for(int i=0;i<rays;++i) {
+                const auto path=opt.ray(right,i,rays,346.f,BulletKind::Orb);
+                const float flight=(opt.first.y-path.origin.y)/path.velocity.y;
+                const auto mark=path.pointAt(flight+path.hold);
+                const int tick=int(std::lround((mark.x-opt.reading(right,0).x)/OpticalNormal::division));
+                require(flight>.7f && std::abs(tick)<=3 && range(mark,opt.reading(right,float(tick)))<2.7f,
+                        "An arm filled the unmarked space between ticks");
+            }
+        }
+    }
+    if(opt.figure==Hourglass) {
+        for(int b=0;b<4;++b) {
+            const auto a=opt.port(opt.relayPort(b,0)),z=opt.port(opt.relayPort(b,1)),neck=opt.node(2);
+            require(range({(a.x+z.x)/2.f,(a.y+z.y)/2.f},neck)<.01f,"The two feeds no longer share an axis");
+        }
+        for(int i=0;i<35;++i) {
+            const auto ray=opt.ray(false,i,35,376.f,BulletKind::Diamond);
+            const auto at=ray.pointAt(ray.curveTime);
+            const auto half=ray.pointAt(ray.curveTime*.5f);
+            require(ray.curveTime>.65f && range(at,opt.first)<.01f && half.x>=0 && half.x<=480,
+                    "A rib failed to meet the announced waist");
+            if(i!=17) {
+                const float before=half.x-(ray.origin.x+opt.first.x)*.5f;
+                const float after=ray.pointAt(ray.curveTime*1.5f).x-(1.5f*opt.first.x-.5f*ray.origin.x);
+                require(before*after<0.f,"The rib stopped or reflected at the waist instead of crossing it");
+            }
+        }
+    }
+}
+
+inline void checkInterruptedArm() {
+    constexpr float dt=1.f/60.f;
+    Game ready(6209);
+    ready.practice=true; ready.practiceSector=ExtraSector;
+    ready.practicePlan={PracticeStart::Guardian,3};
+    ready.difficulty=Difficulty::Ultimate;
+    ready.screen=Screen::PilotSelect;
+    ready.update(dt,Input{.start=true});
+    for(int i=0;i<220 && ready.enemies.front().tell.progress<.74f;++i) ready.update(dt,{});
+    const auto& tell=ready.enemies.front().tell;
+    require(tell.optics.figure==OpticalNormal::Figure::Sextant && tell.instrumentId,"Missing the sextant deployment");
+    const auto secondTag=ready.enemies.front().instruments.tag(0,1);
+    for(int slot:{0,1}) {
+        auto g=ready;
+        auto& arm=g.enemies.front().instruments.banks.front()[slot];
+        require(arm.visible && arm.hp>0 && !arm.armoured,"Both arms must be initially interruptible");
+        const auto silent=tell.optics.node(tell.optics.emitter(slot==1));
+        const auto other=tell.optics.node(tell.optics.emitter(slot==0));
+        const auto emitter=g.enemies.front().instruments.tag(0,slot);
+        for(int i=0;i<arm.hp;++i)g.shots.push_back({arm.centre,{}});
+        g.update(dt,{});
+        require(!arm.hp && g.enemies.front().instruments.banks.front()[1-slot].armoured,
+                "Breaking one arm did not protect its opposite");
+        bool heard=false;
+        for(int frame=0;frame<84;++frame) {
+            g.update(dt,{});
+            for(const auto& e:g.events) if(e.kind==EventKind::EnemyShot) {
+                require(range(e.pos,silent)>1.f,"A destroyed arm still sounded");
+                heard|=range(e.pos,other)<.1f;
+            }
+            for(const auto& b:g.bullets) require(b.instrumentTag!=emitter,"The destroyed arm left its own shot");
+        }
+        require(heard,"Losing the first arm muted the second one");
+    }
+    // The right arm has a second beat. Destroy it after the blue train
+    // leaves but before the final response. Its flying shots must survive.
+    auto after=ready;
+    for(int i=0;i<70 && after.bossDischarge.opticalAge<.39f;++i) after.update(dt,{});
+    const auto count=[&](bool waiting) {
+        return std::count_if(after.bullets.begin(),after.bullets.end(),[&](const auto& b) {
+            return b.instrumentTag==secondTag && (b.holdTime>0.f)==waiting;
+        });
+    };
+    const auto* set=after.enemies.front().instrumentSet(tell.instrumentId);
+    require(set && set->instrument(0,1),"Lost the released sextant");
+    const auto& second=set->banks.front()[1];
+    const int live=count(false);
+    require(live==tell.echo.count && count(true)>0 && second.visible && !second.armoured,
+            "No chance to cut the last reading after the second train");
+    for(int i=0;i<second.hp;++i)after.shots.push_back({second.centre,{}});
+    after.update(.001f,{});
+    require(!second.hp && count(false)==live && !count(true),
+            "The last reading survived interception or a live train was erased");
+}
+
 inline void check() {
+    std::array<bool,16> used{};
+    for(bool mid:{false,true}) for(int i=1;i<=(mid?5:10);++i) {
+        const auto id=int(OpticalNormal::chart(mid,i));
+        require(id>0 && id<int(used.size()) && !used[id],"Two bars shared one optical instrument");
+        used[id]=true;
+    }
     checkRimReflections();
     checkOppositeEdge();
     checkChangingCourse();
+    checkInterruptedArm();
     using enum OpticalNormal::Figure;
     for(bool mid:{true,false}) for(int phase=1;phase<=(mid?5:10);++phase) {
         live(mid,phase);
         for(Vec2 start:{Vec2{240,537},Vec2{15,20},Vec2{460,315}}) for(int hand:{0,1}) {
             OpticalNormal opt{OpticalNormal::chart(mid,phase),hand,480.f,start,start};
+            checkReading(opt);
             if(opt.figure==Prism) {
                 const auto seam=opt.prismSeam();
                 for(bool echo:{false,true}) for(int i=0;i<19;++i)
