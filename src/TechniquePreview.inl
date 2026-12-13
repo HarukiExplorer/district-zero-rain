@@ -1,3 +1,65 @@
+// The district itinerary has no role in a repeating drill. Put the opposing
+// pilot and the two streaks there, leaving the full playfield unobstructed.
+void Presentation::Impl::drillMarks(float x,float y,float r,int count,float pulse) {
+    const int ink=count==TechniqueTake::CleanGoal?Gold:Teal;
+    for(int i=0;i<TechniqueTake::CleanGoal;++i) {
+        const float cx=x+r*3.25f*(i-1);
+        const float shine=i==count-1?pulse:0.f;
+        if(i<count) {
+            shape(art::Halo,cx,y,r*5,r*5,ink,.21f+.4f*shine);
+            sealMark(cx,y,r*(1.f+.23f*shine),true,ink);
+        } else {
+            for(int side:{-1,1}) {
+                line(cx,y-r,cx+side*r,y,1.15f,Ice,.47f);
+                line(cx+side*r,y,cx,y+r,1.15f,Ice,.47f);
+            }
+        }
+    }
+}
+
+void Presentation::Impl::drillCard(const Game& g,float x,float w) {
+    const auto& take=g.practiceJournal()[g.drillIndex];
+    const auto& target=take.midboss()?midbossFor(take.sector):bossFor(take.sector);
+    const int district=take.sector-1;
+    constexpr float top=222.f,h=110.f;
+    code("PATTERN",x,208,14,Teal);
+    code((take.midboss()?"MID  P":"BOSS  P")+digits(take.phase,2),x+w,208,14,target.accent,1);
+    rect(x,top,w,h,Ink,.94f);
+    cover(districtArt(district).horizon,x,top,w,h,.58f,.68f,1.32f,.57f);
+    auto face=artwork(take.midboss()?midbossPilots[district]:enemyPilots[district]);
+    if(face.texture.IsValid()) {
+        // Crop shoulders and sky consistently at every panel width.
+        // The two observatory paintings have tighter source framing.
+        constexpr std::array headX{.46f,.49f,.49f,.46f,.47f,.49f};
+        constexpr std::array midX{.49f,.44f,.53f,.54f,.48f,.50f};
+        const float fraction=(district==5?(take.midboss()?.304f:.265f):.218f)*
+                             (1.f+.16f*std::clamp((230.f-w)/60.f,0.f,1.f));
+        const float available=std::min(w*.56f,172.f);
+        const int sw=face.area.right;
+        const int sh=std::max(1,int(face.area.bottom*fraction));
+        const float scale=(h-5.f)/float(sh);
+        const int pixels=std::min(sw,int(available/scale));
+        const int centre=int(sw*(take.midboss()?midX:headX)[district]);
+        const int u=std::clamp(centre-pixels/2,0,sw-pixels);
+        face.area={u,0,u+pixels,sh};
+        image(face,x+w-available*.5f,top+h*.5f+2.5f,pixels*scale,h-5.f);
+    }
+    shape(art::FadeX,x+w*.34f,top+h*.5f,w*.68f,h,Ink,.96f);
+    stroke(x,top,w,h,target.accent,.69f);
+    code(g.extra?"EXTRA":std::string(w<226.f?"D / ":"DISTRICT  /  ")+digits(take.sector,2),x+10,top+24,11,target.accent);
+    fitted(target.pilot(language),x+10,top+67,w*.46f,23,Paper,Type::Display);
+    fitted(target.hull(language),x+10,top+93,w*.46f,14,Ice);
+    fitted(take.name(language),x,366,w,23,Paper,Type::Display);
+    const float r=std::min(8.f,w/24.f);
+    const float cx=x+w-4.4f*r;
+    const float blink=g.drillStreak?std::sin(Pi*ease(1.f-g.drillResetIn/.85f)):0.f;
+    fitted(tr("連続回避","Clean streak"),x,404,w-r*9.5f,17,Teal);
+    drillMarks(cx,398,r,g.drillStreak,blink);
+    fitted(tr("最高記録","Best streak"),x,438,w-r*9.5f,16,g.drillRecord?Gold:Ice);
+    drillMarks(cx,432,r,take.perfectRun,g.drillRecord?blink:0.f);
+    rect(x,454,w,1,Ice,.25f);
+}
+
 // Reuse the exact field geometry. Scissor the miniature before restoring
 // the menu so departing bullets never pass through the row being selected.
 void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& take,const MenuButton& b,float dt) {
