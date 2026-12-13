@@ -16,18 +16,41 @@ void Presentation::Impl::exhaustWake(Pilot pilot,int nozzle,float gain,float lif
 }
 
 // Keep the breakup pose and the live hull on exactly the same sprite and pivot.
-Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank) {
-    if(kind==EnemyKind::Warden) return {BlockadeWarden,art::Lancer,67.f,bank};
-    if(kind==EnemyKind::Scout) return {ScoutArt,art::Scout,43.f,bank};
-    if(kind==EnemyKind::Relay) return {RelayArt,art::Relay,63.f,bank};
-    return {LancerArt,art::Lancer,53.f,bank};
+Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank,int sector) const {
+    const auto craft=[&](Art id,art::Tile fallback,float span) {
+        const auto& sheet=artImages[id];
+        return FormationArt{sheet.texture.IsValid()?sheet:tile(fallback),span,bank};
+    };
+    if(kind==EnemyKind::Warden) return craft(BlockadeWarden,art::Lancer,67.f);
+    if(kind==EnemyKind::Scout) return craft(ScoutArt,art::Scout,43.f);
+    if(kind!=EnemyKind::Relay) return craft(LancerArt,art::Lancer,53.f);
+
+    auto cell=artImages[RelayArt];
+    if(!cell.texture.IsValid()) return {tile(art::Relay),61.f,bank};
+    // These pivots are the centres of the six painted shutters. Keeping
+    // each crop square makes the silhouette turn about the true emitter.
+    struct RelayLens { int x,y,radius; };
+    constexpr std::array<RelayLens,ExtraSector> lenses{{
+        {272,240,237}, {769,241,230}, {1257,249,243},
+        {272,728,234}, {769,727,250}, {1258,726,234}
+    }};
+    const auto [x,y,r]=lenses[sector-1];
+    cell.area={x-r,y-r,x+r,y+r};
+    return {cell,61.f,bank};
+}
+
+void Presentation::Impl::drawFormation(const FormationArt& craft,float x,float y,int ink,float alpha) {
+    const auto& rect=craft.cell.area;
+    const int w=rect.right-rect.left,h=rect.bottom-rect.top;
+    const float scale=craft.span/std::max(w,h);
+    image(craft.cell,x,y,scale*w,scale*h,ink,alpha,craft.bank);
 }
 
 void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) {
-    const auto [sprite,fallback,span,angle]=hull;
+    const float span=hull.span,angle=hull.bank;
     const float x=e.pos.x,y=e.pos.y;
     shape(art::Halo,x+2.f,y+span*.17f,span*1.33f,span*1.15f,Ink,.48f);
-    fitArt(sprite,fallback,x+2.f,y+span*.12f,span,span,.45f,angle,1,Ink);
+    drawFormation(hull,x+2.f,y+span*.12f,Ink,.45f);
     if(e.kind==EnemyKind::Relay) return; // This craft has a single recessed hub.
     // Anchor the plume to the two painted engine bells in the banked sprite.
     const bool scout=e.kind==EnemyKind::Scout, heavy=e.kind==EnemyKind::Warden;
@@ -150,9 +173,9 @@ void Presentation::Impl::breakDrone(const FlightEffect& e,int sector,float glow)
     if(e.value>0) interceptMark(x,y,e.value,span*(.33f+.39f*cast),5.5f,ease(u/.16f)*fade);
 }
 
-void Presentation::Impl::breakHull(const FlightEffect& e) {
+void Presentation::Impl::breakHull(const FlightEffect& e,int sector) {
     const auto& loss=*e.hullBreak;
-    const auto [sprite,fallback,span,angle]=formationArt(e.target,loss.bank);
+    const auto [cell,span,angle]=formationArt(e.target,loss.bank,sector);
     const float u=e.age/e.duration;
     const float fade=1.f-ease((u-.24f)/.76f);
     const float drag=-std::expm1(-5.f*e.age)/5.f;
@@ -167,8 +190,7 @@ void Presentation::Impl::breakHull(const FlightEffect& e) {
 
     // The two outboard sections retain the hull's momentum. Each tumbles
     // about its own centre, rapidly recedes and darkens before it disappears.
-    Image wing=artImages[sprite];
-    if(!wing.texture.IsValid()) wing=tile(fallback);
+    Image wing=cell;
     const auto sheet=wing.area;
     const int w=sheet.right-sheet.left,h=sheet.bottom-sheet.top;
     const float scale=span/std::max(w,h);

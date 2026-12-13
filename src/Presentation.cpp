@@ -367,7 +367,7 @@ struct Presentation::Impl {
         display = systemFont(*resources,"yumindb.ttf");
         mono = systemFont(*resources,"consola.ttf");
         constexpr std::array paths{
-            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay",
+            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","district-relays",
             "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing",
             "distant-skyline","flyby-facade","district-roofs"
         };
@@ -719,11 +719,12 @@ struct Presentation::Impl {
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil,float glow);
     void guardianGlass(const Enemy& hull,float left,float glow);
     void shotImpact(const FlightEffect& e,int ink,float glow);
-    struct FormationArt { Art sprite; art::Tile fallback; float span, bank; };
-    static FormationArt formationArt(EnemyKind kind,float bank);
+    struct FormationArt { Image cell; float span, bank; };
+    FormationArt formationArt(EnemyKind kind,float bank,int sector) const;
+    void drawFormation(const FormationArt& craft,float x,float y,int ink=0xffffff,float alpha=1.f);
     void patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,int sector,float charge,float flash);
     void formationJets(const Enemy& enemy,const FormationArt& hull);
-    void breakHull(const FlightEffect& e);
+    void breakHull(const FlightEffect& e,int sector);
     void phaseBurst(const FlightEffect& e,int accent);
     static int phaseInk(EnemyKind target,int sector) {
         return target==EnemyKind::Midboss ? midbossFor(sector).accent :
@@ -2424,7 +2425,8 @@ Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
     Image hull=artwork(midboss?MidbossAirframes:DistrictWardens);
     if (!hull.texture.IsValid()) {
         constexpr std::array<Art,FinalSector> fallback{ScoutArt,LancerArt,RelayArt,Sentinel,RelayArt};
-        Image spare=artImages[fallback[cell]];
+        const auto kind=fallback[cell];
+        Image spare=kind==RelayArt ? formationArt(EnemyKind::Relay,0,sector).cell : artImages[kind];
         return spare.texture.IsValid()?spare:tile(art::Crown);
     }
     const int columns=midboss?3:2;
@@ -2705,10 +2707,10 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         return;
     }
     const bool relay=e.kind==EnemyKind::Relay;
-    const auto hull=formationArt(e.kind,e.flightBank);
-    const auto [portrait,fallback,span,bank]=hull;
+    const auto hull=formationArt(e.kind,e.flightBank,sector);
+    const float span=hull.span,bank=hull.bank;
     formationJets(e,hull);
-    fitArt(portrait,fallback,x,y,span,span,1,bank);
+    drawFormation(hull,x,y);
     if(relay) {
         // Match the single cyan bar or the twin amber chevrons printed on this transmitter's salvo.
         const int trim=art::relayTrim(e.relayId);
@@ -2733,10 +2735,10 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
 
 void Presentation::Impl::wardenCraft(const Enemy& e,int sector) {
     const float x=e.pos.x,y=e.pos.y;
-    const auto hull=formationArt(e.kind,e.flightBank);
-    const auto [portrait,fallback,span,bank]=hull;
+    const auto hull=formationArt(e.kind,e.flightBank,sector);
+    const float bank=hull.bank;
     formationJets(e,hull);
-    fitArt(portrait,fallback,x,y,span,span,1.f,bank);
+    drawFormation(hull,x,y);
     if(e.tell.pattern!=AttackPattern::None) {
         // The two wing capacitors feed the centre rail. They are not the
         // launch sites, so the glints move inboard and die at the real rail.
@@ -5168,7 +5170,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     flightSpray(g);
     // Falling hardware belongs below live targets, firing guides and drops.
     if(!filming) for(const auto& effect:effects) {
-        if(effect.hullBreak) breakHull(effect);
+        if(effect.hullBreak) breakHull(effect,sector);
         if(effect.droneBreak) breakDrone(effect,sector,g.settings.glow());
     }
     const auto lightStart=quads.size();
