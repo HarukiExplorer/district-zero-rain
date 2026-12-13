@@ -7,7 +7,69 @@
 #include <string>
 
 namespace neon::districtBatteryTests {
+inline void checkDroneCruise() {
+    constexpr float tau=2.f*std::numbers::pi_v<float>;
+    const auto speedLimit=[&](const DroneCourse& course,int frames,float bound,float size=31.f) {
+        auto previous=course.sample(0.f);
+        for(int i=1;i<=frames;++i) {
+            const auto pose=course.sample(float(i)/frames);
+            const auto from=previous.bodyCentre(size),to=pose.bodyCentre(size);
+            if(std::hypot(to.x-from.x,to.y-from.y)>bound)
+                throw std::runtime_error("A drone jumped through its flight instead of crossing the lane");
+            if(std::abs(std::remainder(pose.angle-previous.angle,tau))>7.9f/frames)
+                throw std::runtime_error("A drone reversed its attitude between adjacent flight frames");
+            previous=pose;
+        }
+    };
+    // Two adjacent tidal salvos use parallel ports, thirteen units apart.
+    // The craft brakes and backs up with its nose still on the pilot.
+    const auto tide=droneTransfer({240,374},{0,1},{240,361},{0,1});
+    speedLimit(tide,11,4.f);
+    for(int i=0;i<=40;++i) if(std::cos(tide.sample(i/40.f).angle)<.999f)
+        throw std::runtime_error("Backing out of a tidal port spun the carriage around");
+    // A cross-field press on Ultimate may have just eleven frames to travel.
+    for(float side:{-1.f,1.f}) {
+        const Vec2 bay{240.f-side*130.f,152.f},bore{240.f+side*190.f,413.f};
+        speedLimit(droneTransfer(bay,{0,1},bore,{0,1}),11,50.f);
+        speedLimit(droneEjection({240,98},bore,{side,-.42f},true,0,int(-side)),20,36.f);
+        speedLimit(droneRecovery(bore,{side,.25f},{240,98},false,0,int(side)),28,29.f);
+    }
+    // The stop before targeting follows the sector, even when the pilot
+    // baits a diagonal transfer to either bottom corner. The lock only
+    // chooses the destination and never teleports a carriage.
+    for(int sector:{4,5}) for(bool mid:{false,true}) {
+        DistrictBattery wing{};
+        wing.midboss=mid;
+        wing.sector=sector;
+        wing.rank=4;
+        wing.phase=3;
+        wing.period=.22f;
+        const Vec2 hull{177.f,100.f};
+        wing.launch(hull,{15.f,615.f});
+        wing.flightAge=.48f;
+        auto other=wing;
+        other.launch(hull,{465.f,35.f});
+        for(int slot=0;slot<wing.carriers();++slot) {
+            const auto seat=wing.stagePoint(slot);
+            if(seat!=other.stagePoint(slot) || seat.y<210.f || seat.y>275.f)
+                throw std::runtime_error("The tidal or cathedral carriage read the pilot before its lock");
+            const auto at=wing.carrierCourse(slot).sample(1.f);
+            for(float x:{15.f,240.f,465.f}) {
+                auto locked=wing;
+                locked.charge({x,615.f});
+                const auto course=locked.carrierCourse(slot);
+                const auto before=course.sample(0.f);
+                if(before.nose!=at.nose || std::cos(before.angle-at.angle)<.9999f ||
+                   course.sample(1.f).nose!=locked.headPath(slot).origin)
+                    throw std::runtime_error("A pilot lock detached the carriage from its flight path");
+                speedLimit(course,11,droneSpan(wing.carrierSize()),wing.carrierSize());
+            }
+        }
+    }
+}
+
 inline void checkGeometry() {
+    checkDroneCruise();
     // The aircraft leaves a bay inside the silhouette and has turned onto
     // the outgoing bearing when its illustrated muzzle reaches the live bore.
     const Vec2 hull{234.f,92.f};

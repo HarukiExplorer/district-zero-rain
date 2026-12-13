@@ -57,19 +57,37 @@ inline Vec2 droneDirection(Vec2 vector) {
 }
 
 struct DroneCourse {
-    Vec2 socket,kick,brake,muzzle,aim;
+    Vec2 socket,kick,brake,muzzle;
+    Vec2 along{};
+    float stretch{},departure{},turn{},bank{};
 
     DroneFlightPose sample(float travel) const {
-        const float u=std::clamp(travel,0.f,1.f), t=u*u*(3.f-2.f*u), back=1.f-t;
-        const Vec2 nose{back*back*back*socket.x+3.f*back*back*t*kick.x+3.f*back*t*t*brake.x+t*t*t*muzzle.x,
+        const float u=std::clamp(travel,0.f,1.f);
+        const float ease=u*u*(3.f-2.f*u);
+        // A long cubic already eases along its chord. Applying another
+        // smoothstep to it made a crossing disappear for a frame at mid-flight.
+        // Keep the authored curve sideways. Along the chord, a short ramp
+        // at either end brackets a constant-speed cruise on long transfers.
+        constexpr float ramp=.065f;
+        const float edge=std::min(u,1.f-u);
+        const float v=(edge<ramp ? edge*edge/(2.f*ramp) : edge-ramp*.5f)/(1.f-ramp);
+        const float glide=u<=.5f ? v : 1.f-v;
+        const float t=ease;
+        const float back=1.f-t;
+        Vec2 nose{back*back*back*socket.x+3.f*back*back*t*kick.x+3.f*back*t*t*brake.x+t*t*t*muzzle.x,
                         back*back*back*socket.y+3.f*back*back*t*kick.y+3.f*back*t*t*brake.y+t*t*t*muzzle.y};
-        const Vec2 tangent{back*back*(kick.x-socket.x)+2.f*back*t*(brake.x-kick.x)+t*t*(muzzle.x-brake.x),
-                           back*back*(kick.y-socket.y)+2.f*back*t*(brake.y-kick.y)+t*t*(muzzle.y-brake.y)};
-        constexpr float pi=std::numbers::pi_v<float>;
-        const float heading=std::hypot(tangent.x,tangent.y)>.01f ? std::atan2(tangent.y,tangent.x) : std::atan2(aim.y,aim.x);
-        const float align=std::clamp((u-.65f)/.35f,0.f,1.f);
-        const float angle=heading+align*align*(3.f-2.f*align)*std::remainder(std::atan2(aim.y,aim.x)-heading,2.f*pi);
-        return {socket,nose,angle-pi*.5f};
+        if(stretch>0.f && u>0.f && u<1.f) {
+            const float progress=(nose.x-socket.x)*along.x+(nose.y-socket.y)*along.y;
+            const float advance=(glide-progress)*stretch;
+            nose.x+=(muzzle.x-socket.x)*advance;
+            nose.y+=(muzzle.y-socket.y)*advance;
+        }
+        // The chassis can back away from a port without spinning through
+        // 180 degrees at each zero of the path derivative. A side thruster
+        // banks into the crossing and levels out on the recorded bore.
+        const float lean=4.f*u*(1.f-u);
+        const float heading=departure+ease*turn+lean*lean*bank;
+        return {socket,nose,heading-std::numbers::pi_v<float>*.5f};
     }
 };
 
@@ -78,8 +96,20 @@ inline DroneCourse droneTransfer(Vec2 start,Vec2 tangent,Vec2 muzzle,Vec2 bearin
     const float distance=std::hypot(muzzle.x-start.x,muzzle.y-start.y);
     const float impulse=std::min(kickLimit,distance*.37f);
     const float braking=std::min(34.f,distance*.25f);
+    const Vec2 chord{muzzle.x-start.x,muzzle.y-start.y};
+    constexpr float tau=2.f*std::numbers::pi_v<float>;
+    const float departure=std::atan2(tangent.y,tangent.x);
+    const float turn=std::remainder(std::atan2(aim.y,aim.x)-departure,tau);
+    const float mid=departure+.5f*turn;
+    // The hull turns by at most forty degrees away from its launch-to-aim
+    // interpolation. A short backwards transfer keeps the same heading.
+    constexpr float maxBank=40.f*std::numbers::pi_v<float>/180.f;
+    const float bank=maxBank*(chord.y*std::cos(mid)-chord.x*std::sin(mid))/std::max(90.f,distance);
+    const float stretch=std::clamp((distance-96.f)/150.f,0.f,1.f);
+    const float length2=std::max(1.f,chord.x*chord.x+chord.y*chord.y);
+    const Vec2 along{chord.x/length2,chord.y/length2};
     return {start,{start.x+tangent.x*impulse,start.y+tangent.y*impulse},
-            {muzzle.x-aim.x*braking,muzzle.y-aim.y*braking},muzzle,aim};
+            {muzzle.x-aim.x*braking,muzzle.y-aim.y*braking},muzzle,along,stretch,departure,turn,bank};
 }
 
 inline Vec2 droneBay(Vec2 hull,bool midboss,int slot,int side) {

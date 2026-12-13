@@ -94,6 +94,15 @@ struct DistrictBattery {
             const float centre=std::clamp(launchHull.x+52.f*flank*aspect(),margin+span,width-margin-span);
             return {centre+side*span,launchHull.y+54.f+side*flank*22.f};
         }
+        // The valves and typebars cover the full breadth on very short
+        // transfers. Stage them farther down the field before the reading.
+        // This shelf belongs to the mechanism, never to the pilot's lock.
+        if(sector==4 || sector==5) {
+            const float centre=std::lerp(launchHull.x,width*.5f,.48f);
+            const float span=carriers()==1 ? 0.f : (midboss ? 56.f : 75.f)*aspect();
+            return {std::clamp(centre+side*span,12.f,width-12.f),
+                    std::max(launchHull.y+54.f,sector==4 ? 248.f : 264.f)};
+        }
         const float span=(midboss ? 56.f : 75.f)*aspect();
         return {std::clamp(launchHull.x+side*span,12.f,width-12.f),
                 launchHull.y+(midboss ? 43.f : 54.f)};
