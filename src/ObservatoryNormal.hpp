@@ -11,7 +11,7 @@ namespace neon {
 // that plate also preserves an already captured bearing during a viewport resize.
 struct OpticalNormal {
     enum class Figure { None, Scales, Parallax, Transit, Prism, Vernier,
-                        Relay, Occulted, Wind, Balance, Distance, Rotor, Alignment, Horizon };
+                        Relay, Occulted, Sextant, Wind, Balance, Distance, Rotor, Alignment, Hourglass, Horizon };
     Figure figure{};
     int volley{};
     float width{480.f};
@@ -21,12 +21,12 @@ struct OpticalNormal {
     static Figure chart(bool surveyor,int bar) {
         using enum Figure;
         constexpr std::array survey{Scales,Parallax,Transit,Prism,Vernier};
-        constexpr std::array mirrors{Relay,Occulted,Relay,Wind,Balance,Distance,Rotor,Alignment,Relay,Horizon};
+        constexpr std::array mirrors{Relay,Occulted,Sextant,Wind,Balance,Distance,Rotor,Alignment,Hourglass,Horizon};
         return surveyor ? survey[std::clamp(bar,1,5)-1] : mirrors[std::clamp(bar,1,10)-1];
     }
     bool active() const { return figure!=Figure::None; }
     bool surveyor() const { return active() && figure<=Figure::Vernier; }
-    bool twoSources() const { return figure==Figure::Parallax || figure==Figure::Distance; }
+    bool twoSources() const { return figure==Figure::Parallax || figure==Figure::Distance || figure==Figure::Sextant; }
     bool rulers() const { return figure==Figure::Scales || figure==Figure::Vernier; }
     float hand() const { return volley%2 ? -1.f : 1.f; }
     Vec2 field(Vec2 p) const { return {p.x*(width/480.f),p.y}; }
@@ -39,7 +39,8 @@ struct OpticalNormal {
     int nodes() const {
         using enum Figure;
         switch(figure) {
-        case Distance: case Balance: case Rotor: case Alignment: return 3;
+        case Distance: case Balance: case Rotor: case Alignment: case Sextant: return 3;
+        case Hourglass: return 5;
         case Wind: return 4;
         case Horizon: return 6;
         default: return 2;
@@ -76,6 +77,16 @@ struct OpticalNormal {
             return i ? prism : Vec2{std::clamp(prism.x-56.f*h,12.f,468.f),prism.y+(first.y<320.f ? 65.f : -65.f)};
         }
         case Occulted: return station(i ? 95.f : 95.f-110.f*(1.f-rest),i ? 110.f : 136.f);
+        case Sextant: {
+            const float opening=armOpening(progress);
+            if(i==1) return station(0.f,90.f);
+            return station((i-1)*armLength*std::sin(opening),90.f+armLength*std::cos(opening));
+        }
+        case Hourglass: {
+            if(i==2) return station(0.f,164.f);
+            const float wing=(i<2 ? -1.f : 1.f)*(148.f-69.f*rest);
+            return station(wing,i==1 || i==4 ? 224.f-42.f*rest : 104.f+42.f*rest);
+        }
         case Wind: return station(-156.f+104.f*i,103.f+34.f*i);
         case Balance:
             if(i==0) return station(0.f,155.f);
@@ -100,6 +111,8 @@ struct OpticalNormal {
         if(rulers()) return volley%2;
         if(figure==Figure::Parallax) return int(echo);
         if(figure==Figure::Distance) return echo ? 2 : 1;
+        if(figure==Figure::Sextant) return echo ? 2 : 0;
+        if(figure==Figure::Hourglass) return 2;
         if(figure==Figure::Rotor) return (volley+1)%3;
         if(figure==Figure::Balance) return first.y<320.f ? 1 : 2;
         return nodes()-1;
@@ -108,11 +121,12 @@ struct OpticalNormal {
         // At the lock the facet bisects the incident and outgoing travel
         // vectors. It therefore points at the next relay (or the actual shot).
         const int source=emitter(false);
-        const bool terminal=i==source || (figure==Figure::Distance && i==2);
-        const int previous=figure==Figure::Distance || figure==Figure::Balance ? 0 :
+        const bool terminal=i==source || (twoSources() && i==emitter(true));
+        const int previous=figure==Figure::Sextant ? 1 : figure==Figure::Distance || figure==Figure::Balance ? 0 :
                            figure==Figure::Rotor ? (i+2)%3 : std::max(0,i-1);
         const auto center=field(node(i)), before=field(node(previous));
-        const auto after=field(terminal ? first : node((i+1)%nodes()));
+        const auto sight=figure==Figure::Sextant ? reading(i==2,0.f) : first;
+        const auto after=field(terminal ? sight : node((i+1)%nodes()));
         const float a=std::atan2(center.y-before.y,center.x-before.x);
         const float b=std::atan2(after.y-center.y,after.x-center.x);
         const float tangent=a+.5f*std::remainder(b-a,6.2831853f);
@@ -124,11 +138,12 @@ struct OpticalNormal {
             const auto lamp=node(0), nearNode=node(1), farNode=node(2);
             return (std::hypot(farNode.x-lamp.x,farNode.y-lamp.y)-std::hypot(nearNode.x-lamp.x,nearNode.y-lamp.y))/360.f;
         }
+        if(figure==Figure::Sextant) return 1.f/3.f;
         return figure==Figure::Parallax ? .25f : 0.f;
     }
     static float warningLength(bool surveyor,int phase) {
         if(surveyor) return phase==2 || phase==5 ? 1.32f : 1.10f;
-        return phase==10 ? 1.43f : phase==4 || phase==8 ? 1.27f : 1.05f;
+        return phase==10 ? 1.43f : phase==4 || phase==8 ? 1.27f : phase==3 || phase==9 ? 1.20f : 1.05f;
     }
     // Every joint in the optical feed carries a real gun. Odd addresses
     // are the small splices between mirrors, even addresses the instruments.
@@ -139,8 +154,9 @@ struct OpticalNormal {
         const auto a=node(from,progress),b=node(id/2+1,progress);
         return {(a.x+b.x)*.5f,(a.y+b.y)*.5f};
     }
-    int relayBeats() const { return twoSources() ? 4 : std::max(2,(portCount()-1+2)/3); }
+    int relayBeats() const { return twoSources() || figure==Figure::Hourglass ? 4 : std::max(2,(portCount()-1+2)/3); }
     float relayDelay(int beat) const {
+        if(figure==Figure::Hourglass) return .20f+.225f*beat;
         if(twoSources()) return beat==0 ? .105f : echoDelay()+.18f+.245f*(beat-1);
         return .32f+beat*(relayBeats()==2 ? .40f : .27f);
     }
@@ -152,6 +168,8 @@ struct OpticalNormal {
         return (beat+1)*visits/relayBeats()-beat*visits/relayBeats();
     }
     int relayPort(int beat,int station) const {
+        if(figure==Figure::Sextant) return beat+1;
+        if(figure==Figure::Hourglass) return 4+(station ? 1 : -1)*(beat+1);
         const int ports=portCount(),visits=std::max(relayBeats(),ports-1);
         const int ordinal=1+(beat*visits/relayBeats()+station)%(ports-1);
         const bool backward=surveyor() ? volley%2!=0 : figure==Figure::Wind || figure==Figure::Horizon || volley%2==0;
@@ -172,6 +190,8 @@ struct OpticalNormal {
         case Parallax: step={side*31.f*zig,vertical*(beat<2 ? 24.f : -30.f)}; break;
         case Occulted: case Balance: step={side*46.f*zig,vertical*22.f*zig}; break;
         case Distance: step={side*(beat<2 ? 35.f : -36.f),vertical*28.f*zig}; break;
+        case Sextant: step={side*division*(beat-1.5f),vertical*14.f*zig}; break;
+        case Hourglass: step={side*23.f*zig,vertical*21.f*(beat-1.5f)}; break;
         case Wind: step={side*(23.f*k-32.f),vertical*29.f}; break;
         case Rotor: case Horizon: step={side*45.f*std::cos(k*1.9f),vertical*43.f*std::sin(k*1.9f)}; break;
         case Alignment: step={side*44.f*zig,vertical*(beat%2 ? 13.f : -32.f)}; break;
@@ -268,9 +288,41 @@ struct OpticalNormal {
         return {.origin=field(source),.velocity=velocity,.kind=(beat+station)%2 ? BulletKind::Needle : BulletKind::Diamond,
                 .hold=relayDelay(beat)};
     }
+    // The two arms sweep the same seven intervals. The second dial is
+    // displaced half a graduation and sounds a third of a second later.
+    static constexpr float armLength=166.f, sectorAngle=1.16f, division=44.f;
+    static float armOpening(float charge) { return .33f+(sectorAngle-.33f)*smooth(charge/.63f); }
+    Vec2 reading(bool echo,float notch) const {
+        const float half=first.x<240.f ? .5f : -.5f;
+        return {first.x+division*(notch+(echo ? half : 0.f)),first.y};
+    }
+    BarragePath sextantRay(bool echo,float slot,float speed,BulletKind ink) const {
+        const auto lamp=node(emitter(echo));
+        const float notch=std::round(slot*3.f),tooth=slot*3.f-notch;
+        const auto goal=reading(echo,notch+.12f*tooth);
+        const float crossing=std::max(.83f,std::hypot(first.x-240.f,first.y-lamp.y)/speed);
+        const float travel=crossing+.19f*tooth;
+        return {.origin=field(lamp),.velocity=field({(goal.x-lamp.x)/travel,(goal.y-lamp.y)/travel}),
+                .kind=ink,.hold=echo ? echoDelay() : 0.f};
+    }
+    BarragePath hourglassRay(float slot,float speed,BulletKind ink) const {
+        const auto neck=node(emitter(false));
+        const float dx=first.x-neck.x,dy=first.y-neck.y;
+        const float group=std::round(slot*4.f),tooth=slot*4.f-group;
+        const float fall=std::max(.92f,std::hypot(dx,dy)/speed)+.026f*group*hand()+.24f*tooth;
+        // On the chord to the captured sight, add 4*w*t*(1-t).
+        // All nine ribs meet at t=1 and coast on their own exit tangent.
+        // The horizontal control point stays inside even for a corner bait.
+        const float mid=neck.x+.5f*dx;
+        const float w=.42f*std::min(mid,480.f-mid)*(group+.16f*tooth)*.25f;
+        return {.origin=field(neck),.velocity=field({(dx+4.f*w)/fall,dy/fall}),
+                .acceleration=field({-8.f*w/(fall*fall),0.f}),.curveTime=fall,.kind=ink};
+    }
     BarragePath ray(bool echo,int index,int count,float speed,BulletKind ink) const {
         using enum Figure;
         const float slot=count>1 ? 2.f*index/(count-1)-1.f : 0.f;
+        if(figure==Sextant) return sextantRay(echo,slot,speed,ink);
+        if(figure==Hourglass) return hourglassRay(slot,speed,ink);
         const Vec2 origin=node(emitter(echo));
         const auto target=(echo && figure==Parallax) ? second : first;
         float azimuth=std::atan2(target.y-origin.y,target.x-origin.x);
