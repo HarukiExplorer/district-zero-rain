@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "FlightRecord.hpp"
+#include "FlightInput.hpp"
 #include "Menu.hpp"
 #include "Presentation.hpp"
 #include "Sound.hpp"
@@ -49,11 +50,7 @@ private:
                                  Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio,
                                  PreviousBar, NextBar, RestartPractice };
     static constexpr double Tick = 1.0 / 60.0;
-    const Tsukino::Input::InputAxisBinding movement_{
-        {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
-        {{Key::Left, Key::A}, {Pad::DPadLeft}}, {{Key::Right, Key::D}, {Pad::DPadRight}},
-        Tsukino::Input::GamepadStick::Left
-    };
+    Tsukino::Input::InputAxisBinding movement_{};
     EngineContext& context_;
     bool& running_;
     bool checkLaunch_;
@@ -115,12 +112,19 @@ private:
         saveRecord();
     }
 
+    void bindControls() {
+        const auto& map=game_.settings.controls;
+        using Slot=neon::FlightControls;
+        movement_=neon::controls::directions(map);
+        actions_.SetBinding(Fire,neon::controls::binding(map,Slot::Shot));
+        actions_.SetBinding(Focus,neon::controls::binding(map,Slot::Focus));
+        actions_.SetBinding(Bomb,neon::controls::binding(map,Slot::Bomb));
+    }
+
     void OnInitialize(EngineAPI&) override {
         if (!checkLaunch_) loadRecord();
         record_.restoreSelections(game_);
-        actions_.SetBinding(Fire, {{Key::Z, Key::Space}, {Pad::A}});
-        actions_.SetBinding(Focus, {{Key::Shift}, {Pad::LeftShoulder}});
-        actions_.SetBinding(Bomb, {{Key::X}, {Pad::B}});
+        bindControls();
         actions_.SetBinding(Launch, {{Key::Enter}, {Pad::Start, Pad::A}});
         actions_.SetBinding(Pause, {{Key::Escape, Key::P}, {Pad::Start}});
         actions_.SetBinding(Mute, {{Key::M}, {}});
@@ -191,12 +195,13 @@ private:
             game_.drillIndex>=0 || (game_.canRevisitHit() && (game_.screen!=Screen::Paused || game_.practice));
         const int firstTake=game_.techniqueCursor/5*5;
         const bool configuring=game_.options.open;
+        const auto bindings=game_.options.bindings;
         const bool reviewing=game_.review.open();
         const bool stopping=game_.intermission.visible();
         const auto reviewHit=reviewing ? neon::reviewAt(mouseX,mouseY,context_.window->GetWidth(),
                                                        context_.window->GetHeight(),game_.review.lastIndex(),game_.canRetryContact()) : neon::ReviewHit{};
         const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,context_.window->GetWidth(),
-                                                        context_.window->GetHeight()) : neon::SettingsHit{};
+                                                        context_.window->GetHeight(),bindings) : neon::SettingsHit{};
         const auto target = stopping ? neon::intermissionAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight()) :
             reviewing ? reviewHit.target : configuring ? optionHit.target :
             game_.onRadio() ? neon::radioAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight(),game_.radio.history) :
@@ -288,7 +293,29 @@ private:
             changedMenu=clicked!=Command::None || pending_.radio.history || pending_.radio.skipHeld ||
                         pending_.radio.step || pending_.menu.back;
         } else if (configuring) {
-            if (clicked==neon::MenuCommand::CloseOptions || back || pressed(Options) || pressed(Launch) ||
+            if(bindings.visible()) {
+                auto& edit=pending_.menu.bindings;
+                if(focused && menuArmed_) {
+                    neon::controls::read(input,game_.settings.controls,bindings,edit);
+                    if(escape || backOnPad || clicked==neon::MenuCommand::CloseOptions ||
+                       (!bindings.capturing() && input.IsButtonPressed(Pad::B))) pending_.menu.back=true;
+                    else if(!bindings.capturing()) {
+                        const int slot=neon::clickedBinding(clicked);
+                        if(slot>=0) edit.clicked=slot;
+                        edit.select|=pressed(Launch);
+                        const int vertical=int(pressed(Down))-int(pressed(Up));
+                        const int horizontal=int(pressed(Right))-int(pressed(Left));
+                        if(vertical || horizontal) {
+                            pending_.menu.direction=vertical;
+                            pending_.menu.horizontal=horizontal;
+                            pointerActive_=false;
+                        }
+                    }
+                }
+            } else if(pressed(Practice) || clicked==neon::MenuCommand::OpenBindings) {
+                pending_.menu.bindings.open=true;
+                pending_.menu.bindings.fromPad=input.IsButtonPressed(Pad::Y);
+            } else if (clicked==neon::MenuCommand::CloseOptions || back || pressed(Options) || pressed(Launch) ||
                 (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) pending_.menu.back=true;
             else if (clicked!=neon::MenuCommand::None && optionHit.row) {
                 pending_.menu.setting=optionHit.row;
@@ -371,11 +398,11 @@ private:
                 setLevels(game_.settings.music() + musicDelta, game_.settings.effects() + effectsDelta);
             }
         }
-        if (focused && actions_.IsPressed(input, Mute)) {
+        if (focused && !bindings.capturing() && actions_.IsPressed(input, Mute)) {
             sound_.toggleMute();
             saveRecord();
         }
-        if (focused && actions_.IsPressed(input, Fullscreen)) {
+        if (focused && !bindings.capturing() && actions_.IsPressed(input, Fullscreen)) {
             fullscreen_ = !fullscreen_;
             context_.window->SetFullscreen(fullscreen_);
         }
@@ -403,6 +430,7 @@ private:
             pending_.menu = {};
             pending_.radio = {};
             if (game_.screen == Screen::Playing) pending_.pause = true;
+            if(bindings.capturing() || bindings.confirmingReset()) pending_.menu.back=true;
         }
 
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
@@ -423,6 +451,7 @@ private:
                 game_.finishIntermission(saved);
             }
             if (game_.settings!=preferences) {
+                if(preferences.controls!=game_.settings.controls) bindControls();
                 setLevels(game_.settings.music(),game_.settings.effects());
                 if (preferences.rumble()!=game_.settings.rumble()) {
                     const float gain=game_.settings.rumble();
@@ -435,6 +464,7 @@ private:
                 game_.journal.size()!=knownTechniques) saveRecord();
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
+            pending_.menu.bindings.held=game_.options.bindings.held;
             pending_.radio = {.skipHeld=game_.onRadio() && pending_.radio.skipHeld};
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
@@ -448,6 +478,7 @@ private:
             accumulated_ -= Tick;
         }
         const bool sameMenu=screenAtInput==game_.screen && configuring==game_.options.open &&
+                            bindings.mode==game_.options.bindings.mode &&
                             reviewing==game_.review.open() && stopping==game_.intermission.visible();
         presentation_.setHover(pointerActive_ && sameMenu ? hover : neon::MenuCommand::None);
         if (menuHoverSound_.update(game_.screen, hover, focused && menuArmed_ && sameMenu,

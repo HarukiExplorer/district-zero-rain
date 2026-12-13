@@ -15,7 +15,8 @@ enum class MenuCommand {
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
-    SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact
+    SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
+    OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -296,6 +297,25 @@ inline constexpr MenuButton settingRow(Setting setting, bool compact) {
 inline constexpr MenuButton settingsBackButton(bool compact) {
     return {compact?26.f:68.f,620.f,177.f,55.f};
 }
+inline constexpr MenuButton bindingsButton(bool compact) {
+    const auto table=settingRow(Setting::Music,compact);
+    return {table.x+125.f,69.f,201.f,43.f};
+}
+inline constexpr MenuButton bindingBox(int slot,bool compact) {
+    const auto table=settingRow(Setting::Music,compact);
+    if(slot==FlightControls::Count) return {table.x+table.width-210.f,620.f,210.f,55.f};
+    const bool pad=slot>=FlightControls::KeyCount;
+    const int row=slot-(pad?FlightControls::KeyCount:0);
+    return {table.x+table.width-(pad?154.f:324.f),154.f+48.f*row,154.f,41.f};
+}
+inline constexpr MenuCommand bindingCommand(int slot) {
+    return static_cast<MenuCommand>(int(MenuCommand::BindingFirst)+slot);
+}
+inline constexpr int clickedBinding(MenuCommand command) {
+    return command>=MenuCommand::BindingFirst && command<=MenuCommand::BindingLast ?
+           int(command)-int(MenuCommand::BindingFirst):-1;
+}
+
 inline constexpr float SettingsEdge = settingRow(Setting::Music,false).x + settingRow(Setting::Music,false).width + 24.f;
 
 inline constexpr MenuCommand settingCommand(Setting row) {
@@ -308,11 +328,19 @@ struct SettingsHit {
     int step{};
 };
 
-inline SettingsHit settingsAt(int px, int py, int width, int height) {
+inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu bindings={}) {
     if (width<=0 || height<=0) return {};
     const auto view=practiceViewport(width,height);
     const float x=(px-view.x)/view.scale, y=(py-view.y)/view.scale;
     if (settingsBackButton(view.compact).contains(x,y)) return {MenuCommand::CloseOptions};
+    if(bindings.visible()) {
+        if(bindings.capturing()) return {};
+        const int first=bindings.confirmingReset()?FlightControls::Count:0;
+        for(int slot=first;slot<=FlightControls::Count;++slot)
+            if(bindingBox(slot,view.compact).contains(x,y)) return {bindingCommand(slot)};
+        return {};
+    }
+    if(bindingsButton(view.compact).contains(x,y)) return {MenuCommand::OpenBindings};
     for (int i=0;i<SettingCount;++i) {
         const auto row=static_cast<Setting>(i);
         const auto bounds=settingRow(row,view.compact);
