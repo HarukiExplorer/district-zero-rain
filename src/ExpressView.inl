@@ -20,6 +20,37 @@ void Presentation::Impl::ticket(float x,float y,float scale,int tier,float alpha
     }
 }
 
+void Presentation::Impl::expressGhost(const Game& g) {
+    const auto& r=g.express;
+    const auto& trace=r.record.line;
+    Vec2 p;
+    if(!g.bests.express.showGhost || !r.flying() || !trace.position(r.clock,p)) return;
+    // Vanish near the live cockpit. All art belongs below the player's
+    // shots, tickets, enemy ships and warnings. Never draw a second hit core.
+    const float separation=std::hypot(p.x-g.player.pos.x,p.y-g.player.pos.y);
+    const float opacity=ease((separation-34.f)/38.f)*ease(r.remaining()/.28f);
+    if(opacity<.01f) return;
+    Vec2 end=p;
+    for(int i=1;i<=6;++i) {
+        Vec2 previous;
+        if(!trace.position(r.clock-i*.063,previous)) break;
+        const float distance=std::hypot(previous.x-g.player.pos.x,previous.y-g.player.pos.y);
+        if(distance<36.f) break;
+        if(std::abs(end.x-previous.x)+std::abs(end.y-previous.y)>1.f)
+            line(end.x,end.y,previous.x,previous.y,2.f,Teal,(7-i)*.064f*opacity);
+        end=previous;
+    }
+    const float angle=std::clamp((p.x-end.x)*.003f,-.19f,.19f);
+    fighter(g.pilot,p.x,p.y,.86f,.58f*opacity,angle,1.f,0x83f5e4);
+    // A double-chevron behind the jet matches the small instrument legend.
+    for(int direction:{-1,1}) {
+        for(int i=0;i<2;++i) {
+            const float y=p.y+15.f+i*4.5f;
+            line(p.x,y,p.x+direction*7.f,y+3.f,1.5f,Teal,(i?.46f:.78f)*opacity);
+        }
+    }
+}
+
 void Presentation::Impl::expressRoute(const Game& g) {
     const auto& r=g.express;
     if(!r.visible()) return;

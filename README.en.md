@@ -40,6 +40,8 @@ Gold is worth 1,200 points, cyan 700 and white 350. Consecutive catches multiply
 
 Press **R / L3** on the title screen and pick a pilot. Difficulty is fixed at Hard. At the results, **Enter / A** retries immediately and **T / Y** takes you back to the pilot roster.
 
+The score difference compares your current run with your best at the same moment. Press **T / Y** at pilot select or while paused to show your best flight as a ghost. It fades near your fighter and disappears while the recorded ship recovers from a hit.
+
 ## Flying Through the Rain
 
 Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.

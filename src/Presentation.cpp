@@ -652,6 +652,7 @@ struct Presentation::Impl {
     void practiceSelect(const Game& game,float dt);
     static int fareTint(int tier);
     void ticket(float x,float y,float scale,int tier,float alpha=1.f);
+    void expressGhost(const Game& g);
     void expressRoute(const Game& g);
     void expressTicket(const Game& g);
     void expressPanel(const Game& g,float x,float w);
@@ -1055,6 +1056,18 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     if(g.express.selected())
         mission=tr("90秒特急","Express 90")+std::string("    /    BEST  ")+digits(g.bests.express.best(g.pilot).score(),8);
     fitted(mission,width-margin,55,compact?260.f:610.f,compact?16.f:20.f,Ice,Type::Japanese,1);
+
+    if(g.canCompareLine()) {
+        const auto b=ghostButton(compact);
+        const bool enabled=g.bests.express.showGhost;
+        const bool hot=hover==MenuCommand::ToggleGhost;
+        const int trim=enabled || hot?Teal:Ice;
+        rect(b.x,b.y,b.width,b.height,hot?0x204450:Ink,.88f);
+        stroke(b.x,b.y,b.width,b.height,trim,hot?.91f:.46f);
+        key(b.x+8,b.y+(b.height-22.f)*.5f,53,"T / Y",trim);
+        fitted(enabled?tr("ゴースト  ON","Ghost  ON"):tr("ゴースト  OFF","Ghost  OFF"),
+               b.x+70,b.y+b.height*.5f+6.f,b.width-79,compact?15.f:17.f,trim);
+    }
 
     const float detailX=compact?193.f:464.f;
     const float portraitX=compact?103.f:254.f;
@@ -1878,6 +1891,10 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         if(express && g.express.lapFlash>0.f && g.express.finished && !g.express.hits[g.express.finished-1])
             code("+"+digits(ExpressRun::CleanBonus),248,second,15,Teal);
         else if(express && g.express.receipt>0) code("+"+digits(g.express.lastFare),248,second,15,Gold);
+        else if(express && g.express.record.line.complete()) {
+            const int delta=g.express.pace();
+            code(std::string(delta>=0?"+":"-")+digits(std::abs(delta)),248,second,14,delta==0?Ice:delta>0?Teal:Red);
+        }
         else linkGauge(g,246,second,86,true);
         code("GRAZE",352,first,12,Ice);
         code(digits(p.grazes),473,first+1,encounter?15.f:18.f,Paper,1);
@@ -2023,7 +2040,17 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
             ticket(right+16,630,.84f,r.stamps[r.lastIndex]);
             code("+"+digits(r.lastFare),end,637,22,fareTint(r.stamps[r.lastIndex]),1);
         }
-        if(r.finished && r.record.score()) {
+        if(r.record.line.complete()) {
+            const int delta=r.pace();
+            const bool show=g.bests.express.showGhost;
+            if(show) {
+                for(int row=0;row<2;++row)
+                    for(int side:{-1,1}) line(right+7,661+5*row,right+7+side*7,665+row*5,1.7f,Teal,row?.63f:.94f);
+            }
+            code("PACE",right+(show?23.f:0.f),672,13,Teal);
+            code(std::string(delta>=0?"+":"-")+digits(std::abs(delta)),end,672,19,
+                 delta==0?Ice:delta>0?Teal:Red,1);
+        } else if(r.finished && r.record.score()) {
             const int diff=r.result.splits[r.finished-1]-r.record.splits[r.finished-1];
             code("VS BEST",right,672,12,Muted);
             code(std::string(diff>=0?"+":"-")+digits(std::abs(diff)),end,672,18,diff>=0?Teal:Red,1);
@@ -5009,6 +5036,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
     }
     if(!g.training.testing()) escortCar(g,rainGlass);
+    if(g.express.flying()) expressGhost(g);
     if(rainGlass) {
         // Rain is attached to the flight deck. Expanding the sides exposes
         // neighbouring streaks without reseeding those in front of the pilot.
@@ -5328,7 +5356,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     rect(-originX/zoom,-originY/zoom,width/zoom,height/zoom,Ink,.71f);
     constexpr float x=399,y=188,w=482;
     const bool drillAction=g.drillIndex>=0 || (g.practice && g.canRevisitHit());
-    const float h=drillAction?510.f:g.canRestart()?464.f:420.f;
+    const float h=drillAction || g.canCompareLine()?510.f:g.canRestart()?464.f:420.f;
     rect(x,y,w,h,Navy,.98f); stroke(x,y,w,h,Ice,.45f);
     rect(x,y,63,3,g.pausedByDisconnect?Gold:Teal);
     if(g.pausedByDisconnect) text(tr("ゲームパッドの接続が切れました","Controller disconnected"),640,233,17,Gold,Type::Japanese,.5f);
@@ -5351,7 +5379,9 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     action(ResumeButton,MenuCommand::Resume,"ESC / P",tr("戦闘に戻る","Resume"));
     action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.training.testing()?tr("機体選択に戻る","Pilot select"):g.drillIndex>=0?tr("技選択に戻る","Pattern drills"):g.practice && !g.training.active() && !g.express.entered()?tr("面選択に戻る","Districts"):tr("タイトルへ","Title"));
     if(g.canRestart()) action(RestartPracticeButton,MenuCommand::RestartPractice,"R / X",tr("同じ地点から再挑戦","Retry from start"));
-    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.practiceJournal()[g.hitTechnique]));
+    if(g.canCompareLine()) action(PauseTechniqueButton,MenuCommand::ToggleGhost,"T / Y",
+                                  g.bests.express.showGhost?tr("ゴースト ON","Ghost ON"):tr("ゴースト OFF","Ghost OFF"));
+    else if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.practiceJournal()[g.hitTechnique]));
     rect(463,465,354,1,Ice,.24f);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {

@@ -910,6 +910,11 @@ void Game::update(float dt, const Input& input) {
         }
         return;
     }
+    if(input.menu.toggleGhost && canCompareLine()) {
+        bests.express.showGhost=!bests.express.showGhost;
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
     const bool titleConfirm=screen==Screen::Title && launchPressed && !input.menu.campaign &&
         !input.menu.openExtra && !input.menu.openExpress && !input.menu.openPractice && !input.menu.training;
     if ((input.menu.options || (titleConfirm && titleAction==TitleAction::Settings)) &&
