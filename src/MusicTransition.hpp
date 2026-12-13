@@ -17,6 +17,17 @@ struct Transition {
 
     std::array<Voice, 2> voices{};
 
+    // Keep the balance of the streams during a handoff but reserve space
+    // for coincident peaks. A lone voice, and the beginning of a transition,
+    // stay at their intended level. Approach a combined gain of 1.12 softly.
+    float headroom() const {
+        constexpr float knee=1.04f, margin=.08f;
+        const float sum=voices[0].gain()+voices[1].gain();
+        if(sum<=knee) return 1.f;
+        const float excess=sum-knee;
+        return (knee+margin*excess/(margin+excess))/sum;
+    }
+
     Track strongest() const { return voices[louderSlot()].track; }
 
     bool needsStart(Track target) const {
@@ -32,7 +43,9 @@ struct Transition {
             // performance and clear the other slot before starting the new cue.
             const auto keep = louderSlot();
             voices[keep].position = std::min(1.f, voices[keep].position + dt / .8f);
-            release(voices[1 - keep], dt / .28f);
+            // Releasing the quieter voice also lifts the shared headroom trim.
+            // Ease that change over 21 frames on a second immediate switch.
+            release(voices[1 - keep], dt / .35f);
             return;
         }
 

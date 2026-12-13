@@ -29,6 +29,21 @@ inline void checkMusicTransitions() {
     playing.advance(stage, tick);
     require(near(gain(playing, stage), 1.f), "Selecting the current cue restarted its fade");
 
+    for(int interval=1;interval<=120;++interval) {
+        Transition suite=playing;
+        float previousTrim=1.f;
+        for(int frame=0;frame<interval*30;++frame) {
+            const auto track=Track((frame/interval)%TrackCount);
+            suite.advance(track,tick);
+            const auto trim=suite.headroom();
+            const auto total=suite.voices[0].gain()+suite.voices[1].gain();
+            require(trim>0.f && trim<=1.f && total*trim<=1.12f,"Rapid changes can overload the music bus");
+            require(std::abs(previousTrim-trim)<.045f,"Handoff headroom changed abruptly");
+            if(total<=1.f) require(near(trim,1.f),"Quiet solo playback lost level");
+            previousTrim=trim;
+        }
+    }
+
     Transition mix = playing;
     require(mix.needsStart(boss), "The incoming cue did not request the second stream");
     for (int i = 0; i < 48; ++i) {
