@@ -674,6 +674,8 @@ struct Presentation::Impl {
     void warning(const Enemy& enemy,float width,int sector);
     void syncLamp(const Game& game);
     void shieldClock(Vec2 centre,float radius,float remaining,float opacity);
+    void rescueCue(const Game& g);
+    void rescueRelease(Vec2 pos,float u,float opacity);
     void interceptor(const Game& game);
     void exhaustWake(int nozzle,float gain,float lifetime);
     void drawAirframe(const Game& game,float alpha,float squeeze,int nozzle);
@@ -772,6 +774,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
 
 #include "SettingsPanel.inl"
 #include "ContactReviewView.inl"
+#include "RescueCue.inl"
 #include "IntermissionView.inl"
 #include "FlightTrainingHud.inl"
 
@@ -1700,7 +1703,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     if(p.bombs>0) shape(art::Gem,stockIconX,259,6,9,Paper);
     code(digits(p.bombs)+" / "+digits(MaxBombs),end,267,23,p.deathbombTime>0?Gold:Paper,1);
     if(p.deathbombTime>0)
-        rect(end-90,276,90*std::clamp(p.deathbombTime/DeathbombWindow,0.f,1.f),2,Gold);
+        rect(end-90,276,90*g.rescueRemaining(),2,Gold);
     rect(right,296,w,1,Ice,.31f);
     powerBadge(right+10,331,17.f,powerFlash/.50f);
     code("POWER",right+31,337,17,PowerGreen);
@@ -1770,7 +1773,7 @@ void Presentation::Impl::event(const Event& e) {
         }
         duration=.26f; break;
     case EventKind::Bomb: kick(.20f,2.8f); return;
-    case EventKind::Deathbomb: duration=.28f; kick(.24f,3.5f); break;
+    case EventKind::Deathbomb: duration=.39f; kick(.24f,3.5f); break;
     case EventKind::BossPhase:
         duration=.95f;
         if(e.impactTarget==EnemyKind::Midboss) kick(.17f,2.3f); else kick(.55f,7.f);
@@ -4732,9 +4735,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             for(int side:{-1,1})
                 line(x+side*d,y-2,x+side*(d+2.5f),y-5,1.4f,ArcBlue,fade);
         } else if(e.type==EventKind::Deathbomb) {
-            const float radius=18+(BombGuardRadius-18)*ease(u);
-            for(int i=0;i<4;++i)
-                arc(x,y,radius,radius,Pi*(.08f+i*.5f)+u*.35f,.72f,2.5f,Gold,fade*fade);
+            rescueRelease({x,y},u,fade*(.6f+.4f*g.settings.glow()));
         } else if(e.type==EventKind::ShotImpact) {
             shape(art::Halo,x,y,22*fade+7,17*fade+7,shotInk,.61f*fade);
             shape(art::Needle,x,y,12*fade+3,2.6f,Paper,fade);
@@ -4805,17 +4806,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const bool urgent=p.deathbombTime>0;
         shape(art::Disc,p.pos.x,p.pos.y,diameter+4,diameter+4,Ink);
         shape(art::Disc,p.pos.x,p.pos.y,diameter,diameter,urgent?Gold:Paper);
-        if(urgent) {
-            const float remaining=std::clamp(p.deathbombTime/DeathbombWindow,0.f,1.f);
-            const float r=12+8*remaining;
-            for(int side:{-1,1}) {
-                const float tip=p.pos.x+side*r;
-                for(int up:{-1,1}) {
-                    line(tip,p.pos.y,tip+side*6,p.pos.y+up*7,4.5f,Ink);
-                    line(tip,p.pos.y,tip+side*6,p.pos.y+up*7,2.4f,Gold);
-                }
-            }
-        }
+        if(urgent) rescueCue(g);
     }
     originX=view.field.x; originY=view.field.y;
     const auto firstInstrument=quads.size();
