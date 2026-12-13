@@ -332,6 +332,31 @@ void main()
                                                  (.5-screenUv.y)*640.0+u_user0[22].x);
         wet=runningLine(wet,railGround);
     }
+    if (u_user0[22].z<0.0) {
+        // The test deck uses the railway constants instead of running a
+        // second full-screen pass. Its three lanes follow the actual targets.
+        vec4 deck = u_user0[22];
+        vec2 metres = screenUv*vec2(aspect*640.0,640.0);
+        vec2 cell = abs(fract(vec2(screenUv.x*4.0,(metres.y-t*56.0)/96.0)+.5)-.5);
+        float tie = 1.0-smoothstep(.002,.015,cell.y);
+        float rib = 1.0-smoothstep(.002,.014,cell.x);
+        float lampsAtEdge = 1.0-smoothstep(.0,.06,cell.x);
+        float lightBar = 1.0-smoothstep(.0,.17,cell.y);
+        float surface = dot(wet,vec3(.23,.66,.11));
+        // Lift the flooded pavement into a cool, subdued training projection.
+        // Leave the moving graze aperture and the live rounds in full colour.
+        wet = mix(wet,vec3(.04,.32,.41)*surface,.68)+vec3(.001,.004,.008);
+        wet += vec3(.026,.070,.088)*(.09*tie+.14*rib+.60*lightBar*lampsAtEdge);
+        float lane = abs(screenUv.x-deck.x)*aspect*640.0;
+        float reach = smoothstep(.0,.24,deck.y-screenUv.y*.72);
+        float strip = 1.0-smoothstep(12.0,48.0,lane);
+        wet += vec3(.001,.013,.016)*reach*strip*deck.w;
+        vec2 glowDelta = (screenUv-vec2(.5+steering,u_user0[23].w))*vec2(aspect,1.0);
+        glowDelta.y -= .045;
+        vec2 falloff = glowDelta*vec2(22.0,10.0);
+        float glow = exp(-dot(falloff,falloff));
+        wet += u_user0[23].rgb*glow*(.014+.12*surface)*(.65+.35*shimmer);
+    }
     if (cameraMix>0.0 && bomb<=0.0) {
         float film=smoothstep(0.018,0.29,dot(wet,vec3(0.24,0.61,0.15)));
         vec3 chase=engineGlint(groundXZ,u_user0[10],u_user0[11],film,t);

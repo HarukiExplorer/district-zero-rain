@@ -575,6 +575,7 @@ struct Presentation::Impl {
     void title(const Game& game,int best,bool muted);
     void trainingHud(const Game& game,const FlightLayout& view);
     void trainingReport(const Game& game);
+    void testFlightGuide(const Game& game);
     void curtainGuide(float x,float halfWidth,int rows,float width,int tint,float progress);
     void settingsPanel(const Game& game,bool muted);
     void bindingPanel(const Game& game,bool compact);
@@ -988,7 +989,13 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.9f:.34f);
     text("戻る",back.x+18,back.y+36,21,Paper);
     code("ESC / B",back.x+back.width-13,back.y+33,13,Muted,1);
-    text("← →   選択",(back.x+back.width+go.x)*.5f,go.y+34,16,Ice,Type::Japanese,.5f);
+    text("← →   選択",compact?257.f:374.f,55,compact?13.f:16.f,Ice);
+    const auto test=pilotTestButton(compact);
+    const bool trying=hover==MenuCommand::OpenTestFlight;
+    rect(test.x,test.y,test.width,test.height,trying?0x214551:Navy,.94f);
+    stroke(test.x,test.y,test.width,test.height,pilot.accent,trying?.98f:.48f);
+    text("試験飛行",test.x+16,test.y+36,compact?19.f:21.f,Paper);
+    code("H / LB",test.x+test.width-15,test.y+33,14,pilot.accent,1);
     rect(go.x,go.y,go.width,go.height,hover==MenuCommand::Launch?0x314650:Navy,.97f);
     stroke(go.x,go.y,go.width,go.height,pilot.accent,.9f);
     rect(go.x,go.y,4,go.height,pilot.accent);
@@ -4129,7 +4136,18 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     const double cameraZ=district==0 ? oldQuarterRailCameraZ(g) : yardCameraTravel(g.sectorTime,g.interceptionTime())+g.bossIntro.flightDistance();
     // The approach lies in the first yard tile. Once well behind the camera, the turnout must
     // not return with the repeating buildings, even if a radio conversation is left open.
-    if (district==0 && cameraZ<1500.) {
+    if (g.training.testing()) {
+        float* deck=values.data()+RainRailOffset;
+        const auto accent=color(pilotInfo(g.pilot).accent,1.f);
+        deck[0]=g.testFlight.centre(g.fieldWidth)/g.fieldWidth;
+        deck[1]=g.testFlight.charge();
+        deck[2]=-1.f; // Test deck in place of rail steel.
+        deck[3]=1.f-ease(g.testFlight.fade(FieldHeight));
+        deck[4]=accent.x*g.settings.glow();
+        deck[5]=accent.y*g.settings.glow();
+        deck[6]=accent.z*g.settings.glow();
+        deck[7]=g.player.pos.y/FieldHeight;
+    } else if (district==0 && cameraZ<1500.) {
         runningLine=artwork(EscortTrack).texture;
         if (runningLine.IsValid()) {
             float* rail=values.data()+RainRailOffset;
@@ -4569,7 +4587,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
               .52f+.46f*std::cos(t*.085f),1.13f);
         rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
     }
-    escortCar(g,rainGlass);
+    if(!g.training.testing()) escortCar(g,rainGlass);
     if(rainGlass) {
         // Rain is attached to the flight deck. Expanding the sides exposes
         // neighbouring streaks without reseeding those in front of the pilot.
@@ -4613,6 +4631,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     originX+=shakeX*g.settings.shake(); originY+=shakeY*g.settings.shake();
     launch(g);
     syncLamp(g);
+    if (g.training.testing()) testFlightGuide(g);
     if (g.training.barrier()) {
         const auto& lesson=g.training;
         const int ink=bulletInk(BulletKind::Diamond,sector);
@@ -5080,7 +5099,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     else code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
     text("一時停止",640,299,49,Paper,Type::Display,.5f);
     if(g.canReview()) reviewButton(g);
-    else text(g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
+    else text(g.training.testing()?"試験飛行":g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
     const auto& opt=PauseOptionsButton;
     const bool optionsHot=hover==MenuCommand::OpenOptions;
     if(optionsHot) rect(opt.x,opt.y,opt.width,opt.height,Teal,.16f);
@@ -5094,7 +5113,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
         text(label,button.x+108,button.y+26,19,hot?Teal:Paper);
     };
     action(ResumeButton,MenuCommand::Resume,"ESC / P","戦闘に戻る");
-    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.drillIndex>=0?"技選択に戻る":g.practice && !g.training.active()?"面選択に戻る":"タイトルへ");
+    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.training.testing()?"機体選択に戻る":g.drillIndex>=0?"技選択に戻る":g.practice && !g.training.active()?"面選択に戻る":"タイトルへ");
     if(g.canRestartPractice()) action(RestartPracticeButton,MenuCommand::RestartPractice,"R / X","同じ地点から再挑戦");
     if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? "技をやり直す" : std::string(g.journal[g.hitTechnique].name())+"を練習");
     rect(463,465,354,1,Ice,.24f);

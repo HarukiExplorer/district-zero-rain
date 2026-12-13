@@ -336,6 +336,9 @@ private:
                    (pressed(Options) || clicked==neon::MenuCommand::OpenOptions)) {
             pending_.menu.options=true;
             changedMenu=true;
+        } else if (game_.screen==Screen::Playing && game_.training.testing() && back) {
+            pending_.menu.back=true;
+            changedMenu=true;
         } else if (selector && (back || (focused && menuArmed_ && input.IsButtonPressed(Pad::B)))) {
             pending_.menu.back = true;
         } else if ((result && back) || (game_.screen == Screen::Paused && (backOnPad ||
@@ -358,6 +361,9 @@ private:
                 pending_.menu.horizontal=horizontal;
                 pointerActive_=false;
             }
+        } else if (pilotSelect && (pressed(Training) || clicked==neon::MenuCommand::OpenTestFlight)) {
+            pending_.menu.training=true;
+            changedMenu=true;
         } else if (selector) {
             const int direction = int(pressed(Down) || (!stageSelect && !techniqueSelect && pressed(Right))) -
                                   int(pressed(Up) || (!stageSelect && !techniqueSelect && pressed(Left)));
