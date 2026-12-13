@@ -119,6 +119,14 @@ inline void checkMenuGeometry() {
     for (const auto& [w, h] : sizes) {
         const auto flight = flightLayout(w, h);
         const auto field = flight.field;
+        const auto rail=flight.encounterRail();
+        const auto status=flight.compactStatus(true);
+        if(rail.y<-.001f || rail.x<field.x-.001f || rail.width>field.width+.001f ||
+           rail.height<19.f*flight.scale() || std::abs(rail.y+rail.height-field.y)>.001f ||
+           (!flight.sidePanels && (status.height<33.f*flight.scale() ||
+                                  std::abs(status.y+status.height-rail.y)>.001f ||
+                                  flight.compactStatus(false).height!=flight.topHud.height)))
+            throw std::runtime_error("The encounter rail covered the playfield or pilot instruments");
         if (field.width <= 0 || field.height <= 0 || field.x < 0 || field.y < 0 ||
             field.x + field.width > w + .01f || field.y + field.height > h + .01f ||
             std::abs(flight.worldWidth() - FieldWidth) > .001f ||

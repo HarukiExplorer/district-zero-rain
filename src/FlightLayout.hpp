@@ -22,6 +22,20 @@ struct FlightLayout {
     FlightRect field, left, right, topHud;
     bool sidePanels{};
 
+    // A dedicated twenty-unit rail above the field. Its lower edge stays
+    // exactly on the playfield border, including during a resize.
+    static constexpr float RailHeight=20.f;
+    FlightRect encounterRail() const {
+        const float unit=std::min(scale(),sidePanels ? field.y/RailHeight : topHud.height/54.f);
+        const float w=FieldWidth*unit,h=RailHeight*unit;
+        return {field.x+(field.width-w)*.5f,field.y-h,w,h};
+    }
+    FlightRect compactStatus(bool encounter) const {
+        auto status=topHud;
+        if(!sidePanels && encounter) status.height=std::max(0.f,encounterRail().y-status.y);
+        return status;
+    }
+
     float scale() const { return field.height / FieldHeight; }
     float worldWidth() const { return field.height > 0 ? field.width / scale() : 0.f; }
 };
