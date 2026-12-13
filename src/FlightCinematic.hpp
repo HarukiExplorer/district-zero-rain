@@ -108,7 +108,7 @@ struct FlightCamera {
     }
 };
 
-// Drawn in one mesh submission per district. Each face has local coordinates
+// One mesh per district for depth, facade and reflection. Each face has local coordinates
 // measured in metres so strips, mullions and warning lights keep their scale.
 inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
     using namespace Tsukino::GraphicsCommon;
@@ -215,6 +215,7 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector) {
             // Alternate service yards and setbacks instead of putting a
             // block directly in front of a tower on both sides of every row.
             const int lot=(row+sector+(side<0?0:3))%6;
+            districtTerrace(sector,side,z,seed,lot,box,beam);
             const bool towerLot=lot==1 || lot==3 || lot==4;
             const float tall=51.f+float((seed>>5)%96)+(lot==3?34.f:0.f);
             const float towerW=51.f+float((seed>>9)%55);

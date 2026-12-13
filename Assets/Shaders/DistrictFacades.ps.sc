@@ -2,6 +2,7 @@ $input v_worldPos, v_normal, v_texcoord0
 #include <bgfx_shader.sh>
 #include "YardAtmosphere.sh"
 SAMPLER2D(s_albedo, 0);
+SAMPLER2D(s_metallicRoughness, 2);
 SAMPLER2D(s_emissiveMap, 3);
 uniform vec4 u_user0[9];
 
@@ -15,7 +16,7 @@ float strip(float coordinate, float span, float thickness)
 
 // These finishes belong to individual fixtures. All light stays on the
 // model, so a distant rail marker can never drift across the flight lane.
-vec3 fixtureLight(float finish, vec3 world, vec3 normal, float time, float cameraMix)
+vec3 fixtureLight(float finish, vec3 world, vec3 normal, vec2 p, float time, float cameraMix)
 {
     float exposure=mix(0.48,1.0,cameraMix);
     float sky=0.5+0.5*dot(normal,vec3(-0.28,0.78,-0.55));
@@ -30,8 +31,19 @@ vec3 fixtureLight(float finish, vec3 world, vec3 normal, float time, float camer
         return vec3(0.045,0.086,0.095)*sky+vec3(0.058,0.29,0.32)*runner*exposure;
     }
     if (finish<10.5) {
+        // Petals share a radial rib at p.y=0. Each has a different normal,
+        // so the moving sky glances across one facet at a time.
         float sheen=relaySheen(normal,time);
-        return vec3(0.12,0.109,0.16)*sky+vec3(0.16,0.093,0.24)*sheen*exposure;
+        vec2 span=max(fwidth(p),vec2(0.20,0.20));
+        float joint=1.0-smoothstep(0.12,0.32+span.y,p.y);
+        float rim=1.0-smoothstep(0.10,0.20+span.x,p.x);
+        float detail=1.0-smoothstep(0.70,3.0,max(span.x,span.y));
+        vec3 metal=vec3(0.067,0.081,0.114)*(0.28+1.35*sky*sky);
+        vec3 cast=mix(vec3(0.49,0.21,0.65),vec3(0.12,0.51,0.56),step(5.5,u_user0[8].x));
+        metal+=cast*exposure*(0.07+0.73*sheen*sheen);
+        metal=mix(metal,vec3(0.015,0.017,0.026),0.84*detail*joint);
+        metal+=vec3(0.21,0.23,0.28)*rim*detail*(0.24+sheen)*sky;
+        return metal;
     }
     if (finish<11.5) {
         float reflected=gateRipple(world,time);
@@ -39,6 +51,33 @@ vec3 fixtureLight(float finish, vec3 world, vec3 normal, float time, float camer
     }
     vec3 glass=roseGlass(world.xy);
     return glass*(0.30+0.38*sky+0.32*exposure*(0.86+0.14*sin(time*0.85+world.y*0.09)));
+}
+
+// For a reflected facade the eye ray crosses the wet apron at y=0.
+// Sample the same patch of road as RainGlass, even during a banking turn.
+// Ripples modulate the water film, never the projected building footprint.
+vec4 streetLayer(vec3 light, float reach, float fog, vec3 projected)
+{
+    float sector=u_user0[8].x;
+    float tilt=u_user0[4].w;
+    vec4 result=vec4(mix(light,yardMistColor(sector),fog),reach);
+    if (u_user0[1].w<0.0) {
+        vec3 eye=u_user0[4].xyz;
+        vec3 ray=projected-eye;
+        vec2 ground=eye.xz+ray.xz*(eye.y/max(-ray.y,0.01));
+        vec3 paving=texture2D(s_metallicRoughness,streetTile(ground)).rgb;
+        float film=smoothstep(0.018,0.27,dot(paving,vec3(0.24,0.61,0.15)));
+        float run=ground.y*1.1382582+ground.x*0.14;
+        float ripple=sin(run+film*5.1+u_user0[1].x*2.1);
+        float broken=1.0-smoothstep(0.8,3.0,fwidth(run));
+        float pool=0.60+0.35*film+0.22*broken*ripple;
+        float contact=exp(projected.y*0.024);
+        float wet=(0.59+0.27*contact)*pool*smoothstep(0.16,0.88,tilt);
+        vec3 glint=light*vec3(0.71,0.81,0.92)*(0.64+0.28*film+0.20*broken*ripple);
+        glint+=max(light-vec3(0.08,0.08,0.08),vec3(0.0,0.0,0.0))*(0.43+0.47*film);
+        result=vec4(glint,wet*(1.0-fog)*reach);
+    }
+    return result;
 }
 
 void main()
@@ -51,12 +90,17 @@ void main()
     float depth=dot(world-u_user0[4].xyz,u_user0[7].xyz);
     float fog=yardMist(depth,u_user0[4].w);
     float reach=1.0-smoothstep(1580.0,1920.0,depth);
+    vec3 normal=v_normal;
+    if (u_user0[1].w<0.0) {
+        world.y=-world.y;
+        normal.y=-normal.y;
+    }
     // Keep murals fixed to their lot when the circular street crosses zero.
     // The material seam lies at the boundary between two plots of land.
     world.z=mod(world.z+399.0,u_user0[2].y)-399.0;
     if (finish>6.5) {
-        vec3 fixture=fixtureLight(finish,world,v_normal,u_user0[1].x,u_user0[4].w);
-        gl_FragColor=vec4(mix(fixture,yardMistColor(),fog),reach);
+        vec3 fixture=fixtureLight(finish,world,normal,p,u_user0[1].x,u_user0[4].w);
+        gl_FragColor=streetLayer(fixture,reach,fog,v_worldPos);
         return;
     }
     if (finish>5.5) {
@@ -65,14 +109,14 @@ void main()
         gl_FragColor=vec4(0.004,0.007,0.012,0.72*contact*(1.0-fog)*reach);
         return;
     }
-    bool roof=v_normal.y>0.5;
+    bool roof=normal.y>0.5;
     vec3 palette=u_user0[3].xyz;
     vec3 cold=vec3(0.14,0.53,0.58);
-    vec2 wallUv=vec2(dot(world.xz,vec2(-v_normal.z,v_normal.x))*.007,-world.y*.006);
+    vec2 wallUv=vec2(dot(world.xz,vec2(-normal.z,normal.x))*.007,-world.y*.006);
     vec2 rawUv=(roof?world.xz*.005:wallUv)+vec2(id*.071,id*.093);
     vec2 reflectionUv=1.0-abs(fract(rawUv*0.5)*2.0-1.0);
     vec3 reflection=texture2D(s_emissiveMap,reflectionUv).rgb;
-    float facing = dot(v_normal,vec3(-0.27,0.66,-0.52));
+    float facing = dot(normal,vec3(-0.27,0.66,-0.52));
     vec3 base = vec3(0.014,0.022,0.032)*(0.9+facing*0.50);
     base += reflection*(roof?0.40:0.36);
     float bay = 9.0 + mod(id,5.0);
@@ -131,7 +175,7 @@ void main()
         float panel=clamp(u_user0[8].x-1.0,0.0,3.0);
         if (finish<0.5 && mod(id,3.0)<1.0) panel=0.0;
         float muralHeight=finish<0.5?91.0:84.0;
-        float horizontal=dot(world.xz,vec2(-v_normal.z,v_normal.x));
+        float horizontal=dot(world.xz,vec2(-normal.z,normal.x));
         vec2 local=fract(vec2(horizontal/(muralHeight*u_user0[8].w), -world.y/muralHeight) +
                          vec2(id*.097,id*.061));
         vec2 quadrant=vec2(mod(panel,2.0),floor(panel*.5));
@@ -139,9 +183,13 @@ void main()
         vec3 painted=texture2D(s_albedo,atlasUv).rgb;
         vec3 wetPaint=painted*(1.07+facing*.29)*vec3(.96,1.0,1.04) +
                       reflection*.045+vec3(.003,.005,.009);
+        float glass=smoothstep(0.070,0.32,max(painted.r,max(painted.g,painted.b)));
+        float glow=0.78+0.20*sin(1.7*id);
+        vec3 window=mix(cold,palette,step(0.54,fract(id*.176+row*.174)));
+        wetPaint*=mix(0.68,1.18,glass);
+        wetPaint+=window*lights*glass*glow*(0.23+0.19*u_user0[4].w);
         base=mix(base,wetPaint,.95);
     }
     if (!roof) base*=mix(0.62,1.0,smoothstep(0.0,22.0,world.y));
-    base=mix(base,yardMistColor(),fog);
-    gl_FragColor=vec4(base,reach);
+    gl_FragColor=streetLayer(base,reach,fog,v_worldPos);
 }

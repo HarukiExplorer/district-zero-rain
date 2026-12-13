@@ -13,6 +13,8 @@ void main()
     // The join is behind the eye on one end and beyond the fog on the other.
     float offset=period*ceil((u_user0[8].y-990.0-rowCentre)/period);
     world.z+=offset;
+    float vertical=u_user0[1].w<0.0 ? -1.0 : 1.0;
+    world.y*=vertical;
     vec3 d = world-u_user0[4].xyz;
     float depth = dot(d,u_user0[7].xyz);
     vec2 projected = vec2(dot(d,u_user0[5].xyz)/u_user0[5].w,
@@ -25,6 +27,6 @@ void main()
     if (rowCentre+offset < -331.0 && u_user0[8].y < -40.0)
         gl_Position=vec4(0.0,0.0,-1.0,1.0);
     v_worldPos=world;
-    v_normal=a_normal;
+    v_normal=a_normal*vec3(1.0,vertical,1.0);
     v_texcoord0=vec2(a_texcoord0.x,a_texcoord0.y-row*32768.0);
 }

@@ -8,6 +8,93 @@ namespace neon {
 // The face finish is packed in the mesh UVs for DistrictFacades.ps.sc.
 enum FixtureFinish { CrossingLeft=7, CrossingRight, GuideLamp, Reflector, GateBrass, RoseGlass };
 
+// The rear bank starts beyond the widest tower and its service apron.
+// Break the silhouette into connected bays. No geometry crosses a row
+// boundary, so a complete bay can wrap while it is behind the camera.
+template<class Box,class Beam>
+void districtTerrace(int district,int side,float z,unsigned seed,int lot,const Box& box,const Beam& beam) {
+    using hlslpp::float3;
+    const float x=side*(481.f+float((seed>>12)%43));
+    const float lip=x-side*50.f;
+    const float high=76.f+float((seed>>13)%69);
+    const float recess=side*11.f;
+    const float base=27.f+float((seed>>1)%9);
+    // The quay carries both the small outbuildings and the landmarks.
+    box(1,side*503.f,0,z,150,base,137.5f);
+    box(3,side*503.f,base,z,152,3,137.5f);
+    const float deck=base+3.f;
+    switch(district) {
+    case 1: { // Stepped apartment blocks behind the shuttered shops.
+        const float ledge=lot%2 ? high : high*.72f;
+        box(0,x,deck,z,98,ledge-deck,115);
+        box(3,x,ledge,z,100,3,117);
+        box(0,x+recess,ledge+3,z+16,67,high*.29f,66);
+        box(1,x+recess,ledge+3+high*.29f,z+16,26,8,31);
+        box(4,lip,deck+6,z-40,4,ledge-deck-10,9);
+        break;
+    }
+    case 2: { // The second track runs through an open-sided girder gallery.
+        constexpr float rail=86.f;
+        for(int hand : {-1,1}) {
+            const float p=x+hand*29;
+            box(2,p,deck,z,9,rail-deck,20);
+            beam(2,{p,deck,z},{p,rail,z+58},5);
+            beam(2,{p,deck,z},{p,rail,z-58},5);
+        }
+        box(3,x,rail,z,79,8,138);
+        box(GuideLamp,x-side*40,rail+2,z,2,2,104);
+        if(lot%3==0) box(1,x+recess,rail+8,z,45,26,72);
+        break;
+    }
+    case 3: { // The relay spires are tall enough to catch the high cloud.
+        const float mast=lot%3==1 ? high+64 : high;
+        box(1,x,deck,z,74,high-deck-23,94);
+        box(3,x,high-23,z,81,5,98);
+        box(0,x,high-18,z,38,mast-high+18,58);
+        box(2,x,mast,z,5,34,7);
+        for(int tier : {0,1}) box(Reflector,x,mast+5+tier*14,z,tier?19:37,3,27);
+        break;
+    }
+    case 4: { // Ribbed sluice bank and the travelling crane behind it.
+        const float top=lot%3==2 ? high*.87f : 61.f;
+        box(1,x,deck,z,94,top-deck,122);
+        for(int hand : {-1,1}) {
+            const float p=z+hand*39;
+            box(2,lip,deck,p,11,top-deck+17,12);
+            box(GateBrass,lip-side*6,deck+1,p,3,top-deck+10,5);
+        }
+        box(3,lip,top+16,z,19,5,104);
+        box(2,lip,top+21,z+float(lot-3)*9.f,14,9,20);
+        break;
+    }
+    case 5: { // Flying buttresses brace a row of glowing lancet windows.
+        const float spring=high*.68f;
+        box(2,x+recess,deck,z,75,high-deck,96);
+        box(3,x+recess,high,z,81,6,101);
+        box(1,x+recess,high+6,z,31,lot%2 ? 22 : 51,37);
+        for(int bay : {-1,0,1}) {
+            const float p=z+bay*34;
+            beam(3,{lip,deck,p},{x-side*25,spring,p},7);
+            box(RoseGlass,x-side*27,spring+1,p,2,high-spring-5,7);
+        }
+        break;
+    }
+    default: { // Pairs of inclined heliostats on a stepped survey terrace.
+        const float level=high*.62f;
+        box(1,x,deck,z,96,level-deck,108);
+        box(3,x,level,z,101,4,112);
+        for(int hand : {-1,1}) {
+            const float p=z+hand*30;
+            box(2,x,level+4,p,5,23,8);
+            const float3 centre(x,level+27,p);
+            const float3 slope(21.f,side*15.f,0.f);
+            beam(Reflector,centre-slope,centre+slope,12);
+        }
+        break;
+    }
+    }
+}
+
 // Low buildings occupy frontage left open between the tall lots. The rail
 // platform uses a rear lot instead, to leave the through tracks unobstructed.
 template<class Box,class Beam,class Surface>

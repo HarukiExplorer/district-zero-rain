@@ -5,9 +5,20 @@ float yardMist(float depth, float cameraMix)
     return smoothstep(620.0,1920.0,depth)*cameraMix;
 }
 
-vec3 yardMistColor()
+vec3 yardMistColor(float sector)
 {
-    return vec3(0.042,0.073,0.085);
+    if (sector<1.5) return vec3(0.062,0.050,0.048);
+    if (sector<2.5) return vec3(0.038,0.069,0.081);
+    if (sector<3.5) return vec3(0.065,0.048,0.092);
+    if (sector<4.5) return vec3(0.032,0.070,0.063);
+    if (sector<5.5) return vec3(0.078,0.031,0.044);
+    return vec3(0.096,0.119,0.170);
+}
+
+vec2 streetTile(vec2 ground)
+{
+    vec2 tile=vec2(.5+ground.x/552.0,.5-ground.y/552.0);
+    return 1.0-abs(fract(tile*.5)*2.0-1.0);
 }
 
 // A fixture, its wet housing and the spill on the street share a clock.

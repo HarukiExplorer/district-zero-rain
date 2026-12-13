@@ -103,12 +103,39 @@ vec3 streetSpill(vec2 ground,float sector,float t,vec3 paint)
     return lamp*span*span*(0.37+1.23*pool+shine)*edge;
 }
 
+// The elevated decks and the lock have their own continuous banks. On
+// the other streets, long expansion joints and their drain covers anchor
+// the gaps between lots without duplicating the painted plaza off-axis.
+vec3 yardBanks(vec3 road,vec2 ground,float sector,float tilt)
+{
+    if (tilt<=0.0) return road;
+    float x=abs(ground.x);
+    float outer=smoothstep(160.0,405.0,x);
+    float shade=smoothstep(102.0,154.0,x);
+    vec3 ambient=yardMistColor(sector);
+    road*=1.0-tilt*(0.26*shade+0.31*outer);
+    road=mix(road,ambient*0.38,0.58*outer*tilt);
+    float edge=sector<1.5 ? 94.0 : sector<2.5 ? 113.0 : sector<3.5 ? 99.0 :
+               sector<4.5 ? 96.0 : sector<5.5 ? 104.0 : 112.0;
+    float joint=x-edge;
+    float width=max(0.45,fwidth(x));
+    float slab=1.0-smoothstep(0.0,width,max(-joint,joint-13.0));
+    float rail=1.0-smoothstep(0.65,0.65+width,min(abs(joint-1.5),abs(joint-11.5)));
+    float depth=fwidth(ground.y);
+    float ribs=0.5+0.5*cos(ground.y*1.36590985);
+    float cover=1.0-smoothstep(4.0,4.0+max(1.0,depth),abs(mod(ground.y+399.0,46.0)-23.0));
+    float detail=(1.0-smoothstep(0.8,4.0,width))*smoothstep(0.0,0.7,tilt);
+    float steel=mix(0.35,0.83,ribs)*(1.0-smoothstep(1.5,5.0,depth));
+    vec3 metal=road*(0.23+steel*0.44)+ambient*(0.08+0.18*steel);
+    metal+=ambient*rail*0.86+vec3(0.092,0.062,0.029)*rail*cover;
+    return mix(road,metal,slab*detail);
+}
+
 vec3 yardSurface(vec2 ground,float sector,float t)
 {
     // One painted location spans the flight corridor. Three mirror pairs in Z
     // make one full 3312-unit street loop, even through a long radio call.
-    vec2 tile=vec2(.5+ground.x/552.0,.5-ground.y/552.0);
-    vec2 uv=1.0-abs(fract(tile*.5)*2.0-1.0);
+    vec2 uv=streetTile(ground);
     vec3 paint=texture2D(s_metallicRoughness,uv).rgb;
     vec3 surface=paint*.76+vec3(.006,.008,.010);
     float wetness=smoothstep(.04,.34,max(paint.r,max(paint.g,paint.b)));
@@ -138,7 +165,28 @@ vec3 yardSurface(vec2 ground,float sector,float t)
         float reflection=pow(max(dot(radial,direction)/max(.04,length(radial)),0.0),12.0);
         surface+=vec3(.13,.066,.019)*brass*wetness*(.18+.82*reflection);
     }
-    return surface+streetSpill(ground,sector,t,paint);
+    return yardBanks(surface,ground,sector,u_user0[4].w)+streetSpill(ground,sector,t,paint);
+}
+
+// Project the twin outlets across the water plane, then spread their
+// highlights along the flight path. A lamp directly below the sprite
+// would slip towards the hull as the camera pitches over the pilot.
+vec3 engineGlint(vec2 ground,vec4 lamp,vec4 tint,float film,float t)
+{
+    vec3 eye=u_user0[4].xyz;
+    float ratio=eye.y/max(eye.y+lamp.z,0.001);
+    vec2 offset=ground-mix(eye.xz,lamp.xy,ratio);
+    float size=max(0.6,lamp.w/5.75);
+    float lengthwise=offset.y/(36.0+17.0*size);
+    float crosswise=(abs(offset.x)-lamp.w*ratio)/(2.5+1.7*size);
+    float wash=exp(-lengthwise*lengthwise-crosswise*crosswise*.074);
+    float spark=exp(-2.1*lengthwise*lengthwise-crosswise*crosswise);
+    float wave=ground.y*1.36590985+ground.x*0.25;
+    float capillary=sin(ground.x*0.46-ground.y*0.311123910+t*1.8);
+    float ripple=sin(wave+film*8.1+t*2.6+capillary*2.5)*(1.0-smoothstep(0.75,3.7,fwidth(wave)));
+    float broken=0.53+0.57*film+0.26*ripple+0.12*capillary;
+    vec3 sheen=tint.rgb*0.17*wash+mix(tint.rgb,vec3(0.81,0.92,0.98),0.21)*0.60*spark;
+    return sheen*broken*tint.w;
 }
 
 vec3 runningLine(vec3 ground,vec2 p)
@@ -201,7 +249,7 @@ void main()
         vec3 direction=normalize(ray);
         // Sky is behind the horizon, never a replacement for the street at
         // the feet of a visible tower. The lowest skyline meets distant haze.
-        skyCoverage=cameraMix*smoothstep(1960.0,3300.0,planeDepth)*smoothstep(-.105,.055,direction.y);
+        skyCoverage=cameraMix*smoothstep(1280.0,2880.0,planeDepth)*smoothstep(-.175,.018,direction.y);
         // At full tilt only a narrow strip is above the street. Frame the
         // painted roofline and its taller landmarks together in that strip.
         skylineUv=clamp(vec2(0.5+atan2(direction.x,direction.z)*0.43,
@@ -284,6 +332,12 @@ void main()
                                                  (.5-screenUv.y)*640.0+u_user0[22].x);
         wet=runningLine(wet,railGround);
     }
+    if (cameraMix>0.0 && bomb<=0.0) {
+        float film=smoothstep(0.018,0.29,dot(wet,vec3(0.24,0.61,0.15)));
+        vec3 chase=engineGlint(groundXZ,u_user0[10],u_user0[11],film,t);
+        chase+=engineGlint(groundXZ,u_user0[12],u_user0[13],film,t);
+        wet+=chase*smoothstep(0.22,0.90,cameraMix);
+    }
     // Keep rain in lens space. The flight field and the full-width cinematic
     // share their optical centre even while instruments develop at the edges.
     float frameAspect=cameraMix>0.0?u_user0[8].w:aspect;
@@ -321,7 +375,7 @@ void main()
             wet+=light*(crest*(.09+.56*surface)+pool*(.08+.52*surface));
         }
     }
-    wet=mix(wet,yardMistColor(),distanceFog);
+    wet=mix(wet,yardMistColor(u_user0[8].x),distanceFog);
     if (skyCoverage>0.0)
     {
         vec3 sky = texture2D(s_emissiveMap,skylineUv).rgb;
