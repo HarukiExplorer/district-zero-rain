@@ -813,7 +813,7 @@ void Game::beginBossDialogue() {
     enemies.push_back(makeEnemy(kind, {fieldWidth * .5f, bossIntro.bossY()}, 0, sector, difficulty));
     bullets.clear();
     shots.clear();
-    pickups.clear();
+    closePickupField();
     if (!midbossActive()) signal = {};
     bombFlash = 0.0f;
     bombsInFlight.clear();
@@ -1458,56 +1458,93 @@ void Game::dropSupplyPair(Vec2 position) {
     dropPickup({left + 2.f * spread, position.y}, PickupKind::Bomb);
 }
 
+void Game::creditPickup(const Pickup& item) {
+    switch (item.kind) {
+    case PickupKind::Power:
+        if (player.power < MaxPower) {
+            ++player.power;
+            volleysUntilSupport_ = 0;
+            events.push_back({EventKind::PowerCollected, player.pos, player.power});
+        } else {
+            awardScore(MaxPowerBonus);
+            events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
+        }
+        break;
+    case PickupKind::Bomb:
+        if (player.bombs < MaxBombs) {
+            ++player.bombs;
+            events.push_back({EventKind::BombCollected, player.pos, player.bombs});
+        } else {
+            awardScore(FullBombBonus);
+            events.push_back({EventKind::ScoreCollected, player.pos, FullBombBonus});
+        }
+        break;
+    case PickupKind::Score: {
+        const int value=ScorePickupValue*item.scoreMultiplier;
+        awardScore(value);
+        events.push_back({EventKind::ScoreCollected, player.pos, value});
+        break;
+    }
+    }
+}
+
+void Game::closePickupField() {
+    // Radio cuts and the final explosion remove the playfield. A supply
+    // already steered to this ship must arrive exactly once, even on that beat.
+    for(const auto& item:pickups) if(item.attracted) creditPickup(item);
+    pickups.clear();
+}
+
+Vec2 Pickup::approach(Vec2 delta,float distance,float width) const {
+    if(distance<=.001f) return {};
+    // Opposing banks keep a paired core and bomb apart on their way in.
+    // Taper the turn at the rim and at the hull so it cannot orbit the pilot.
+    const float room=std::min({pos.x,width-pos.x,pos.y,FieldHeight-pos.y});
+    const float bank=(kind==PickupKind::Bomb?-.36f:kind==PickupKind::Power?.36f:.24f)*
+        std::clamp(std::min((distance-28.f)/105.f,room/60.f),0.f,1.f);
+    const float length=distance*std::sqrt(1.f+bank*bank);
+    return {(delta.x-bank*delta.y)/length,(delta.y+bank*delta.x)/length};
+}
+
 void Game::updatePickups(float dt) {
-    constexpr float collectionRadius = 14.f;
-    const float attractionRadius = player.focused ? 84.f : 46.f;
-    std::erase_if(pickups, [&](Pickup& item) {
-        item.age += dt;
-        if (!item.attracted) {
-            item.pos.y += std::min(138.f, -50.f + 215.f * item.age) * dt;
+    constexpr float collectionRadius=14.f;
+    const float attractionRadius=player.focused?84.f:46.f;
+    std::erase_if(pickups,[&](Pickup& item) {
+        item.age+=dt;
+        const bool rising=item.age<Pickup::Ejection;
+        if(!item.attracted || (item.swept && rising))
+            item.pos.y+=std::min(138.f,-50.f+215.f*item.age)*dt;
+        if(!item.attracted) {
             const int tier=player.collectionTier();
+            const bool reached=overlaps(item.pos,player.pos,attractionRadius);
+            const bool forward=player.pos.y<=Pickup::Front && item.visible(fieldWidth);
             const bool boost=item.kind==PickupKind::Score &&
                 RainCollection::reaches(player.pos,item.pos,fieldWidth,FieldHeight,tier);
-            // Give a distant chip a short, visible ejection before drawing it in.
-            item.attracted=overlaps(item.pos,player.pos,attractionRadius) || (boost && item.age>=.16f);
-            if(item.attracted && boost) item.scoreMultiplier=tier;
+            // Lock the entire visible field on crossing, even if the pilot
+            // retreats immediately. Fresh drops still lift off their carriers.
+            item.swept=forward && !reached;
+            item.attracted=reached || forward || (boost && !rising);
+            if(item.attracted && item.kind==PickupKind::Score && (boost || forward))
+                item.scoreMultiplier=tier;
         }
-        if (!item.attracted) return item.pos.y > FieldHeight + 12.f;
-        const Vec2 delta{player.pos.x - item.pos.x, player.pos.y - item.pos.y};
-        const float distance = std::hypot(delta.x, delta.y);
-        const float travel = (510.f+120.f*(item.scoreMultiplier-1))*dt;
-        if (distance > collectionRadius + travel) {
-            item.pos.x += delta.x * travel / distance;
-            item.pos.y += delta.y * travel / distance;
+        if(!item.attracted) return item.pos.y>FieldHeight+12.f;
+        if(item.swept && rising && !overlaps(item.pos,player.pos,attractionRadius)) return false;
+        const Vec2 delta{player.pos.x-item.pos.x,player.pos.y-item.pos.y};
+        const float distance=std::hypot(delta.x,delta.y);
+        const float speed=510.f+120.f*(item.scoreMultiplier-1);
+        const float travel=(item.swept?std::max(850.f,speed):speed)*dt;
+        if(distance>collectionRadius+travel) {
+            if(item.swept) {
+                const auto along=item.approach(delta,distance,fieldWidth);
+                item.pos.x+=along.x*travel;
+                item.pos.y+=along.y*travel;
+            } else {
+                item.pos.x+=delta.x*travel/distance;
+                item.pos.y+=delta.y*travel/distance;
+            }
             return false;
         }
-        switch (item.kind) {
-        case PickupKind::Power:
-            if (player.power < MaxPower) {
-                ++player.power;
-                volleysUntilSupport_ = 0;
-                events.push_back({EventKind::PowerCollected, player.pos, player.power});
-            } else {
-                awardScore(MaxPowerBonus);
-                events.push_back({EventKind::PowerMaxBonus, player.pos, MaxPowerBonus});
-            }
-            break;
-        case PickupKind::Bomb:
-            if (player.bombs < MaxBombs) {
-                ++player.bombs;
-                events.push_back({EventKind::BombCollected, player.pos, player.bombs});
-            } else {
-                awardScore(FullBombBonus);
-                events.push_back({EventKind::ScoreCollected, player.pos, FullBombBonus});
-            }
-            break;
-        case PickupKind::Score: {
-            const int value=ScorePickupValue*item.scoreMultiplier;
-            awardScore(value);
-            events.push_back({EventKind::ScoreCollected, player.pos, value});
-            break;
-        }
-        }
+        creditPickup(item);
         return true;
     });
 }
@@ -2892,7 +2929,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     case EnemyKind::Boss:
         bullets.clear();
         bossDischarge = {};
-        pickups.clear();
+        closePickupField();
         player.resetGrazeChain();
         if (!practice)
             awardScore(sector >= FinalSector ? 10000 + 1000 * player.lives : districtClearBonus(sector) + 1000);
