@@ -79,6 +79,9 @@ inline void check() {
                         g.player.invulnerable==g.phaseBreak,"The rehearsal lost its control or shield window");
                 const auto last=g.enemies.front().pos;
                 g.update(dt,{.fire=true});
+                const auto& banked=g.enemies.front();
+                require(banked.flightBank*banked.flightVelocity.x<=0.f && std::abs(banked.flightBank)<.011f,
+                        "The arriving hull banked against its motion or rolled too fast");
                 require(!g.shots.empty() && std::abs(last.x-g.enemies.front().pos.x)<3.f,
                         "First controllable practice tick lost the shot or teleported the emitter");
                 for(int f=0;f<660 && g.bullets.empty();++f) g.update(dt,{});

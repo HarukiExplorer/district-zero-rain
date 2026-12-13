@@ -385,8 +385,8 @@ inline void checkPatrolFigures() {
             const auto& left=game.enemies[0].tell;
             const auto& right=game.enemies[1].tell;
             const auto& wing=game.enemies.front();
-            require(wing.patrolBank*wing.flightVelocity.x<=0.f && std::abs(wing.patrolBank)<.08f &&
-                    std::abs(wing.patrolBank+game.enemies[1].patrolBank)<.0001f,
+            require(wing.flightBank*wing.flightVelocity.x<=0.f && std::abs(wing.flightBank)<.08f &&
+                    std::abs(wing.flightBank+game.enemies[1].flightBank)<.0001f,
                     "Mirror escorts did not ease into opposing banks on approach");
             const float interval=left.interval/difficultyTuning(rank).volleyInterval;
             const int count=(beat+sector-1)%4;

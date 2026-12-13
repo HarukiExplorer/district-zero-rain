@@ -1,13 +1,21 @@
 // Slew toward the direction of travel. The heavier airframes turn more
 // slowly and retain their forward orientation as they back out of a district.
-static float steerPatrol(const Enemy& e,float dt) {
+static float steerAirframe(const Enemy& e,float dt) {
+    // Keep massive hulls close to their firing axis. Drones, valves and the
+    // targeting geometry are all positioned in field coordinates.
+    if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) {
+        const bool escort=e.kind==EnemyKind::Midboss;
+        const float limit=escort?.116f:.073f;
+        const float target=std::clamp(-e.flightVelocity.x*.0023f,-limit,limit);
+        return std::lerp(e.flightBank,target,-std::expm1(-(escort?5.2f:3.6f)*dt));
+    }
     const bool agile=e.kind==EnemyKind::Scout;
     const bool heavy=e.kind==EnemyKind::Warden || e.kind==EnemyKind::Relay;
     const float limit=agile?.34f:heavy?.16f:.24f;
     const float inertia=agile?12.f:heavy?6.f:9.f;
     const float heading=std::atan2(-e.flightVelocity.x,std::max(115.f,std::abs(e.flightVelocity.y)));
     const float target=std::clamp(heading*(heavy?.52f:.88f),-limit,limit);
-    return std::lerp(e.patrolBank,target,-std::expm1(-inertia*dt));
+    return std::lerp(e.flightBank,target,-std::expm1(-inertia*dt));
 }
 
 PatrolLamps AttackTell::patrolLamps() const {

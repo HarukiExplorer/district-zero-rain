@@ -221,13 +221,13 @@ void Presentation::Impl::wreck(const Game& g) {
     const float hullW=sentinel?163.f:143.f+g.sector*5.f;
     const float scale=std::min(hullW/sw,(sentinel?115.f:hullW)/sh);
     const float w=sw*scale,h=sh*scale;
-    const float bank=.025f*std::sin((hit.hullAge+cinematicRainTime)*1.1f)-struck*(.09f*recoilAge+.075f*ease(fall));
+    const float bank=hit.bank+.025f*std::sin((hit.hullAge+cinematicRainTime)*1.1f)-struck*(.09f*recoilAge+.075f*ease(fall));
     const float live=1.f-ease((t-.035f)/.25f);
     if(live>0.f) {
         Enemy pose{};
-        pose.kind=EnemyKind::Boss; pose.pos=centre; pose.age=hit.hullAge; pose.tideValve=hit.valve;
+        pose.kind=EnemyKind::Boss; pose.pos=centre; pose.age=hit.hullAge; pose.tideValve=hit.valve; pose.flightBank=hit.bank;
         const auto first=quads.size();
-        enemyCraft(pose,g.sector,(guardian.phases-1)*3/guardian.phases,recoil);
+        enemyCraft(pose,g.sector,(guardian.phases-1)*3/guardian.phases,recoil,g.settings.glow());
         fadeSpritesFrom(first,live);
     }
     if(sentinel && live<1.f && t<1.72f) {

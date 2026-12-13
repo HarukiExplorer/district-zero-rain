@@ -307,6 +307,7 @@ struct WreckImpact {
     Vec2 contact{};
     float hullAge{}, dischargeAge{1.f};
     TideValve valve{};
+    float bank{};
 };
 
 enum class FunnelMode { Launching, Patrolling, Charging, Rebuilding, Returning, Docked, Destroyed };
@@ -370,7 +371,7 @@ struct Enemy {
     float partingWait{};
     int partingStep{}, partingRetries{};
     Vec2 flightVelocity{}; // Last movement of this hull, in field units per second.
-    float patrolBank{};     // Visual steering follows the last few movement ticks.
+    float flightBank{};     // Visual steering follows the last few movement ticks.
 };
 
 struct EnemyBullet {

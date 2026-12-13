@@ -1913,7 +1913,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
             }
         }
         if(dt>0.f) e.flightVelocity={(e.pos.x-previous.x)/dt,(e.pos.y-previous.y)/dt};
-        if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss) e.patrolBank=steerPatrol(e,dt);
+        e.flightBank=steerAirframe(e,dt);
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
             e.sequence = {};
@@ -2839,7 +2839,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
             if (distance>e.radius && distance>0.f)
                 contact={e.pos.x+d.x*(e.radius/distance),e.pos.y+d.y*(e.radius/distance)};
         }
-        wreckImpact={contact,e.age,bossDischarge.attack.pattern==AttackPattern::None ? 1.f : elapsed-bossDischarge.firedAt,e.tideValve};
+        wreckImpact={contact,e.age,bossDischarge.attack.pattern==AttackPattern::None ? 1.f : elapsed-bossDischarge.firedAt,e.tideValve,e.flightBank};
     }
     if (phase>0) {
         e.tideValve={};
@@ -2887,7 +2887,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     e.hp = 0;
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) {
         events.push_back({.kind=EventKind::Destroy,.pos=e.pos,.impactTarget=e.kind,
-                          .hullBreak=HullBreak{e.flightVelocity,e.age,e.variant,e.patrolBank}});
+                          .hullBreak=HullBreak{e.flightVelocity,e.age,e.variant,e.flightBank}});
         if(training.testing()) {
             ++testFlight.destroyed;
             testFlight.rebuild[e.variant]=.80f;
