@@ -30,6 +30,7 @@
 #include "RainCollectionChecks.hpp"
 #include "ContactReviewChecks.hpp"
 #include "IntermissionChecks.hpp"
+#include "RescueChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -2288,6 +2289,7 @@ int main() {
         intermission_tests::check();
         neon::arcade_tests::check();
         checkDeathbomb();
+        rescue_tests::check();
         checkPilotBombs();
         checkInterceptorWake();
         checkShotImpact();

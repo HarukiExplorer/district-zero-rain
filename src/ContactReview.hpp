@@ -49,6 +49,8 @@ public:
     int index() const { return cursor_; }
     int lastIndex() const { return static_cast<int>(clip_.size())-1; }
     ContactResult outcome() const { return outcome_; }
+    int rescueFrames() const { return static_cast<int>(std::ceil(rescueWindow_*60.f)); }
+    int rescueInput() const { return rescueInput_; }
     std::uint32_t source() const { return source_; }
     const ContactFrame& frame(int index) const { return clip_[index]; }
     float timeLeft() const { return clip_.back().time-clip_[cursor_].time; }
@@ -112,7 +114,7 @@ public:
         if(frame.marks.size()<Limit || source)
             frame.marks.push_back({centre,radius,id,kind});
     }
-    void commit() {
+    void commit(float rescueWindow=0.f) {
         next_=(next_+1)%Frames;
         count_=std::min(count_+1,Frames);
         if(!sourceId_) return;
@@ -130,17 +132,24 @@ public:
         source_=sourceId_;
         sourceId_=0;
         outcome_=ContactResult::Pending;
+        rescueWindow_=rescueWindow;
+        rescueInput_=0;
         cut();
     }
-    void resolve(ContactResult result) {
-        if(!clip_.empty() && outcome_==ContactResult::Pending) outcome_=result;
+    void resolve(ContactResult result,float remaining=0.f) {
+        if(clip_.empty() || outcome_!=ContactResult::Pending) return;
+        outcome_=result;
+        // Display the input tick, starting at 1 on the first update after contact.
+        if(result==ContactResult::Saved && rescueFrames()>0)
+            rescueInput_=std::clamp(1+int(std::lround((rescueWindow_-remaining)*60.f)),1,rescueFrames());
     }
 private:
     std::vector<ContactFrame> history_,clip_;
     int count_{},next_{},cursor_{};
     std::uint32_t serial_{},source_{},sourceId_{};
     Vec2 centre_{};
-    float playhead_{};
+    float playhead_{},rescueWindow_{};
+    int rescueInput_{};
     bool open_{},playing_{};
     ContactResult outcome_{};
 };

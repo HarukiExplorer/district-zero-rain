@@ -459,6 +459,15 @@ public:
     bool canSuspend() const { return screen==Screen::SectorClear && !practice && !extra && sector<FinalSector; }
     std::optional<SuspendedFlight> slotForSave() const;
     void finishIntermission(bool saved);
+    // The window freezes the field. At 60 Hz this gives trainees 30 input
+    // ticks, Easy pilots 15, and the other pilots their original 7.
+    float rescueWindow() const {
+        if(training.active()) return .495f;
+        return difficulty==Difficulty::Easy?.245f:DeathbombWindow;
+    }
+    float rescueRemaining() const {
+        return std::clamp(player.deathbombTime/rescueWindow(),0.f,1.f);
+    }
     bool canReview() const {
         return review.available() && (screen==Screen::Paused || screen==Screen::GameOver || screen==Screen::PracticeClear);
     }

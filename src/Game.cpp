@@ -2909,7 +2909,7 @@ void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::
                         b.kind==BulletKind::Diamond ? ContactKind::Diamond : ContactKind::Orb;
         review.plot(b.trace,position,b.radius,kind,struck);
     }
-    review.commit();
+    review.commit(source && player.bombs>0 ? rescueWindow() : 0.f);
 }
 
 void Game::updateThreats(float dt, Vec2 playerStart) {
@@ -3018,7 +3018,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         player.link.clear();
         player.resetGrazeChain();
         if (player.bombs > 0) {
-            player.deathbombTime = DeathbombWindow;
+            player.deathbombTime = rescueWindow();
             events.push_back({EventKind::CriticalContact, player.pos});
         } else {
             hurtPlayer();
@@ -3096,7 +3096,10 @@ void Game::useBomb() {
     --player.bombs;
     player.link.clear();
     const bool lastChance = player.deathbombTime > 0.0f;
-    if(lastChance) review.resolve(ContactResult::Saved);
+    if(lastChance) {
+        review.resolve(ContactResult::Saved,player.deathbombTime);
+        if(training.active()) training.saved=true;
+    }
     events.push_back({lastChance ? EventKind::Deathbomb : EventKind::Bomb, player.pos});
     player.deathbombTime = 0.0f;
     player.resetGrazeChain();
