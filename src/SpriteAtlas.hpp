@@ -134,6 +134,22 @@ inline constexpr auto projectileInks=[] {
 }();
 constexpr unsigned projectileTileInk(Tile tile) { return projectileInks[tile-FirstProjectile]; }
 
+// Lift dark district colours and concentrate the pigment at the edge.
+// The luminous centre carries the value contrast independently of hue.
+constexpr unsigned enamel(unsigned ink) {
+    const auto peak=std::max({ink>>16,(ink>>8)&255,ink&255});
+    const auto channel=[&](int shift){
+        const int delta=int(peak)-int((ink>>shift)&255);
+        return unsigned(std::max(0,255-(255-int(peak))/4-17*delta/12))<<shift;
+    };
+    return channel(16)|channel(8)|channel(0);
+}
+inline constexpr auto enamels=[] {
+    auto result=projectileInks;
+    for(auto& pigment:result) pigment=enamel(pigment);
+    return result;
+}();
+
 // Painted once at startup. A dark shell separates adjacent rounds and keeps
 // the illuminated charge visible over lamps, player fire and white explosions.
 inline unsigned projectilePixel(Tile tile, float x, float y) {
@@ -163,25 +179,35 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
         edge = std::max({ax,ay,.73f*(ax+ay)});
     else if(signature==BossSignature::SplitPrism || signature==BossSignature::FirstLight)
         edge = std::max(ay,.87f*ax+.50f*ay);
+    else if(!orb && !facet)
+        edge=std::max(edge,y+.75f*ax);
     const float alpha = std::clamp((.94f-edge)*Cell*.5f+.5f,0.f,1.f);
     if (alpha == 0.f) return 0;
-    const unsigned shell = mixRgb(0x080d1c,ink,.17f);
-    unsigned paint = shell;
-    if (edge < .76f) {
-        const float light = orb ? std::clamp(.44f + .35f*(1.f-edge) - .23f*x - .37f*y,0.f,1.f) :
-                            facet ? (x < 0.f ? .97f : y < 0.f ? .66f : .44f) :
-                                    std::clamp(.82f-.42f*x+.14f*y,0.f,1.f);
-        paint = mixRgb(mixRgb(shell,ink,.52f),ink,light);
-        const float dx = x + (orb ? .12f : .055f), dy = y + (orb ? .12f : .04f);
-        const float core = facet ? std::abs(dx)+std::abs(dy) : std::sqrt(dx*dx + dy*dy);
-        const float hot = std::clamp((.45f-core)*4.4f,0.f,1.f);
-        paint = mixRgb(paint,0xfff8f1,hot);
+    const unsigned shell=mixRgb(0x040a1c,ink,.09f);
+    unsigned paint=shell;
+    if (edge < .73f) {
+        // Keep the plate in the gun's colour. Round glass catches a cool
+        // rim, diamonds carry four cuts and needles light up at the nose.
+        const float dx=x+(orb?.045f:0.f),dy=y+(orb?.05f:facet?0.f:-.13f);
+        const float core=facet?std::max(.74f*ax,ay)+.42f*std::min(ax,ay):
+                         std::sqrt(dx*dx*(orb?1.f:1.55f)+dy*dy);
+        const float bevel=orb ? std::clamp(.65f+1.15f*(x+y),0.f,1.f) :
+                          facet ? (x<0.f ? (y<0.f?.35f:1.f) : (y<0.f?.04f:.68f)) :
+                                  std::clamp(.53f-.82f*x+y*.62f,0.f,1.f);
+        paint=mixRgb(enamels[index],0xffffff,.09f*bevel);
+        if(edge>.55f)
+            paint=mixRgb(paint,shell,std::clamp((edge-.55f)*3.0f*(1.f-bevel),0.f,1.f));
+        const float hot=std::clamp(((facet?.425f:.48f)-core)*5.1f,0.f,1.f);
+        paint=mixRgb(paint,0xfffef6,hot);
+        // A small isolated upper reflection reads even when the centre
+        // is crossed by a relay's registration marks.
+        if(orb && x<-.1f && y<-.1f && edge>.47f && edge<.62f) paint=mixRgb(ink,0xffffff,.66f);
         if (crossfire && std::abs(y+.35f-.46f*ax)<.13f)
             paint=shell;
         else if (district==2 && !orb && std::abs(y+.25f-.70f*ax)<.095f)
             paint=mixRgb(ink,0xfff9ec,.76f);
         else if (district==3 && orb && std::abs(edge-.58f)<.075f)
-            paint=mixRgb(shell,ink,.35f);
+            paint=mixRgb(shell,ink,.88f);
         else if (district==5 && facet && std::abs(x+.23f)<.07f && ay<.42f)
             paint=mixRgb(ink,0xffefd2,.75f);
         else if (signature == BossSignature::RoseWindow && core>.42f && x>.19f)

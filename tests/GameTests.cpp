@@ -133,6 +133,12 @@ void checkDistrictBulletShells() {
             require((core&255)==255 && (rim&255)==255 && brightness(core)>brightness(rim)+140,
                     "A district bullet lost the luminous core or dark outline that separates overlapping banks");
             require(art::projectilePixel(tile,0.f,1.1f)==0,"A district bullet paints outside its outline");
+            if(kind==BulletKind::Needle) {
+                // Positive local Y follows the projectile velocity.
+                require(art::projectilePixel(tile,.49f,.68f)==0 &&
+                        (art::projectilePixel(tile,.49f,-.68f)&255)==255,
+                        "Needle nose and tail no longer point along the flight path");
+            }
         }
     }
     for(unsigned relayId:{1u,2u}) {
