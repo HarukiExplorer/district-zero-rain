@@ -570,7 +570,9 @@ void Game::resetFlight() {
     const auto bags=routeBags_;
     const auto random=routeRandom_;
     const auto preferences=settings;
+    const auto slot=intermission.slot;
     *this = Game{};
+    intermission.slot=slot;
     settings=preferences;
     routeBags_=bags;
     routeRandom_=random;
@@ -646,6 +648,91 @@ void Game::startRun(int number, bool isPractice, PracticePlan plan) {
         launchBoss();
     }
     events.push_back({practice ? EventKind::SectorChange : EventKind::Start, player.pos});
+}
+
+std::optional<SuspendedFlight> Game::slotForSave() const {
+    if(intermission.write==Intermission::Write::Resume) return std::nullopt;
+    if(intermission.write!=Intermission::Write::Suspend) return intermission.slot;
+    return SuspendedFlight{
+        .nextSector=sector+1,.pilot=pilot,.difficulty=difficulty,
+        .score=player.score,.lives=player.lives,.bombs=player.bombs,.power=player.power,
+        .grazes=player.grazes,.bestChain=player.bestGrazeChain,.bestLink=player.link.best,
+        .powerInterval=killsUntilPower_,.bombInterval=armoredKillsUntilBomb_,
+        .signals=int(story.carriageVoice)+2*int(story.gateLink),
+        .attempted=phaseSeal.attempted,.taken=phaseSeal.taken,.newDecodes=phaseSeal.newDecodes,
+        .decoded=phaseSeal.decoded.to_ullong(),.elapsed=elapsed,.shield=player.invulnerable,
+        .routes=routeRandom_,.bags=routeBags_
+    };
+}
+
+void Game::finishIntermission(bool saved) {
+    if(!intermission.pending()) return;
+    if(!saved) {
+        intermission.write=Intermission::Write::None;
+        intermission.failed=true;
+        intermission.second=intermission.prompt==Intermission::Prompt::Replace;
+        events.push_back({EventKind::MenuBack});
+        return;
+    }
+    if(intermission.write==Intermission::Write::Suspend) {
+        intermission.slot=slotForSave();
+        resetFlight();
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
+    const auto state=*intermission.slot;
+    intermission.slot.reset();
+    resetFlight();
+    pilot=state.pilot;
+    difficulty=state.difficulty;
+    player.score=state.score;
+    player.lives=state.lives;
+    player.bombs=state.bombs; // enterSector grants the next bomb exactly once.
+    player.power=state.power;
+    player.grazes=state.grazes;
+    player.bestGrazeChain=state.bestChain;
+    player.link.best=state.bestLink;
+    killsUntilPower_=state.powerInterval;
+    armoredKillsUntilBomb_=state.bombInterval;
+    story={bool(state.signals&1),bool(state.signals&2)};
+    phaseSeal.attempted=state.attempted;
+    phaseSeal.taken=state.taken;
+    phaseSeal.newDecodes=state.newDecodes;
+    phaseSeal.decoded=state.decoded;
+    elapsed=state.elapsed;
+    player.invulnerable=state.shield;
+    routeRandom_=state.routes;
+    routeBags_=state.bags;
+    events.push_back({EventKind::MenuConfirm});
+    enterSector(state.nextSector);
+}
+
+void Game::chooseIntermission(const MenuInput& menu,bool confirm) {
+    auto& rest=intermission;
+    const bool replace=rest.prompt==Intermission::Prompt::Replace;
+    if(menu.back) {
+        rest.prompt=Intermission::Prompt::None;
+        rest.failed=false;
+        events.push_back({EventKind::MenuBack});
+    } else if(confirm || menu.secondChoice.has_value()) {
+        const bool second=menu.secondChoice.value_or(rest.second);
+        if(second) {
+            rest.prompt=Intermission::Prompt::None;
+            rest.failed=false;
+            if(!replace) {
+                practice=false;
+                practicePlan={};
+                screen=Screen::DifficultySelect;
+            }
+            events.push_back({replace?EventKind::MenuBack:EventKind::MenuConfirm});
+        } else {
+            rest.write=replace?Intermission::Write::Suspend:Intermission::Write::Resume;
+        }
+    } else if(menu.direction || menu.horizontal) {
+        const bool down=menu.direction ? menu.direction>0 : menu.horizontal>0;
+        if(down!=rest.second) events.push_back({EventKind::MenuMove});
+        rest.second=down;
+    }
 }
 
 void Game::enterSector(int number) {
@@ -752,6 +839,11 @@ void Game::update(float dt, const Input& input) {
     startHeld_ = input.start;
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
+    if(intermission.pending()) return;
+    if(intermission.visible()) {
+        chooseIntermission(input.menu,launchPressed);
+        return;
+    }
     if (review.open()) {
         if (input.menu.back || input.menu.review || input.pause) {
             review.close();
@@ -788,7 +880,17 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::SectorClear) {
+        if(input.menu.suspend && canSuspend()) {
+            intermission.failed=false;
+            if(intermission.slot) {
+                intermission.prompt=Intermission::Prompt::Replace;
+                intermission.second=true;
+                events.push_back({EventKind::MenuConfirm});
+            } else intermission.write=Intermission::Write::Suspend;
+            return;
+        }
         if (launchPressed) {
+            intermission.failed=false;
             events.push_back({EventKind::MenuConfirm});
             if (sector < FinalSector) {
                 enterSector(sector + 1);
@@ -845,7 +947,11 @@ void Game::update(float dt, const Input& input) {
         } else if (input.menu.openPractice || launchPressed) {
             practice = input.menu.openPractice || (titleConfirm && titleAction==TitleAction::Practice);
             practicePlan = {};
-            screen = practice ? Screen::PracticeSelect : Screen::DifficultySelect;
+            if(!practice && intermission.slot) {
+                intermission.prompt=Intermission::Prompt::Resume;
+                intermission.second=false;
+                intermission.failed=false;
+            } else screen = practice ? Screen::PracticeSelect : Screen::DifficultySelect;
             events.push_back({EventKind::MenuConfirm});
         } else {
             const auto choice=navigateTitle(titleAction,input.menu.direction,input.menu.horizontal);
@@ -1879,7 +1985,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
     });
 }
 
-int Game::RouteBag::peek(std::minstd_rand& random) {
+int RouteBag::peek(std::minstd_rand& random) {
     if(next==cards.size()) {
         const int last=cards.back();
         cards={1,2,3};

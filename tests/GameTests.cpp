@@ -29,6 +29,7 @@
 #include "EncounterPracticeChecks.hpp"
 #include "RainCollectionChecks.hpp"
 #include "ContactReviewChecks.hpp"
+#include "IntermissionChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -2284,6 +2285,7 @@ int main() {
         checkGrazeChain();
         rain_collection_tests::check();
         contact_review_tests::check();
+        intermission_tests::check();
         neon::arcade_tests::check();
         checkDeathbomb();
         checkPilotBombs();

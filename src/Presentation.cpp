@@ -576,6 +576,7 @@ struct Presentation::Impl {
     void practiceResult(const Game& game);
     void practicePortrait(const Game& game,bool cleared);
     void sectorResult(const Game& game);
+    void intermissionPanel(const Game& game);
     void pause(const Game& game,bool muted);
     void reentry(const Game& game);
     void dialogue(const Game& game,float dt,float entrance);
@@ -742,6 +743,8 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     if(focused==MenuCommand::Launch) key(launch.x+inset,launch.y+17,launchKeyWidth,"ENTER / A",Paper);
     else code("STORY",launch.x+inset+launchKeyWidth*.5f,launch.y+33,14,Ice,.5f);
     text("本編",launch.x+inset+launchKeyWidth+keyGap,launch.y+37,23,Paper);
+    if(g.intermission.slot)
+        text("中断あり",launch.x+171,launch.y+34,15,Teal);
     const float pulse=.5f+.5f*wave(clock*2.2f);
     const float arrowTip=launch.x+launch.width-inset-2;
     if(hot) {
@@ -769,6 +772,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
 
 #include "SettingsPanel.inl"
 #include "ContactReviewView.inl"
+#include "IntermissionView.inl"
 #include "FlightTrainingHud.inl"
 
 void Presentation::Impl::difficultySelect(const Game& g,int best) {
@@ -1124,8 +1128,10 @@ void Presentation::Impl::sectorResult(const Game& g) {
     const auto& district=districts[g.sector-1];
     static_assert(std::size(dialogue::reports)==ExtraSector);
     rect(-originX/zoom,-originY/zoom,w/zoom,h/zoom,Ink,.64f);
-    rect(left,112,cardWidth,396,Navy,.97f);
-    stroke(left,112,cardWidth,396,district.accent,.58f);
+    const bool canSuspend=g.canSuspend();
+    const float cardHeight=canSuspend?(g.intermission.failed?485.f:454.f):396.f;
+    rect(left,112,cardWidth,cardHeight,Navy,.97f);
+    stroke(left,112,cardWidth,cardHeight,district.accent,.58f);
     rect(left,112,62,3,district.accent);
     code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,148,16,district.accent,.5f);
     text(district.name,center,201,39,Paper,Type::Display,.5f);
@@ -1144,6 +1150,16 @@ void Presentation::Impl::sectorResult(const Game& g) {
     stroke(button.x,button.y,button.width,button.height,district.accent,.86f);
     key(button.x+14,button.y+15,65,"ENTER / A");
     text(g.extra || g.sector==FinalSector?"通信を開く":"次の地区へ",button.x+96,button.y+34,21,Paper);
+    if(canSuspend) {
+        const auto bank=sectorSuspendButton(view.compact);
+        const bool active=hover==MenuCommand::SuspendFlight;
+        rect(bank.x,bank.y,bank.width,bank.height,active?0x234149:Ink,.94f);
+        stroke(bank.x,bank.y,bank.width,bank.height,active?Teal:Ice,active?.95f:.4f);
+        key(bank.x+14,bank.y+12,65,"Q / BACK");
+        text("中断して戻る",bank.x+96,bank.y+30,19,active?Teal:Paper);
+        if(g.intermission.failed)
+            text("保存できませんでした。空き容量や保存先をご確認ください。",center,572,16,Red,Type::Japanese,.5f);
+    }
 }
 
 void Presentation::Impl::dawnBackdrop(float opacity) {
@@ -5241,7 +5257,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     const bool leavingStation=((dialogueScene==PrologueScene && game.sector==1) ||
         (dialogueScene==ExtraPrologueScene && game.extra)) && game.elapsed<takeoffDissolve &&
         (game.screen==Screen::Playing || game.screen==Screen::Paused);
-    if(game.review.open()) {
+    if(game.intermission.visible()) {
+        intermissionPanel(game);
+    } else if(game.review.open()) {
         contactReview(game);
     } else if(game.options.open) {
         if(game.screen==Screen::Paused && !game.bossIntro.active() && !practiceViewport(w,h).compact)

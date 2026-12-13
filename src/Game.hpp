@@ -215,6 +215,8 @@ struct MenuInput {
     bool restartPractice{};
     bool review{}, toggleReview{};
     int reviewFrame{-1};
+    bool suspend{};
+    std::optional<bool> secondChoice{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -403,6 +405,39 @@ struct Event {
     std::optional<HullBreak> hullBreak{}; // Drones also emit Destroy, but have no formation hull.
 };
 
+// A flight can be banked only between districts. The next district creates
+// its own actors, clocks and arrival animation through enterSector().
+struct RouteBag {
+    std::array<int,3> cards{};
+    std::size_t next{cards.size()};
+    int peek(std::minstd_rand& random);
+    bool operator==(const RouteBag&) const = default;
+};
+
+struct SuspendedFlight {
+    int nextSector{};
+    Pilot pilot{};
+    Difficulty difficulty{};
+    int score{},lives{},bombs{},power{},grazes{},bestChain{},bestLink{};
+    int powerInterval{},bombInterval{},signals{},attempted{},taken{},newDecodes{};
+    std::uint64_t decoded{};
+    float elapsed{},shield{};
+    std::minstd_rand routes{};
+    std::array<RouteBag,ExtraSector> bags{};
+    bool operator==(const SuspendedFlight&) const = default;
+};
+
+struct Intermission {
+    enum class Prompt { None, Resume, Replace };
+    enum class Write { None, Suspend, Resume };
+    std::optional<SuspendedFlight> slot;
+    Prompt prompt{};
+    Write write{};
+    bool second{},failed{};
+    bool visible() const { return prompt!=Prompt::None; }
+    bool pending() const { return write!=Write::None; }
+};
+
 class Game {
 public:
     Game() = default;
@@ -420,6 +455,10 @@ public:
     Screen screen{Screen::Title};
     FlightSettings settings{};
     ContactReview review{};
+    Intermission intermission{};
+    bool canSuspend() const { return screen==Screen::SectorClear && !practice && !extra && sector<FinalSector; }
+    std::optional<SuspendedFlight> slotForSave() const;
+    void finishIntermission(bool saved);
     bool canReview() const {
         return review.available() && (screen==Screen::Paused || screen==Screen::GameOver || screen==Screen::PracticeClear);
     }
@@ -492,11 +531,6 @@ private:
     float departureStartY_{};
     // A shuffle bag per district. Peeking again while the previous bullets
     // clear does not consume a route or silently change the next attack.
-    struct RouteBag {
-        std::array<int,3> cards{};
-        std::size_t next{cards.size()};
-        int peek(std::minstd_rand& random);
-    };
     std::minstd_rand routeRandom_{};
     std::array<RouteBag,ExtraSector> routeBags_{};
     std::uint32_t nextRelayId_{1};
@@ -518,6 +552,7 @@ private:
     Difficulty drillReturnDifficulty_{};
     void startDrill(int index);
 
+    void chooseIntermission(const MenuInput& menu,bool confirm);
     void resetFlight();
     void startRun(int number, bool isPractice, PracticePlan plan = {});
     void enterSector(int number);

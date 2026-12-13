@@ -6,14 +6,82 @@
 #include <array>
 #include <charconv>
 #include <istream>
+#include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <limits>
+#include <bitset>
+#include <cmath>
+#include <locale>
 #include <ostream>
 #include <sstream>
 #include <string>
 #include <string_view>
 
 namespace neon {
+
+// An optional trailing line preserves older pilot records. A short or
+// damaged line is ignored without losing scores, controls or techniques.
+namespace flight_save {
+inline std::uint32_t checkWord(std::string_view text) {
+    std::uint32_t word=2166136261u;
+    for(unsigned char c:text) word=(word^c)*16777619u;
+    return word;
+}
+
+inline void write(std::ostream& file,const SuspendedFlight& stop) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out<<std::setprecision(std::numeric_limits<float>::max_digits10)
+       <<stop.nextSector<<' '<<int(stop.pilot)<<' '<<int(stop.difficulty)<<' '
+       <<stop.score<<' '<<stop.lives<<' '<<stop.bombs<<' '<<stop.power<<' '
+       <<stop.grazes<<' '<<stop.bestChain<<' '<<stop.bestLink<<' '
+       <<stop.powerInterval<<' '<<stop.bombInterval<<' '<<stop.signals<<' '
+       <<stop.attempted<<' '<<stop.taken<<' '<<stop.newDecodes<<' '<<stop.decoded<<' '
+       <<stop.elapsed<<' '<<stop.shield<<' '<<stop.routes;
+    for(const auto& bag:stop.bags)
+        out<<' '<<bag.next<<' '<<bag.cards[0]<<' '<<bag.cards[1]<<' '<<bag.cards[2];
+    const auto payload=out.str();
+    file<<"intermission-v1 "<<checkWord(payload)<<' '<<payload<<'\n';
+}
+
+inline std::optional<SuspendedFlight> read(std::istream& row) {
+    std::uint32_t checksum{};
+    std::string payload;
+    if(!(row>>checksum) || !std::getline(row>>std::ws,payload) || checkWord(payload)!=checksum) return {};
+    SuspendedFlight s;
+    int pilot{},level{};
+    std::uint64_t generator{};
+    std::istringstream in(payload);
+    in.imbue(std::locale::classic());
+    if(!(in>>s.nextSector>>pilot>>level>>s.score>>s.lives>>s.bombs>>s.power
+           >>s.grazes>>s.bestChain>>s.bestLink>>s.powerInterval>>s.bombInterval>>s.signals
+           >>s.attempted>>s.taken>>s.newDecodes>>s.decoded>>s.elapsed>>s.shield>>generator)) return {};
+    if(s.nextSector<2 || s.nextSector>FinalSector || pilot<0 || pilot>=int(pilots.size()) ||
+       level<0 || level>=int(allDifficulties.size()) || s.score<0 ||
+       s.lives<1 || s.lives>MaxLives || s.bombs<0 || s.bombs>MaxBombs || s.power<1 || s.power>MaxPower ||
+       s.grazes<0 || s.bestChain<0 || s.bestChain>s.grazes || s.bestLink<0 ||
+       s.powerInterval<1 || s.powerInterval>4 || s.bombInterval<1 || s.bombInterval>8 ||
+       s.signals<0 || s.signals>3 || ((s.signals&1) && s.nextSector<=2) || ((s.signals&2) && s.nextSector<=4) ||
+       s.attempted<0 || s.attempted>64 || (s.attempted<64 && (s.decoded>>s.attempted)!=0) ||
+       s.taken!=int(std::bitset<64>(s.decoded).count()) || s.newDecodes<0 || s.newDecodes>s.taken ||
+       !std::isfinite(s.elapsed) || s.elapsed<0.f || s.elapsed>=float(std::numeric_limits<int>::max()) ||
+       !std::isfinite(s.shield) || s.shield<0.f || s.shield>3.4f ||
+       generator<std::minstd_rand::min() || generator>std::minstd_rand::max()) return {};
+    s.pilot=static_cast<Pilot>(pilot);
+    s.difficulty=allDifficulties[level];
+    s.routes.seed(static_cast<std::minstd_rand::result_type>(generator));
+    for(auto& bag:s.bags) {
+        if(!(in>>bag.next>>bag.cards[0]>>bag.cards[1]>>bag.cards[2]) || bag.next>bag.cards.size()) return {};
+        if(bag.next==3 && bag.cards==std::array{0,0,0}) continue;
+        auto ordered=bag.cards;
+        std::sort(ordered.begin(),ordered.end());
+        if(ordered!=std::array{1,2,3}) return {};
+    }
+    if(!(in>>std::ws).eof()) return {};
+    return s;
+}
+} // namespace flight_save
 
 struct FlightRecord {
     std::array<int, allDifficulties.size()> bestScores{};
@@ -24,6 +92,7 @@ struct FlightRecord {
     Difficulty difficulty{Difficulty::Normal};
     TechniqueJournal journal;
     EncounterLog encounters;
+    std::optional<SuspendedFlight> suspended;
 
     bool operator==(const FlightRecord&) const = default;
 
@@ -51,6 +120,7 @@ struct FlightRecord {
         }
         journal=game.journal;
         encounters=game.encounters;
+        suspended=game.slotForSave();
         muted = silence;
         settings = game.settings;
         settings.set(Setting::Music,music);
@@ -62,6 +132,7 @@ struct FlightRecord {
         game.difficulty = difficulty;
         game.journal = journal;
         game.encounters=encounters;
+        game.intermission.slot=suspended;
         game.settings = settings;
     }
 
@@ -136,6 +207,10 @@ struct FlightRecord {
         while (std::getline(file,line)) {
             std::istringstream row(line);
             if(!(row>>format)) continue;
+            if(format=="intermission-v1") {
+                if(auto s=flight_save::read(row)) result.suspended=std::move(s);
+                continue;
+            }
             if(format=="encounter-v1") {
                 int district{},rank{},mid{},cleared{},decoded{},inFlight{};
                 if(!(row>>district>>rank>>mid>>cleared>>decoded>>inFlight) ||
@@ -170,6 +245,25 @@ struct FlightRecord {
         return result;
     }
 
+    bool store(const std::filesystem::path& directory,bool verifySlot=false) const {
+        if(directory.empty()) return false;
+        const auto temporary=directory/"record.tmp";
+        {
+            std::ofstream file(temporary,std::ios::trunc);
+            if(!file) return false;
+            write(file);
+            file.close();
+            if(!file) return false;
+        }
+        if(verifySlot) {
+            std::ifstream check(temporary);
+            if(!check || read(check)!=*this || check.bad()) return false;
+        }
+        std::error_code error;
+        std::filesystem::rename(temporary,directory/"record.txt",error);
+        return !error;
+    }
+
     void write(std::ostream& file) const {
         // Older builds still see their Normal record, pilot and volume settings on the first line.
         file << bestFor(Difficulty::Normal) << ' ' << static_cast<int>(muted) << ' ' << settings.music() << ' '
@@ -186,6 +280,7 @@ struct FlightRecord {
                 <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<' '<<int(t.liveAmmunition)<<' '
                 <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<' '<<int(t.sealStroke)<<'\n';
         file<<"extra-best-v1 "<<extraBest<<'\n';
+        if(suspended) flight_save::write(file,*suspended);
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
         file<<' '<<settings.get(Setting::Reentry);
