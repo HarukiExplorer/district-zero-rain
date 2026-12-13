@@ -140,6 +140,7 @@ struct FlightEffect {
     int bossPhase;
     EnemyKind target;
     std::optional<HullBreak> hullBreak;
+    float grazeAngle{};
 };
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
@@ -589,6 +590,7 @@ struct Presentation::Impl {
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
     struct FormationArt { Art sprite; art::Tile fallback; float span, bank; };
     static FormationArt formationArt(EnemyKind kind,float age,int variant);
+    void formationJets(const Enemy& enemy,const FormationArt& hull);
     void breakHull(const FlightEffect& e);
     void phaseBurst(const FlightEffect& e,int accent);
     static int phaseInk(EnemyKind target,int sector) {
@@ -2211,22 +2213,18 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         wardenCraft(e,sector);
         return;
     }
-    const bool scout=e.kind==EnemyKind::Scout, relay=e.kind==EnemyKind::Relay;
-    const auto [portrait,fallback,span,bank]=formationArt(e.kind,e.age,e.variant);
-    const int engine=scout?0x70e1d3:relay?0xf583c8:0xff8159;
-    const float fire=.65f+.35f*wave(e.age*29+e.variant);
-    for(int side:{-1,1}) {
-        const float port=x+side*span*(scout?.20f:.24f);
-        const float tail=y-span*.24f;
-        shape(art::Needle,port,tail-3,span*.10f,span*(.21f+.15f*fire),engine,.62f,bank);
-        shape(art::Needle,port,tail,1.7f,span*.16f,Paper,.70f,bank);
-    }
-    fitArt(portrait,fallback,x+1.7f,y+3.5f,span,span,.47f,bank,1,Ink);
+    const bool relay=e.kind==EnemyKind::Relay;
+    const auto hull=formationArt(e.kind,e.age,e.variant);
+    const auto [portrait,fallback,span,bank]=hull;
+    formationJets(e,hull);
     fitArt(portrait,fallback,x,y,span,span,1,bank);
     if(relay) {
         // Match the single cyan bar or the twin amber chevrons printed on this transmitter's salvo.
         const int trim=art::relayTrim(e.relayId);
         const bool twin=art::twinBand(e.relayId);
+        const float charge=e.tell.pattern==AttackPattern::None ? 0.f : ease(e.tell.progress);
+        shape(art::Halo,x,y,span*.56f,span*.56f,0xff3595,.35f+.37f*charge);
+        shape(art::Halo,x,y,span*.26f,span*.23f,Paper,.18f+.63f*charge);
         for(int side:{-1,1}) {
             const float mast=x+side*25.f;
             shape(art::Needle,mast,y+1.f,16.f,12.f,Ink,.88f);
@@ -2244,14 +2242,9 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
 
 void Presentation::Impl::wardenCraft(const Enemy& e,int sector) {
     const float x=e.pos.x,y=e.pos.y;
-    const auto [portrait,fallback,span,bank]=formationArt(e.kind,e.age,e.variant);
-    const float heat=.5f+.5f*std::sin(e.age*22.f);
-    for(int side:{-1,1}) {
-        const float nozzle=x+side*10.4f;
-        shape(art::Needle,nozzle,y-25,4.8f,16.f+4.f*heat,Red,.69f,bank);
-        shape(art::Needle,nozzle,y-24,1.7f,10.f,Paper,.80f,bank);
-    }
-    fitArt(portrait,fallback,x+2,y+4,span,span,.43f,bank,1,Ink);
+    const auto hull=formationArt(e.kind,e.age,e.variant);
+    const auto [portrait,fallback,span,bank]=hull;
+    formationJets(e,hull);
     fitArt(portrait,fallback,x,y,span,span,1.f,bank);
     if(e.tell.pattern!=AttackPattern::None) {
         const auto& tell=e.tell;
@@ -4100,16 +4093,19 @@ void Presentation::Impl::pilotBomb(const BombAttack& attack) {
 
 void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
     const float a=std::atan2(s.velocity.y,s.velocity.x)+Pi*.5f;
+    const Vec2 tail{-std::sin(a),std::cos(a)};
     if(s.kind==ShotKind::Lance) {
-        shape(art::Needle,s.pos.x,s.pos.y+5,7,32,shotInk,.56f,a);
-        shape(art::Needle,s.pos.x,s.pos.y,3.3f,20,0xdefff8,.98f,a);
+        shape(art::Halo,s.pos.x+tail.x*5,s.pos.y+tail.y*5,15,42,shotInk,.42f,a);
+        shape(art::Jet,s.pos.x+tail.x*7,s.pos.y+tail.y*7,9,38,shotInk,.92f,a);
+        shape(art::Jet,s.pos.x+tail.x*2,s.pos.y+tail.y*2,4.5f,25,0xeaffff,1.f,a);
     } else {
         const bool seeker=s.kind==ShotKind::Seeker;
-        const float wake=seeker?11.f:6.f;
-        shape(art::Needle,s.pos.x-wake*std::sin(a),s.pos.y+wake*std::cos(a),
-              seeker?3.6f:2.4f,wake*2.4f,shotInk,.69f,a);
+        const float wake=seeker?12.f:7.f;
+        const float tx=s.pos.x+wake*tail.x,ty=s.pos.y+wake*tail.y;
+        shape(art::Halo,tx,ty,10.f,wake*3.f,shotInk,.27f,a);
+        shape(art::Jet,tx,ty,seeker?5.8f:4.2f,wake*2.55f,shotInk,.93f,a);
         shape(art::Chev,s.pos.x,s.pos.y,seeker?8.f:13.f,seeker?16.f:9.f,shotInk,.92f,a+Pi);
-        shape(art::Needle,s.pos.x,s.pos.y,2.2f,seeker?15.f:7.f,Paper,.96f,a);
+        shape(art::Jet,s.pos.x,s.pos.y,3.5f,seeker?17.f:8.f,Paper,.98f,a);
     }
 }
 
@@ -4443,6 +4439,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         fadeSpritesFrom(entranceStart,arrival);
     }
     wreck(g);
+    if(!filming) for(const auto& e:effects) if(e.type==EventKind::BossPhase)
+        phaseBurst(e,phaseInk(e.target,sector));
     if (!filming && g.screen!=Screen::Dialogue)
         for (const auto& item:g.pickups) pickupBadge(item);
     const auto& p=g.player;
@@ -4478,7 +4476,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     interceptor(g);
     // Keep hostile cores on top of ship art, fire and explosions even in dense patterns.
     for(const auto& e:effects) {
-        if (e.hullBreak || (filming && e.type==EventKind::BossPhase)) continue;
+        if (e.hullBreak || e.type==EventKind::BossPhase) continue;
         const float u=std::clamp(e.age/e.duration,0.f,1.f), fade=1-u;
         const float x=e.position.x,y=e.position.y;
         if(e.type==EventKind::PhaseDecoded) continue; // Displayed on the visor beside the phase bar.
@@ -4540,10 +4538,13 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             for(int side:{-1,1})
                 arc(x,y,15+u*24,15+u*24,side*Pi*.5f-.49f,.98f,1.55f,Gold,fade);
         } else if(e.type==EventKind::Graze) {
-            shape(art::Ring,x,y,7+u*26,7+u*26,Gold,.85f*fade);
-            for(int i=0;i<3;++i) {
-                const float a=e.seed*1.3f+i*2.1f;
-                line(x+5*std::cos(a),y+5*std::sin(a),x+(7+12*u)*std::cos(a),y+(7+12*u)*std::sin(a),1,Gold,fade);
+            // Split along the tangent at the point of the near miss. Empty
+            // space around the collision core stays readable in long chains.
+            const float nx=std::cos(e.grazeAngle),ny=std::sin(e.grazeAngle);
+            const float offset=1.f+ease(u)*6.f, run=4.f+ease(u)*12.f;
+            for(int side:{-1,1}) {
+                const float sx=x+nx*offset-ny*side*run, sy=y+ny*offset+nx*side*run;
+                line(sx,sy,sx+ny*side*8*fade-nx*3.f,sy-nx*side*8*fade-ny*3.f,1.5f,Gold,fade);
             }
         } else if(e.type==EventKind::TechniqueShift) {
             // The two locks open at the hull; the pilot can still see every live projectile below it.
@@ -4552,8 +4553,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                 const int accent=e.target==EnemyKind::Midboss?midbossFor(sector).accent:guardian.accent;
                 arc(x,y,radius,radius*.63f,side<0 ? .78f*Pi : -.22f*Pi,.44f*Pi,2.0f,accent,fade);
             }
-        } else if(e.type==EventKind::BossPhase) {
-            phaseBurst(e,phaseInk(e.target,sector));
         } else if(e.type==EventKind::MidbossDown) {
             const int signal=midbossFor(sector).accent;
             for (int side:{-1,1})
@@ -4965,7 +4964,11 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     clock+=dt;
     if(game.screen!=Screen::Paused) {
         if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
-        for(auto& e:effects) e.age+=dt;
+        for(auto& e:effects) {
+            if(e.age==0.f && e.type==EventKind::Graze)
+                e.grazeAngle=std::atan2(e.position.y-game.player.pos.y,e.position.x-game.player.pos.x);
+            e.age+=dt;
+        }
         std::erase_if(effects,[&](const auto& e){
             return e.age>=e.duration || (game.bossIntro.active() && e.type==EventKind::BossPhase);
         });

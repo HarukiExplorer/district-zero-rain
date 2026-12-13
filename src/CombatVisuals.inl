@@ -24,6 +24,28 @@ Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind
     return {LancerArt,art::Lancer,53.f,bank};
 }
 
+void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) {
+    const auto [sprite,fallback,span,angle]=hull;
+    const float x=e.pos.x,y=e.pos.y;
+    shape(art::Halo,x+2.f,y+span*.17f,span*1.33f,span*1.15f,Ink,.48f);
+    fitArt(sprite,fallback,x+2.f,y+span*.12f,span,span,.45f,angle,1,Ink);
+    if(e.kind==EnemyKind::Relay) return; // This craft has a single recessed hub.
+    // Anchor the plume to the two painted engine bells in the banked sprite.
+    const bool scout=e.kind==EnemyKind::Scout, heavy=e.kind==EnemyKind::Warden;
+    const float dx=span*(scout?.136f:heavy?.153f:.056f);
+    const float dy=span*(scout?-.418f:heavy?-.316f:-.453f);
+    const float cs=std::cos(angle),sn=std::sin(angle);
+    const float speed=std::clamp(e.flightVelocity.y/168.f,0.f,1.f);
+    const int ink=scout?0x52efee:heavy?Red:0xff985e;
+    for(int side:{-1,1}) {
+        const float px=x+side*dx*cs-dy*sn,py=y+side*dx*sn+dy*cs;
+        const float len=span*(.16f+.17f*speed+.058f*wave(e.age*31.f+e.variant+side*.6f));
+        shape(art::Halo,px,py,span*.28f,2.3f*len,ink,.51f,angle);
+        shape(art::Jet,px+len*.36f*sn,py-len*.36f*cs,scout?7.f:5.3f,len,ink,.87f,angle+Pi);
+        shape(art::Jet,px+len*.13f*sn,py-len*.13f*cs,3.6f,len*.44f,Ice,.96f,angle+Pi);
+    }
+}
+
 void Presentation::Impl::breakHull(const FlightEffect& e) {
     const auto& loss=*e.hullBreak;
     const auto [sprite,fallback,span,angle]=formationArt(e.target,loss.age,loss.variant);
