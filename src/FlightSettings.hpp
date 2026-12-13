@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FlightControls.hpp"
+
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -13,6 +15,7 @@ struct FlightSettings {
     static constexpr std::array<int, SettingCount> Limits{10, 10, 1, 1, 3, 2, 2, 2, 2};
     std::array<int, SettingCount> values{10, 10, 0, 0, 0, 2, 2, 2, 1};
 
+    FlightControls controls{};
     bool operator==(const FlightSettings&) const = default;
     int get(Setting row) const { return values[static_cast<int>(row)]; }
     void set(Setting row, int value) {
@@ -33,6 +36,7 @@ struct FlightSettings {
 struct SettingsMenu {
     bool open{};
     Setting row{Setting::Music};
+    BindingMenu bindings{};
 
     bool step(FlightSettings& values, int vertical, int horizontal, std::optional<Setting> clicked) {
         const auto previous = row;
