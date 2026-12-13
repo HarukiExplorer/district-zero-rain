@@ -307,9 +307,9 @@ void Game::damageFunnel(RelayFunnel& f,int damage,const ShotContact* hit) {
     if (!f.vulnerable()) return;
     f.hp=std::max(0,f.hp-damage);
     if (f.hp==0) {
+        breakDrone(f.bodyCentre(),31.f,f.heading,f.mode==FunnelMode::Launching,hit);
         f.mode=f.persistent ? FunnelMode::Destroyed : FunnelMode::Rebuilding;
         f.duration=f.timer=f.persistent ? 0.f : 6.1f-.32f*static_cast<int>(difficulty);
-        droneImpact(EventKind::Destroy,f.bodyCentre(),hit);
     } else if (f.hitFlash<=0.f) {
         f.hitFlash=DroneImpactTime;
         droneImpact(EventKind::ShotImpact,f.bodyCentre(),hit);

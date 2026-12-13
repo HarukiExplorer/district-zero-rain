@@ -1388,6 +1388,27 @@ void checkSweptDrone() {
                         std::abs(y+r*std::sin(e.impactAngle)-e.pos.y)<.002f,
                         "Drone feedback was detached from the actual moving rim");
             }
+            // Destroy the same wing at this instant. The falling halves keep
+            // its own velocity and the award belongs to just one bar.
+            Game lethal=before;
+            lethal.enemies.front().funnels.front().hp=1;
+            const bool alreadyAwarded=side<0;
+            if(alreadyAwarded) lethal.phaseSeal.interception=200;
+            lethal.shots.push_back({start,{0.f,-840.f}});
+            lethal.update(Tick,{});
+            const auto loss=std::find_if(lethal.events.begin(),lethal.events.end(),[](const auto& e){
+                return e.kind==EventKind::Destroy && e.droneBreak;
+            });
+            require(loss!=lethal.events.end() && !loss->hullBreak && !loss->droneBreak->midboss &&
+                    loss->value==(alreadyAwarded?0:400) && lethal.player.score==before.player.score+loss->value &&
+                    lethal.phaseSeal.interception==(alreadyAwarded?200:400),
+                    "An intercept replayed the bar's award or dropped the wing identity");
+            const auto v=loss->droneBreak->velocity;
+            require(std::abs(loss->pos.x-std::lerp(p.x,q.x,t))<.002f &&
+                    std::abs(loss->pos.y-std::lerp(p.y,q.y,t))<.002f &&
+                    std::abs(v.x*Tick-(q.x-p.x))<.002f && std::abs(v.y*Tick-(q.y-p.y))<.002f &&
+                    loss->droneBreak->span==droneSpan(31.f),
+                    "A destroyed wing snapped to its final position or lost its momentum");
         }
         return;
     }

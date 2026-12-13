@@ -2874,8 +2874,8 @@ void Game::updateShots(float dt) {
         if (shot.kind == ShotKind::Seeker) guideSeeker(shot, enemies, player.focused, dt);
         shot.pos.x += shot.velocity.x * dt;
         shot.pos.y += shot.velocity.y * dt;
-        ShotContact hit{start,shot.pos};
-        for(auto& enemy:enemies) hit.scan(enemy,dt);
+        ShotContact hit{start,shot.pos,dt};
+        for(auto& enemy:enemies) hit.scan(enemy);
         if(!hit.target.owner) return outside(shot.pos,16.f,fieldWidth);
         if(!outside(hit.point(),16.f,fieldWidth)) applyShot(hit);
         return true;
