@@ -25,7 +25,7 @@ struct ContactFrame {
     std::vector<ContactMark> marks;
     Vec2 player{};
     float time{};
-    bool shield{};
+    float shield{};
     const ContactMark* find(std::uint32_t id) const {
         for(const auto& mark:marks) if(mark.id==id) return &mark;
         return nullptr;
@@ -39,6 +39,9 @@ public:
     static constexpr float HalfWidth=96.f;
     static constexpr float Pan=64.f;
     static constexpr float Speed=.25f;
+    static constexpr float segment(float seconds,int index) {
+        return std::clamp(seconds/.30f-index,0.f,1.f);
+    }
 
     bool available() const { return !clip_.empty() && outcome_!=ContactResult::Pending; }
     bool open() const { return open_; }
@@ -90,7 +93,7 @@ public:
     // Drop incomplete history across a cut. Keep the most recent complete
     // review until a new contact or the next sector.
     void cut() { count_=next_=0; }
-    void begin(Vec2 player,float time,bool shield=false) {
+    void begin(Vec2 player,float time,float shield=0.f) {
         if(history_.empty()) history_.resize(Frames);
         auto& frame=history_[next_];
         frame.marks.clear();

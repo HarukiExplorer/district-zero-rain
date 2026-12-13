@@ -65,7 +65,7 @@ void Presentation::Impl::contactChart(const Game& g,const MenuButton& chart) {
     fitArt(Ship,art::Fighter,cx,cy,45*scale,48*scale,.34f);
     if(frame.shield) {
         shape(art::Halo,cx,cy,49*scale,49*scale,ArcBlue,.28f);
-        shape(art::Ring,cx,cy,30*scale,30*scale,ArcBlue,.91f);
+        shieldClock({cx,cy},21.f*scale,frame.shield,1.f);
     }
     if(const auto* source=frame.find(reel.source())) hazard(*source,true);
     const float d=2.f*PlayerHitRadius*scale;

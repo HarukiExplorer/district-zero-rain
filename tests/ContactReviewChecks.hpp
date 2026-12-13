@@ -10,6 +10,9 @@ namespace neon::contact_review_tests {
 
 inline void check() {
     constexpr float step=1.f/60.f;
+    static_assert(ContactReview::segment(1.f,2)==1.f && ContactReview::segment(.6f,2)==0.f &&
+                  ContactReview::segment(.3f,0)==1.f && ContactReview::segment(.3f,1)==0.f &&
+                  ContactReview::segment(0.f,0)==0.f);
     const auto expect=[](bool ok,const char* what){if(!ok) throw std::runtime_error(what);};
     for(const auto [width,height]:std::array{std::pair{540,720},std::pair{1280,720},std::pair{2560,1080}}) {
         const auto layout=reviewLayout(width,height);

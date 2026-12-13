@@ -672,6 +672,7 @@ struct Presentation::Impl {
     void crossfireGuide(const UltimateCrossfire& volley,float charge,float width,float age=-1.f,bool showCourse=true);
     void warning(const Enemy& enemy,float width,int sector);
     void syncLamp(const Game& game);
+    void shieldClock(Vec2 centre,float radius,float remaining,float opacity);
     void interceptor(const Game& game);
     void exhaustWake(int nozzle,float gain,float lifetime);
     void drawAirframe(const Game& game,float alpha,float squeeze,int nozzle);
@@ -3851,6 +3852,26 @@ void Presentation::Impl::drawAirframe(const Game& game,float alpha,float squeeze
     cmd.hasClipRect=true; cmd.clipRect=clipRect(frame); queue.Push(cmd);
 }
 
+void Presentation::Impl::shieldClock(Vec2 centre,float radius,float remaining,float opacity) {
+    // Two banks of three arcs stay visible on either edge of the field.
+    // Each bank empties towards the tail over the last 0.9 seconds.
+    if(remaining<=0.f || opacity<=0.f) return;
+    const float scale=radius/27.f;
+    for(int side:{-1,1}) {
+        const float base=side>0 ? 0.f : Pi;
+        for(int i=0;i<3;++i) {
+            const float fraction=ContactReview::segment(remaining,i);
+            const float start=base+side*(1.02f-.72f*i);
+            const float span=-side*.60f;
+            arc(centre.x,centre.y,radius,radius,start,span,3.1f*scale,Ink,.79f*opacity);
+            if(fraction>0.f) {
+                const float light=remaining<=.30f ? 1.f : .83f;
+                arc(centre.x,centre.y,radius,radius,start,span*fraction,1.82f*scale,ArcBlue,light*opacity);
+            }
+        }
+    }
+}
+
 void Presentation::Impl::interceptor(const Game& g) {
     const auto& player=g.player;
     if(player.lives<=0) return;
@@ -3924,9 +3945,11 @@ void Presentation::Impl::interceptor(const Game& g) {
             shape(art::Needle,cannon.x,cannon.y-2,1.8f,10.f*f,Paper,.85f*f,bank);
         }
     }
-    if(shield>0) {
-        const float spin=t*1.35f;
-        for(int i=0;i<3;++i) arc(pos.x,pos.y,24,24,spin+2*Pi*i/3,.97f,1.25f,Teal,shield*(.37f+.18f*wave(t*7)));
+    if(g.bossIntro.active()) {
+        // Keep the shot's arming transition aligned with the first live frame.
+        shieldClock(pos,27.f,1.f,arming);
+    } else if(g.finale<=0.f && g.departure<=0.f && g.arrival<=0.f && camera.blend<=0.f) {
+        shieldClock(pos,27.f,player.invulnerable,1.f);
     }
     if(player.focused) {
         shape(art::Ring,pos.x,pos.y,38,38,Teal,.64f);
