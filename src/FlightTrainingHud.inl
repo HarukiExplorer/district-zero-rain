@@ -27,13 +27,13 @@ LessonCaption trainingCaption(const Game& game) {
                     tr("このまま自由に飛べる。ほかの機体を試すときはパイロット選択に戻ろう。","Keep flying as long as you like. Return to pilot select to try another ship.")};
         if(game.player.wingsReady)
             return {tr("低速を離して撃つ","Release focus & fire"),automatic?"AUTO":map.hint(C::Shot,true),
-                    tr("翼の光が消える前に、低速を解除して通常射撃。翼から追加の一斉射撃が出る。","Before the wing lights fade, release Focus and fire a normal shot for a bonus volley.")};
+                    tr("水色の弧が消える前に、低速を解除して通常射撃。両翼からも弾が出る。","Release Focus and fire a bonus volley before the cyan arcs run out.")};
         if(!range.destroyed && !game.player.firing)
             return {tr("正面の標的を撃つ","Fire at the target"),automatic?"AUTO":map.hint(C::Shot,true),
                     tr("通常と低速で攻撃が変わる。標的は何度でも戻ってくる。","Compare normal and focused shots. Targets keep coming back.")};
         if(!range.volleys)
             return {tr("水色の帯で低速を維持","Focus in the blue lane"),map.hint(C::Focus),
-                    tr("帯の中央で左右の弾を続けてかすめよう。3発で翼が光る。","Skim both streams in the middle of the lane. Three grazes light your wings.")};
+                    tr("帯の中央で弾をかすめよう。自機の目盛りが3つ埋まれば充填完了。","Graze in the middle of the lane. Fill all three marks over your ship to charge the wings.")};
         if(!range.bombs)
             return {tr("専用ボムを試す","Test your bomb"),map.hint(C::Bomb),
                     tr("左右の標的が戻ったら、ボムの広がりを見てみよう。3秒ごとに補充される。","Watch the blast as both targets return. Bombs refill every three seconds.")};
@@ -170,9 +170,9 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     if(testing) {
         const auto& p=g.player;
         code("GRAZE",0,354,14,Ice);
-        code(p.wingsReady?"READY":digits(p.grazeChain,2),263,354,19,p.wingsReady?Gold:accent,1);
+        code(p.wingsReady?"READY":digits(p.grazeChain,2),263,354,19,p.wingsReady?Teal:accent,1);
         rect(0,368,263,3,Muted,.34f);
-        rect(0,368,263*std::max(0.f,p.chainTime/GrazeWindow),3,p.wingsReady?Gold:accent);
+        rect(0,368,263*std::max(0.f,p.chainTime/GrazeWindow),3,p.wingsReady?Teal:accent);
         code("BOMB",0,413,14,Ice);
         code(p.bombs?"READY":"RELOAD",263,413,15,p.bombs?Teal:Muted,1);
         rect(0,427,263,3,Muted,.34f);
