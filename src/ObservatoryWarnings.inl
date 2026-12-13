@@ -71,23 +71,27 @@ void Presentation::Impl::binaryStars(const Enemy& enemy,const BossDischarge& fir
 
 // Hazard strokes sample live projectile paths. Thin pale strokes connect an
 // optical assembly (e.g. two telescopes), and never mark a damaging collider.
-void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,float charge) {
+void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,float charge,const InstrumentSet* devices) {
     using enum BossSignature;
     const int n=observatory::bankSize(plan), tint=signatureInk(plan.kind);
     const float alpha=.55f+.45f*ease(charge);
     const auto refuge=plan.refugePoint(beat);
+    const auto enabled=[&](int ray){return InstrumentSet::rayActive(devices,beat,ray);};
     const auto sweep=[&](int ray,float until,float strength) {
+        if(!enabled(ray)) return;
         guideSweep(plan.path(beat,ray),{0.f,until},8,plan.width,charge,tint,alpha*strength,Paper);
     };
     const auto outline=[&](int first,int last,int stride,float age,float weight) {
         Vec2 previous=plan.path(beat,first).pointAt(age);
         for(int i=first+stride;i<=last;i+=stride) {
             const Vec2 next=plan.path(beat,i).pointAt(age);
-            line(previous.x,previous.y,next.x,next.y,1.3f,tint,alpha*weight);
+            if(enabled(i-stride) && enabled(i))
+                line(previous.x,previous.y,next.x,next.y,1.3f,tint,alpha*weight);
             previous=next;
         }
     };
     const auto star=[&](int ray,float aperture,float r) {
+        if(!enabled(ray)) return;
         const Vec2 source=plan.path(beat,ray).origin;
         const float bearing=std::atan2(refuge.y-source.y,refuge.x-source.x);
         openWave(source,bearing,aperture,r,tint,alpha);
@@ -153,12 +157,12 @@ void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,flo
     case BinaryStar:
     case Syzygy: {
         const bool parallax=plan.kind==ParallaxFix, three=plan.kind==Syzygy;
-        const Vec2 first=plan.path(beat,0).origin;
         const int far=parallax?n:2*n;
-        const Vec2 second=plan.path(beat,far).origin;
         // The broken baseline identifies a two-station fix, an eclipsing
         // pair, or three aligned stars; keep the refuge itself unobscured.
-        for(auto source:{first,second}) {
+        for(int ray:{0,far}) {
+            if(!enabled(ray)) continue;
+            const auto source=plan.path(beat,ray).origin;
             const Vec2 a{std::lerp(source.x,refuge.x,.18f),std::lerp(source.y,refuge.y,.18f)};
             const Vec2 b{std::lerp(source.x,refuge.x,.73f),std::lerp(source.y,refuge.y,.73f)};
             line(a.x,a.y,b.x,b.y,1.1f,Ice,alpha*.54f);
@@ -181,7 +185,7 @@ void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,flo
             outline(bank*n,(bank+1)*n-1,1,0.f,.75f);
             const int ray=bank*n+n/2;
             sweep(ray,plan.kind==TransitClock?.27f:.30f,1.f);
-            if(plan.kind==Libration) {
+            if(plan.kind==Libration && enabled(ray)) {
                 const auto turn=plan.path(beat,ray).pointAt(.15f);
                 arc(turn.x,turn.y,5,5,0,2.f*Pi,1.7f,tint,alpha);
             }
@@ -194,6 +198,7 @@ void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,flo
             const int ray=bank*n;
             for(int i:{0,n/2,n-1}) sweep(ray+i,.33f,i==n/2?.60f:1.f);
             if(plan.kind==SplitPrism) {
+                if(!enabled(ray)) continue;
                 const Vec2 v=plan.path(beat,ray).origin;
                 line(v.x-7,v.y+4,v.x,v.y-6,1.6f,Paper,alpha);
                 line(v.x,v.y-6,v.x+7,v.y+4,1.6f,Paper,alpha);
@@ -218,6 +223,7 @@ void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,flo
     }
     case FirstLight: {
         for(int mirror=0;mirror<10;++mirror) {
+            if(!enabled(mirror)) continue;
             const Vec2 source=plan.path(beat,mirror).origin;
             const float bearing=std::atan2(refuge.y-source.y,refuge.x-source.x);
             const Vec2 arm{-7.f*std::sin(bearing),7.f*std::cos(bearing)};
