@@ -15,7 +15,7 @@ void Presentation::Impl::encounterRail(const Game& g,const FlightLayout& view,co
         text(name,label,10.f+.34f*size,size,Paper,Type::Japanese,.5f,alpha);
     };
     if(g.drillIndex>=0) {
-        const auto& take=g.journal[g.drillIndex];
+        const auto& take=g.practiceJournal()[g.drillIndex];
         const auto& contact=take.midboss()?midbossFor(sector):guardian;
         rect(0,0,FieldWidth,19,Ink,.92f);
         nameplate(contact,1.f);

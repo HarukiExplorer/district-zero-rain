@@ -63,7 +63,7 @@ void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& tak
     }
     if(!slow) {
         code(contact.callsign,left,bottom+29,15,accent);
-        code("P"+digits(take.phase)+"   /   "+std::string(difficultyName(take.difficulty)),right,bottom+29,14,Ice,1.f);
+        code("P"+digits(take.phase)+"   /   "+std::string(take.rankName()),right,bottom+29,14,Ice,1.f);
         const auto& pilot=pilotInfo(take.pilot,language);
         code(std::string(pilot.callsign)+"  /  PWR "+digits(take.power),left,bottom+50,13,Ice);
         code(ready?"RESET":launched?"LIVE":"CUE",right,bottom+50,13,ready?Muted:launched?Gold:Teal,1.f);
@@ -72,7 +72,7 @@ void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& tak
 
 void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
     const auto layout=patternStudyLayout(compact);
-    const auto& entry=g.journal[g.techniqueAt(g.techniqueCursor)];
+    const auto& entry=g.practiceJournal()[g.techniqueAt(g.techniqueCursor)];
     patternSample(g,entry,layout.field,dt);
     const auto arrow=[&](const MenuButton& b,MenuCommand action,float side,bool enabled) {
         const bool hot=enabled && hover==action;

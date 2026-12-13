@@ -159,7 +159,9 @@ Press R or controller X while paused to restart at the same point. Practice scor
 
 Empty a health bar to earn a check mark. Clear the whole bar without taking a hit or using a bomb to decode it. A blue diamond marks a clean run in Stage Practice. A gold diamond means you did it in the campaign or an Extra sortie. Your strongest result for each bar is saved separately by difficulty and shared across pilots.
 
-Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Highlight a pattern and press **H / LB** to study its openings at half speed. Pause with **T / Y** and tap left or right to step backward or forward one frame. A preview shows one possible sequence. Read the cues again when you fly.
+When a midboss or guardian fires a signature attack, it appears under **Pattern drills** on the district screen. Extra has its own list of five midboss and ten boss patterns. Press **T / Y** in the list to switch between Story and Extra once you have seen attacks from both.
+
+Highlight a pattern and press **H / LB** to study its openings at half speed. Pause with **T / Y** and tap left or right to step backward or forward one frame. A preview shows one possible sequence. Read the cues again when you fly.
 
 Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
 
@@ -205,7 +207,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Start Test Flight / return to pilot selection | H on the pilot screen / Esc in flight | LB / Back |
 | Open Stage Practice | T on the title screen | Y on the title screen |
-| Open Barrage Practice from the district list / Restart the current drill | T | Y |
+| Open Pattern drills / Switch lists / Restart the current drill | T | Y |
 | Switch between the list and half-speed view | H | LB |
 | Pause or play the preview / Step a frame while paused | T / ← → | Y / D-pad left or right |
 | Choose a starting point | Left / Right or A / D | D-pad or left stick left / right |

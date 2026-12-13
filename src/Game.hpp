@@ -543,7 +543,14 @@ public:
                practiceMemory_.lead>0.f;
     }
     float contactLead() const { return canRetryContact() || canStudyDefeat() ? practiceMemory_.lead : 0.f; }
-    TechniqueJournal journal;
+    TechniqueJournal journal, observatoryJournal;
+    bool observatoryPage{};
+    bool hasBothJournals() const { return !journal.empty() && !observatoryJournal.empty(); }
+    std::size_t knownTechniques() const { return journal.size()+observatoryJournal.size(); }
+    const TechniqueJournal& practiceJournal() const {
+        const bool useObservatory=screen==Screen::TechniqueSelect ? observatoryPage : extra;
+        return useObservatory ? observatoryJournal : journal;
+    }
     EncounterLog encounters;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
     bool studyingTechnique{}, studyPaused{};
@@ -557,7 +564,7 @@ public:
     }
     int techniqueCount() const;
     int techniqueAt(int row) const;
-    bool canRevisitHit() const { return hitTechnique>=0 && static_cast<std::size_t>(hitTechnique)<journal.size(); }
+    bool canRevisitHit() const { return hitTechnique>=0 && static_cast<std::size_t>(hitTechnique)<practiceJournal().size(); }
     Player player{};
     StoryState story{};
     SignalObjective signal{};

@@ -195,8 +195,9 @@ private:
         Tsukino::i32 mouseX{}, mouseY{};
         input.GetMousePosition(&mouseX, &mouseY);
         const bool techniqueSelect=game_.screen==Screen::TechniqueSelect;
-        const int takeCount=(techniqueSelect || game_.screen==Screen::PracticeSelect) ? game_.techniqueCount() : 0;
-        const bool quickDrill=game_.screen==Screen::PracticeSelect ? takeCount>0 :
+        const int takeCount=techniqueSelect ? game_.techniqueCount() : 0;
+        const bool quickDrill=game_.screen==Screen::PracticeSelect ? game_.knownTechniques()>0 :
+            techniqueSelect ? game_.hasBothJournals() :
             game_.drillIndex>=0 || (game_.canRevisitHit() && (game_.screen!=Screen::Paused || game_.practice));
         const int firstTake=game_.techniqueCursor/5*5;
         const bool configuring=game_.options.open;
@@ -406,6 +407,7 @@ private:
                 if(step) pending_.menu.horizontal=step;
                 pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::StudyPlay;
             } else if(techniqueSelect) {
+                pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::OpenTechniques;
                 pending_.menu.techniqueRow=neon::techniqueRowFor(clicked);
                 pending_.menu.techniquePage=int(pressed(Right) || clicked==neon::MenuCommand::TechniqueNext)-
                                               int(pressed(Left) || clicked==neon::MenuCommand::TechniquePrevious);
@@ -474,7 +476,7 @@ private:
                                 pending_.menu.changeLanguage || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
-            const auto knownTechniques=game_.journal.size();
+            const auto knownTechniques=game_.knownTechniques();
             const auto before=game_.screen;
             const auto previousPilot = game_.pilot;
             const auto previousDifficulty = game_.difficulty;
@@ -497,7 +499,7 @@ private:
             }
             const bool districtCleared=before!=Screen::SectorClear && game_.screen==Screen::SectorClear;
             if (districtCleared || game_.pilot != previousPilot || game_.difficulty != previousDifficulty ||
-                game_.journal.size()!=knownTechniques) saveRecord();
+                game_.knownTechniques()!=knownTechniques) saveRecord();
             pending_.lostPad = pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
             pending_.menu.bindings.held=game_.options.bindings.held;

@@ -3,6 +3,7 @@
 #include "CampaignDialogue.hpp"
 #include "FlightRecord.hpp"
 #include "Music.hpp"
+#include "TechniquePreview.hpp"
 #include <algorithm>
 #include <sstream>
 #include <stdexcept>
@@ -33,6 +34,113 @@ inline void checkDawnSiren(Pilot pilot) {
     }
     if(heard!=1 || game.screen!=Screen::Playing || game.pilot!=pilot)
         throw std::runtime_error("The Extra prologue missed or repeated its siren");
+}
+
+inline void checkObservatoryDrills(const FlightRecord& book) {
+    constexpr float tick=TechniquePreview::Tick;
+    const auto require=[](bool ok,const char* reason){ if(!ok) throw std::runtime_error(reason); };
+    require(book.journal.empty() && book.observatoryJournal.size()==15,"Extra did not preserve all 15 techniques after restart");
+    Input open,patterns,confirm,back,pause,step;
+    open.menu.openPractice=true; patterns.menu.techniques=true;
+    confirm.start=true; back.menu.back=true; pause.pause=true; step.menu.direction=1;
+    Game replay(126);
+    book.restoreSelections(replay);
+    replay.update(tick,open); replay.update(tick,patterns);
+    require(replay.screen==Screen::TechniqueSelect && replay.observatoryPage && replay.techniqueCount()==15,
+            "First Extra take was unreachable without campaign records");
+    TechniquePreview preview;
+    for(int i=0;i<15;++i) {
+        const auto& t=book.observatoryJournal[14-i];
+        require(t.valid() && t.midboss()==(i>=10) && t.phase==(i>=10?15-i:10-i) &&
+                t.kind==encounterTechnique(ExtraSector,t.phase,0,t.midboss()),"Wrong Extra bar or machine");
+        const auto& flight=preview.update(t,0.f,false);
+        require(flight.extra && flight.practice && flight.sector==ExtraSector && flight.drillIndex==0 &&
+                flight.practiceJournal().front()==t,"Extra preview borrowed another journal");
+        if(i) replay.update(tick,step);
+        replay.update(tick,confirm);
+        require(replay.screen==Screen::Playing && replay.extra && replay.practice && replay.drillIndex==14-i &&
+                replay.pilot==t.pilot && replay.player.power==t.power && replay.campaignDifficulty()==book.difficulty &&
+                replay.difficulty==Difficulty::Ultimate && replay.recordScore()==0,
+                "Extra drill lost the lock, difficulty or campaign selection");
+        replay.player.invulnerable=30;
+        for(int j=0;j<1200 && replay.drillResetIn<=0;++j) replay.update(tick,{});
+        require(replay.drillResetIn>0 && replay.bossDischarge.attack.signature.kind==t.kind &&
+                replay.bossDischarge.beat==t.beats-1 && replay.bullets.empty() && replay.player.lives==3,
+                "Extra rehearsal cut a late beat, lost its counter or never finished");
+        replay.update(tick,patterns);
+        require(replay.drillResetIn<=0 && replay.drillIndex==14-i && replay.campaignDifficulty()==book.difficulty &&
+                replay.practiceJournal()==book.observatoryJournal && replay.journal.empty(),"Retry changed the original lock");
+        replay.update(tick,pause); replay.update(tick,back);
+        require(replay.screen==Screen::TechniqueSelect && replay.observatoryPage && replay.techniqueCursor==i &&
+                !replay.extra && replay.difficulty==book.difficulty,"Return from Extra lost the selected row or rank");
+    }
+    replay.update(tick,back);
+    require(replay.practiceSector==1 && replay.screen==Screen::PracticeSelect,"Repeated drills changed district selection");
+
+    // Two volumes can use the same row number. Opening, switching, then
+    // retrying must always return to the same volume, including after save.
+    auto story=book.observatoryJournal.front();
+    story.kind=BossSignature::Crossing; story.sector=1; story.phase=1; story.beats=1;
+    story.volley=0; story.difficulty=Difficulty::Normal;
+    require(story.valid(),"Invalid mixed record fixture");
+    replay.journal.push_back(story);
+    FlightRecord mixed=book;
+    mixed.capture(replay,false,7,8);
+    std::stringstream file;
+    mixed.write(file);
+    const auto loaded=FlightRecord::read(file);
+    require(loaded==mixed && loaded.extraBest==book.extraBest,"Mixed record corrupted combat or story data");
+    replay.update(tick,patterns);
+    require(!replay.observatoryPage && replay.techniqueCount()==1 && replay.practiceJournal().front()==story,
+            "Campaign district opened the observatory");
+    replay.update(tick,patterns);
+    require(replay.observatoryPage && replay.techniqueCursor==0 && replay.techniqueCount()==15,
+            "Could not switch journals");
+    replay.update(tick,patterns);
+    require(!replay.observatoryPage && replay.techniqueCount()==1,"Could not return to the story journal");
+    replay.update(tick,back);
+    for(int i=1;i<ExtraSector;++i) replay.update(tick,step);
+    replay.update(tick,patterns);
+    require(replay.observatoryPage && replay.techniqueCount()==15,"Extra district did not open the Extra list");
+    auto invalid=book.observatoryJournal.back();
+    invalid.difficulty=Difficulty::Hard;
+    require(!invalid.valid(),"A corrupted Extra record exposed a non-Extra difficulty");
+    invalid.difficulty=Difficulty::Ultimate; invalid.sector=1;
+    require(!invalid.valid(),"An observatory pattern leaked into the campaign");
+
+    // An Extra projectile can still be in flight when a newer copy of
+    // that pattern updates its saved lock. Revisit the hit, not the new lock.
+    Game struck(118);
+    struck.difficulty=Difficulty::Savage;
+    struck.screen=Screen::PilotSelect;
+    struck.practice=true;
+    struck.practiceSector=ExtraSector;
+    struck.practicePlan={PracticeStart::Guardian,9};
+    struck.journal.push_back(story);
+    struck.update(tick,confirm);
+    for(int i=0;i<300 && (struck.bossIntro.active() || struck.phaseBreak>0);++i) struck.update(tick,{});
+    auto& target=struck.enemies.front();
+    target.hp=target.maxHp/2+1;
+    struck.player.pos={107,511};
+    struck.player.invulnerable=30.f;
+    struck.shots.push_back({{target.pos.x,target.pos.y+16},{0,-840},ShotKind::Lance});
+    bool warned=false;
+    for(int i=0;i<520 && struck.observatoryJournal.empty();++i) {
+        struck.update(tick,{});
+        if(struck.enemies.front().tell.pattern==AttackPattern::Signature && struck.observatoryJournal.empty())
+            warned=true;
+    }
+    require(warned && struck.observatoryJournal.size()==1 && !struck.bullets.empty(),
+            "An Extra warning unlocked too early or the first discharge never unlocked");
+    const auto lock=struck.observatoryJournal.front();
+    auto hit=struck.bullets.front(); hit.pos=struck.player.pos; hit.velocity={}; hit.holdTime=0;
+    struck.bullets.assign(1,hit); struck.player.invulnerable=0; struck.update(tick,{});
+    require(struck.canRevisitHit(),"Extra projectile was detached from its encounter");
+    struck.observatoryJournal.front().playerX=.8f;
+    struck.update(tick,pause); struck.update(tick,patterns);
+    require(struck.extra && struck.drillIndex==0 && struck.campaignDifficulty()==Difficulty::Savage &&
+            struck.player.pos.x==lock.playerX*struck.fieldWidth && struck.practiceJournal().front()==lock &&
+            struck.journal.front()==story,"Hit retry targeted the wrong volume, lock or pilot");
 }
 
 inline void check() {
@@ -129,13 +237,15 @@ inline void check() {
     require(game.screen==Screen::Victory && midBars==5 && guardianBars==10 && roadBefore && midRadio &&
             roadAfter && bossRadio && scorecard && ending,"Incomplete Extra flight");
     require(music::selectedTrack(game)==music::RollCallMusic,"Extra victory interrupted the ending theme");
-    require(game.journal.empty(),"Extra polluted the campaign practice list");
+    require(game.journal.empty() && game.observatoryJournal.size()==15,
+            "Extra must record every technique separately from the campaign practice list");
     FlightRecord saved;
     saved.bestScores[difficultyIndex(Difficulty::Ultimate)]=765;
     saved.capture(game,false,7,8);
     std::stringstream file;
     saved.write(file);
     const auto loaded=FlightRecord::read(file);
+    checkObservatoryDrills(loaded);
     require(loaded.extraBest==game.player.score && loaded.extraBest>0 && loaded.bestFor(Difficulty::Ultimate)==765 &&
             loaded.difficulty==Difficulty::Hard,"Extra score or campaign rank did not survive a restart");
     game.update(tick,{}); game.update(tick,confirm);

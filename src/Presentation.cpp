@@ -1142,7 +1142,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const int hotRow=techniqueRowFor(hover);
     const int previewRow=hotRow>=0 && page*5+hotRow<count ? page*5+hotRow : g.techniqueCursor;
     if(g.screen==Screen::TechniqueSelect && count) {
-        const auto& take=g.journal[g.techniqueAt(previewRow)];
+        const auto& take=g.practiceJournal()[g.techniqueAt(previewRow)];
         cover(districtArt(take.sector-1).horizon,left,top,w,h,.5f,.50f,1.03f,.75f);
     } else cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
     shape(art::FadeX,340,360,680,h,Ink,.96f);
@@ -1153,9 +1153,19 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         return;
     }
     insignia(73,51,26,Red);
-    code("DISTRICT ZERO  /  TRAINING",111,72,15,Ice);
+    const bool observatory=g.screen==Screen::TechniqueSelect && g.observatoryPage;
+    code(observatory?"EXTRA  /  OBSERVATORY":"DISTRICT ZERO  /  TRAINING",111,72,15,observatory?Gold:Ice);
     if(g.screen==Screen::TechniqueSelect) {
-        text(tr("弾幕練習","Pattern drills"),70,147,54,Paper,Type::Display);
+        fitted(tr("弾幕練習","Pattern drills"),70,147,g.hasBothJournals()?286.f:455.f,54,Paper,Type::Display);
+        if(g.hasBothJournals()) {
+            const auto b=JournalVolumeButton;
+            const bool hot=hover==MenuCommand::OpenTechniques;
+            const int accent=observatory?Teal:Gold;
+            rect(b.x,b.y,b.width,b.height,hot?0x19333b:Ink,.93f);
+            stroke(b.x,b.y,b.width,b.height,accent,hot?.95f:.59f);
+            key(b.x+11,b.y+11,54,"T / Y",accent);
+            fitted(observatory?tr("本編","Story"):"Extra",b.x+78,b.y+29,b.width-86,18,hot?accent:Paper);
+        }
         const auto recordingPart=[this](const TechniqueTake& take) {
             std::string part(take.part(language));
             if(!take.legacy && (!take.phrasedBanks || !take.liveAmmunition || !take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
@@ -1166,7 +1176,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         for(int row=0;row<5 && page*5+row<count;++row) {
             const int ordinal=page*5+row;
             const bool selected=ordinal==g.techniqueCursor,hot=techniqueRowFor(hover)==row;
-            const auto& take=g.journal[g.techniqueAt(ordinal)];
+            const auto& take=g.practiceJournal()[g.techniqueAt(ordinal)];
             const auto& district=districts[take.sector-1];
             const auto b=journalRow(row+1);
             rect(b.x,b.y,b.width,b.height,hot||selected?0x19333b:Ink,.94f);
@@ -1176,11 +1186,11 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             fitted(take.name(language),b.x+17,b.y+(part.empty()?32.f:25.f),b.width*.48f,22,Paper);
             if(!part.empty()) text(part,b.x+18,b.y+43,13,Ice);
             fitted(std::string(district.name.in(language))+(take.midboss()?tr("  中ボス P","  Mid P"):"  P")+digits(take.phase),b.x+b.width-14,b.y+21,b.width*.42f,15,Ice,Type::Japanese,1);
-            text(std::string(difficultyName(take.difficulty))+"  /  "+std::string(pilotInfo(take.pilot,language).name),
+            text(std::string(take.rankName())+"  /  "+std::string(pilotInfo(take.pilot,language).name),
                  b.x+b.width-14,b.y+42,14,district.accent,Type::Japanese,1);
         }
         if(!view.compact && count>0) {
-            const auto& take=g.journal[g.techniqueAt(previewRow)];
+            const auto& take=g.practiceJournal()[g.techniqueAt(previewRow)];
             patternSample(g,take,InlinePattern,dt);
         } else {
             techniquePreview.clear();
@@ -1255,7 +1265,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     rect(back.x,back.y,back.width,back.height,Ink,.82f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.8f:.35f);
     text(tr("Esc  タイトルへ","Esc  Title"),back.x+18,back.y+31,19,hover==MenuCommand::ReturnToTitle?Teal:Paper);
-    if(!g.journal.empty()) techniqueButton(JournalButton,tr("弾幕練習","Pattern drills"));
+    if(g.knownTechniques()) techniqueButton(JournalButton,tr("弾幕練習","Pattern drills"));
 }
 
 void Presentation::Impl::practiceResult(const Game& g) {
@@ -1300,7 +1310,7 @@ void Presentation::Impl::practiceResult(const Game& g) {
     key(retry.x+13,retry.y+15,60,"ENTER");
     text(g.practicePlan.direct()?tr("同じ地点から","Same start"):tr("この面を再挑戦","Try again"),retry.x+88,retry.y+35,20,Paper);
     if(g.canReview()) reviewButton(g);
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.journal[g.hitTechnique]));
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.practiceJournal()[g.hitTechnique]));
     const auto& back=ResultReturnButton;
     rect(back.x,back.y,back.width,back.height,Ink,.77f);
     text(tr("Esc  面選択に戻る","Esc  Districts"),back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
@@ -5252,7 +5262,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     action(ResumeButton,MenuCommand::Resume,"ESC / P",tr("戦闘に戻る","Resume"));
     action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.training.testing()?tr("機体選択に戻る","Pilot select"):g.drillIndex>=0?tr("技選択に戻る","Pattern drills"):g.practice && !g.training.active()?tr("面選択に戻る","Districts"):tr("タイトルへ","Title"));
     if(g.canRestartPractice()) action(RestartPracticeButton,MenuCommand::RestartPractice,"R / X",tr("同じ地点から再挑戦","Retry from start"));
-    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.journal[g.hitTechnique]));
+    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.practiceJournal()[g.hitTechnique]));
     rect(463,465,354,1,Ice,.24f);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {
@@ -5319,7 +5329,7 @@ void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
     if(alpha<=0.f) return;
     const bool interceptor=enemy.kind==EnemyKind::Midboss;
     const auto& contact=interceptor?midbossFor(g.sector):bossFor(g.sector);
-    const auto name=training ? g.journal[g.drillIndex].name(language) : newMove ? techniqueName(tell.signature.kind,tell.signature.beats,language) :
+    const auto name=training ? g.practiceJournal()[g.drillIndex].name(language) : newMove ? techniqueName(tell.signature.kind,tell.signature.beats,language) :
                     phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor,language);
     auto* face=display?display.get():japanese.get();
     if(!face || name.empty()) return;

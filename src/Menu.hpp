@@ -84,6 +84,7 @@ inline constexpr MenuButton GuardianButton{384, 457, 145, 45};
 inline constexpr MenuButton PreviousBarButton{74, 517, 93, 49};
 inline constexpr MenuButton NextBarButton{436, 517, 93, 49};
 inline constexpr MenuButton JournalButton{277,603,252,46};
+inline constexpr MenuButton JournalVolumeButton{374,102,155,45};
 inline constexpr MenuButton StudyButton{277,603,252,46}, InlinePattern{714,72,396,528};
 
 struct PatternStudyLayout {
@@ -433,6 +434,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             if(study.next.contains(x,y)) return MenuCommand::StudyNext;
             return MenuCommand::None;
         }
+        if(techniqueAction && JournalVolumeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if(visibleRows && (StudyButton.contains(x,y) || (!view.compact && InlinePattern.contains(x,y))))
             return MenuCommand::StudyTechnique;
         for(int row=0;row<visibleRows;++row)
