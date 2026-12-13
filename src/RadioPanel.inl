@@ -5,10 +5,11 @@ void Presentation::Impl::radioControls(const Game& g,const RadioLayout& layout,b
         if(lit) rect(b.x,b.y,b.width,b.height,Teal,.11f);
         stroke(b.x,b.y+8,keyWidth,21,lit?Teal:Ice,.55f);
         code(keys,b.x+keyWidth*.5f,b.y+23,layout.shortLabels?11.f:12.f,lit?Teal:Ice,.5f);
-        text(label,b.x+keyWidth+(layout.shortLabels?6.f:10.f),b.y+24,layout.shortLabels?14.f:15.f,lit?Paper:Ice);
+        const float start=keyWidth+(layout.shortLabels?6.f:10.f);
+        fitted(label,b.x+start,b.y+24,b.width-start,layout.shortLabels?14.f:15.f,lit?Paper:Ice);
     };
-    button(layout.history,MenuCommand::History,layout.shortLabels?"L/Y":"L / Y",layout.shortLabels?"履歴":"通信履歴");
-    button(layout.skip,MenuCommand::HoldSkip,layout.shortLabels?"E/X":"E / X",layout.width<440.f?"長押し送り":"長押しでスキップ");
+    button(layout.history,MenuCommand::History,layout.shortLabels?"L/Y":"L / Y",layout.shortLabels?tr("履歴","Log"):tr("通信履歴","Radio log"));
+    button(layout.skip,MenuCommand::HoldSkip,layout.shortLabels?"E/X":"E / X",layout.width<440.f?tr("長押し送り","Hold skip"):tr("長押しでスキップ","Hold to skip"));
     if(g.radio.held>0.f) {
         const auto& b=layout.skip;
         rect(b.x,b.y+b.height-3,b.width,3,Ice,.24f);
@@ -16,8 +17,8 @@ void Presentation::Impl::radioControls(const Game& g,const RadioLayout& layout,b
     }
     const float hintY=layout.bottom-24;
     const float hintX=layout.width-layout.margin-layout.pad-13;
-    const auto action=takeoff?"出撃":"次へ";
-    const auto keys=layout.width<480.f?"A  ":layout.shortLabels?"Enter / A　":"クリック / Enter / A　";
+    const auto action=takeoff?tr("出撃","Fly"):tr("次へ","Next");
+    const auto keys=layout.width<480.f?"A  ":layout.shortLabels?"Enter / A　":tr("クリック / Enter / A　","Click / Enter / A  ");
     text(std::string(keys)+action,hintX,hintY,15,Ice,Type::Japanese,1,revealed?1.f:.42f);
     if (revealed) {
         const float chevron=hintX+9+2*wave(clock*3.f);
@@ -29,18 +30,20 @@ void Presentation::Impl::radioControls(const Game& g,const RadioLayout& layout,b
 void Presentation::Impl::transmissionLog(const Game& g,const RadioLayout& layout) {
     const auto& panel=layout.panel;
     const float left=panel.x+layout.pad,right=panel.x+panel.width-layout.pad;
-    const int cursor=std::clamp(g.radio.cursor,0,g.dialogueLine);
-    const int latest=g.dialogueLine;
+    const int count=int(dialogueFor(g.scene(),g.story).size());
+    if(!count) return;
+    const int latest=std::clamp(g.dialogueLine,0,count-1);
+    const int cursor=std::clamp(g.radio.cursor,0,latest);
     rect(0,0,layout.width,720,Ink,.64f);
     rect(panel.x,panel.y,panel.width,panel.height,Ink,.98f);
     stroke(panel.x,panel.y,panel.width,panel.height,Ice,.4f);
     rect(panel.x,panel.y,4,74,Teal);
-    text("通信履歴",left,103,layout.shortLabels?24.f:28.f,Paper);
+    text(tr("通信履歴","Radio log"),left,103,layout.shortLabels?24.f:28.f,Paper);
     if(!layout.shortLabels) {
         code("FLIGHT  /  COMMS",left+138,100,14,Teal);
-        const auto name=g.screen==Screen::Prologue?(g.extra?"翌朝・堤防駅":"堤防駅"):
-            g.epilogue?(g.extra?"暁の観測環":"夜明けの零番街"):districts[g.sector-1].name;
-        text(name,left+314,101,18,Ice);
+        const auto name=g.screen==Screen::Prologue?(g.extra?tr("翌朝・堤防駅","Levee Station at Dawn"):tr("堤防駅","Levee Station")):
+            g.epilogue?(g.extra?tr("暁の観測環","Dawn Observatory"):tr("夜明けの零番街","Sunrise in District Zero")):districts[g.sector-1].name.in(language);
+        fitted(name,left+314,101,right-left-413,18,Ice);
     }
     code(digits(cursor+1,2)+" / "+digits(latest+1,2),right,101,16,Ice,1.f);
     rect(left,127,right-left,1,Ice,.31f);
@@ -51,9 +54,9 @@ void Presentation::Impl::transmissionLog(const Game& g,const RadioLayout& layout
     const float leading=body+8.f;
     const float bodyWidth=right-left-2.f*body;
     const auto message=[&](int i) {
-        auto text=pilotDialogueLine(g.scene(),g.story,g.pilot,i).text;
+        auto text=pilotDialogueLine(g.scene(),g.story,g.pilot,i,language).text;
         if(i==latest) {
-            const int visible=static_cast<int>(g.dialogueAge/DialogueCharacterSeconds);
+            const int visible=revealedCharacters(text,g.dialogueAge,language);
             if(visible<characterCount(text)) return firstCharacters(text,visible);
         }
         return text;
@@ -68,13 +71,13 @@ void Presentation::Impl::transmissionLog(const Game& g,const RadioLayout& layout
     }
     float y=134.f;
     for(int i=start;i<=cursor;++i) {
-        const auto script=pilotDialogueLine(g.scene(),g.story,g.pilot,i);
+        const auto script=pilotDialogueLine(g.scene(),g.story,g.pilot,i,language);
         const auto ink=speakerInk(script.speaker);
         const auto line=message(i);
         const bool current=i==cursor;
         if(current) rect(left,y+10,3,18,ink);
         code(digits(i+1,2),left+10,y+26,13,current?Paper:Muted);
-        text(speakerName(script.speaker),left+42,y+27,18,ink);
+        text(speakerName(script.speaker,language),left+42,y+27,18,ink);
         if(i==latest && line.size()<script.text.size()) code("RX ...",right,y+26,13,Teal,1.f);
         const float last=wrapped(line.empty()?"…":line,left+10,y+59,bodyWidth,body,leading,1,current?Paper:Ice);
         if(!current) rect(left,last+17,right-left,1,Ice,.2f);
@@ -87,7 +90,7 @@ void Presentation::Impl::transmissionLog(const Game& g,const RadioLayout& layout
         stroke(b.x,b.y,b.width,b.height,hot?Teal:Ice,enabled?.65f:.18f);
         text(caption,b.x+b.width*.5f,b.y+27,layout.shortLabels?15.f:17.f,enabled?Paper:Muted,Type::Japanese,.5f);
     };
-    button(layout.older,MenuCommand::OlderLine,"↑  前へ",cursor>0);
-    button(layout.newer,MenuCommand::NewerLine,"↓  次へ",cursor<latest);
-    button(layout.close,MenuCommand::History,layout.shortLabels?"閉じる":"Esc  閉じる",true);
+    button(layout.older,MenuCommand::OlderLine,tr("↑  前へ","↑  Older"),cursor>0);
+    button(layout.newer,MenuCommand::NewerLine,tr("↓  次へ","↓  Newer"),cursor<latest);
+    button(layout.close,MenuCommand::History,layout.shortLabels?tr("閉じる","Close"):tr("Esc  閉じる","Esc  Close"),true);
 }

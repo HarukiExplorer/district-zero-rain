@@ -6,7 +6,7 @@ A vertical-scrolling bullet-hell shooter. Fly a lone interceptor through the ski
 
 **Windows x64 · Single player · 5 campaign stages + Extra · Keyboard / gamepad**
 
-In-game menus and dialogue are in Japanese.
+Press **L** or click **English** on the title screen to switch the menus and dialogue to English. On a controller, press the right stick. The game remembers your choice.
 
 ![A pilot in a red jacket looks out over the city from a rain-soaked cockpit](media/DistrictZeroRain-PV.jpg)
 
@@ -196,6 +196,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | --- | --- | --- |
 | Choose a title screen option | Arrow keys / WASD or click | D-pad / Left stick |
 | Confirm takeoff / Retry | Enter | Start / A |
+| Switch Japanese / English | L or click the language on the title or setup screen | Press the right stick (R3) |
 | Open Flight School | H on the title screen | LB on the title screen |
 | Launch Extra | E on the title screen or click EXTRA | X on the title screen |
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
@@ -209,7 +210,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
 | Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
-| Read the current conversation | L or click 「通信履歴」, then Up / Down | Y, then D-pad up / down |
+| Read the current conversation | L or click Radio log, then Up / Down | Y, then D-pad up / down |
 | Skip this conversation | Hold E or the on-screen skip button | Hold X |
 | Return to the pilot roster from the prologue | Esc | B / Back |
 | Move | Arrow keys / WASD | Left stick / D-pad |

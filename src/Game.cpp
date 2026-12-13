@@ -880,6 +880,11 @@ void Game::update(float dt, const Input& input) {
         events.push_back({EventKind::MenuConfirm});
         return;
     }
+    if(input.menu.changeLanguage && !options.bindings.visible() && (options.open || screen==Screen::Title)) {
+        settings.language=settings.language==Language::English ? Language::Japanese : Language::English;
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
     if (options.open) {
         if (options.bindings.visible() || input.menu.bindings.open) {
             const auto& menu=input.menu;
@@ -1124,7 +1129,7 @@ void Game::update(float dt, const Input& input) {
         const bool skip=radio.skip(input.radio.skipHeld,readingTime);
         const auto lines = dialogueFor(scene(), story);
         const float reveal = dialogueLine < static_cast<int>(lines.size()) ?
-            revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine).text) : 0.0f;
+            revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine, settings.language).text, settings.language) : 0.0f;
         dialogueAge += readingTime;
         if (advanceLine && !input.radio.skipHeld) {
             // The radio key answers every press that changes the page: 0 completes

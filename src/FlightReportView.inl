@@ -27,7 +27,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const bool victory=g.screen==Screen::Victory;
     const float x=compact?44.f:74.f;
     const float panel=compact?552.f:536.f;
-    const auto& pilot=pilotInfo(g.pilot);
+    const auto& pilot=pilotInfo(g.pilot,language);
     const int accent=!victory?Red:g.extra?Gold:g.story.gateLink?(g.story.carriageVoice?Teal:ArcBlue):
                                 g.story.carriageVoice?Gold:Ice;
     const auto& district=districts[std::clamp(g.sector,1,ExtraSector)-1];
@@ -59,7 +59,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const auto location=g.extra?std::string("EXTRA"):digits(g.sector,2)+"  /  "+digits(FinalSector,2);
     code(location,x+panel,compact?39.f:64.f,15,Ice,1);
     if(victory) {
-        const auto ending=g.extra?observatoryEnding:endingFor(g.story);
+        const auto ending=g.extra?(english()?observatoryDawn:observatoryEnding):endingFor(g.story,language);
         auto* face=display?display.get():japanese.get();
         float size=compact?37.f:56.f;
         if(face) size=std::min(size,panel*32.f/std::max(1.f,float(face->MeasureString(ending.title).x)));
@@ -73,10 +73,10 @@ void Presentation::Impl::modal(const Game& g,int best) {
         while(font>13.f && rows(font,0.f)>(compact?204.f:313.f))font-=.5f;
         rows(font,1);
     } else {
-        text("通信途絶",x-4,compact?105.f:176.f,compact?49.f:77.f,Paper,Type::Display);
-        text(district.name,x,compact?142.f:218.f,compact?18.f:23.f,accent);
-        text(lostSignal[std::clamp(g.sector,1,ExtraSector)-1],x,compact?172.f:262.f,compact?16.f:19.f,Paper);
-        text("まだ間に合う。もう一度、雨の中へ。",x,compact?198.f:295.f,compact?16.f:18.f,Ice);
+        fitted(tr("通信途絶","Out of Reach"),x-4,compact?105.f:176.f,panel,compact?49.f:77.f,Paper,Type::Display);
+        text(district.name.in(language),x,compact?142.f:218.f,compact?18.f:23.f,accent);
+        fitted(lostSignal[std::clamp(g.sector,1,ExtraSector)-1].in(language),x,compact?172.f:262.f,panel,compact?16.f:19.f,Paper);
+        text(tr("まだ間に合う。もう一度、雨の中へ。","There’s still time. Back into the rain."),x,compact?198.f:295.f,compact?16.f:18.f,Ice);
     }
 
     const bool chart=!g.extra && (victory || g.sector>1);
@@ -90,7 +90,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const float labelY=y+(compact?24.f:36.f);
     if(improved) {
         if(old) code("NEW BEST",x+panel,labelY,15,Gold,1);
-        else text("初記録",x+panel,labelY+9,18,Gold,Type::Japanese,1);
+        else text(tr("初記録","First run"),x+panel,labelY+9,18,Gold,Type::Japanese,1);
         recordFlare(x,y+(compact?56.f:79.f),panel,g.settings.glow());
         if(old>0) code("+"+digits(g.player.score-old),x+panel,labelY+(compact?23.f:29.f),compact?22.f:28.f,Gold,1);
     } else if(old>0) {
@@ -106,9 +106,9 @@ void Presentation::Impl::modal(const Game& g,int best) {
             stroke(left-24,top-16,wide+48,244,Ice,.35f);
         }
         const float right=left+wide,scoreEnd=right-148;
-        text("地区",left,top+19,15,Ice);
-        text("獲得スコア",scoreEnd,top+19,15,Ice,Type::Japanese,1);
-        text("ベスト差",right,top+19,15,Ice,Type::Japanese,1);
+        text(tr("地区","District"),left,top+19,15,Ice);
+        text(tr("獲得スコア","Score"),scoreEnd,top+19,15,Ice,Type::Japanese,1);
+        text(tr("ベスト差","vs Best"),right,top+19,15,Ice,Type::Japanese,1);
         rect(left,top+28,wide,1,Ice,.25f);
         for(int i=0;i<FinalSector;++i) {
             const auto row=g.report.districts[i];
@@ -118,15 +118,15 @@ void Presentation::Impl::modal(const Game& g,int best) {
             const int tint=visible?districts[i].accent:Muted;
             const auto delta=row.points-row.previous;
             code(digits(i+1,2),left,baseline,14,tint);
-            text(districts[i].name,left+37,baseline,compact?16.f:18.f,visible?Paper:Muted);
+            fitted(districts[i].name.in(language),left+37,baseline,scoreEnd-left-147,compact?16.f:18.f,visible?Paper:Muted);
             if(!visible) {
                 code("--",scoreEnd,baseline,16,Muted,1);
                 continue;
             }
             code(digits(missed?g.sectorScore():row.points,8),scoreEnd,baseline,compact?17.f:19.f,Paper,1);
             if(missed || !row.previous)
-                text(missed?"未完":"初記録",right,baseline,15,missed?Ice:Gold,Type::Japanese,1);
-            else if(!delta) text("同点",right,baseline,15,Ice,Type::Japanese,1);
+                text(missed?tr("未完","Lost"):tr("初記録","First run"),right,baseline,15,missed?Ice:Gold,Type::Japanese,1);
+            else if(!delta) text(tr("同点","Tied"),right,baseline,15,Ice,Type::Japanese,1);
             else code(scoreChange(delta),right,baseline,compact?17.f:19.f,delta>0?Gold:Ice,1);
         }
     }
@@ -144,16 +144,16 @@ void Presentation::Impl::modal(const Game& g,int best) {
     stat("TIME",clockText(g.elapsed),x,stats+81);
     if(g.phaseSeal.newDecodes>0) {
         sealMark(half+6,stats+75,6,true,Gold);
-        text("新たに解読  "+digits(g.phaseSeal.newDecodes)+" 本",half+26,stats+81,16,Gold);
+        text(tr("新たに解読  ","Decoded  +")+digits(g.phaseSeal.newDecodes)+tr(" 本",""),half+26,stats+81,16,Gold);
     }
     const auto& retry=RetryButton;
     rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
     stroke(retry.x,retry.y,retry.width,retry.height,accent,.74f);
     rect(retry.x,retry.y,3,retry.height,accent);
     key(retry.x+16,retry.y+15,78,"ENTER / A");
-    text("再出撃",retry.x+120,retry.y+34,21,Paper);
-    text("ESC  タイトルへ",ResultReturnButton.x+7,ResultReturnButton.y+27,16,
+    text(tr("再出撃","Fly again"),retry.x+120,retry.y+34,21,Paper);
+    text(tr("ESC  タイトルへ","ESC  Title"),ResultReturnButton.x+7,ResultReturnButton.y+27,16,
          hover==MenuCommand::ReturnToTitle?Teal:Ice);
     if(g.canReview()) reviewButton(g);
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.journal[g.hitTechnique]));
 }

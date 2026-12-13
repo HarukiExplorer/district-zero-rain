@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Language.hpp"
+
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -26,8 +28,20 @@ inline constexpr std::array<PilotInfo, 3> pilots{{
      "残響連鎖", "近くの敵から最大三機へパルスをつなぐ。"}
 }};
 
-inline constexpr const PilotInfo& pilotInfo(Pilot pilot) {
-    return pilots[static_cast<unsigned>(pilot)];
+inline constexpr std::array<PilotInfo,3> englishPilots{{
+    {"Nagi", pilots[0].callsign, "Twin shot", pilots[0].accent,
+     "Two rapid streams, one from each wing.", "Converge both streams in front.",
+     "Twin Rails", "Punch a straight path through the barrage."},
+    {"Kohaku", pilots[1].callsign, "Wide shot", pilots[1].accent,
+     "Sweep a wide arc across the formation.", "Narrow the fan onto a single target.",
+     "Amber Bloom", "Five blasts ripple out from the center."},
+    {"Shion", pilots[2].callsign, "Seekers", pilots[2].accent,
+     "Side needles home in on nearby foes.", "Needles favor targets straight ahead.",
+     "Chain Echo", "Chain a pulse through up to three foes."}
+}};
+
+inline constexpr const PilotInfo& pilotInfo(Pilot pilot,Language language=Language::Japanese) {
+    return (language==Language::English ? englishPilots : pilots)[static_cast<unsigned>(pilot)];
 }
 
 inline constexpr Pilot cyclePilot(Pilot current, int direction) {

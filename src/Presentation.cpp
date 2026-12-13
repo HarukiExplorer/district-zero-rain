@@ -1,4 +1,5 @@
 #include "Presentation.hpp"
+#include "MessageRows.hpp"
 #include "BossHealthBar.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
@@ -67,13 +68,13 @@ constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
 
-struct DifficultyCaption { std::string_view hint; int accent; };
+struct DifficultyCaption { Phrase hint; int accent; };
 constexpr std::array<DifficultyCaption,allDifficulties.size()> difficultyCaptions{{
-    {"ゆっくりした弾。広い隙間で回避に慣れる", Teal},
-    {"予兆を読み、弾の間に進路を見つける", ArcBlue},
-    {"増援を撃ち、速くなる弾を先読みする", Gold},
-    {"増援の側面射撃と、幾重もの弾列を抜ける", Red},
-    {"封鎖巡機を突破し、交差する弾筋を読む", Pink}
+    {{"ゆっくりした弾。広い隙間で回避に慣れる","Learn to dodge in wide, slow waves."}, Teal},
+    {{"予兆を読み、弾の間に進路を見つける","Read the cues and slip through."}, ArcBlue},
+    {{"増援を撃ち、速くなる弾を先読みする","Faster shots and reinforcements."}, Gold},
+    {{"増援の側面射撃と、幾重もの弾列を抜ける","Weave through flanking volleys."}, Red},
+    {{"封鎖巡機を突破し、交差する弾筋を読む","Break the Warden line under crossfire."}, Pink}
 }};
 
 Tsukino::Renderer::ClipRect clipRect(const FlightRect& area) {
@@ -147,38 +148,38 @@ struct FlightEffect {
 };
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
-struct Transmission { Crew crew; std::string_view words; };
+struct Transmission { Crew crew; Phrase words; };
 struct DistrictBrief {
-    std::string_view name;
+    Phrase name;
     Transmission first, reply;
     int accent;
 };
 constexpr std::array<DistrictBrief, ExtraSector> districts{{
-    {"雨の旧市街", {Crew::Kai,"旧市街に入るよ。上から前照灯は見えるかい？"},
-        {Crew::Nagi,"見えてる。甲斐さん、そのまま。屋根を追っていくよ。"}, Teal},
-    {"高架環状線", {Crew::Kai,"高架に入った。澪が沿線電話を直してる。"},
-        {Crew::Nagi,"白い輪の中で速度を落とせば、澪に届くね。"}, Gold},
-    {"天楼通信街", {Crew::Kai,"分岐で停めた。どのホームでみんなを拾う？"},
-        {Crew::Nagi,"塔から現場を呼んでみる。そこで待ってて。"}, 0xc8aeec},
-    {"潮門変電所", {Crew::Kai,"黄色いクレーン、中央のホームだな。"},
-        {Crew::Nagi,"地下の受信灯だ。輪の中で減速すれば榊さんを呼べる。"}, 0xeab981},
-    {"中枢聖堂", {Crew::Kai,"夜勤班は乗った。水位標の白線が沈んだぞ。"},
-        {Crew::Nagi,"扉を下ろせるのは赤線まで。榛名機は聖堂へ。"}, Red},
-    {"暁の観測環", {Crew::Mio,"観測環の外輪に青い灯がひとつ。律花さんの測星儀だよ。"},
-        {Crew::Nagi,"見えた。記録が一周する前に追いつく。"}, 0xf4c681}
+    {{"雨の旧市街","Old Quarter"}, {Crew::Kai,{"旧市街に入るよ。上から前照灯は見えるかい？","Entering Old Quarter. See my headlight?"}},
+        {Crew::Nagi,{"見えてる。甲斐さん、そのまま。屋根を追っていくよ。","Got you, Kai. Hold steady. I'll follow the roof."}}, Teal},
+    {{"高架環状線","The Viaduct"}, {Crew::Kai,{"高架に入った。澪が沿線電話を直してる。","On the viaduct. Mio's fixing the line."}},
+        {Crew::Nagi,{"白い輪の中で速度を落とせば、澪に届くね。","I can reach her if I slow in the white ring."}}, Gold},
+    {{"天楼通信街","Spire Network"}, {Crew::Kai,{"分岐で停めた。どのホームでみんなを拾う？","At the fork. Which platform do we take?"}},
+        {Crew::Nagi,{"塔から現場を呼んでみる。そこで待ってて。","I'll call from the tower. Wait there."}}, 0xc8aeec},
+    {{"潮門変電所","Tideworks"}, {Crew::Kai,{"黄色いクレーン、中央のホームだな。","Yellow crane. Center platform, right?"}},
+        {Crew::Nagi,{"地下の受信灯だ。輪の中で減速すれば榊さんを呼べる。","A signal below. Slow in the ring to call Sakaki."}}, 0xeab981},
+    {{"中枢聖堂","Central Cathedral"}, {Crew::Kai,{"夜勤班は乗った。水位標の白線が沈んだぞ。","Night crew aboard. Water's past white!"}},
+        {Crew::Nagi,{"扉を下ろせるのは赤線まで。榛名機は聖堂へ。","We have until red. Haruna's at the Cathedral."}}, Red},
+    {{"暁の観測環","Dawn Observatory"}, {Crew::Mio,{"観測環の外輪に青い灯がひとつ。律花さんの測星儀だよ。","Blue light on the rim. Rikka's astrolabe."}},
+        {Crew::Nagi,{"見えた。記録が一周する前に追いつく。","Got it. I'll catch her before the next turn."}}, 0xf4c681}
 }};
-constexpr std::array<std::string_view,4> crewNames{
-    "凪  /  迎撃機", "甲斐  /  運転士", "澪  /  通信技師", "榊  /  変電所長"
-};
+constexpr std::array<Phrase,4> crewNames{{
+    {"凪  /  迎撃機","Nagi  /  Pilot"}, {"甲斐  /  運転士","Kai  /  Driver"}, {"澪  /  通信技師","Mio  /  Comms"}, {"榊  /  変電所長","Sakaki  /  Chief"}
+}};
 // What the pilot hears as the signal is lost over each district.
-constexpr std::array<std::string_view,ExtraSector> lostSignal{
-    "踏切の赤が、雨の向こうにひとつ残った。",
-    "橋脚の明かりが遠のく。架線のうなりが消えた。",
-    "塔から、同じ呼び出しがもう一度返ってくる。",
-    "黄色いクレーンの下で、合図の灯が雨ににじんだ。",
-    "水門はまだ見える。甲斐を呼ぶ声は雨に消えた。",
-    "霧の上で、観測針が昨日の目盛りに戻った。"
-};
+constexpr std::array<Phrase,ExtraSector> lostSignal{{
+    {"踏切の赤が、雨の向こうにひとつ残った。","One red light lingers at the crossing in the rain."},
+    {"橋脚の明かりが遠のく。架線のうなりが消えた。","The bridge lights fade. The wires fall quiet."},
+    {"塔から、同じ呼び出しがもう一度返ってくる。","The tower echoes the same call once more."},
+    {"黄色いクレーンの下で、合図の灯が雨ににじんだ。","A lamp blurs in the rain under the yellow crane."},
+    {"水門はまだ見える。甲斐を呼ぶ声は雨に消えた。","The gate is still in sight. The rain swallows Kai's name."},
+    {"霧の上で、観測針が昨日の目盛りに戻った。","Above the fog, the needle slips back a day."}
+}};
 
 std::string_view firstCharacters(std::string_view text,int count) {
     std::size_t at=0;
@@ -246,6 +247,7 @@ struct Presentation::Impl {
     std::array<Image, ArtCount> artImages{};
     std::array<bool,ExtraSector> sceneryRequested{};
     std::array<bool,EchoHull-KohakuPortrait+1> artRequested{};
+    Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -528,30 +530,35 @@ struct Presentation::Impl {
     void code(std::string_view s,float x,float baseline,float size,int tint=Muted,float align=0) {
         text(s,x,baseline,size,tint,Type::Mono,align);
     }
-    float wrapped(std::string_view value,float x,float baseline,float width,float size,float leading,float alpha=1,int ink=Paper) {
-        if (!japanese || value.empty()) return baseline;
-        std::size_t start=0, at=0;
-        float used=0;
-        while (at<value.size()) {
-            auto next=at;
-            const char32_t rune=Tsukino::Core::Utf8::DecodeNext(value,next);
-            const auto character=value.substr(at,next-at);
-            const float advance=float(japanese->MeasureString(character).x)*size/32.f;
-            // Japanese closing punctuation stays on the same line as the preceding character.
-            const bool punctuation=rune==U'。' || rune==U'、' || rune==U'？' ||
-                rune==U'！' || rune==U'」' || rune==U'』';
-            const bool newline=rune==U'\n';
-            if (newline || (used+advance>width && at>start && !punctuation)) {
-                text(value.substr(start,at-start),x,baseline,size,ink,Type::Japanese,0,alpha);
+    bool english() const { return language==Language::English; }
+    const char* tr(const char* ja,const char* en) const { return english() ? en : ja; }
+
+    std::string practiceLabel(const TechniqueTake& take) const {
+        const std::string title(take.name(language));
+        return english() ? "Drill  /  "+title : title+"を練習";
+    }
+    float typeWidth(std::string_view value,float size,Type face=Type::Japanese) const {
+        auto* font=face==Type::Mono && mono ? mono.get() : face==Type::Display && display ? display.get() : japanese.get();
+        return font ? float(font->MeasureString(value).x)*size/32.f : 0.f;
+    }
+    void fitted(std::string_view value,float x,float baseline,float width,float size,int ink=Paper,
+                Type face=Type::Japanese,float align=0,float opacity=1) {
+        const float measured=typeWidth(value,size,face);
+        text(value,x,baseline,measured>width ? size*width/measured : size,ink,face,align,opacity);
+    }
+    float wrapped(std::string_view value,float x,float baseline,float width,float size,float leading,float alpha=1,
+                  int ink=Paper,std::size_t bytes=std::string_view::npos) {
+        if(!japanese || value.empty()) return baseline;
+        float last=baseline;
+        messageRows(value,language,width,
+            [&](std::string_view glyph){ return typeWidth(glyph,size); },
+            [&](std::size_t start,std::size_t end) {
+                if(start<bytes)
+                    text(value.substr(start,std::min(bytes,end)-start),x,baseline,size,ink,Type::Japanese,0,alpha);
+                last=baseline;
                 baseline+=leading;
-                start=newline?next:at;
-                used=0;
-            }
-            if (!newline) used+=advance;
-            at=next;
-        }
-        text(value.substr(start),x,baseline,size,ink,Type::Japanese,0,alpha);
-        return baseline;
+            });
+        return last;
     }
     void flush(const FlightRect* clip=nullptr) {
         Tsukino::Renderer::DrawCommand command{};
@@ -586,6 +593,16 @@ struct Presentation::Impl {
     void key(float x,float y,float width,std::string_view label,int tint=Ice) {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
+    }
+    void languageButton(MenuButton b) {
+        const bool lit=hover==MenuCommand::ChangeLanguage;
+        const float cy=b.y+b.height*.5f;
+        rect(b.x,b.y,b.width,b.height,lit?0x173841:Ink,lit?.94f:.48f);
+        stroke(b.x,b.y,b.width,b.height,lit?Teal:Ice,lit?.9f:.26f);
+        key(b.x+10,cy-11,54,"L / R3",lit?Teal:Ice);
+        const int tint=lit ? Teal : Paper;
+        if(english()) text("日本語",b.x+113,cy+6,16,tint,Type::Japanese,.5f);
+        else code("ENGLISH",b.x+113,cy+5,15,tint,.5f);
     }
     void drawIllustration(const Image& sheet,Tsukino::Renderer::PipelineState* pipeline,
                           Tsukino::Renderer::BufferHandle constants,const std::array<float,RainConstants>& values) {
@@ -803,6 +820,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     code("DISTRICT ZERO  /  FLIGHT DIVISION",109,65,15,Paper);
     rect(68,98,40,2,Red);
     code("NEON DANMAKU",120,103,12,Ice);
+    languageButton(LanguageButton);
     const auto mark=[&](float dx,float dy,int ink,float strength) {
         text("零番街の",63+dx,266+dy,view.compact?76.f:93.f,ink,Type::Display,0,strength);
         text("電子雨",58+dx,389+dy,view.compact?108.f:131.f,ink,Type::Display,0,strength);
@@ -829,8 +847,8 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
         key(b.x+19,b.y+10,59,hint);
         text(label,b.x+94,b.y+29,19,active?Teal:Paper);
     };
-    utility(TrainingButton,MenuCommand::OpenTraining,"H / LB","飛行訓練");
-    utility(OptionsButton,MenuCommand::OpenOptions,"O / RB","設定");
+    utility(TrainingButton,MenuCommand::OpenTraining,"H / LB",tr("飛行訓練","Flight school"));
+    utility(OptionsButton,MenuCommand::OpenOptions,"O / RB",tr("設定","Settings"));
     constexpr float inset=19.f, keyGap=16.f;
     constexpr float launchKeyWidth=70.f, practiceKeyWidth=45.f;
     const auto& launch=LaunchButton;
@@ -839,10 +857,10 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     stroke(launch.x,launch.y,launch.width,launch.height,Red,hot?1.f:.63f);
     rect(launch.x,launch.y,4,launch.height,Red);
     if(focused==MenuCommand::Launch) key(launch.x+inset,launch.y+17,launchKeyWidth,"ENTER / A",Paper);
-    else code("STORY",launch.x+inset+launchKeyWidth*.5f,launch.y+33,14,Ice,.5f);
-    text("本編",launch.x+inset+launchKeyWidth+keyGap,launch.y+37,23,Paper);
+    else code(tr("STORY","MAIN"),launch.x+inset+launchKeyWidth*.5f,launch.y+33,14,Ice,.5f);
+    text(tr("本編","Story"),launch.x+inset+launchKeyWidth+keyGap,launch.y+37,23,Paper);
     if(g.intermission.slot)
-        text("中断あり",launch.x+171,launch.y+34,15,Teal);
+        fitted(tr("中断あり","Saved"),launch.x+176,launch.y+34,58,15,Teal);
     const float pulse=.5f+.5f*wave(clock*2.2f);
     const float arrowTip=launch.x+launch.width-inset-2;
     if(hot) {
@@ -854,7 +872,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     rect(practice.x,practice.y,practice.width,practice.height,practiceHot?0x213e44:Ink,.89f);
     stroke(practice.x,practice.y,practice.width,practice.height,Ice,practiceHot?.88f:.38f);
     key(practice.x+inset,practice.y+17,practiceKeyWidth,"T / Y");
-    text("ステージ練習",practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
+    text(tr("ステージ練習","Practice"),practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
     const bool extraHot=selected==MenuCommand::OpenExtra;
     const auto& extra=ExtraButton;
     rect(extra.x,extra.y,extra.width,extra.height,extraHot?0x44382e:Ink,.91f);
@@ -862,10 +880,11 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     rect(extra.x,extra.y,3,extra.height,Gold);
     key(extra.x+inset,extra.y+12,practiceKeyWidth,"E / X",Gold);
     code("EXTRA",extra.x+inset+practiceKeyWidth+keyGap,extra.y+29,18,Paper);
-    text("暁の観測環",extra.x+extra.width-inset,extra.y+30,18,extraHot?Gold:Ice,Type::Japanese,1);
+    text(tr("暁の観測環","Dawn Observatory"),extra.x+extra.width-inset,extra.y+30,18,extraHot?Gold:Ice,Type::Japanese,1);
     rect(68,662,width-136,1,Ice,.27f);
     code("BEST  /  "+std::string(difficultyName(g.difficulty))+"   "+digits(best,8),69,693,14,Ice);
-    text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
+    fitted(tr("F11  全画面     M  音声 ","F11  Fullscreen     M  Sound ")+std::string(muted?"OFF":"ON")+
+           tr("     ESC  終了","     Esc  Quit"),width-70,693,view.compact?269.f:520.f,14,Paper,Type::Japanese,1);
 }
 
 #include "SettingsPanel.inl"
@@ -889,14 +908,14 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
     shape(art::FadeX,(begin+end)*.5f,360,end-begin,h,Ink,.92f);
     rain(left,top,w,h,view.compact?44:72,clock,.16f);
     insignia(firstRow.x,44,26,selected.accent);
-    std::string mission="本編";
+    std::string mission=tr("本編","Campaign");
     if(g.practice) {
-        mission=g.practicePlan.interceptor()?"中ボス練習  /  ":g.practicePlan.direct()?"ボス練習  /  ":"ステージ練習  /  ";
-        mission+=districts[std::clamp(g.practiceSector,1,FinalSector)-1].name;
+        mission=g.practicePlan.interceptor()?tr("中ボス練習  /  ","Midboss  /  "):g.practicePlan.direct()?tr("ボス練習  /  ","Boss  /  "):tr("ステージ練習  /  ","Practice  /  ");
+        mission+=districts[std::clamp(g.practiceSector,1,FinalSector)-1].name.in(language);
         if(g.practicePlan.direct()) mission+="   P"+digits(g.practicePlan.firstBar);
     }
     text(mission,firstRow.x+39,65,18,Ice);
-    text("難易度選択",firstRow.x-2,135,view.compact?48.f:55.f,Paper,Type::Display);
+    text(tr("難易度選択","Difficulty"),firstRow.x-2,135,view.compact?48.f:55.f,Paper,Type::Display);
 
     for(Difficulty level:allDifficulties) {
         const auto index=difficultyIndex(level);
@@ -911,7 +930,7 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
             rect(row.x+18+i*5.f,row.y+41-height,3,height,i<=index?caption.accent:Muted,i<=index?.95f:.27f);
         }
         code(difficultyName(level),row.x+59,row.y+42,view.compact?26.f:29.f,chosen?Paper:Ice);
-        text(caption.hint,row.x+(view.compact?191.f:204.f),row.y+40,17.f,chosen?Paper:Ice);
+        fitted(caption.hint.in(language),row.x+(view.compact?191.f:204.f),row.y+40,row.width-(view.compact?218.f:241.f),17.f,chosen?Paper:Ice);
         if(chosen) {
             const float x=row.x+row.width-27,y=row.y+33;
             line(x-5,y,x-1,y+4,2,caption.accent);
@@ -926,29 +945,29 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
     const auto back=difficultyBackButton(view.compact),next=difficultyNextButton(view.compact);
     rect(back.x,back.y,back.width,back.height,Ink,.90f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.85f:.40f);
-    text("戻る",back.x+16,back.y+36,21,Paper);
+    text(tr("戻る","Back"),back.x+16,back.y+36,21,Paper);
     code("ESC / B",back.x+back.width-14,back.y+34,13,Ice,1);
-    text("↑ ↓  選択",(back.x+back.width+next.x)*.5f,next.y+35,16,Ice,Type::Japanese,.5f);
+    text(tr("↑ ↓  選択","↑ ↓  Select"),(back.x+back.width+next.x)*.5f,next.y+35,16,Ice,Type::Japanese,.5f);
     rect(next.x,next.y,next.width,next.height,hover==MenuCommand::Launch?0x304650:Navy,.97f);
     stroke(next.x,next.y,next.width,next.height,selected.accent,.90f);
     rect(next.x,next.y,4,next.height,selected.accent);
-    text("パイロット選択へ",next.x+17,next.y+36,21,Paper);
+    text(tr("パイロット選択へ","Choose pilot"),next.x+17,next.y+36,21,Paper);
     code("ENTER / A",next.x+next.width-16,next.y+34,13,selected.accent,1);
 }
 
 void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
     const auto& demo=pilotPreview.flight(focused);
-    const auto& pilot=pilotInfo(demo.pilot);
+    const auto& pilot=pilotInfo(demo.pilot,language);
     const auto [x,y,w,h]=bounds;
     const bool compact=w<240.f;
     const float pad=compact?12.f:20.f;
     rect(x,y,w,h,Ink,.94f);
     rect(x,y,w,2,pilot.accent,focused?.95f:.48f);
-    text(focused?"低速移動時":"通常移動時",x+pad,y+32,compact?19.f:22.f,Paper);
+    text(focused?tr("低速移動時","Focus"):tr("通常移動時","Normal"),x+pad,y+32,compact?19.f:22.f,Paper);
     if(!focused && pilotPreview.showingWings()) {
         const float tag=compact?63.f:82.f;
         rect(x+w-pad-tag,y+10,tag,27,pilot.accent,.17f);
-        text("追加射撃",x+w-pad-tag*.5f,y+29,compact?14.f:17.f,pilot.accent,Type::Japanese,.5f);
+        text(tr("追加射撃","Bonus"),x+w-pad-tag*.5f,y+29,compact?14.f:17.f,pilot.accent,Type::Japanese,.5f);
     }
 
     const float scale=std::min((w-2*pad)/PilotPreview::Width,(h-119.f)/PilotPreview::Height);
@@ -987,20 +1006,20 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     const float width=compact?640.f:1280.f, margin=compact?24.f:64.f;
     const float left=-originX/zoom,top=-originY/zoom;
     const float fillW=winW/zoom,fillH=winH/zoom;
-    const auto& pilot=pilotInfo(g.pilot);
+    const auto& pilot=pilotInfo(g.pilot,language);
     rect(left,top,fillW,fillH,Ink);
     cover(Bridge,left,top,fillW,fillH,.5f,.54f,1.05f,.56f);
     rect(left,top,fillW,fillH,Ink,.43f);
     shape(art::FadeX,width*.72f,360,width*.87f,fillH,Ink,.88f,Pi);
     rect(margin,72,width-2*margin,1,Ice,.31f);
-    text("パイロット選択",margin,58,compact?30.f:37.f,Paper,Type::Display);
+    text(tr("パイロット選択","Pilot select"),margin,58,compact?30.f:37.f,Paper,Type::Display);
     const auto& district=districts[g.extra?ExtraSector-1:g.practice?std::clamp(g.practiceSector,1,ExtraSector)-1:0];
-    std::string mission=g.extra?"EXTRA  /  ":g.practice?(g.practicePlan.interceptor()?"中ボス練習  /  ":
-                        g.practicePlan.direct()?"ボス練習  /  ":"ステージ練習  /  "):"本編  /  ";
-    mission+=district.name;
+    std::string mission=g.extra?"EXTRA  /  ":g.practice?(g.practicePlan.interceptor()?tr("中ボス練習  /  ","Midboss  /  "):
+                        g.practicePlan.direct()?tr("ボス練習  /  ","Boss  /  "):tr("ステージ練習  /  ","Practice  /  ")):tr("本編  /  ","Campaign  /  ");
+    mission+=district.name.in(language);
     if(g.practice && g.practicePlan.direct()) mission+="   P"+digits(g.practicePlan.firstBar);
-    if(g.training.lesson==Lesson::ChoosePilot) mission="飛行訓練";
-    text(mission,width-margin,55,compact?16.f:20.f,Ice,Type::Japanese,1);
+    if(g.training.lesson==Lesson::ChoosePilot) mission=tr("飛行訓練","Flight school");
+    fitted(mission,width-margin,55,compact?260.f:610.f,compact?16.f:20.f,Ice,Type::Japanese,1);
 
     const float detailX=compact?193.f:464.f;
     const float portraitX=compact?103.f:254.f;
@@ -1013,8 +1032,10 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
         image(figure,portraitX,86+h*.5f,figure.area.right*artScale,h,0xffffff,1,0,g.pilot==Pilot::Nagi);
     }
     code(pilot.callsign,detailX,112,compact?14.f:17.f,pilot.accent);
-    text(pilot.name,detailX-2,compact?163.f:175.f,compact?47.f:62.f,Paper,Type::Display);
-    const float weaponX=detailX+(g.pilot==Pilot::Nagi?(compact?63.f:82.f):(compact?112.f:143.f));
+    const float nameSize=compact?47.f:62.f;
+    const float nameWidth=std::min(compact?171.f:306.f,typeWidth(pilot.name,nameSize,Type::Display));
+    fitted(pilot.name,detailX-2,compact?163.f:175.f,nameWidth,nameSize,Paper,Type::Display);
+    const float weaponX=detailX+nameWidth+(compact?16.f:20.f);
     text(pilot.weapon,weaponX,compact?159.f:169.f,compact?19.f:24.f,pilot.accent);
 
     // Match the craft on the roster to both live firing lanes.
@@ -1031,9 +1052,9 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     fighter(g.pilot,cx,cy,size/45.f);
     pilotPreview.update(g.pilot,dt);
     const float gap=compact?8.f:14.f, laneW=(width-margin-detailX-gap)*.5f;
-    const char* extra=g.pilot==Pilot::Nagi?"交差弾を2発":g.pilot==Pilot::Kohaku?"扇の間に4発":"誘導弾を2発";
-    const std::string guide=compact?"低速で3連グレイズ → 通常射撃で":"低速で敵弾を3回続けてかすめ、通常射撃に戻すと";
-    text(guide+extra,detailX,compact?189.f:202.f,compact?15.f:17.f,pilotPreview.showingWings()?pilot.accent:Ice);
+    const char* extra=g.pilot==Pilot::Nagi?tr("交差弾を2発","2 cross shots"):g.pilot==Pilot::Kohaku?tr("扇の間に4発","4 fan shots"):tr("誘導弾を2発","2 seekers");
+    const std::string guide=compact?tr("低速で3連グレイズ → 通常射撃で","3 focus grazes → fire normally for "):tr("低速で敵弾を3回続けてかすめ、通常射撃に戻すと","Graze 3 in a row in focus, then fire normally for ");
+    fitted(guide+extra,detailX,compact?189.f:202.f,width-margin-detailX,compact?15.f:17.f,pilotPreview.showingWings()?pilot.accent:Ice);
     const float lanesY=compact?201.f:215.f;
     firingLane(false,{detailX,lanesY,laneW,468.f-lanesY});
     firingLane(true,{detailX+laneW+gap,lanesY,laneW,468.f-lanesY});
@@ -1041,38 +1062,38 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     rect(detailX,477,bombWidth,56,Ink,.93f);
     rect(detailX,477,3,56,pilot.accent,.92f);
     code("BOMB",detailX+16,compact?499.f:510.f,compact?12.f:15.f,pilot.accent);
-    text(pilot.bombName,detailX+(compact?62.f:82.f),compact?500.f:512.f,compact?18.f:22.f,Paper);
-    text(pilot.bombAction,detailX+(compact?16.f:218.f),compact?523.f:511.f,compact?15.f:18.f,Ice);
+    fitted(pilot.bombName,detailX+(compact?62.f:82.f),compact?500.f:512.f,compact?315.f:120.f,compact?18.f:22.f,Paper);
+    fitted(pilot.bombAction,detailX+(compact?16.f:218.f),compact?523.f:511.f,bombWidth-(compact?32.f:234.f),compact?15.f:18.f,Ice);
 
     for (std::size_t i=0;i<pilots.size();++i) {
         const auto choice=static_cast<Pilot>(i);
-        const auto& member=pilotInfo(choice);
+        const auto& member=pilotInfo(choice,language);
         const auto tab=pilotCard(choice,compact);
         const bool selected=g.pilot==choice, hot=hover==pilotCommand(choice);
         rect(tab.x,tab.y,tab.width,tab.height,selected?0x243643:hot?Navy:Ink,.96f);
         pilotPortrait(choice,tab.x+2,tab.y+2,compact?47.f:61.f,tab.height-4,selected?1.f:.69f);
         const float tx=tab.x+(compact?59.f:80.f);
         code(member.callsign,tx,tab.y+17,compact?10.f:12.f,selected?member.accent:Ice);
-        text(member.name,tx,tab.y+43,compact?21.f:24.f,selected?Paper:Ice);
+        fitted(member.name,tx,tab.y+43,tab.x+tab.width-tx-8,compact?21.f:24.f,selected?Paper:Ice);
         stroke(tab.x,tab.y,tab.width,tab.height,selected?member.accent:Ice,selected?.9f:hot?.66f:.23f);
         if (selected) rect(tab.x,tab.y+tab.height-3,tab.width,3,member.accent);
     }
     const auto back=pilotBackButton(compact), go=pilotLaunchButton(compact);
     rect(back.x,back.y,back.width,back.height,Ink,.90f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.9f:.34f);
-    text("戻る",back.x+18,back.y+36,21,Paper);
+    text(tr("戻る","Back"),back.x+18,back.y+36,21,Paper);
     code("ESC / B",back.x+back.width-13,back.y+33,13,Muted,1);
-    text("← →   選択",compact?257.f:374.f,55,compact?13.f:16.f,Ice);
+    text(tr("← →   選択","← →   Select"),compact?257.f:374.f,55,compact?13.f:16.f,Ice);
     const auto test=pilotTestButton(compact);
     const bool trying=hover==MenuCommand::OpenTestFlight;
     rect(test.x,test.y,test.width,test.height,trying?0x214551:Navy,.94f);
     stroke(test.x,test.y,test.width,test.height,pilot.accent,trying?.98f:.48f);
-    text("試験飛行",test.x+16,test.y+36,compact?19.f:21.f,Paper);
+    fitted(tr("試験飛行","Test flight"),test.x+16,test.y+36,test.width-91.f,compact?19.f:21.f,Paper);
     code("H / LB",test.x+test.width-15,test.y+33,14,pilot.accent,1);
     rect(go.x,go.y,go.width,go.height,hover==MenuCommand::Launch?0x314650:Navy,.97f);
     stroke(go.x,go.y,go.width,go.height,pilot.accent,.9f);
     rect(go.x,go.y,4,go.height,pilot.accent);
-    text(g.training.lesson==Lesson::ChoosePilot?"訓練開始":"出撃する",go.x+19,go.y+37,24,Paper);
+    text(g.training.lesson==Lesson::ChoosePilot?tr("訓練開始","Train"):tr("出撃する","Launch"),go.x+19,go.y+37,24,Paper);
     code("ENTER / A",go.x+go.width-16,go.y+33,13,pilot.accent,1);
 }
 
@@ -1103,12 +1124,12 @@ void Presentation::Impl::practiceSelect(const Game& g) {
     insignia(73,51,26,Red);
     code("DISTRICT ZERO  /  TRAINING",111,72,15,Ice);
     if(g.screen==Screen::TechniqueSelect) {
-        text("弾幕練習",70,147,54,Paper,Type::Display);
-        const auto recordingPart=[](const TechniqueTake& take) {
-            std::string part(take.part());
+        text(tr("弾幕練習","Pattern drills"),70,147,54,Paper,Type::Display);
+        const auto recordingPart=[this](const TechniqueTake& take) {
+            std::string part(take.part(language));
             if(!take.legacy && (!take.phrasedBanks || !take.liveAmmunition || !take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
                take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
-                part+=part.empty()?"旧記録":"  /  旧記録";
+                part+=part.empty()?tr("旧記録","Archive"):tr("  /  旧記録","  /  Archive");
             return part;
         };
         const int count=g.techniqueCount(), page=g.techniqueCursor/5;
@@ -1124,16 +1145,16 @@ void Presentation::Impl::practiceSelect(const Game& g) {
             stroke(b.x,b.y,b.width,b.height,hot||selected?district.accent:Ice,hot||selected?.83f:.3f);
             if(selected) rect(b.x,b.y,4,b.height,district.accent);
             const auto part=recordingPart(take);
-            text(take.name(),b.x+17,b.y+(part.empty()?32.f:25.f),22,Paper);
+            fitted(take.name(language),b.x+17,b.y+(part.empty()?32.f:25.f),b.width*.48f,22,Paper);
             if(!part.empty()) text(part,b.x+18,b.y+43,13,Ice);
-            text(std::string(district.name)+(take.midboss()?"  中ボス P":"  P")+digits(take.phase),b.x+b.width-14,b.y+21,15,Ice,Type::Japanese,1);
-            text(std::string(difficultyName(take.difficulty))+"  /  "+std::string(pilotInfo(take.pilot).name),
+            fitted(std::string(district.name.in(language))+(take.midboss()?tr("  中ボス P","  Mid P"):"  P")+digits(take.phase),b.x+b.width-14,b.y+21,b.width*.42f,15,Ice,Type::Japanese,1);
+            text(std::string(difficultyName(take.difficulty))+"  /  "+std::string(pilotInfo(take.pilot,language).name),
                  b.x+b.width-14,b.y+42,14,district.accent,Type::Japanese,1);
         }
         if(!view.compact && count>0) {
             const auto& take=g.journal[g.techniqueAt(previewRow)];
             cover(backgrounds[take.sector-1],600,190,607,324,.5f,.5f);
-            text(take.name(),600,573,40,Paper,Type::Display);
+            text(take.name(language),600,573,40,Paper,Type::Display);
             text(recordingPart(take),601,602,18,Ice);
         }
         const auto pageButton=[&](MenuButton b,MenuCommand command,std::string_view label) {
@@ -1141,14 +1162,14 @@ void Presentation::Impl::practiceSelect(const Game& g) {
             stroke(b.x,b.y,b.width,b.height,Ice,.38f);
             text(label,b.x+b.width*.5f,b.y+29,18,hover==command?Teal:Paper,Type::Japanese,.5f);
         };
-        if(page>0) pageButton(TechniquePreviousButton,MenuCommand::TechniquePrevious,"前へ");
-        if((page+1)*5<count) pageButton(TechniqueNextButton,MenuCommand::TechniqueNext,"次へ");
+        if(page>0) pageButton(TechniquePreviousButton,MenuCommand::TechniquePrevious,tr("前へ","Prev"));
+        if((page+1)*5<count) pageButton(TechniqueNextButton,MenuCommand::TechniqueNext,tr("次へ","Next"));
         code(digits(page+1)+" / "+digits((count+4)/5),302,560,18,Ice,.5f);
-        pageButton(PracticeBackButton,MenuCommand::ReturnToTitle,"地区選択へ");
-        text("Enter / A  開始     T / Y  練習中にやり直す",74,677,16,Ice);
+        pageButton(PracticeBackButton,MenuCommand::ReturnToTitle,tr("地区選択へ","Districts"));
+        text(tr("Enter / A  開始     T / Y  練習中にやり直す","Enter / A  Start     T / Y  Restart during drill"),74,677,16,Ice);
         return;
     }
-    text("ステージ練習",70,132,48,Paper,Type::Display);
+    text(tr("ステージ練習","Practice"),70,132,48,Paper,Type::Display);
     if(g.practicePlan.direct()) barRecord(g,preview,preview==sector?g.practicePlan.firstBar:1,529,65,true);
     for(int i=1;i<=ExtraSector;++i) {
         const auto row=practiceRow(i);
@@ -1159,8 +1180,8 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         stroke(row.x,row.y,row.width,row.height,hot || selected?entry.accent:Ice,hot || selected?.87f:.25f);
         if(selected) rect(row.x,row.y,4,row.height,entry.accent);
         code(i==ExtraSector?"EX":digits(i,2),row.x+20,row.y+28,18,selected?entry.accent:Muted);
-        text(entry.name,row.x+77,row.y+29,21,selected?Paper:Ice);
-        if(i==ExtraSector) text("難易度固定",row.x+row.width-48,row.y+26,14,Gold,Type::Japanese,1);
+        text(entry.name.in(language),row.x+77,row.y+29,21,selected?Paper:Ice);
+        if(i==ExtraSector) text(tr("難易度固定","Fixed"),row.x+row.width-48,row.y+26,14,Gold,Type::Japanese,1);
         if(selected) {
             line(row.x+row.width-29,row.y+14,row.x+row.width-22,row.y+21,2,entry.accent);
             line(row.x+row.width-22,row.y+21,row.x+row.width-29,row.y+28,2,entry.accent);
@@ -1175,9 +1196,9 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         if(selected) rect(button.x,button.y+button.height-3,button.width,3,Teal);
         text(label,button.x+button.width*.5f,button.y+30,19,selected?Paper:Ice,Type::Japanese,.5f);
     };
-    startOption(ApproachButton,MenuCommand::PracticeApproach,PracticeStart::Road,"道中から");
-    startOption(InterceptButton,MenuCommand::PracticeIntercept,PracticeStart::Midboss,"中ボス");
-    startOption(GuardianButton,MenuCommand::PracticeGuardian,PracticeStart::Guardian,"ボス");
+    startOption(ApproachButton,MenuCommand::PracticeApproach,PracticeStart::Road,tr("道中から","Route"));
+    startOption(InterceptButton,MenuCommand::PracticeIntercept,PracticeStart::Midboss,tr("中ボス","Midboss"));
+    startOption(GuardianButton,MenuCommand::PracticeGuardian,PracticeStart::Guardian,tr("ボス","Boss"));
     if(g.practicePlan.direct()) {
         const int first=g.practicePlan.firstBar;
         const int total=g.practicePlan.barCount(sector);
@@ -1189,16 +1210,16 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         };
         barStep(PreviousBarButton,MenuCommand::PreviousBar,first>1,"< Q / LB");
         barStep(NextBarButton,MenuCommand::NextBar,first<total,"E / RB >");
-        text(digits(first)+"本目から  /  全"+digits(total)+"本",301,550,19,Paper,Type::Japanese,.5f);
+        text(tr("","Bar ")+digits(first)+tr("本目から  /  全","  /  ")+digits(total)+tr("本",""),301,550,19,Paper,Type::Japanese,.5f);
     } else {
-        text("道中から地区ボス撃破まで",74,550,18,Ice);
+        text(tr("道中から地区ボス撃破まで","From launch to the district boss"),74,550,18,Ice);
     }
-    text("↑ ↓  地区     ← →  開始地点     Enter / A  決定",74,677,16,Ice);
+    text(tr("↑ ↓  地区     ← →  開始地点     Enter / A  決定","↑ ↓  District     ← →  Start point     Enter / A  OK"),74,677,16,Ice);
     const auto& back=PracticeBackButton;
     rect(back.x,back.y,back.width,back.height,Ink,.82f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.8f:.35f);
-    text("Esc  タイトルへ",back.x+18,back.y+31,19,hover==MenuCommand::ReturnToTitle?Teal:Paper);
-    if(!g.journal.empty()) techniqueButton(JournalButton,"弾幕練習");
+    text(tr("Esc  タイトルへ","Esc  Title"),back.x+18,back.y+31,19,hover==MenuCommand::ReturnToTitle?Teal:Paper);
+    if(!g.journal.empty()) techniqueButton(JournalButton,tr("弾幕練習","Pattern drills"));
 }
 
 void Presentation::Impl::practiceResult(const Game& g) {
@@ -1217,15 +1238,15 @@ void Presentation::Impl::practiceResult(const Game& g) {
     insignia(74,48,27,accent);
     code(g.extra?"STAGE PRACTICE  /  EXTRA":"STAGE PRACTICE  /  "+digits(index+1,2)+"  /  "+
          std::string(difficultyName(g.difficulty)),116,70,16,Ice);
-    std::string route(districts[index].name);
-    if(g.practicePlan.direct()) route+="  /  "+std::string(g.practicePlan.opponent(g.sector).name)+"  P"+digits(g.practicePlan.firstBar);
-    text(route,74,159,g.practicePlan.direct()?23.f:30.f,Ice);
-    text(cleared?"練習クリア":"練習終了",69,245,65,Paper,Type::Display);
+    std::string route(districts[index].name.in(language));
+    if(g.practicePlan.direct()) route+="  /  "+std::string(g.practicePlan.opponent(g.sector).hull(language))+"  P"+digits(g.practicePlan.firstBar);
+    fitted(route,74,159,465.f,g.practicePlan.direct()?23.f:30.f,Ice);
+    text(cleared?tr("練習クリア","Cleared"):tr("練習終了","Flight over"),69,245,65,Paper,Type::Display);
     rect(74,278,451,1,Ice,.42f);
     code("SCORE",75,324,16,accent);
     if(g.phaseSeal.newDecodes>0) {
         sealMark(382,317,6.5f,true,ArcBlue);
-        text("新たに解読  "+digits(g.phaseSeal.newDecodes)+" 本",525,324,17,ArcBlue,Type::Japanese,1);
+        text(tr("新たに解読  ","Decoded  +")+digits(g.phaseSeal.newDecodes)+tr(" 本",""),525,324,17,ArcBlue,Type::Japanese,1);
     }
     code(digits(g.player.score,8),71,390,68,Paper);
     code("GRAZE",75,445,15,Ice);
@@ -1234,19 +1255,19 @@ void Presentation::Impl::practiceResult(const Game& g) {
     code(digits(g.player.bestGrazeChain),525,445,23,Paper,1);
     code("BEST LINK",75,490,15,ArcBlue);
     code(digits(g.player.link.best),259,490,23,Paper,1);
-    text("弾幕解読",300,490,15,ArcBlue);
+    text(tr("弾幕解読","Seals"),300,490,15,ArcBlue);
     code(digits(g.phaseSeal.taken)+" / "+digits(g.phaseSeal.attempted),525,490,23,Paper,1);
     const auto& retry=RetryButton;
     rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x234149:Navy,.96f);
     stroke(retry.x,retry.y,retry.width,retry.height,accent,.82f);
     rect(retry.x,retry.y,3,retry.height,accent);
     key(retry.x+13,retry.y+15,60,"ENTER");
-    text(g.practicePlan.direct()?"同じ地点から":"この面を再挑戦",retry.x+88,retry.y+35,20,Paper);
+    text(g.practicePlan.direct()?tr("同じ地点から","Same start"):tr("この面を再挑戦","Try again"),retry.x+88,retry.y+35,20,Paper);
     if(g.canReview()) reviewButton(g);
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.journal[g.hitTechnique]));
     const auto& back=ResultReturnButton;
     rect(back.x,back.y,back.width,back.height,Ink,.77f);
-    text("Esc  面選択に戻る",back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    text(tr("Esc  面選択に戻る","Esc  Districts"),back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
 }
 
 void Presentation::Impl::sectorResult(const Game& g) {
@@ -1264,12 +1285,14 @@ void Presentation::Impl::sectorResult(const Game& g) {
     stroke(left,77,cardWidth,cardHeight,district.accent,.58f);
     rect(left,77,62,3,district.accent);
     code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,113,16,district.accent,.5f);
-    text(district.name,center,166,39,Paper,Type::Display,.5f);
+    text(district.name.in(language),center,166,39,Paper,Type::Display,.5f);
     rect(left+26,182,cardWidth-52,1,Ice,.30f);
     float baseline=212.f;
-    for(const auto& reply:dialogue::reports[g.sector-1].afterBoss) {
-        text(reply.name,left+28,baseline,15,district.accent);
-        text(reply.text,left+94,baseline,17,Paper);
+    for(const auto& call:dialogue::reports[g.sector-1].afterBoss) {
+        const auto reply=call.in(language);
+        const float body=english()?115.f:94.f;
+        fitted(reply.name,left+28,baseline,body-38.f,15,district.accent);
+        fitted(reply.text,left+body,baseline,cardWidth-body-26.f,17,Paper);
         baseline+=27.f;
     }
     rect(left+26,285,cardWidth-52,1,Ice,.30f);
@@ -1278,26 +1301,26 @@ void Presentation::Impl::sectorResult(const Game& g) {
     const int previous=g.extra?std::max(0,g.report.previousBest):g.report.districts[g.sector-1].previous;
     const int delta=g.sectorScore()-previous;
     if(previous>0) {
-        text("前のベスト",left+44,407,15,Ice);
+        text(tr("前のベスト","Prior best"),left+44,407,15,Ice);
         code(digits(previous,8),left+129,407,16,Paper);
         const auto comparison=delta>0?"NEW BEST  "+scoreChange(delta):delta?"DIFF  "+scoreChange(delta):"TIE";
         code(comparison,left+cardWidth-44,407,16,delta>0?Gold:Ice,1);
         if(delta>0) recordFlare(left+cardWidth-218,416,174,g.settings.glow());
-    } else text("初記録",center,406,17,Gold,Type::Japanese,.5f);
+    } else text(tr("初記録","First run"),center,406,17,Gold,Type::Japanese,.5f);
     const auto button=sectorContinueButton(view.compact);
     rect(button.x,button.y,button.width,button.height,hover==MenuCommand::Launch?0x234149:Ink);
     stroke(button.x,button.y,button.width,button.height,district.accent,.86f);
     key(button.x+14,button.y+15,65,"ENTER / A");
-    text(g.extra || g.sector==FinalSector?"通信を開く":"次の地区へ",button.x+96,button.y+34,21,Paper);
+    text(g.extra || g.sector==FinalSector?tr("通信を開く","Open radio"):tr("次の地区へ","Next district"),button.x+96,button.y+34,21,Paper);
     if(canSuspend) {
         const auto bank=sectorSuspendButton(view.compact);
         const bool active=hover==MenuCommand::SuspendFlight;
         rect(bank.x,bank.y,bank.width,bank.height,active?0x234149:Ink,.94f);
         stroke(bank.x,bank.y,bank.width,bank.height,active?Teal:Ice,active?.95f:.4f);
         key(bank.x+14,bank.y+12,65,"Q / BACK");
-        text("中断して戻る",bank.x+96,bank.y+30,19,active?Teal:Paper);
+        text(tr("中断して戻る","Save & quit"),bank.x+96,bank.y+30,19,active?Teal:Paper);
         if(g.intermission.failed)
-            text("保存できませんでした。空き容量や保存先をご確認ください。",center,572,16,Red,Type::Japanese,.5f);
+            text(tr("保存できませんでした。空き容量や保存先をご確認ください。","Save failed. Check free space and write access."),center,572,16,Red,Type::Japanese,.5f);
     }
 }
 
@@ -1367,7 +1390,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const bool closing=g.epilogue;
     const bool opening=g.screen==Screen::Prologue;
     const int index=std::clamp(static_cast<int>(g.dialogueLine),0,static_cast<int>(lines.size())-1);
-    const auto script=pilotDialogueLine(g.scene(),g.story,g.pilot,index);
+    const auto script=pilotDialogueLine(g.scene(),g.story,g.pilot,index,language);
     if (lastDialogueLine!=index) {
         lastDialogueLine=index;
         lineAge=0;
@@ -1453,35 +1476,36 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     }
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
-    rect(badgeX+5,badgeY,closing?248.f:218.f,39,Ink,.83f);
+    const float badgeW=english()?std::min(326.f,stageWidth-2*badgeX-5.f):closing?248.f:218.f;
+    rect(badgeX+5,badgeY,badgeW,39,Ink,.83f);
     if (opening) {
         code("PROLOGUE",badgeX+17,badgeY+24,13,badgeInk);
-        text(g.extra?"翌朝・堤防駅":"堤防駅",badgeX+103,badgeY+27,20,Paper);
+        fitted(g.extra?tr("翌朝・堤防駅","Levee Station at Dawn"):tr("堤防駅","Levee Station"),badgeX+103,badgeY+27,badgeW-108,20,Paper);
     } else if (closing) {
         code("EPILOGUE",badgeX+17,badgeY+24,13,badgeInk);
-        text(g.extra?"暁の観測環":"夜明けの零番街",badgeX+103,badgeY+27,20,Paper);
+        fitted(g.extra?tr("暁の観測環","Dawn Observatory"):tr("夜明けの零番街","Sunrise in District Zero"),badgeX+103,badgeY+27,badgeW-108,20,Paper);
     } else {
         code(g.extra?"EXTRA":digits(g.sector,2)+" / "+digits(FinalSector,2),badgeX+17,badgeY+24,13,badgeInk);
-        text(location.name,badgeX+83,badgeY+27,20,Paper);
+        fitted(location.name.in(language),badgeX+83,badgeY+27,badgeW-88,20,Paper);
     }
     rect(margin,panelY,panelWidth,panelHeight,Ink,.96f);
     rect(margin,panelY,panelWidth,1,Ice,.43f);
     rect(margin,panelY,6,panelHeight,colorKey,.91f);
-    text(speakerName(script.speaker),margin+padding,panelY+36,22,colorKey);
+    text(speakerName(script.speaker,language),margin+padding,panelY+36,22,colorKey);
     if (const int craft=bossSpeakerSector(script.speaker))
         code(bossFor(craft).callsign,margin+panelWidth-padding,panelY+35,13,colorKey,1);
     else if (const int craft=midbossSpeakerSector(script.speaker))
         code(midbossFor(craft).callsign,margin+panelWidth-padding,panelY+35,13,colorKey,1);
     // Characters appear at the pace the simulation reveals them, so a press always shows the whole line.
-    const int shown=static_cast<int>(g.dialogueAge/DialogueCharacterSeconds);
+    const int shown=revealedCharacters(script.text,g.dialogueAge,language);
     const bool revealed=shown>=characterCount(script.text);
     const float bodyWidth=panelWidth-2*padding-(narrow?12.f:34.f);
     // Fit the complete line so a long radio message cannot grow into
     // the controls or change font size halfway through the typewriter reveal.
     while(bodySize>15.f && wrapped(script.text,0,0,bodyWidth,bodySize,bodySize+8,0)>panelHeight-133.f)
         bodySize-=1.f;
-    wrapped(revealed?script.text:firstCharacters(script.text,shown),margin+padding,panelY+78,
-            bodyWidth,bodySize,bodySize+8,.86f+.14f*settled);
+    wrapped(script.text,margin+padding,panelY+78,
+            bodyWidth,bodySize,bodySize+8,.86f+.14f*settled,Paper,firstCharacters(script.text,shown).size());
     const bool takeoff=opening && index+1==static_cast<int>(lines.size());
     radioControls(g,layout,takeoff,revealed,colorKey);
     // The closing transmission rises over the same skyline already revealed by the last blast.
@@ -1512,7 +1536,7 @@ float Presentation::Impl::radio(const Game& g,float x,float top,float w,bool pan
     if(g.arrival>0.f || onAir<=0.f) return outgoing;
     auto brief=districts[std::clamp(g.sector,1,ExtraSector)-1];
     if(g.sector==3 && g.story.carriageVoice)
-        brief.first={Crew::Mio,"沿線電話、よく聞こえる。七両目は分岐で待つよ。"};
+        brief.first={Crew::Mio,{"沿線電話、よく聞こえる。七両目は分岐で待つよ。","Loud and clear. Seven will wait at the fork."}};
     const int ink=brief.accent;
     const bool slim=panel && w<230.f;
     const float row=panel?115.f:52.f;
@@ -1529,22 +1553,25 @@ float Presentation::Impl::radio(const Game& g,float x,float top,float w,bool pan
         const float level=4.f+2.f*i;
         rect(x+57+4*i,y+19-level,2.f,level,ink,a*(.5f+.43f*wave(onAir*13.f-i*.8f)));
     }
-    text(brief.name,x+w-10,y+19,14.f,Ice,Type::Japanese,1,a);
+    fitted(brief.name.in(language),x+w-10,y+19,w-90.f,14.f,Ice,Type::Japanese,1,a);
     rect(x+10,y+26,w-20,1,Ice,.22f*a);
     const auto transmission=[&](const Transmission& line,float lineY,float strength){
         const auto name=line.crew==Crew::Nagi && g.pilot!=Pilot::Nagi
-            ? std::string_view{"凪  /  後席・航法"} : crewNames[static_cast<int>(line.crew)];
+            ? std::string_view{tr("凪  /  後席・航法","Nagi  /  Navigator")} : crewNames[static_cast<int>(line.crew)].in(language);
         const float alpha=strength*a;
         const float face=slim?33.f:panel?45.f:39.f;
         const float tx=x+face+20.f;
         crewPortrait(line.crew,x+11,lineY,face,alpha);
         rect(x+11,lineY+face-1,face,1,ink,alpha*.78f);
-        text(name,tx,lineY+(slim?21.f:13.f),panel?13.f:12.f,ink,Type::Japanese,0,alpha);
-        const float size=slim?14.f:panel?16.f:15.f;
+        fitted(name,tx,lineY+(slim?21.f:13.f),x+w-10.f-tx,panel?13.f:12.f,ink,Type::Japanese,0,alpha);
+        float size=slim?14.f:panel?16.f:15.f;
         const float start=slim ? x+11.f : tx;
         const float right=x+w-10.f;
-        wrapped(line.words,start,lineY+(slim?54.f:panel?37.f:32.f),right-start-size*.55f,
-                size,panel?size+4.f:16.f,alpha);
+        const auto words=line.words.in(language);
+        const float offset=slim?54.f:panel?37.f:32.f;
+        while(size>12.f && wrapped(words,0,0,right-start-size*.55f,size,panel?size+4.f:16.f,0)>row-offset-5.f)
+            size-=1.f;
+        wrapped(words,start,lineY+offset,right-start-size*.55f,size,panel?size+4.f:16.f,alpha);
     };
     const float upper=y+(panel?40.f:32.f);
     transmission(brief.first,upper,1.f);
@@ -1731,7 +1758,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     if(instruments<=0.f) return;
     const float screenH=static_cast<float>(context->window->GetHeight());
     const auto& p=g.player;
-    const auto& pilot=pilotInfo(g.pilot);
+    const auto& pilot=pilotInfo(g.pilot,language);
     const bool showNextExtend=p.lives<MaxLives && g.drillIndex<0;
     const int lifeInk=extendFlash>0.f?Teal:Paper;
     const int sector=std::clamp(g.sector,1,FinalSector);
@@ -1812,8 +1839,9 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
               here?Red:cleared?Teal:Muted,here||cleared?1.f:.44f);
         if(here) shape(art::Disc,left+5,y,3,3,Paper);
         code(digits(i+1,2),left+19,y+5,12,here?Red:Muted);
-        text(g.extra?orbitNames[i]:districts[i].name,left+47,y+5,18,here?Paper:Muted);
-        code(g.extra?orbitCalls[i]:routeNames[i],left+48,y+20,10,here?Ice:Muted);
+        const auto name=g.extra ? (english()?orbitCalls[i]:orbitNames[i]) : districts[i].name.in(language);
+        fitted(name,left+47,y+5,w-47.f,18,here?Paper:Muted);
+        if(!english()) code(g.extra?orbitCalls[i]:routeNames[i],left+48,y+20,10,here?Ice:Muted);
     }
 
     code("DIFFICULTY",left,478,12,Muted);
@@ -1826,7 +1854,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     shape(art::FadeX,pictureX+pictureWidth*.18f,cardY+cardH*.5f,pictureWidth*.36f,cardH,Ink,.98f);
     stroke(left,cardY,w,cardH,pilot.accent,.44f);
     code("PILOT  /  "+digits(1+static_cast<int>(g.pilot),2),left+12,cardY+25,12,pilot.accent);
-    text(pilot.name,left+12,cardY+65,28,Paper,Type::Display);
+    fitted(pilot.name,left+12,cardY+65,w*.55f,28,Paper,Type::Display);
     code(pilot.callsign,left+13,cardY+86,11,Ice);
     rect(left,638,w,1,Ice,.31f);
     code("FLIGHT TIME",left,669,13,Muted);
@@ -1846,9 +1874,9 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     }
     rect(right,176,w,1,Ice,.31f);
     if(extendFlash>0.f) code("1UP",right,216,21,Teal);
-    else text("残機",right,216,20,Paper);
-    text("ボム",right,267,20,Paper);
-    if(w>=236.f) {
+    else text(tr("残機","Lives"),right,216,20,Paper);
+    text(tr("ボム","Bombs"),right,267,20,Paper);
+    if(!english() && w>=236.f) {
         code("HULL",right+50,215,11,Muted);
         code("BOMB",right+50,266,11,Muted);
     }
@@ -1886,7 +1914,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     });
     if(warden!=g.enemies.end()) {
         code("WARDEN",right,543,13,Red);
-        text("封鎖巡機",right,575,23,Paper);
+        text(tr("封鎖巡機","Blockade"),right,575,23,Paper);
         rect(right,588,w,3,Ice,.25f);
         rect(right,588,w*std::clamp(float(warden->hp)/warden->maxHp,0.f,1.f),3,Red,.88f);
     } else {
@@ -2021,11 +2049,11 @@ void Presentation::Impl::syncLamp(const Game& g) {
         arc(x,y,r+16*ease(age),r+16*ease(age),0,2*Pi,2.f,Teal,alpha*(1-age));
         line(x-6,tabY,x-2,tabY+4,2,Teal,alpha);
         line(x-2,tabY+4,x+6,tabY-4,2,Teal,alpha);
-        const std::string_view answer=g.practice?"受信完了":
-            carriage?"澪「停電しても一度は七両目を呼べるよ」":"榊「朝、西の職員ホームで待つ」";
-        const int chars=characterCount(answer);
-        const float size=std::min(12.f,g.fieldWidth/(chars+1));
-        const float plate=(chars+1)*size;
+        const std::string_view answer=g.practice?tr("受信完了","Signal received"):
+            carriage?tr("澪「停電しても一度は七両目を呼べるよ」","Mio   One call to Seven, even in a blackout."):tr("榊「朝、西の職員ホームで待つ」","Sakaki   West staff platform at dawn.");
+        const float span=typeWidth(answer,1.f)+1.f;
+        const float size=std::min(12.f,g.fieldWidth/span);
+        const float plate=span*size;
         const float left=std::clamp(x-plate*.5f,0.f,std::max(0.f,g.fieldWidth-plate));
         rect(left,tabY+8,plate,size+6,Ink,.86f*alpha);
         text(answer,left+plate*.5f,tabY+9+size,size,Paper,Type::Japanese,.5f,alpha);
@@ -5102,7 +5130,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             const float band=bonus?70.f:50.f, centre=bonus?y+12.f:y;
             shape(art::FadeX,width*.25f,centre,width*.5f,band,Ink,.68f*a,Pi);
             shape(art::FadeX,width*.75f,centre,width*.5f,band,Ink,.68f*a);
-            text(std::string(guardian.name)+"　撃破",middle,y+9,25,guardian.accent,Type::Display,.5f,a);
+            text(std::string(guardian.hull(language))+tr("　撃破","  down"),middle,y+9,25,guardian.accent,Type::Display,.5f,a);
             if(bonus) text("+"+digits(districtClearBonus(sector)),middle,y+33,14,Paper,Type::Mono,.5f,a);
         }
     }
@@ -5157,16 +5185,16 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     const float h=drillAction?510.f:g.canRestartPractice()?464.f:420.f;
     rect(x,y,w,h,Navy,.98f); stroke(x,y,w,h,Ice,.45f);
     rect(x,y,63,3,g.pausedByDisconnect?Gold:Teal);
-    if(g.pausedByDisconnect) text("ゲームパッドの接続が切れました",640,233,17,Gold,Type::Japanese,.5f);
+    if(g.pausedByDisconnect) text(tr("ゲームパッドの接続が切れました","Controller disconnected"),640,233,17,Gold,Type::Japanese,.5f);
     else code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
-    text("一時停止",640,299,49,Paper,Type::Display,.5f);
+    text(tr("一時停止","Paused"),640,299,49,Paper,Type::Display,.5f);
     if(g.canReview()) reviewButton(g);
-    else text(g.training.testing()?"試験飛行":g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
+    else text(g.training.testing()?tr("試験飛行","Test flight"):g.training.active()?tr("飛行訓練","Flight school"):g.practice?tr("ステージ練習","Practice"):g.extra?"Extra":tr("作戦飛行","Campaign"),492,330,17,Ice);
     const auto& opt=PauseOptionsButton;
     const bool optionsHot=hover==MenuCommand::OpenOptions;
     if(optionsHot) rect(opt.x,opt.y,opt.width,opt.height,Teal,.16f);
     key(opt.x+8,opt.y+9,64,"O / RB");
-    text("設定",opt.x+87,opt.y+26,17,optionsHot?Teal:Ice);
+    fitted(tr("設定","Setup"),opt.x+87,opt.y+26,opt.width-92.f,17,optionsHot?Teal:Ice);
     rect(463,355,354,1,Ice,.31f);
     const auto action=[&](MenuButton button,MenuCommand command,std::string_view shortcut,std::string_view label) {
         const bool hot=hover==command;
@@ -5174,10 +5202,10 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
         key(button.x+13,button.y+8,78,shortcut);
         text(label,button.x+108,button.y+26,19,hot?Teal:Paper);
     };
-    action(ResumeButton,MenuCommand::Resume,"ESC / P","戦闘に戻る");
-    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.training.testing()?"機体選択に戻る":g.drillIndex>=0?"技選択に戻る":g.practice && !g.training.active()?"面選択に戻る":"タイトルへ");
-    if(g.canRestartPractice()) action(RestartPracticeButton,MenuCommand::RestartPractice,"R / X","同じ地点から再挑戦");
-    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? "技をやり直す" : std::string(g.journal[g.hitTechnique].name())+"を練習");
+    action(ResumeButton,MenuCommand::Resume,"ESC / P",tr("戦闘に戻る","Resume"));
+    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.training.testing()?tr("機体選択に戻る","Pilot select"):g.drillIndex>=0?tr("技選択に戻る","Pattern drills"):g.practice && !g.training.active()?tr("面選択に戻る","Districts"):tr("タイトルへ","Title"));
+    if(g.canRestartPractice()) action(RestartPracticeButton,MenuCommand::RestartPractice,"R / X",tr("同じ地点から再挑戦","Retry from start"));
+    if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.journal[g.hitTechnique]));
     rect(463,465,354,1,Ice,.24f);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {
@@ -5198,7 +5226,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     stepper("BGM","← →",musicLevel,MusicDownButton,MusicUpButton,MenuCommand::MusicDown,MenuCommand::MusicUp);
     stepper("SE","↓ ↑",effectsLevel,EffectsDownButton,EffectsUpButton,MenuCommand::EffectsDown,MenuCommand::EffectsUp);
     rect(463,556,354,1,Ice,.24f);
-    text(muted?"M  音声 OFF":"M  音声 ON",640,581,15,Ice,Type::Japanese,.5f);
+    text(muted?tr("M  音声 OFF","M  Sound OFF"):tr("M  音声 ON","M  Sound ON"),640,581,15,Ice,Type::Japanese,.5f);
 }
 
 void Presentation::Impl::districtCard(const Game& g) {
@@ -5215,9 +5243,9 @@ void Presentation::Impl::districtCard(const Game& g) {
     const float reach=std::min(260.f,width*.42f)*(.35f+.65f*ease(t/.55f));
     rect(middle-reach,y-50,reach*2,1,brief.accent,.85f*a);
     rect(middle-reach*.6f,y+44,reach*1.2f,1,brief.accent,.55f*a);
-    text(g.extra?"EXTRA  /  DAWN OBSERVATORY":"STAGE  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
+    text(g.extra?tr("EXTRA  /  DAWN OBSERVATORY","EXTRA  STAGE"):"STAGE  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
     const float typeSize=std::min(width<520?32.f:42.f,width*.14f);
-    text(brief.name,middle,y+20,typeSize,Paper,Type::Display,.5f,a);
+    text(brief.name.in(language),middle,y+20,typeSize,Paper,Type::Display,.5f,a);
 }
 
 void Presentation::Impl::warningBand(float width,float y,float halfHeight,float reveal,int accent,float alpha) {
@@ -5244,8 +5272,8 @@ void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
     if(alpha<=0.f) return;
     const bool interceptor=enemy.kind==EnemyKind::Midboss;
     const auto& contact=interceptor?midbossFor(g.sector):bossFor(g.sector);
-    const auto name=training ? g.journal[g.drillIndex].name() : newMove ? techniqueName(tell.signature.kind,tell.signature.beats) :
-                    phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor);
+    const auto name=training ? g.journal[g.drillIndex].name(language) : newMove ? techniqueName(tell.signature.kind,tell.signature.beats,language) :
+                    phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor,language);
     auto* face=display?display.get():japanese.get();
     if(!face || name.empty()) return;
     const float width=g.fieldWidth, y=FieldHeight*(tell.lowerCaption?.63f:.34f);
@@ -5269,7 +5297,7 @@ void Presentation::Impl::bossWarning(const Game& g) {
     warningBand(width,y,45.f,ease(bossClock/.32f),accent,a);
     const float blink=.62f+.38f*wave(clock*14.f);
     text("WARNING",middle,y+4,34,accent,Type::Mono,.5f,a*blink);
-    text(std::string(guardian.name)+"  接近",middle,y+29,16,Paper,Type::Japanese,.5f,a);
+    text(std::string(guardian.hull(language))+tr("  接近","  inbound"),middle,y+29,16,Paper,Type::Japanese,.5f,a);
 }
 
 void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
@@ -5285,7 +5313,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
         elapsed=g.departure>0.f?duration-g.departure:BossFinale-g.finale-tailClearTime;
     } else if(g.bossPhase==0 && g.midbossCleared()) {
         elapsed=g.sectorTime-g.interceptionTime();
-        bark=dialogue::reports[g.sector-1].afterMidboss;
+        bark=dialogue::reports[g.sector-1].afterMidboss.in(language);
     } else {
         if(g.sector!=FinalSector || g.departure>0.f) return;
         const int total=bossFor(g.sector).phases;
@@ -5301,25 +5329,29 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
             else return;
             elapsed=bossClock-(index==0?2.1f:.25f);
         }
-        bark=bossLineFor(index,g.story,g.pilot);
+        bark=bossLineFor(index,g.story,g.pilot,language);
     }
     if(elapsed<0.f || elapsed>=duration) return;
     const float a=ease(elapsed/.2f)*ease((duration-elapsed)/.35f);
     const float h=w<230?138.f:w<340?108.f:74.f;
     if(w<132 || a<=0) return;
-    const auto reply=driverCalling?dialogue::reports[FinalSector-1].afterBoss[0]:
-        dialogue::RadioReply{speakerName(bark.speaker),bark.text};
+    const auto reply=driverCalling?dialogue::reports[FinalSector-1].afterBoss[0].in(language):
+        dialogue::RadioReply{speakerName(bark.speaker,language),bark.text};
     const int ink=driverCalling?Teal:speakerInk(bark.speaker);
     rect(x,y,w,h,Ink,.88f*a);
     rect(x+w-2,y,2,h,ink,a);
     text(reply.name,x+12,y+19,12,ink,Type::Japanese,0,a);
-    const int shown=static_cast<int>(elapsed/DialogueCharacterSeconds);
-    wrapped(firstCharacters(reply.text,shown),x+12,y+42,w-28,16,20,a);
+    const int shown=revealedCharacters(reply.text,elapsed,language);
+    float size=16.f;
+    while(size>12.f && wrapped(reply.text,0,0,w-28,size,size+4.f,0)>h-49.f)
+        size-=1.f;
+    wrapped(reply.text,x+12,y+42,w-28,size,size+4.f,a,Paper,firstCharacters(reply.text,shown).size());
 }
 
 #include "GuardianWreckVisuals.inl"
 
 void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
+    language=game.settings.language;
     if (!context || !context->window) return;
     const float w=static_cast<float>(context->window->GetWidth()),h=static_cast<float>(context->window->GetHeight());
     if(w<=0 || h<=0) return;

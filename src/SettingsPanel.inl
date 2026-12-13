@@ -19,29 +19,30 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
         bindingPanel(g,view.compact);
         return;
     }
-    text("設定",first.x-2,107,42,Paper,Type::Display);
+    languageButton(setupLanguageButton(view.compact));
+    fitted(tr("設定","Setup"),first.x-2,107,118,42,Paper,Type::Display);
     const auto controls=bindingsButton(view.compact);
     rect(controls.x,controls.y,controls.width,controls.height,Ink,.92f);
     stroke(controls.x,controls.y,controls.width,controls.height,Teal,hover==MenuCommand::OpenBindings?1.f:.56f);
-    text("操作設定",controls.x+14,controls.y+28,18,Paper);
+    text(tr("操作設定","Controls"),controls.x+14,controls.y+28,18,Paper);
     code("T / Y",controls.x+controls.width-14,controls.y+27,15,Teal,1);
-    if(muted) text("M  ミュート中",first.x+first.width,102,17,Gold,Type::Japanese,1);
+    if(muted) text(tr("M  ミュート中","M  Muted"),first.x+first.width,102,17,Gold,Type::Japanese,1);
 
     struct Caption { std::string_view label,hint; };
-    constexpr std::array<Caption,SettingCount> captions{{
-        {"BGM","音楽の音量を調整します。"},
-        {"効果音","通信音、射撃音、操作音の音量を調整します。"},
-        {"オートショット","ON では自動で連射。ショットボタンを押す間だけ止まります。"},
-        {"当たり判定の表示","機体の中心にある白い点が、自機の当たり判定です。"},
-        {"背景を暗くする","戦闘中の背景を暗くして、弾と予兆を見やすくします。"},
-        {"ボム・撃破時の光","ボムやボス撃破の発光と路面の反射を抑えられます。"},
-        {"画面の揺れ","被弾、ボム、撃破時の揺れを調整します。"},
-        {"ゲームパッドの振動","振動の強さを変更すると、短く振動します。"},
-        {"戦闘の再開カウント","一時停止から戻るとき、自機の位置を確認する時間を設けます。"}
+    const std::array<Caption,SettingCount> captions{{
+        {"BGM",tr("音楽の音量を調整します。","Set the music volume.")},
+        {tr("効果音","Sound effects"),tr("通信音、射撃音、操作音の音量を調整します。","Adjust radio, combat and menu sounds.")},
+        {tr("オートショット","Auto fire"),tr("ON では自動で連射。ショットボタンを押す間だけ止まります。","Fire continuously. Hold the fire button to stop.")},
+        {tr("当たり判定の表示","Hitbox"),tr("機体の中心にある白い点が、自機の当たり判定です。","Only the white core of your ship can be hit.")},
+        {tr("背景を暗くする","Dim background"),tr("戦闘中の背景を暗くして、弾と予兆を見やすくします。","Darken the city so bullets and warning lines stand out.")},
+        {tr("ボム・撃破時の光","Flash intensity"),tr("ボムやボス撃破の発光と路面の反射を抑えられます。","Adjust bombs, explosions and reflections on the street.")},
+        {tr("画面の揺れ","Screen shake"),tr("被弾、ボム、撃破時の揺れを調整します。","Adjust shake from damage, bombs and explosions.")},
+        {tr("ゲームパッドの振動","Controller vibration"),tr("振動の強さを変更すると、短く振動します。","Changing the strength plays a short vibration.")},
+        {tr("戦闘の再開カウント","Resume countdown"),tr("一時停止から戻るとき、自機の位置を確認する時間を設けます。","Take a moment to locate your ship when you unpause.")}
     }};
-    constexpr std::array<std::string_view,4> shades{"標準","少し暗く","暗く","最も暗く"};
-    constexpr std::array<std::string_view,3> gains{"OFF","弱い","標準"}, lights{"最小","控えめ","標準"};
-    constexpr std::array<std::string_view,3> delays{"OFF","1.2 秒","2.4 秒"};
+    const std::array<std::string_view,4> shades{tr("標準","Default"),tr("少し暗く","Slight"),tr("暗く","Dark"),tr("最も暗く","Darkest")};
+    const std::array<std::string_view,3> gains{"OFF",tr("弱い","Low"),tr("標準","Default")}, lights{tr("最小","Minimal"),tr("控えめ","Reduced"),tr("標準","Default")};
+    const std::array<std::string_view,3> delays{"OFF",tr("1.2 秒","1.2 s"),tr("2.4 秒","2.4 s")};
     for(int i=0;i<SettingCount;++i) {
         const auto id=static_cast<Setting>(i);
         const auto row=settingRow(id,view.compact);
@@ -63,7 +64,7 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
                 rect(right-200+n*11.f,mid-6,8,12,n<value?Teal:Muted,n<value?.96f:.28f);
             code(digits(value),right-55,mid+6,18,Paper,1);
         } else {
-            const auto label=id==Setting::Core ? (value?"常時":"低速時") :
+            const auto label=id==Setting::Core ? (value?tr("常時","Always"):tr("低速時","In focus")) :
                              id==Setting::AutoShot ? (value?"ON":"OFF") :
                              id==Setting::Reentry ? delays[value] :
                              id==Setting::Shade ? shades[value] : id==Setting::Glow ? lights[value] : gains[value];
@@ -71,13 +72,13 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
         }
     }
     rect(first.x,566,first.width,39,Ink,.78f);
-    text(captions[static_cast<int>(g.options.row)].hint,first.x+12,592,16,Ice);
+    fitted(captions[static_cast<int>(g.options.row)].hint,first.x+12,592,first.width-24,16,Ice);
     const auto back=settingsBackButton(view.compact);
     rect(back.x,back.y,back.width,back.height,Ink,.91f);
     stroke(back.x,back.y,back.width,back.height,hover==MenuCommand::CloseOptions?Teal:Ice,.67f);
-    text("戻る",back.x+17,back.y+35,20,Paper);
+    text(tr("戻る","Back"),back.x+17,back.y+35,20,Paper);
     code("ESC / B",back.x+back.width-16,back.y+34,14,Ice,1);
-    text("↑ ↓  選択      ← →  変更",first.x+first.width,655,17,Paper,Type::Japanese,1);
+    text(tr("↑ ↓  選択      ← →  変更","↑ ↓  Select      ← →  Adjust"),first.x+first.width,655,17,Paper,Type::Japanese,1);
 }
 
 void Presentation::Impl::bindingPanel(const Game& g,bool compact) {
@@ -90,10 +91,10 @@ void Presentation::Impl::bindingPanel(const Game& g,bool compact) {
     const auto padColumn=bindingBox(C::PadShot,compact);
     const int chosen=edit.slot();
     const int active=edit.capturing()?Gold:Teal;
-    constexpr std::array<std::string_view,C::KeyCount> names{
-        "ショット","低速","ボム","ショット予備","上に移動","左に移動","下に移動","右に移動"
+    const std::array<std::string_view,C::KeyCount> names{
+        tr("ショット","Fire"),tr("低速","Focus"),tr("ボム","Bomb"),tr("ショット予備","Alt. fire"),tr("上に移動","Move up"),tr("左に移動","Move left"),tr("下に移動","Move down"),tr("右に移動","Move right")
     };
-    text("操作設定",x-2,107,39,Paper,Type::Display);
+    text(tr("操作設定","Controls"),x-2,107,39,Paper,Type::Display);
     code("FLIGHT ONLY",right,103,15,Teal,1);
     rect(x,118,table.width,31,Ink,.86f);
     code("ACTION",x+16,139,13,Ice);
@@ -106,7 +107,7 @@ void Presentation::Impl::bindingPanel(const Game& g,bool compact) {
         if(selected) rect(x,row.y,3,row.height,active);
         text(names[i],x+16,row.y+28,18,selected?Paper:Ice);
         if(i>=C::Up) {
-            constexpr std::array<std::string_view,4> arrows{"↑","←","↓","→"};
+            const std::array<std::string_view,4> arrows{"↑","←","↓","→"};
             text(arrows[i-C::Up],keyColumn.x-24,row.y+27,17,Muted,Type::Japanese,.5f);
         }
     }
@@ -136,34 +137,34 @@ void Presentation::Impl::bindingPanel(const Game& g,bool compact) {
     }
     shape(art::Disc,cx,cy,10,10,Navy);
     code("D-PAD / STICK",cx,cy+62,14,Ice,.5f);
-    text("固定",cx,cy+86,14,Muted,Type::Japanese,.5f);
-    const auto note=edit.confirmingReset()?"全てのキーとボタンを初期配置に戻しますか？":
+    text(tr("固定","Fixed"),cx,cy+86,14,Muted,Type::Japanese,.5f);
+    const auto note=edit.confirmingReset()?tr("全てのキーとボタンを初期配置に戻しますか？","Reset all flight controls to their defaults?"):
                     edit.capturing()?(chosen<C::KeyCount ?
-                        (edit.rejected?"そのキーは使えません。別のキーを押してください。":
-                                       "割り当てるキーを押してください。M・P・T は予約済みです。"):
-                        (edit.rejected?"そのボタンは使えません。別のボタンを押してください。":
-                                       "ボタンを押してください。Y・START・BACK は予約済みです。")):
-                    edit.swapped>=0?"使用中の割り当てと交換しました。":
-                    chosen==C::Count?"戦闘用の操作だけを初期配置に戻します。":
-                    "変更する欄を選んで決定。使用中の割り当ては交換されます。";
+                        (edit.rejected?tr("そのキーは使えません。別のキーを押してください。","That key is unavailable. Try another."):
+                                       tr("割り当てるキーを押してください。M・P・T は予約済みです。","Press a key. M, P and T are reserved.")):
+                        (edit.rejected?tr("そのボタンは使えません。別のボタンを押してください。","That button is unavailable. Try another."):
+                                       tr("ボタンを押してください。Y・START・BACK は予約済みです。","Press a button. Y, START and BACK are reserved."))):
+                    edit.swapped>=0?tr("使用中の割り当てと交換しました。","Swapped the two controls."):
+                    chosen==C::Count?tr("戦闘用の操作だけを初期配置に戻します。","Restore the default flight controls."):
+                    tr("変更する欄を選んで決定。使用中の割り当ては交換されます。","Select a control. Choosing one in use swaps the two.");
     rect(x,544,table.width,59,Ink,.91f);
-    text(note,x+13,568,16,edit.capturing() || edit.confirmingReset() || edit.swapped>=0 ? Gold : Paper);
-    text("矢印キーでも移動できます。メニューの操作は変わりません。",x+13,591,15,Ice);
+    fitted(note,x+13,568,table.width-26,16,edit.capturing() || edit.confirmingReset() || edit.swapped>=0 ? Gold : Paper);
+    fitted(tr("矢印キーでも移動できます。メニューの操作は変わりません。","Arrow keys still move your ship. Menu controls stay the same."),x+13,591,table.width-26,15,Ice);
     const auto back=settingsBackButton(compact),reset=bindingBox(C::Count,compact);
     const bool waiting=edit.capturing()||edit.confirmingReset();
     rect(back.x,back.y,back.width,back.height,Ink,.96f);
     stroke(back.x,back.y,back.width,back.height,hover==MenuCommand::CloseOptions?Teal:Ice,.76f);
-    text(waiting?"取消":"戻る",back.x+14,back.y+34,19,Paper);
+    fitted(waiting?tr("取消","Cancel"):tr("戻る","Back"),back.x+14,back.y+34,73,19,Paper);
     code(edit.capturing()?"ESC / BACK":"ESC / B",back.x+back.width-12,back.y+33,14,Ice,1);
     if(!edit.capturing()) {
         const bool selected=chosen==C::Count || hover==bindingCommand(C::Count);
         const int ink=edit.confirmingReset()?Gold:selected?Teal:Ice;
         rect(reset.x,reset.y,reset.width,reset.height,Ink,.96f);
         stroke(reset.x,reset.y,reset.width,reset.height,ink,selected?1.f:.58f);
-        text(edit.confirmingReset()?"初期化を決定":"初期配置に戻す",reset.x+reset.width*.5f,reset.y+34,18,ink,Type::Japanese,.5f);
+        text(edit.confirmingReset()?tr("初期化を決定","Confirm reset"):tr("初期配置に戻す","Reset controls"),reset.x+reset.width*.5f,reset.y+34,18,ink,Type::Japanese,.5f);
         const float centre=.5f*(back.x+back.width+reset.x);
         rect(centre-71,reset.y+5,142,45,Ink,.75f);
-        text("決定",centre-40,reset.y+34,16,Paper,Type::Japanese,.5f);
+        text(tr("決定","Set"),centre-40,reset.y+34,16,Paper,Type::Japanese,.5f);
         code("ENTER / A",centre+19,reset.y+33,14,Ice,.5f);
     }
 }
