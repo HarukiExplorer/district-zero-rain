@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Game.hpp"
+#include "Menu.hpp"
+#include <utility>
 #include <cmath>
 #include <stdexcept>
 
@@ -9,6 +11,42 @@ namespace neon::contact_review_tests {
 inline void check() {
     constexpr float step=1.f/60.f;
     const auto expect=[](bool ok,const char* what){if(!ok) throw std::runtime_error(what);};
+    for(const auto [width,height]:std::array{std::pair{540,720},std::pair{1280,720},std::pair{2560,1080}}) {
+        const auto layout=reviewLayout(width,height);
+        const auto pick=[&](MenuButton b,float u=.5f){
+            return reviewAt(int(layout.view.x+layout.view.scale*(b.x+b.width*u)),
+                            int(layout.view.y+layout.view.scale*(b.y+b.height*.5f)),width,height,54);
+        };
+        expect(pick(layout.close).target==MenuCommand::CloseReview && pick(layout.next).target==MenuCommand::StepForward &&
+               pick(layout.previous).target==MenuCommand::StepBack && pick(layout.play).target==MenuCommand::PlayReview,
+               "Review controls missed their visible buttons");
+        expect(pick(layout.track,.01f).frame==0 && pick(layout.track).frame==27 && pick(layout.track,.99f).frame==54,
+               "Timeline seek cannot reach both ends of the clip");
+        for(auto screen:{Screen::Paused,Screen::GameOver,Screen::PracticeClear}) {
+            const auto v=screen==Screen::Paused?pauseViewport(width,height):practiceViewport(width,height);
+            const auto b=screen==Screen::Paused?PauseReviewButton:ResultReviewButton;
+            const int x=int(v.x+v.scale*(b.x+.5f*b.width)),y=int(v.y+v.scale*(b.y+.5f*b.height));
+            expect(menuAt(screen,x,y,width,height,true,false,0,false,false,false,false,true)==MenuCommand::OpenReview &&
+                   menuAt(screen,x,y,width,height,true)!=MenuCommand::OpenReview,
+                   "A visible review button was lost or an invisible one was active");
+        }
+    }
+    {
+        ContactReview review;
+        std::uint32_t shot{};
+        for(int i=0;i<=10;++i) {
+            review.begin({469.f-i,628.f},i*step);
+            review.plot(shot,{458.f,600.f},4.f,ContactKind::Orb,i==10);
+            review.commit();
+        }
+        review.resolve(ContactResult::Miss);
+        review.show();
+        const auto start=review.viewCentre(480,640);
+        review.seek(10);
+        const auto end=review.viewCentre(480,640);
+        expect(start.x<=405 && start.y<=565 && std::abs(start.x-end.x)<=1.f,
+               "A small dodge at the corner was obscured by off-field space or camera motion");
+    }
     const auto open=[](Game& g) {g.update(step,{.menu={.review=true}});};
     const auto setup=[](Game& g) {
         g.startPractice(1);
@@ -71,6 +109,18 @@ inline void check() {
         expect(shot && std::abs(frame.player.x-(240.f+7.f*entry))<.001f &&
                std::abs(shot->centre.x-frame.player.x+7.f)<.001f,
                "Player motion was not evaluated over the actual release interval");
+    }
+    {
+        Game g;
+        setup(g);
+        g.player.invulnerable=1.1f;
+        g.bullets.push_back({{240,520},{},BulletKind::Orb,4});
+        for(int i=0;i<88 && g.screen==Screen::Playing;++i) g.update(step,{});
+        expect(g.canReview() && g.review.lastIndex()==ContactReview::Frames-1,
+               "A hit at shield expiry lost the approach");
+        const auto last=g.review.lastIndex();
+        expect(g.review.frame(last-1).shield && !g.review.frame(last).shield &&
+               g.review.frame(last-1).find(g.review.source()),"Shield expiry was not visible on the clip");
     }
     {
         Game g;

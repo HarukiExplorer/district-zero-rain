@@ -2787,7 +2787,7 @@ void Game::updateShots(float dt) {
 void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::uint32_t* source) {
     const Vec2 centre{std::lerp(playerStart.x,player.pos.x,fraction),
                       std::lerp(playerStart.y,player.pos.y,fraction)};
-    review.begin(centre,elapsed-dt*(1.f-fraction));
+    review.begin(centre,elapsed-dt*(1.f-fraction),player.invulnerable>0.f);
     for(auto& e:enemies) if(e.hp>0) {
         review.plot(e.trace,e.pos,e.radius,ContactKind::Hull,source==&e.trace);
         for(auto& f:e.funnels) if(f.exposed())
@@ -2903,7 +2903,9 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             else hitTake_.reset();
         }
     }
-    if(vulnerable && !training.active() && drillIndex<0) recordContact(dt,playerStart,fraction,source);
+    // A shot may hit on the first tick after respawn protection expires.
+    // Preserve the approach through the shield and show its timing on the tape.
+    if(!training.active() && drillIndex<0) recordContact(dt,playerStart,fraction,source);
     else review.cut();
     if (hit) {
         phaseSeal.eligible = false;

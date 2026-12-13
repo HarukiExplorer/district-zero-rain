@@ -570,6 +570,9 @@ struct Presentation::Impl {
     void practiceEncounter(const Game& game,int preview);
     void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
+    void reviewButton(const Game& game);
+    void contactChart(const Game& game,const MenuButton& chart);
+    void contactReview(const Game& game);
     void practiceResult(const Game& game);
     void practicePortrait(const Game& game,bool cleared);
     void sectorResult(const Game& game);
@@ -764,6 +767,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
 }
 
 #include "SettingsPanel.inl"
+#include "ContactReviewView.inl"
 #include "FlightTrainingHud.inl"
 
 void Presentation::Impl::difficultySelect(const Game& g,int best) {
@@ -1103,6 +1107,7 @@ void Presentation::Impl::practiceResult(const Game& g) {
     rect(retry.x,retry.y,3,retry.height,accent);
     key(retry.x+13,retry.y+15,60,"ENTER");
     text(g.practicePlan.direct()?"同じ地点から":"この面を再挑戦",retry.x+88,retry.y+35,20,Paper);
+    if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
     const auto& back=ResultReturnButton;
     rect(back.x,back.y,back.width,back.height,Ink,.77f);
@@ -4924,7 +4929,8 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     rect(x,y,63,3,Teal);
     code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
     text("一時停止",640,299,49,Paper,Type::Display,.5f);
-    text(g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
+    if(g.canReview()) reviewButton(g);
+    else text(g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
     const auto& opt=PauseOptionsButton;
     const bool optionsHot=hover==MenuCommand::OpenOptions;
     if(optionsHot) rect(opt.x,opt.y,opt.width,opt.height,Teal,.16f);
@@ -5173,6 +5179,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
         text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
     }
     originX=savedX; originY=savedY; zoom=savedZoom;
+    if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
 }
 
@@ -5211,7 +5218,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     const bool leavingStation=((dialogueScene==PrologueScene && game.sector==1) ||
         (dialogueScene==ExtraPrologueScene && game.extra)) && game.elapsed<takeoffDissolve &&
         (game.screen==Screen::Playing || game.screen==Screen::Paused);
-    if(game.options.open) {
+    if(game.review.open()) {
+        contactReview(game);
+    } else if(game.options.open) {
         if(game.screen==Screen::Paused && !game.bossIntro.active() && !practiceViewport(w,h).compact)
             field(game,best,0.f);
         settingsPanel(game,muted);

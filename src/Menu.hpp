@@ -13,7 +13,8 @@ enum class MenuCommand {
     TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining,
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
     History, HoldSkip, OlderLine, NewerLine,
-    PracticeIntercept, PreviousBar, NextBar, RestartPractice
+    PracticeIntercept, PreviousBar, NextBar, RestartPractice,
+    OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -173,6 +174,44 @@ inline MenuViewport pauseViewport(int width, int height) {
     return view;
 }
 
+inline constexpr MenuButton PauseReviewButton{468,304,175,39};
+inline constexpr MenuButton ResultReviewButton{350,652,260,45};
+
+struct ReviewLayout {
+    MenuViewport view;
+    MenuButton chart,track,previous,play,next,close;
+};
+
+inline ReviewLayout reviewLayout(int width,int height) {
+    const auto view=practiceViewport(width,height);
+    if(view.compact) {
+        return {view,{109,104,422,422},{62,545,516,40},
+                {62,601,139,54},{211,601,218,54},{439,601,139,54},{462,29,148,46}};
+    }
+    return {view,{123,109,500,500},{693,464,461,42},
+            {693,537,120,57},{823,537,201,57},{1034,537,120,57},{1006,49,148,45}};
+}
+
+struct ReviewHit {
+    MenuCommand target{};
+    int frame{-1};
+};
+
+inline ReviewHit reviewAt(int px,int py,int width,int height,int last) {
+    if(width<=0 || height<=0) return {};
+    const auto area=reviewLayout(width,height);
+    const float x=(px-area.view.x)/area.view.scale,y=(py-area.view.y)/area.view.scale;
+    if(area.close.contains(x,y)) return {MenuCommand::CloseReview};
+    if(area.play.contains(x,y)) return {MenuCommand::PlayReview};
+    if(area.previous.contains(x,y)) return {MenuCommand::StepBack};
+    if(area.next.contains(x,y)) return {MenuCommand::StepForward};
+    if(area.track.contains(x,y)) {
+        const float ratio=std::clamp((x-area.track.x-7.f)/(area.track.width-14.f),0.f,1.f);
+        return {MenuCommand::SeekReview,static_cast<int>(ratio*last+.5f)};
+    }
+    return {};
+}
+
 struct RadioLayout {
     MenuViewport view;
     float width,margin,pad,bottom;
@@ -258,7 +297,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height) {
 
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
-                          bool selectBar=false,bool canRestart=false) {
+                          bool selectBar=false,bool canRestart=false,bool canReview=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
@@ -309,6 +348,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(PracticeBackButton.contains(x,y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::Paused:
+        if(canReview && PauseReviewButton.contains(x,y)) return MenuCommand::OpenReview;
         if (PauseOptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
         if(canRestart && RestartPracticeButton.contains(x,y)) return MenuCommand::RestartPractice;
         if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
@@ -325,6 +365,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     case Screen::PracticeClear:
     case Screen::GameOver:
     case Screen::Victory:
+        if(canReview && ResultReviewButton.contains(x,y)) return MenuCommand::OpenReview;
         if(techniqueAction && HitPracticeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (RetryButton.contains(x, y)) return MenuCommand::Launch;
         if (ResultReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
