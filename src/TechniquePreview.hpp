@@ -22,7 +22,7 @@ public:
     }
 
     const Game& update(const TechniqueTake& take,float dt,bool study,bool paused=false,int offset=0) {
-        if(!flight_ || flight_->journal.front()!=take) {
+        if(!flight_ || flight_->practiceJournal().front()!=take) {
             clear();
             begin(take);
         }
@@ -70,7 +70,8 @@ private:
         // Keep a single example legible across rewatches. A real sortie
         // still draws its own route when the tell starts.
         flight_=std::make_unique<Game>(0x71A1u);
-        flight_->journal.push_back(take);
+        flight_->observatoryPage=take.sector==ExtraSector;
+        (flight_->observatoryPage?flight_->observatoryJournal:flight_->journal).push_back(take);
         flight_->screen=Screen::TechniqueSelect;
         flight_->update(Tick,Input{.start=true});
         // A hit on the recorded starting mark must not hide later shots.

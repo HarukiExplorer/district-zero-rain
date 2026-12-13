@@ -155,5 +155,5 @@ void Presentation::Impl::modal(const Game& g,int best) {
     text(tr("ESC  タイトルへ","ESC  Title"),ResultReturnButton.x+7,ResultReturnButton.y+27,16,
          hover==MenuCommand::ReturnToTitle?Teal:Ice);
     if(g.canReview()) reviewButton(g);
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.journal[g.hitTechnique]));
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.practiceJournal()[g.hitTechnique]));
 }

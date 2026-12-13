@@ -101,7 +101,7 @@ struct FlightRecord : FlightBests {
     FlightSettings settings{};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
-    TechniqueJournal journal;
+    TechniqueJournal journal, observatoryJournal;
     EncounterLog encounters;
     std::optional<SuspendedFlight> suspended;
 
@@ -133,6 +133,7 @@ struct FlightRecord : FlightBests {
             pilot = game.pilot;
         }
         journal=game.journal;
+        observatoryJournal=game.observatoryJournal;
         encounters=game.encounters;
         suspended=game.slotForSave();
         muted = silence;
@@ -146,6 +147,7 @@ struct FlightRecord : FlightBests {
         game.pilot = pilot;
         game.difficulty = difficulty;
         game.journal = journal;
+        game.observatoryJournal = observatoryJournal;
         game.encounters=encounters;
         game.intermission.slot=suspended;
         game.settings = settings;
@@ -216,7 +218,7 @@ struct FlightRecord : FlightBests {
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
             t.pilot=static_cast<Pilot>(pilot);
-            if(t.valid()) recordTechnique(result.journal,t);
+            if(t.valid()) recordTechnique(isObservatoryArt(t.kind)?result.observatoryJournal:result.journal,t);
         }
         if(file>>format>>score && format=="extra-best-v1") result.extraBest=scoreValue(score);
         while (std::getline(file,line)) {
@@ -310,8 +312,11 @@ struct FlightRecord : FlightBests {
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
-        file << "techniques-v15 " << journal.size() << '\n' << std::setprecision(std::numeric_limits<float>::max_digits10);
-        for(const auto& t:journal)
+        // The row layout is unchanged. Earlier readers skip the unfamiliar
+        // observatory IDs and still find all scores and options after them.
+        file << "techniques-v15 " << journal.size()+observatoryJournal.size() << '\n'
+             << std::setprecision(std::numeric_limits<float>::max_digits10);
+        for(const auto* volume:{&journal,&observatoryJournal}) for(const auto& t:*volume)
             file<<int(t.kind)<<' '<<int(t.difficulty)<<' '<<int(t.pilot)<<' '<<t.sector<<' '<<t.phase<<' '
                 <<t.beats<<' '<<t.side<<' '<<t.volley<<' '<<t.power<<' '<<t.focusX<<' '<<t.focusY<<' '
                 <<t.playerX<<' '<<t.playerY<<' '<<t.bossY<<' '<<t.drift<<' '<<t.warning<<' '<<int(t.legacy)<<' '

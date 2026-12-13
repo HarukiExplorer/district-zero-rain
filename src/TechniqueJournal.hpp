@@ -42,6 +42,7 @@ struct TechniqueTake {
 
     bool operator==(const TechniqueTake&) const = default;
     bool midboss() const { return isMidbossSignature(kind); }
+    std::string_view rankName() const { return isObservatoryArt(kind) ? "Extra" : difficultyName(difficulty); }
     bool sameExercise(const TechniqueTake& b) const {
         const auto aPlan=score(), bPlan=b.score();
         return kind==b.kind && difficulty==b.difficulty && pilot==b.pilot && phase==b.phase && beats==b.beats &&
@@ -92,7 +93,9 @@ struct TechniqueTake {
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);
         return (sealStroke==SealStroke::Paired || sealStroke==SealStroke::Down || sealStroke==SealStroke::Up) &&
-               id>0 && id<signatureEntries.size() && !isObservatoryArt(kind) && signatureEntries[id].sector==sector &&
+               id>0 && id<signatureEntries.size() && signatureEntries[id].sector==sector &&
+               (!isObservatoryArt(kind) || (difficulty==Difficulty::Ultimate && !legacy && fullField &&
+                mobileCounter && fieldControl && liveAmmunition && phrasedBanks && ruledSeal)) &&
                difficultyIndex(difficulty)<allDifficulties.size() && static_cast<unsigned>(pilot)<pilots.size() &&
                phase>=1 && phase<=(midboss() ? midbossFor(sector) : bossFor(sector)).phases &&
                (beats==score().authoredBeats() || (kind==BossSignature::Crossing && beats==1)) &&

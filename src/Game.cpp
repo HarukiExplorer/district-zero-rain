@@ -557,6 +557,7 @@ void Game::resetFlight() {
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
     const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : campaignDifficulty();
     auto savedJournal = std::move(journal);
+    auto savedObservatory = std::move(observatoryJournal);
     const auto log=encounters;
     const auto bags=routeBags_;
     const auto random=routeRandom_;
@@ -571,6 +572,7 @@ void Game::resetFlight() {
     routeBags_=bags;
     routeRandom_=random;
     journal = std::move(savedJournal);
+    observatoryJournal = std::move(savedObservatory);
     encounters=log;
     pilot = selected;
     difficulty = selectedDifficulty;
@@ -578,7 +580,7 @@ void Game::resetFlight() {
 }
 
 int Game::techniqueCount() const {
-    return static_cast<int>(journal.size());
+    return static_cast<int>(practiceJournal().size());
 }
 
 int Game::techniqueAt(int row) const {
@@ -586,8 +588,8 @@ int Game::techniqueAt(int row) const {
 }
 
 void Game::startDrill(int index) {
-    if(index<0 || static_cast<std::size_t>(index)>=journal.size()) return;
-    const auto take=journal[index];
+    if(index<0 || index>=techniqueCount()) return;
+    const auto take=practiceJournal()[index];
     const int selectedDistrict=practiceSector;
     const auto route=practicePlan;
     const bool interceptor=take.midboss();
@@ -596,7 +598,7 @@ void Game::startDrill(int index) {
     practiceSector=selectedDistrict;
     practicePlan=route;
     drillReturnPilot_=pilot;
-    drillReturnDifficulty_=difficulty;
+    drillReturnDifficulty_=campaignDifficulty();
     pilot=take.pilot; difficulty=take.difficulty;
     drillIndex=index;
     player.pos={clampPlayerX(take.playerX*fieldWidth,fieldWidth),take.playerY};
@@ -940,7 +942,7 @@ void Game::update(float dt, const Input& input) {
     const bool result = screen == Screen::GameOver || screen == Screen::Victory || screen == Screen::PracticeClear;
     if(input.menu.techniques && ((drillIndex>=0 && (screen==Screen::Playing || screen==Screen::Paused)) ||
        (canRevisitHit() && (result || (practice && screen==Screen::Paused))))) {
-        if(drillIndex<0 && hitTake_) journal[hitTechnique]=*hitTake_;
+        if(drillIndex<0 && hitTake_) (extra?observatoryJournal:journal)[hitTechnique]=*hitTake_;
         startDrill(drillIndex>=0 ? drillIndex : hitTechnique);
         events.push_back({EventKind::MenuConfirm});
         return;
@@ -955,6 +957,7 @@ void Game::update(float dt, const Input& input) {
         const int stage = practiceSector;
         const auto plan = practicePlan;
         const int previousDrill=drillIndex;
+        const bool fromObservatory=extra;
         resetFlight();
         if (selectStage) {
             screen = Screen::PracticeSelect;
@@ -963,6 +966,7 @@ void Game::update(float dt, const Input& input) {
             practicePlan = plan;
             if(previousDrill>=0) {
                 screen=Screen::TechniqueSelect;
+                observatoryPage=fromObservatory;
                 techniqueCursor=techniqueCount()-1-previousDrill;
             }
         }
@@ -999,12 +1003,13 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::PracticeSelect) {
-        if(input.menu.techniques && techniqueCount()>0) {
+        if(input.menu.techniques && knownTechniques()>0) {
+            screen=Screen::TechniqueSelect;
+            observatoryPage=journal.empty() || (practiceSector==ExtraSector && !observatoryJournal.empty());
             techniqueCursor=0;
             for(int row=0;row<techniqueCount();++row)
-                if(journal[techniqueAt(row)].sector==practiceSector) { techniqueCursor=row; break; }
+                if(practiceJournal()[techniqueAt(row)].sector==practiceSector) { techniqueCursor=row; break; }
             studyingTechnique=false;
-            screen=Screen::TechniqueSelect;
             events.push_back({EventKind::MenuConfirm});
             return;
         }
@@ -1035,7 +1040,7 @@ void Game::update(float dt, const Input& input) {
                 const int row=(techniqueCursor/5)*5+input.menu.techniqueRow;
                 if(row<techniqueCount()) techniqueCursor=row;
             }
-            studyingTechnique=!studyingTechnique && !journal.empty();
+            studyingTechnique=!studyingTechnique && techniqueCount()>0;
             studyPaused=false;
             studyStep=0;
             events.push_back({studyingTechnique?EventKind::MenuConfirm:EventKind::MenuBack});
@@ -1044,6 +1049,12 @@ void Game::update(float dt, const Input& input) {
         if(input.menu.back) {
             screen=Screen::PracticeSelect;
             events.push_back({EventKind::MenuBack});
+            return;
+        }
+        if(!studyingTechnique && input.menu.techniques && hasBothJournals()) {
+            observatoryPage=!observatoryPage;
+            techniqueCursor=0;
+            events.push_back({EventKind::MenuMove});
             return;
         }
         if(studyingTechnique && input.menu.techniques) {
@@ -1247,7 +1258,7 @@ void Game::update(float dt, const Input& input) {
         remaining -= step;
         if(drillIndex>=0 && !enemies.empty()) {
             const auto& boss=enemies.front();
-            const bool emitted=boss.volley!=journal[drillIndex].volley;
+            const bool emitted=boss.volley!=practiceJournal()[drillIndex].volley;
             // Give the last discharge time to cross the field, including the Tide's counterattack.
             if(player.lives<3 || (emitted && boss.sequence.kind==BossSignature::None && boss.tideValve.remaining<=0.f &&
                !boss.counter.active() && !boss.aperture.active() && boss.partingScore.kind==BossSignature::None &&
@@ -1871,7 +1882,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
         ShotContact::sampleDrones(e,true,!shots.empty());
         for(auto& returning:e.returningDrones) returning.age+=dt;
         std::erase_if(e.returningDrones,[](const auto& flight){return flight.age>=flight.duration || !flight.hp;});
-        const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
+        const bool awaitingLock=drillIndex>=0 && e.volley==practiceJournal()[drillIndex].volley && e.tell.pattern==AttackPattern::None;
         if (!awaitingLock) e.age += dt;
         e.flash = std::max(0.0f, e.flash - dt);
         if (e.tideValve.remaining>0.f) {
@@ -2001,9 +2012,9 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
             if (e.sequence.kind!=BossSignature::None || e.partingScore.kind!=BossSignature::None) continue;
         }
         // Only the captured score and its remaining beats may play in a single-technique flight.
-        if(drillIndex>=0 && e.volley!=journal[drillIndex].volley) continue;
+        if(drillIndex>=0 && e.volley!=practiceJournal()[drillIndex].volley) continue;
         const int phase=phaseOf(e.kind);
-        const float duration = drillIndex>=0 ? journal[drillIndex].warning :
+        const float duration = drillIndex>=0 ? practiceJournal()[drillIndex].warning :
             warningTime(difficulty, e.kind, sector, phase, e.volley, e.techniqueActive);
         if (e.shotTimer <= duration) {
             if (e.tell.pattern == AttackPattern::None) {
@@ -2014,7 +2025,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                 if(drillIndex>=0) {
                     next.pattern=AttackPattern::Signature;
                     next.duration=duration;
-                    next.signature=journal[drillIndex].plan(fieldWidth,FieldHeight);
+                    next.signature=practiceJournal()[drillIndex].plan(fieldWidth,FieldHeight);
                 } else {
                     next=planVolley(e,duration);
                 }
@@ -2055,7 +2066,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                                       .impactTarget=e.kind, .relayId=e.relayId, .bossPhase=phase});
                 else if (e.tell.pattern == AttackPattern::Signature) {
                     const auto& p=e.tell.signature;
-                    if(drillIndex<0 && !extra && phase>0) {
+                    if(drillIndex<0 && phase>0) {
                         pendingTake_=TechniqueTake{p.kind,difficulty,pilot,sector,phase,p.beats,p.side,e.volley,
                             player.power,p.focus.x/fieldWidth,p.focus.y,player.pos.x/fieldWidth,player.pos.y,
                             e.pos.y,e.kind==EnemyKind::Midboss ? e.age : bossDriftPhase_,duration};
@@ -2716,7 +2727,7 @@ void Game::recordFiringTake(BossSignature kind) {
             return std::none_of(bullets.begin(),bullets.end(),[&](const auto& b){return b.trainingVolley==v.id;});
         });
         ++firingTake_;
-        liveTakes_.push_back({firingTake_,recordTechnique(journal,*pendingTake_),*pendingTake_});
+        liveTakes_.push_back({firingTake_,recordTechnique(extra?observatoryJournal:journal,*pendingTake_),*pendingTake_});
         pendingTake_.reset();
     }
 }
