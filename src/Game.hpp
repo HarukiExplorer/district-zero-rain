@@ -508,7 +508,11 @@ public:
     bool canRetryContact() const {
         return canRestartPractice() && canReview() && practiceMemory_.contact && practiceMemory_.lead>0.f;
     }
-    float contactLead() const { return canRetryContact()?practiceMemory_.lead:0.f; }
+    bool canStudyDefeat() const {
+        return !practice && screen==Screen::GameOver && canReview() && practiceMemory_.contact &&
+               practiceMemory_.lead>0.f;
+    }
+    float contactLead() const { return canRetryContact() || canStudyDefeat() ? practiceMemory_.lead : 0.f; }
     TechniqueJournal journal;
     EncounterLog encounters;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};

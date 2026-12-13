@@ -183,6 +183,8 @@ Blue arcs flank your fighter during invulnerability, including after a respawn o
 
 This works in the campaign, Extra and Stage Practice. You can also check the replay on the game over or practice results screen before you retry. The latest contact is kept until you start a fresh flight or enter the next district.
 
+**Lost your last life?** After a campaign or Extra defeat, press H / LB to open contact replay. Press T / Y to practice the final dodge with the same fighter and bomb stock you had before the hit. Your run's score is final. The points you earn here count only in practice.
+
 **Try a different dodge in Stage Practice.** Press R / X in contact replay to take control a few seconds before the hit. Bullets and drones resume from the positions they had then. Try switching to Focus or slipping past the other side. A bar resumed partway through cannot earn a clean-clear diamond.
 
 <details>
@@ -215,6 +217,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Pause / Resume | Esc / P | Start |
 | Open or close contact replay | H while paused or on results | LB |
 | Play or pause the replay | Enter | A |
+| Practice the last hit from a campaign or Extra run | T in the game over replay | Y |
 | Rewind in Stage Practice | R during contact replay | X during contact replay |
 | Step back or forward one frame | Left or Right, or click the timeline to jump | D-pad left or right |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |

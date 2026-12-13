@@ -1664,7 +1664,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         pilotPortrait(g.pilot,6,5,40,43,.93f);
         rect(6,46,13,2,pilot.accent);
         if(extendFlash>0.f) code("1UP",55,18,14,Teal);
-        else code(g.extra?"EXTRA":(g.practice?"TRN ":"STG ")+digits(sector,2),55,18,12,Ice);
+        else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":"STG ")+digits(sector,2),55,18,12,Ice);
         if(g.extra) code(g.bossPhase?"ORRERY":g.midbossActive()?"ASTROLABE":"ORBIT",111,18,12,Gold);
         else code(difficultyName(g.difficulty),111,18,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
         code(digits(p.score,8),54,43,22,Paper);
@@ -1705,8 +1705,9 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     text("零番街の電子雨",left-2,124,titleSize,Paper,Type::Display);
     code("DISTRICT ZERO RAIN",left,150,12,Muted);
     rect(left,177,w,1,Ice,.31f);
-    code(g.extra?"EXTRA":g.practice?"PRACTICE":"FLIGHT ROUTE",left,208,14,Teal);
-    code(g.extra?"DAWN OBSERVATORY":digits(sector,2)+" / "+digits(FinalSector,2),left+w,208,13,Ice,1);
+    code(g.practice?"PRACTICE":g.extra?"EXTRA":"FLIGHT ROUTE",left,208,14,Teal);
+    code(g.extra?(w>=216.f?"DAWN OBSERVATORY":"OBSERVATORY"):digits(sector,2)+" / "+digits(FinalSector,2),
+         left+w,208,13,Ice,1);
     constexpr std::array<std::string_view,FinalSector> routeNames{
         "OLD QUARTER","THE VIADUCT","SPIRE NETWORK","TIDEWORKS","CENTRAL CORE"
     };

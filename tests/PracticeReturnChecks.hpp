@@ -121,12 +121,42 @@ inline void check() {
         live.sector=extra?ExtraSector:1;
         live.player.bombs=0;
         live.player.lives=1;
+        live.player.score=8000;
+        live.intermission.slot=SuspendedFlight{.nextSector=4};
+        live.pilot=Pilot::Kohaku;
+        if(extra) live.difficulty=Difficulty::Ultimate;
         live.bullets.push_back({{240,115},{0,150},BulletKind::Diamond,4});
         for(int i=0;i<220 && live.player.lives;++i) live.update(step,{});
         live.update(step,study);
         live.update(step,again);
         require(live.review.open() && live.screen==Screen::GameOver && !live.canRetryContact() &&
                 !live.player.lives,"Story or Extra allowed a practice rewind");
+        const Input enter{.menu={.openPractice=true}};
+        const auto when=live.elapsed;
+        const int earned=live.player.score;
+        require(live.canStudyDefeat() && live.contactLead()>1.2f && live.recordScore()==earned,
+                "Final contact did not offer a separate rehearsal");
+        live.update(step,enter);
+        require(live.practice && live.practiceSector==live.sector && !live.practicePlan.direct() &&
+                !live.canStudyDefeat() && !live.review.open() && live.screen==Screen::Playing &&
+                live.reentryLeft>0.f && live.elapsed<when && live.recordScore()==0 &&
+                live.extra==extra && live.player.lives==1 && live.player.bombs==0 &&
+                live.bests.bestFor(live.difficulty,extra)==earned && live.pilot==Pilot::Kohaku &&
+                !live.phaseSeal.eligible && live.intermission.slot && live.intermission.slot->nextSector==4,
+                "Defeat practice leaked into the score, lost the chosen pilot or altered the suspended flight");
+        const auto start=live.elapsed;
+        live.update(step,pause);
+        require(!live.canStudyDefeat() && live.canRetryContact(),"Defeat transfer kept ranked controls");
+        live.update(step,study);
+        live.update(step,again);
+        require(live.practice && live.elapsed==start && live.recordScore()==0,
+                "A second attempt restored the original ranked snapshot");
+        for(int i=0;i<370 && live.screen==Screen::Playing;++i) live.update(step,{});
+        require(live.screen==Screen::GameOver && live.elapsed==when && live.recordScore()==0 &&
+                !live.canStudyDefeat() && live.canRetryContact(),"The missed shot no longer reached the same point");
+        live.update(step,{.menu={.back=true}});
+        require(live.screen==Screen::PracticeSelect && live.practiceSector==(extra?ExtraSector:1) &&
+                live.intermission.slot && live.intermission.slot->nextSector==4,"Practice exit lost its district or save slot");
     }
 }
 
