@@ -14,7 +14,7 @@
 
 namespace neon::midboss_tests {
 
-inline void checkMaximumPower() {
+inline void checkMaximumPower(bool withWings=false) {
     constexpr float tick=1.f/60.f;
     for (int sector=1;sector<=FinalSector;++sector) for (Pilot pilot:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
         Game game;
@@ -34,6 +34,13 @@ inline void checkMaximumPower() {
                 const auto& enemy=game.enemies.front();
                 game.player.pos={enemy.pos.x,enemy.pos.y+48.f};
                 attack.fire=attack.focus=true;
+                // Invulnerability suppresses real grazing. Supply one charge
+                // every 90 ticks, phased to catch the second viaduct bar at
+                // its shortest window, and release through the normal input.
+                if(withWings && (frame+75)%90==0) {
+                    game.player.wingsReady=true;
+                    attack.focus=false;
+                }
             }
             const int bar=game.midbossPhase;
             game.update(tick,attack);
@@ -72,6 +79,7 @@ inline void checkMaximumPower() {
 
 inline void check() {
     checkMaximumPower();
+    checkMaximumPower(true);
     constexpr float tick = 1.f / 60.f;
     const auto require = [](bool valid, const char* message) {
         if (!valid) throw std::runtime_error(message);
