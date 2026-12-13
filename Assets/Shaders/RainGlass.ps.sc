@@ -168,6 +168,27 @@ vec3 yardSurface(vec2 ground,float sector,float t)
     return yardBanks(surface,ground,sector,u_user0[4].w)+streetSpill(ground,sector,t,paint);
 }
 
+// Project the twin outlets across the water plane, then spread their
+// highlights along the flight path. A lamp directly below the sprite
+// would slip towards the hull as the camera pitches over the pilot.
+vec3 engineGlint(vec2 ground,vec4 lamp,vec4 tint,float film,float t)
+{
+    vec3 eye=u_user0[4].xyz;
+    float ratio=eye.y/max(eye.y+lamp.z,0.001);
+    vec2 offset=ground-mix(eye.xz,lamp.xy,ratio);
+    float size=max(0.6,lamp.w/5.75);
+    float lengthwise=offset.y/(36.0+17.0*size);
+    float crosswise=(abs(offset.x)-lamp.w*ratio)/(2.5+1.7*size);
+    float wash=exp(-lengthwise*lengthwise-crosswise*crosswise*.074);
+    float spark=exp(-2.1*lengthwise*lengthwise-crosswise*crosswise);
+    float wave=ground.y*1.36590985+ground.x*0.25;
+    float capillary=sin(ground.x*0.46-ground.y*0.311123910+t*1.8);
+    float ripple=sin(wave+film*8.1+t*2.6+capillary*2.5)*(1.0-smoothstep(0.75,3.7,fwidth(wave)));
+    float broken=0.53+0.57*film+0.26*ripple+0.12*capillary;
+    vec3 sheen=tint.rgb*0.17*wash+mix(tint.rgb,vec3(0.81,0.92,0.98),0.21)*0.60*spark;
+    return sheen*broken*tint.w;
+}
+
 vec3 runningLine(vec3 ground,vec2 p)
 {
     vec4 track=u_user0[22], turn=u_user0[23];
@@ -310,6 +331,12 @@ void main()
         vec2 railGround=atYard ? groundXZ : vec2((screenUv.x-.5)*aspect*640.0,
                                                  (.5-screenUv.y)*640.0+u_user0[22].x);
         wet=runningLine(wet,railGround);
+    }
+    if (cameraMix>0.0 && bomb<=0.0) {
+        float film=smoothstep(0.018,0.29,dot(wet,vec3(0.24,0.61,0.15)));
+        vec3 chase=engineGlint(groundXZ,u_user0[10],u_user0[11],film,t);
+        chase+=engineGlint(groundXZ,u_user0[12],u_user0[13],film,t);
+        wet+=chase*smoothstep(0.22,0.90,cameraMix);
     }
     // Keep rain in lens space. The flight field and the full-width cinematic
     // share their optical centre even while instruments develop at the edges.
