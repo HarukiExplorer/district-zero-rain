@@ -97,6 +97,47 @@ inline void check() {
         g.update(step,{.start=true});
         expect(!g.review.available() && g.screen==Screen::Playing,"A retry inherited an old clip");
     }
+    // In this tick the diamond arrives at 1/4, the scout at 30/59 and
+    // the needle at 3/4. A dormant round enters play after all three.
+    for(int order:{0,1,2}) {
+        Game g;
+        setup(g);
+        g.enemies.push_back({.kind=EnemyKind::Scout,.pos={240,501},.origin={240,501},.hp=1,.maxHp=1,
+                             .radius=15,.shotTimer=2.f});
+        g.bullets.push_back({.pos={240,520},.kind=BulletKind::Orb,.radius=4,.holdTime=step*.9f});
+        g.bullets.push_back({{225,520},{720,0},BulletKind::Needle,3});
+        if(order<2) g.bullets.push_back({{249,520},{-720,0},BulletKind::Diamond,3});
+        if(order==1) std::swap(g.bullets.front(),g.bullets.back());
+        g.update(step,{});
+        expect(g.canReview(),"Simultaneous contact lost the replay");
+        const auto& frame=g.review.frame(g.review.lastIndex());
+        const auto* source=frame.find(g.review.source());
+        expect(frame.marks.size()==(order<2 ? 3 : 2),"A held round appeared before its launch");
+        if(order<2) {
+            expect(source && source->kind==ContactKind::Diamond && std::abs(source->centre.x-246.f)<.001f,
+                   "Container order or a later hull contact displaced the earliest round");
+            expect(std::abs(frame.marks.front().centre.y-(501.f+118.f*step*.25f))<.001f,
+                   "The scout was shown ahead of the contact time");
+        } else {
+            expect(source && source->kind==ContactKind::Hull && std::abs(source->centre.y-502.f)<.001f,
+                   "The live hull and the contact tape disagreed on the first touch");
+        }
+    }
+    for(float side:{-1.f,1.f}) {
+        Game g;
+        setup(g);
+        g.bullets.push_back({{210,520.f+side*11.f},{3600,0},BulletKind::Orb,3});
+        g.update(step,{.moveX=1.f});
+        int flashes=0;
+        for(const auto& e:g.events) if(e.kind==EventKind::Graze) {
+            ++flashes;
+            expect(std::abs(e.pos.x-(210.f+60.f*30.f/53.f))<.001f &&
+                   std::abs(e.pos.y-(520.f+side*11.f))<.001f &&
+                   std::abs(std::sin(e.impactAngle)-side)<.001f,
+                   "Near miss spark used the exit point instead of the moving pilot's closest pass");
+        }
+        expect(flashes==1 && g.player.grazes==1 && !g.canReview(),"One pass should give exactly one graze");
+    }
     {
         Game g;
         setup(g);
@@ -152,19 +193,29 @@ inline void check() {
         const auto* hull=g.review.frame(g.review.lastIndex()).find(g.review.source());
         expect(hull && hull->kind==ContactKind::Hull && hull->radius==15,"Hull contact was shown as a shot");
     }
-    {
+    for(int where:{0,1,2,3}) {
         Game g;
         setup(g);
         g.enemies.push_back({.kind=EnemyKind::Scout,.pos={100,110},.origin={100,110},.hp=1,.maxHp=1,
                              .radius=15,.shotTimer=2.f});
         auto& funnel=g.enemies.back().funnels.emplace_back();
-        funnel.mode=FunnelMode::Patrolling;
+        funnel.mode=where==3 ? FunnelMode::Launching : FunnelMode::Patrolling;
+        funnel.hp=funnel.maxHp=8;
+        funnel.heading=where==1 ? 1.57079633f : 0.f;
         funnel.pos=g.player.pos;
+        const auto offset=funnel.bodyCentre();
+        if(where!=2) funnel.pos={2.f*g.player.pos.x-offset.x,2.f*g.player.pos.y-offset.y};
         g.update(step,{});
+        if(where>=2) {
+            expect(!g.canReview() && g.player.lives==1,
+                   "A free muzzle or an unseated relay was treated as a solid hull");
+            continue;
+        }
         expect(g.canReview(),"Exposed funnel contact has no review");
         const auto* source=g.review.frame(g.review.lastIndex()).find(g.review.source());
-        expect(source && source->kind==ContactKind::Funnel && source->radius==RelayFunnel::Radius,
-               "Funnel collision lost the true source");
+        expect(source && source->kind==ContactKind::Funnel && source->radius==RelayFunnel::Radius &&
+               std::abs(source->centre.x-240.f)<.001f && std::abs(source->centre.y-520.f)<.001f,
+               "Funnel contact moved away from the centre of its hull");
     }
     {
         Game g;

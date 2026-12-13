@@ -44,13 +44,15 @@ struct Game::ShotContact {
 
     // Expensive curved courses are sampled once per tick, independent of
     // the number of player shots. Damage can still remove a later target.
-    static void sampleDrones(Enemy& e,bool before) {
+    static void sampleDrones(Enemy& e,bool before,bool firing) {
         const auto sample=[&](DroneStep& step,bool visible,auto position) {
             if(!visible) step={};
             else if(before) step.begin(position());
             else step.finish(position());
         };
+        // Orbiting relays can touch the pilot even with the guns released.
         for(auto& f:e.funnels) sample(f.step,f.vulnerable(),[&]{return f.bodyCentre();});
+        if(!firing || (e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss)) return;
         auto& rack=e.battery;
         for(int i=0;i<int(rack.steps.size());++i)
             sample(rack.steps[i],rack.alive(i),[&]{return rack.bodyCentre(i);});

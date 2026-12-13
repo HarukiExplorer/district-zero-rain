@@ -2336,7 +2336,8 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
             deployedDrone(sector,false,f.launchHull,port,bearing,slot,1.f,charge,f.flash/.13f,1.f,31.f);
             droneHullWear({{},port,f.heading},31.f,float(f.hp)/f.maxHp,f.hitFlash,1.f);
             if(f.persistent) repeaterAerials(f,{{},port,f.heading},1.f,charge);
-            arc(port.x,port.y,17.f,17.f,-Pi*.40f,Pi*1.8f*f.hp/f.maxHp,1.3f,light,.83f);
+            const Vec2 centre=f.bodyCentre();
+            arc(centre.x,centre.y,17.f,17.f,-Pi*.40f,Pi*1.8f*f.hp/f.maxHp,1.3f,light,.83f);
             shape(art::Halo,port.x,port.y,15+13*charge,15+13*charge,f.flash>0 ? Paper : light,.48f+.30f*charge);
             if (aiming) {
                 for (int ray=0;ray<f.rays;++ray) {
@@ -5176,8 +5177,6 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if(game.screen!=Screen::Paused && game.reentryLeft<=0.f) {
         if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
         for(auto& e:effects) {
-            if(e.age==0.f && e.type==EventKind::Graze)
-                e.contactAngle=std::atan2(e.position.y-game.player.pos.y,e.position.x-game.player.pos.x);
             e.age+=dt;
         }
         std::erase_if(effects,[&](const auto& e){
