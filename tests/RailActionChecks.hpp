@@ -49,7 +49,16 @@ inline void check() {
             g.midbossPhase=1; g.bossPhase=0; g.enemies.front().kind=EnemyKind::Midboss;
         }
         g.player.invulnerable=12.f;
+        auto approach=g;
+        approach.player.pos.y=Pickup::Front;
+        lock(approach);
+        approach.player.pos.y=410.f;
+        approach.update(tick,{});
+        const auto& opening=approach.enemies.front().tell;
+        require(opening.lowerCaption && near(opening.signature.focus,approach.player.pos),
+                "The technique title followed the tracking reticle across the pilot");
         auto initial=lock(g);
+        require(!g.enemies.front().tell.lowerCaption,"The title covered a pilot near the bottom edge");
         Vec2 fixed{};
         bool locked=false,fired=false;
         for(int i=0;i<200 && !fired;++i) {

@@ -1996,6 +1996,8 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                     continue;
                 }
                 e.tell=next;
+                if(next.pattern==AttackPattern::Signature)
+                    e.tell.lowerCaption=player.pos.y<FieldHeight*.48f;
                 // The formation leaves on the primary warning. It does not
                 // learn the player's position until each separate firing lock.
                 if(phase>0 && sector<=FinalSector && !e.techniqueActive && !e.battery.deployed() &&

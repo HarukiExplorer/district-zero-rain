@@ -195,6 +195,7 @@ struct AttackTell {
     PatrolSalvo patrol{};
     bool interceptionMount{};
     float engravingWidth{};
+    bool lowerCaption{}; // Choose the free band once, even for a warning that tracks the pilot.
     BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     PatrolLamps patrolLamps() const;
     static constexpr float CurtainPitch = 20.f;
