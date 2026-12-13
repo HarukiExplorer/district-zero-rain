@@ -635,7 +635,7 @@ struct Presentation::Impl {
     void observatoryBackdrop(float opacity,bool sunrise);
     void prologueBackdrop(float opacity);
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
-    void radio(const Game& game);
+    float radio(const Game& game,float x,float top,float width,bool panel);
     void powerBadge(float x,float y,float size,float flare);
     void pickupBadge(const Pickup& pickup,const Player& pilot,float width);
     void supplyMarkers(const Game& game);
@@ -1499,39 +1499,54 @@ void Presentation::Impl::crewPortrait(Crew crew,float x,float y,float size,float
     image(face,x+size*.5f,y+size*.5f,size,size,0xffffff,opacity);
 }
 
-void Presentation::Impl::radio(const Game& g) {
+float Presentation::Impl::radio(const Game& g,float x,float top,float w,bool panel) {
     const float t=g.sectorTime;
-    if (g.practice || g.arrival>0.f || t>=RadioWindow || !g.enemies.empty() || !g.bullets.empty()) return;
+    if(g.practice || t>=RadioWindow || !g.enemies.empty() || !g.bullets.empty() || w<100.f) return 0.f;
+    const float outgoing=ease((RadioWindow-t)/.30f);
     const float onAir=t-(g.sector>1 && !g.extra?ArrivalDuration:0.f);
+    if(g.arrival>0.f || onAir<=0.f) return outgoing;
     auto brief=districts[std::clamp(g.sector,1,ExtraSector)-1];
-    if (g.sector==3 && g.story.carriageVoice) {
+    if(g.sector==3 && g.story.carriageVoice)
         brief.first={Crew::Mio,"沿線電話、よく聞こえる。七両目は分岐で待つよ。"};
+    const int ink=brief.accent;
+    const bool slim=panel && w<230.f;
+    const float row=panel?115.f:52.f;
+    const float h=panel?269.f:137.f;
+    // On narrow displays use the empty sky at launch. A pilot flying up
+    // through the transmission keeps both the ship and its centre in sight.
+    const float room=panel?1.f:std::lerp(.21f,1.f,ease((g.player.pos.y-top-h-9.f)/68.f));
+    const float a=ease(onAir/.2f)*ease((outgoing-.28f)/.72f)*room;
+    const float y=top+6.f*(1.f-ease(onAir/.28f));
+    rect(x,y,w,h,Ink,.85f*a);
+    rect(x,y,2.f,h,ink,.75f*a);
+    text("RADIO",x+12,y+19,12,ink,Type::Mono,0,a);
+    for(int i=0;i<4;++i) {
+        const float level=4.f+2.f*i;
+        rect(x+57+4*i,y+19-level,2.f,level,ink,a*(.5f+.43f*wave(onAir*13.f-i*.8f)));
     }
-    const float alpha=ease(onAir/.18f)*ease((RadioWindow-t)/.28f);
-    if (alpha<=0) return;
-    const float x=14,w=std::min(452.f,g.fieldWidth-2*x);
-    if (w<100) return;
-    const bool tight=w<370;
-    const float row=tight?58.f:44.f, height=28+2*row+6;
-    // On narrow screens use the upper corner, away from the initial position of the fighter.
-    const float y=tight?76.f:FieldHeight-height-14.f;
-    rect(x,y,w,height,Ink,.92f*alpha);
-    rect(x,y,2,height,brief.accent,alpha);
-    text(g.extra?"EXTRA":digits(g.sector,2)+" / "+digits(FinalSector,2),x+11,y+17,11,brief.accent,Type::Mono,0,alpha);
-    text(brief.name,x+74,y+19,15,Paper,Type::Japanese,0,alpha);
-    rect(x+10,y+25,w-20,1,Ice,.22f*alpha);
-    const auto transmission=[&](const Transmission& line,float top,float strength) {
-        const float a=alpha*strength;
-        const float face=tight?32.f:37.f;
-        crewPortrait(line.crew,x+10,top+2,face,a);
-        const float tx=x+face+18;
+    text(brief.name,x+w-10,y+19,14.f,Ice,Type::Japanese,1,a);
+    rect(x+10,y+26,w-20,1,Ice,.22f*a);
+    const auto transmission=[&](const Transmission& line,float lineY,float strength){
         const auto name=line.crew==Crew::Nagi && g.pilot!=Pilot::Nagi
             ? std::string_view{"凪  /  後席・航法"} : crewNames[static_cast<int>(line.crew)];
-        text(name,tx,top+12,11.5f,brief.accent,Type::Japanese,0,a);
-        wrapped(line.words,tx,top+31,w-face-26,tight?14.f:16.f,16.f,a);
+        const float alpha=strength*a;
+        const float face=slim?33.f:panel?45.f:39.f;
+        const float tx=x+face+20.f;
+        crewPortrait(line.crew,x+11,lineY,face,alpha);
+        rect(x+11,lineY+face-1,face,1,ink,alpha*.78f);
+        text(name,tx,lineY+(slim?21.f:13.f),panel?13.f:12.f,ink,Type::Japanese,0,alpha);
+        const float size=slim?14.f:panel?16.f:15.f;
+        const float start=slim ? x+11.f : tx;
+        const float right=x+w-10.f;
+        wrapped(line.words,start,lineY+(slim?54.f:panel?37.f:32.f),right-start-size*.55f,
+                size,panel?size+4.f:16.f,alpha);
     };
-    transmission(brief.first,y+29,1);
-    transmission(brief.reply,y+29+row,ease((onAir-.48f)/.20f));
+    const float upper=y+(panel?40.f:32.f);
+    transmission(brief.first,upper,1.f);
+    const float reply=ease((onAir-.48f)/.2f);
+    if(panel) rect(x+11,upper+row-12,w-22,1,Ice,.16f*reply*a);
+    transmission(brief.reply,upper+row+4.f*(1.f-reply),reply);
+    return outgoing;
 }
 
 void Presentation::Impl::powerBadge(float x,float y,float size,float flare) {
@@ -1840,6 +1855,14 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     code(digits(p.power)+" / "+digits(MaxPower),end,339,23,Paper,1);
     powerGauge(right,356,w,6,p.power);
     rect(right,393,w,1,Ice,.31f);
+    // Before the first enemy arrives the lower panel is free for the radio.
+    // Keep stock, weapon level and score visible throughout the handover.
+    const float onAir=radio(g,right,410.f,w,true);
+    if(onAir>=1.f) {
+        fadeSpritesFrom(firstInstrument,instruments);
+        return;
+    }
+    const auto lower=quads.size();
     code("GRAZE",right,420,15,Teal);
     code(digits(p.grazes,4),end,423,24,Paper,1);
     code(p.collectionTier()>=2?"CATCH":"CHAIN",right,450,13,p.collectionTier()>=2?ArcBlue:Muted);
@@ -1858,6 +1881,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     } else {
         bossCutIn(g,right,530,w);
     }
+    fadeSpritesFrom(lower,ease((.58f-onAir)/.58f));
     fadeSpritesFrom(firstInstrument,instruments);
 }
 
@@ -4763,6 +4787,31 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     fadeSpritesFrom(lightStart,g.settings.glow());
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
+
+    // Keep the instruments steady through recoil. Active firing guides, craft,
+    // supplies and live rounds always have priority over a title or subtitle.
+    const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){
+        return e.hp>0 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss);
+    });
+    const float worldX=originX,worldY=originY;
+    originX=view.field.x; originY=view.field.y;
+    const auto firstBanner=quads.size();
+    if(visibility>0.f && !g.training.active()) {
+        if(!view.sidePanels) radio(g,14.f,10.f,std::min(452.f,width-28.f),false);
+        districtCard(g);
+        if(boss!=g.enemies.end() && boss->tell.pattern==AttackPattern::Signature)
+            techniqueWarning(g,*boss);
+        else if(g.drillIndex<0 && boss!=g.enemies.end() && boss->kind==EnemyKind::Boss &&
+                boss->volley==0 && !boss->techniqueActive) bossWarning(g);
+    }
+    if(!view.sidePanels && visibility>0.f && g.drillIndex<0) {
+        const float w=std::min(430.f,width-28);
+        const float y=g.player.pos.y>FieldHeight*.52f?45.f:FieldHeight-(w<340?128.f:90.f);
+        bossCutIn(g,width-w-14,y,w);
+    }
+    fadeSpritesFrom(firstBanner,visibility);
+    originX=worldX; originY=worldY;
+
     for(const auto& e:g.enemies) {
         const bool counterpart=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
         const float arrival=filming && counterpart ? g.bossIntro.bossVisibility() : 1.f;
@@ -5055,9 +5104,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             if(bonus) text("+"+digits(districtClearBonus(sector)),middle,y+33,14,Paper,Type::Mono,.5f,a);
         }
     }
-    const auto boss=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e){
-        return e.hp>0 && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss);
-    });
     const auto gaugeStart=quads.size();
     if(g.drillIndex>=0) {
         const auto& take=g.journal[g.drillIndex];
@@ -5141,19 +5187,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float gaugeDistance=std::max(p.pos.y-44.f,std::abs(p.pos.x-middle)-gaugeHalfWidth);
     if(gaugeDistance<55.f)
         fadeSpritesFrom(gaugeStart,std::lerp(.18f,1.f,ease(gaugeDistance/55.f)));
-    if(visibility>0.f && !g.training.active()) {
-        radio(g);
-        districtCard(g);
-        if(boss!=g.enemies.end() && boss->tell.pattern==AttackPattern::Signature)
-            techniqueWarning(g,*boss);
-        else if(g.drillIndex<0 && boss!=g.enemies.end() && boss->kind==EnemyKind::Boss &&
-                boss->volley==0 && !boss->techniqueActive) bossWarning(g);
-    }
-    if(!view.sidePanels && visibility>0.f && g.drillIndex<0) {
-        const float w=std::min(430.f,width-28);
-        const float y=p.pos.y>FieldHeight*.52f?45.f:FieldHeight-(w<340?128.f:90.f);
-        bossCutIn(g,width-w-14,y,w);
-    }
     fadeSpritesFrom(firstInstrument,visibility);
     if(g.reentryLeft>0.f) reentry(g);
     flush(&frame);
@@ -5292,7 +5325,7 @@ void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
                     phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor);
     auto* face=display?display.get():japanese.get();
     if(!face || name.empty()) return;
-    const float width=g.fieldWidth, y=FieldHeight*.34f;
+    const float width=g.fieldWidth, y=FieldHeight*(tell.lowerCaption?.63f:.34f);
     const float textWidth=std::max(1.f,float(face->MeasureString(name).x));
     const float size=std::min(36.f, std::max(1.f,width-48.f)*32.f/textWidth);
     warningBand(width,y,34.f,ease(age/.14f),contact.accent,alpha);
