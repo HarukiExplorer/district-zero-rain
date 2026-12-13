@@ -2420,7 +2420,7 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
                          sentinel?(phase==0?0xfc5786:phase==1?0xef8ccf:Red):bossFor(sector).accent;
         const float engineTime=e.age+cinematicRainTime;
         const float peel=midboss && e.retreat?ease(e.leaving/.55f):0.f;
-        const float bank=.025f*std::sin(engineTime*1.1f)+(sector%2?-.40f:.40f)*peel;
+        const float bank=e.flightBank+.025f*std::sin(engineTime*1.1f)+(sector%2?-.40f:.40f)*peel;
         const float hullW=midboss?110.f:sentinel?163.f:143.f+sector*5.f;
         const float hullH=sentinel?115.f:hullW;
         if (sentinel) {
@@ -2520,7 +2520,7 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         return;
     }
     const bool relay=e.kind==EnemyKind::Relay;
-    const auto hull=formationArt(e.kind,e.patrolBank);
+    const auto hull=formationArt(e.kind,e.flightBank);
     const auto [portrait,fallback,span,bank]=hull;
     formationJets(e,hull);
     fitArt(portrait,fallback,x,y,span,span,1,bank);
@@ -2548,7 +2548,7 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
 
 void Presentation::Impl::wardenCraft(const Enemy& e,int sector) {
     const float x=e.pos.x,y=e.pos.y;
-    const auto hull=formationArt(e.kind,e.patrolBank);
+    const auto hull=formationArt(e.kind,e.flightBank);
     const auto [portrait,fallback,span,bank]=hull;
     formationJets(e,hull);
     fitArt(portrait,fallback,x,y,span,span,1.f,bank);

@@ -132,9 +132,11 @@ inline void checkAimedShots(const Game& open) {
     auto& last=defeated.enemies.front();
     defeated.bossPhase=bossFor(4).phases;
     last.hp=1;
+    last.flightBank=.066f;
     defeated.shots.push_back({last.tideValve.position(last.pos),{}});
     defeated.update(tick,{});
     const auto& impact=defeated.wreckImpact;
+    require(impact.bank>.055f && impact.bank<=.073f,"The destroyed hull snapped back to level flight");
     const Vec2 port=impact.valve.position(defeated.wreck);
     require(defeated.finale>0.f && impact.valve.open() && impact.hullAge>0.f &&
             std::abs(impact.contact.x-port.x)<.01f && std::abs(impact.contact.y-port.y)<.01f,
