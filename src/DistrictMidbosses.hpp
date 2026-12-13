@@ -15,7 +15,7 @@ inline constexpr std::array<DistrictBoss, 5> districtMidbosses{{
     interception("切符鋏", "CLIPPER", "杏", 0xf4bb72, {264,174,238}),
     interception("綱渡り", "HIGHWIRE", "弦", 0x7ac8ff, {236,225,185}),
     interception("音叉", "TUNING FORK", "透子", 0xc7a5ff, {246,200,246}),
-    interception("浮標", "BUOY", "汀", 0xb2df89, {240,216,240}),
+    interception("浮標", "BUOY", "汀", 0xb2df89, {240,216,248}),
     interception("封蝋", "WAX SEAL", "硯", 0xff927f, {258,234,254})
 }};
 
