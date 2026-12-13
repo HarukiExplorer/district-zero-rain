@@ -652,7 +652,8 @@ struct Presentation::Impl {
     void practiceSelect(const Game& game,float dt);
     static int fareTint(int tier);
     void ticket(float x,float y,float scale,int tier,float alpha=1.f);
-    void expressField(const Game& g);
+    void expressRoute(const Game& g);
+    void expressTicket(const Game& g);
     void expressPanel(const Game& g,float x,float w);
     void expressResult(const Game& g);
     void drillCard(const Game& g,float x,float w);
@@ -1874,7 +1875,9 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code("POWER",246,first,13,PowerGreen);
         code(digits(p.power)+"/"+digits(MaxPower),332,first,14,Paper,1);
         powerGauge(247,encounter?14.f:23.f,84,encounter?2.f:3.f,p.power);
-        if(express && g.express.receipt>0) code("+"+digits(g.express.lastFare),248,second,15,Gold);
+        if(express && g.express.lapFlash>0.f && g.express.finished && !g.express.hits[g.express.finished-1])
+            code("+"+digits(ExpressRun::CleanBonus),248,second,15,Teal);
+        else if(express && g.express.receipt>0) code("+"+digits(g.express.lastFare),248,second,15,Gold);
         else linkGauge(g,246,second,86,true);
         code("GRAZE",352,first,12,Ice);
         code(digits(p.grazes),473,first+1,encounter?15.f:18.f,Paper,1);
@@ -2008,7 +2011,15 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     });
     if(express) {
         const auto& r=g.express;
-        if(r.receipt>0) {
+        if(r.lapFlash>0.f && r.finished) {
+            const auto split=quads.size();
+            const float age=ease(std::min(r.lapFlash,1.9f-r.lapFlash)/.20f);
+            const bool clean=!r.hits[r.finished-1];
+            code(clean?"CLEAN":"SPLIT",right,636,15,clean?Teal:Ice);
+            code(clean?"+"+digits(ExpressRun::CleanBonus):digits(r.result.splits[r.finished-1],8),
+                 end,637,21,clean?Teal:Ice,1);
+            fadeSpritesFrom(split,age);
+        } else if(r.receipt>0) {
             ticket(right+16,630,.84f,r.stamps[r.lastIndex]);
             code("+"+digits(r.lastFare),end,637,22,fareTint(r.stamps[r.lastIndex]),1);
         }
@@ -2240,7 +2251,8 @@ void Presentation::Impl::fallbackQuarterTrack(const Game& g,float cameraZ) {
 void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
     if(g.sector==1 && !rainGlass) fallbackQuarterTrack(g,static_cast<float>(oldQuarterRailCameraZ(g)));
     const bool opening=g.sector==1 && !g.practicePlan.direct() && !g.midbossActive() && !g.midbossCleared();
-    const bool restored=g.sector==2 && (g.finale>0.f || g.departure>0.f);
+    const bool express=g.express.entered();
+    const bool restored=g.sector==2 && (express || g.finale>0.f || g.departure>0.f);
     if(!opening && !restored) return;
     if(camera.blend>0.f || g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return;
 
@@ -2265,13 +2277,21 @@ void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
         openingNose=districtCardY(g.fieldWidth)+54.f+.255f*advance+.00076f*braking*braking;
         if(openingNose>FieldHeight+116.f) return;
     }
+    // On the express the illuminated cab overtakes us at each split.
+    // The last train pulls ahead before the player leaves the screen.
+    const float timetable=g.sectorTime<42.f?30.f:g.sectorTime<71.f?60.f:86.5f;
+    const float offset=g.sectorTime-timetable;
+    if(express && std::abs(offset)>6.f) return;
     const Image body=artwork(SeventhCar);
     if(!body.texture.IsValid()) return;
     constexpr float w=58.f;
     const float h=w*(body.area.bottom-body.area.top)/(body.area.right-body.area.left);
     const float t=opening ? g.sectorTime : g.departure>0.f ? BossFinale+DepartureDuration-g.departure : BossFinale-g.finale;
     float y;
-    if(opening) {
+    if(express) {
+        const float pace=timetable<40.f?106.f:timetable<70.f?137.f:181.f;
+        y=FieldHeight*.5f-pace*offset;
+    } else if(opening) {
         y=openingNose+h*.5f;
     } else {
         const float climb=std::max(0.f,t-1.70f);
@@ -2279,7 +2299,7 @@ void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
     }
     const float nose=y-h*.5f;
     if(restored && (nose>FieldHeight+78.f || nose+h<0.f)) return;
-    const float headlights=opening ? 1.f : ease((t-ViaductRelightTime+.03f)/.18f);
+    const float headlights=opening || express ? 1.f : ease((t-ViaductRelightTime+.03f)/.18f);
     for(float side:{-1.f,1.f}) {
         const float lamp=x+side*.25f*w;
         if(opening) {
@@ -2297,7 +2317,7 @@ void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
     }
     const float shadow=opening?5.f:2.5f;
     image(body,x+shadow,y+3.5f,w,h,Ink,.72f);
-    image(body,x,y,w,h,opening?0xffffff:0xdce4e4);
+    image(body,x,y,w,h,opening?0xffffff:express?0x889ca4:0xdce4e4);
     if(opening) {
         // Grazing light follows the metal brow above the windscreen and the outer roof seam.
         arc(x,nose+h*.054f,w*.475f,h*.051f,Pi*1.13f,Pi*.53f,1.35f,0xa3c6c9,.53f);
@@ -2311,7 +2331,7 @@ void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
     }
     // Restore the eleven actual coach compartments from cab to tail. Each stays on.
     for(int bay=0;bay<11;++bay) {
-        const float lit=opening ? .16f : ease((t-ViaductRelightTime-.085f*bay)/.13f);
+        const float lit=opening ? .16f : express ? .67f : ease((t-ViaductRelightTime-.085f*bay)/.13f);
         if(lit<=0.f) break;
         const float windowY=nose+h*(.159f+.0775f*bay);
         for(float side:{-1.f,1.f}) {
@@ -4364,7 +4384,10 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     }
     const bool atYard = g.sectorTime >= g.interceptionTime()-YardApproachSeconds;
     Tsukino::Renderer::TextureHandle runningLine{};
-    const double cameraZ=district==0 ? oldQuarterRailCameraZ(g) : yardCameraTravel(g.sectorTime,g.interceptionTime())+g.bossIntro.flightDistance();
+    const double travel=g.express.entered()
+        ? ExpressRun::travelBeyondApproach(g.sectorTime,g.interceptionTime(),YardApproachSeconds)
+        : g.bossIntro.flightDistance();
+    const double cameraZ=district==0 ? oldQuarterRailCameraZ(g) : yardCameraTravel(g.sectorTime,g.interceptionTime())+travel;
     // The approach lies in the first yard tile. Once well behind the camera, the turnout must
     // not return with the repeating buildings, even if a radio conversation is left open.
     if (g.training.testing()) {
@@ -4965,10 +4988,14 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float width=g.fieldWidth, middle=width*.5f;
     const int sector=std::clamp(g.sector,1,ExtraSector);
     // Warm each new asset separately before it first appears on the radio or in the street.
-    if (g.difficulty==Difficulty::Ultimate && g.sectorTime>=1.f && !artRequested[BlockadeWarden-KohakuPortrait])
+    if ((g.difficulty==Difficulty::Ultimate || g.express.entered()) && g.sectorTime>=1.f && !artRequested[BlockadeWarden-KohakuPortrait])
         artwork(BlockadeWarden);
-    if (g.sectorTime>=g.interceptionTime()-2.f) artwork(g.extra?ObservatoryAirframes:MidbossAirframes);
-    if (g.sectorTime>=g.interceptionTime()-1.f) artwork(midbossPilots[sector-1]);
+    if(g.express.entered()) {
+        if(g.sectorTime>=8.f) artwork(SeventhCar);
+    } else {
+        if (g.sectorTime>=g.interceptionTime()-2.f) artwork(g.extra?ObservatoryAirframes:MidbossAirframes);
+        if (g.sectorTime>=g.interceptionTime()-1.f) artwork(midbossPilots[sector-1]);
+    }
     const auto& guardian=bossFor(sector);
     const float t=g.elapsed;
     const Art background=backgrounds[sector-1];
@@ -5070,7 +5097,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const auto firstBanner=quads.size();
     if(visibility>0.f && !g.training.active()) {
         if(!view.sidePanels) radio(g,14.f,10.f,std::min(452.f,width-28.f),false);
-        if(g.express.entered()) expressField(g);
+        if(g.express.entered()) expressRoute(g);
         else districtCard(g);
         if(boss!=g.enemies.end() && boss->tell.pattern==AttackPattern::Signature)
             techniqueWarning(g,*boss);
@@ -5094,6 +5121,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     if (!filming && g.screen!=Screen::Dialogue) {
         supplyMarkers(g);
         for (const auto& item:g.pickups) pickupBadge(item,g.player,g.fieldWidth);
+        if(g.express.flying()) expressTicket(g);
     }
     const auto& p=g.player;
     if (camera.blend>0) {

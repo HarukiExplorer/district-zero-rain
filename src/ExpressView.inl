@@ -20,14 +20,14 @@ void Presentation::Impl::ticket(float x,float y,float scale,int tier,float alpha
     }
 }
 
-void Presentation::Impl::expressField(const Game& g) {
+void Presentation::Impl::expressRoute(const Game& g) {
     const auto& r=g.express;
     if(!r.visible()) return;
     const float u=r.progress(), width=g.fieldWidth;
     const float open=ease(r.age()/.7f);
     const float alpha=r.recovery>0.f?.38f:1.f;
     // Short route sleepers show the turn and where the next fare begins.
-    // No projectile launches here. Keep the ticket under enemies and rounds.
+    // The track stays under enemies. The ticket is punched above supply drops.
     for(int i=1;i<=24;++i) {
         const float t=float(i)/24.f;
         if(t<=u || t>open) continue;
@@ -40,8 +40,33 @@ void Presentation::Impl::expressField(const Game& g) {
         const auto p=r.path(at,width);
         for(int side:{-1,1}) rect(p.x+side*10-6,p.y-1,12,2,fareTint(ExpressRun::band(at)),alpha*.67f);
     }
-    const auto p=r.path(u,width);
-    const float gain=ease(r.age()/.18f)*alpha;
+}
+
+void Presentation::Impl::expressTicket(const Game& g) {
+    const auto& r=g.express;
+    if(r.receipt>.52f) {
+        // Open the two punched edges around the pickup while the pilot
+        // flies on. The gap stays empty so no dot reads as an enemy round.
+        const auto p=r.stampedAt;
+        const int trim=fareTint(r.stamps[r.lastIndex]);
+        const float t=std::clamp((.86f-r.receipt)/.34f,0.f,1.f);
+        const float spread=1.f-(1.f-t)*(1.f-t);
+        for(int side:{-1,1}) {
+            const float edge=p.x+side*(17.f+19.f*spread), y=p.y-13.f*t;
+            const float dy=10.f-6.f*t;
+            line(edge,y-dy,edge,y+dy,1.8f,trim,1.f-t);
+            for(int sign:{-1,1})
+                line(edge-side*8.f,y+dy*sign,edge,y+dy*sign,1.7f,trim,1.f-t);
+        }
+    }
+    if(!r.visible()) return;
+    const auto p=r.path(r.progress(),g.fieldWidth);
+    const float open=ease(r.age()/.7f);
+    // Keep a patrol's actual muzzle visible through a passing ticket.
+    const bool occupied=std::any_of(g.enemies.begin(),g.enemies.end(),[&](const Enemy& e) {
+        return std::abs(e.pos.x-p.x)<e.radius+16 && std::abs(e.pos.y-p.y)<e.radius+14;
+    });
+    const float gain=ease(r.age()/.18f)*(r.recovery>0.f?.38f:1.f);
     const int ink=fareTint(r.tier());
     const float radius=ExpressRun::Radius+9.f*(1.f-open);
     shape(art::Halo,p.x,p.y,88,65,ink,gain*.45f);
@@ -51,7 +76,7 @@ void Presentation::Impl::expressField(const Game& g) {
         line(edge,p.y-7,edge-side*4,p.y-11,2,ink,gain);
         line(edge,p.y+7,edge-side*4,p.y+11,2,ink,gain);
     }
-    ticket(p.x,p.y,.76f+.24f*open,r.tier(),gain);
+    ticket(p.x,p.y,.76f+.24f*open,r.tier(),occupied?.43f*gain:gain);
 }
 
 void Presentation::Impl::expressPanel(const Game& g,float x,float w) {

@@ -26,6 +26,7 @@ void Game::advanceExpress(float dt,const Input& input) {
             const Vec2 ticket=r.path(r.progress(),fieldWidth);
             if(overlaps(player.pos,ticket,ExpressRun::Radius)) {
                 const int band=r.tier();
+                r.stampedAt=ticket;
                 awardScore(r.collect());
                 events.push_back({EventKind::TicketStamped,ticket,band});
             }

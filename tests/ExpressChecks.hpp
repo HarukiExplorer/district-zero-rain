@@ -31,6 +31,17 @@ inline void check() {
                "Express buttons disagree with the responsive menu");
     }
 
+    const auto travel=[](double t) { return ExpressRun::travelBeyondApproach(t,14.,7.); };
+    expect(travel(7.)==0. && travel(14.)==0. &&
+           std::abs((travel(14.001)+travel(13.999))/.001)<.1,
+           "Express track jumped where the radio camera would normally take over");
+    double previous=0.;
+    for(int frame=14*60;frame<91*60;++frame) {
+        const double v=(travel((frame+1)/60.)-travel(frame/60.))*60.;
+        expect(v>=90. && v<198. && v>=previous-.0001,"Express sealed the track or reversed at a split");
+        previous=v;
+    }
+
     Game g(991);
     g.difficulty=Difficulty::Savage;
     g.update(step,down);

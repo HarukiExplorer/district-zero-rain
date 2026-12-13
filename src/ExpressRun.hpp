@@ -46,6 +46,7 @@ struct ExpressRun {
     std::array<int,3> hits{};
     int chain{},bestChain{},finished{},ticketPoints{},lastFare{},lastIndex{-1};
     float receipt{},lapFlash{},recovery{};
+    Vec2 stampedAt{};
     double clock{};
     bool selected() const { return step==Step::Select; }
     bool flying() const { return step==Step::Flying; }
@@ -74,6 +75,24 @@ struct ExpressRun {
         if(lap()==1) x=std::lerp(home,1.f-home,.5f-.5f*std::cos(pi*u));
         if(lap()==2) x=home+(index()%2?-1.f:1.f)*.18f*std::sin(2.f*pi*u);
         return {x*width,130.f+474.f*u};
+    }
+    // The story hands this track to a radio camera. Here the pilot keeps
+    // accelerating through the same turnout. Match the speed at the joint
+    // with a Hermite tangent, then integrate a smooth gain at each split.
+    static double travelBeyondApproach(double seconds,double junction,double approach) {
+        constexpr double cruise=91.;
+        const double t=seconds-junction;
+        if(t<0.) {
+            const double u=std::clamp(1.+t/approach,0.,1.);
+            return cruise*approach*u*u*(u-1.);
+        }
+        const auto gain=[seconds](double start,double rise,double speed) {
+            const double age=std::max(0.,seconds-start);
+            const double u=std::min(1.,age/rise);
+            return speed*(rise*u*u*u*(1.-.5*u)+std::max(0.,age-rise));
+        };
+        return cruise*t+gain(Sector-1.8,3.6,28.)+gain(2.*Sector-1.8,3.6,33.)
+            +gain(Duration-8.,7.,45.);
     }
     void hit() {
         ++result.misses;
