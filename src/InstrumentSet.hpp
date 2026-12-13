@@ -22,6 +22,7 @@ struct InstrumentCarrier {
     float finalRelease{-1.f}; // Boss age at the last live round scheduled on this gun.
     int hp{}, maxHp{};
     bool visible{}, armoured{}, returning{};
+    DroneStep step{};
     void install(int strength,float span) {
         hp=maxHp=strength; size=span;
         radius=droneSpan(size)*.29f;

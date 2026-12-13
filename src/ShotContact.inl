@@ -40,6 +40,23 @@ struct Game::ShotContact {
         normal={p.x+d.x*t,p.y+d.y*t};
     }
 
+    // Expensive curved courses are sampled once per tick, independent of
+    // the number of player shots. Damage can still remove a later target.
+    static void sampleDrones(Enemy& e,bool before) {
+        const auto sample=[&](DroneStep& step,bool visible,auto position) {
+            if(!visible) step={};
+            else if(before) step.begin(position());
+            else step.finish(position());
+        };
+        for(auto& f:e.funnels) sample(f.step,f.vulnerable(),[&]{return f.bodyCentre();});
+        auto& rack=e.battery;
+        for(int i=0;i<int(rack.steps.size());++i)
+            sample(rack.steps[i],rack.alive(i),[&]{return rack.bodyCentre(i);});
+        for(auto* set:{&e.instruments,&e.releasedInstruments})
+            for(auto& row:set->banks) for(auto& c:row)
+                sample(c.step,c.visible && c.hp,[&]{return c.centre;});
+    }
+
     void scan(Enemy& e,float dt) {
         if(e.hp<=0) return;
         const Vec2 travel{e.flightVelocity.x*dt,e.flightVelocity.y*dt};
@@ -48,15 +65,15 @@ struct Game::ShotContact {
         if(e.tideValve.open()) test({&e,Part::Valve},e.tideValve.position(e.pos),TideValve::Radius,travel);
         for(int i=0;i<int(e.funnels.size());++i) {
             const auto& f=e.funnels[i];
-            if(f.vulnerable()) test({&e,Part::Relay,i},f.bodyCentre(),RelayFunnel::Radius+2.f);
+            if(f.vulnerable()) test({&e,Part::Relay,i},f.step.centre,RelayFunnel::Radius+2.f,f.step.travel);
         }
         const auto& rack=e.battery;
         if(rack.deployed()) for(int i=0;i<rack.carriers();++i)
-            if(rack.alive(i)) test({&e,Part::Battery,i},rack.bodyCentre(i),rack.radius());
+            if(rack.alive(i)) test({&e,Part::Battery,i},rack.steps[i].centre,rack.radius(),rack.steps[i].travel);
         for(auto* set:{&e.instruments,&e.releasedInstruments})
             for(int b=0;b<int(set->banks.size());++b) for(int i=0;i<3;++i) {
                 const auto& c=set->banks[b][i];
-                if(c.visible && c.hp) test({&e,Part::Instrument,i,b,set},c.centre,c.radius);
+                if(c.visible && c.hp) test({&e,Part::Instrument,i,b,set},c.centre,c.radius,c.step.travel);
             }
     }
 
@@ -65,6 +82,13 @@ struct Game::ShotContact {
         return normal.x*normal.x+normal.y*normal.y>.001f ? std::atan2(normal.y,normal.x) : Pi*.5f;
     }
 };
+
+void Game::droneImpact(EventKind kind,Vec2 centre,const ShotContact* hit) {
+    // An explosion follows the body. A ricochet starts at the struck edge.
+    const bool rim=hit && kind!=EventKind::Destroy;
+    events.push_back({.kind=kind,.pos=rim ? hit->point() : centre,.impactTarget=EnemyKind::Relay,
+                      .impactAngle=rim ? hit->angle() : 0.f});
+}
 
 void Game::applyShot(const ShotContact& hit) {
     const auto& target=hit.target;
@@ -96,20 +120,20 @@ void Game::applyShot(const ShotContact& hit) {
     case Part::Instrument: {
         const auto& carrier=target.set->banks[target.beat][target.slot];
         deploying=carrier.travel<1.f;
-        damageInstrument(*target.set,target.beat,target.slot,1);
+        damageInstrument(*target.set,target.beat,target.slot,1,&hit);
         destroyed=carrier.hp==0;
         break;
     }
     case Part::Relay: {
         auto& relay=e.funnels[target.slot];
         deploying=relay.mode==FunnelMode::Launching;
-        damageFunnel(relay,1);
+        damageFunnel(relay,1,&hit);
         destroyed=relay.hp==0;
         break;
     }
     case Part::Battery:
         deploying=!e.battery.hasFiredFromFormation() && e.battery.carrierTravel()<1.f;
-        damageBatteryCarrier(e,target.slot,1);
+        damageBatteryCarrier(e,target.slot,1,&hit);
         destroyed=!e.battery.alive(target.slot);
         break;
     }

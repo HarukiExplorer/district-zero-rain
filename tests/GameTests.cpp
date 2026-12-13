@@ -1342,6 +1342,58 @@ void checkSweptShots() {
             "An exiting shot was culled before hitting the edge of the arena");
 }
 
+void checkSweptDrone() {
+    // Follow the first real Spire launch until the wing is clear of the
+    // mother ship. Offset a normal lance to either side of the relative path.
+    Game g;
+    g.difficulty=Difficulty::Ultimate;
+    g.practice=true;
+    g.pilot=Pilot::Shion;
+    g.practiceSector=3;
+    g.practicePlan={PracticeStart::Guardian,1};
+    g.screen=Screen::PilotSelect;
+    g.update(Tick,{.start=true});
+    for(int i=0;i<360;++i) {
+        if(g.enemies.empty() || g.enemies.front().funnels.empty()) {
+            g.update(Tick,{});
+            continue;
+        }
+        const Game before=g;
+        g.update(Tick,{});
+        if(g.enemies.empty() || g.enemies.front().funnels.empty()) continue;
+        const auto& a=before.enemies.front().funnels.front();
+        const auto& b=g.enemies.front().funnels.front();
+        const auto p=a.bodyCentre(), q=b.bodyCentre(), hull=g.enemies.front().pos;
+        if(a.mode!=FunnelMode::Launching || std::abs(p.x-q.x)<1.75f ||
+           std::hypot(p.x-hull.x,p.y-hull.y)<88.f) continue;
+        const float dx=q.x-p.x,dy=q.y-p.y+840.f*Tick;
+        const float length=std::hypot(dx,dy);
+        constexpr float r=RelayFunnel::Radius+5.f;
+        for(float gap:{r-.5f,r+.5f}) for(int side:{-1,1}) {
+            Game test=before;
+            const Vec2 start{p.x+.5f*dx+side*gap*dy/length,p.y+.5f*dy-side*gap*dx/length};
+            test.shots.push_back({start,{0.f,-840.f}});
+            test.update(Tick,{});
+            const bool hit=gap<r;
+            require(test.enemies.front().funnels.front().hp==a.hp-int(hit) &&
+                    test.shots.empty()==hit && countEvent(test,EventKind::ShotImpact)==int(hit),
+                    "A moving drone absorbed a miss or let a glancing shot through");
+            if(!hit) continue;
+            const float t=.5f-std::sqrt(r*r-gap*gap)/length;
+            for(auto& e:test.events) if(e.kind==EventKind::ShotImpact) {
+                const float x=std::lerp(p.x,q.x,t),y=std::lerp(p.y,q.y,t);
+                require(e.impactTarget==EnemyKind::Relay && std::abs(e.pos.x-start.x)<.002f &&
+                        std::abs(e.pos.y-(start.y-840.f*Tick*t))<.002f &&
+                        std::abs(x+r*std::cos(e.impactAngle)-e.pos.x)<.002f &&
+                        std::abs(y+r*std::sin(e.impactAngle)-e.pos.y)<.002f,
+                        "Drone feedback was detached from the actual moving rim");
+            }
+        }
+        return;
+    }
+    throw std::runtime_error("No Spire sortie reached the moving shot fixture");
+}
+
 void checkShotImpact() {
     for (const auto kind : {EnemyKind::Scout, EnemyKind::Lancer, EnemyKind::Relay, EnemyKind::Warden,
                             EnemyKind::Midboss, EnemyKind::Boss}) {
@@ -2380,6 +2432,7 @@ int main() {
         checkPilotBombs();
         checkInterceptorWake();
         checkSweptShots();
+        checkSweptDrone();
         checkShotImpact();
         checkPractice();
         checkResize();

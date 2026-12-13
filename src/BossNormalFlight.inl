@@ -303,15 +303,15 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
     }
 }
 
-void Game::damageFunnel(RelayFunnel& f,int damage) {
+void Game::damageFunnel(RelayFunnel& f,int damage,const ShotContact* hit) {
     if (!f.vulnerable()) return;
     f.hp=std::max(0,f.hp-damage);
     if (f.hp==0) {
         f.mode=f.persistent ? FunnelMode::Destroyed : FunnelMode::Rebuilding;
         f.duration=f.timer=f.persistent ? 0.f : 6.1f-.32f*static_cast<int>(difficulty);
-        events.push_back({.kind=EventKind::Destroy,.pos=f.bodyCentre(),.impactTarget=EnemyKind::Relay});
+        droneImpact(EventKind::Destroy,f.bodyCentre(),hit);
     } else if (f.hitFlash<=0.f) {
         f.hitFlash=DroneImpactTime;
-        events.push_back({.kind=EventKind::ShotImpact,.pos=f.bodyCentre(),.impactTarget=EnemyKind::Relay});
+        droneImpact(EventKind::ShotImpact,f.bodyCentre(),hit);
     }
 }

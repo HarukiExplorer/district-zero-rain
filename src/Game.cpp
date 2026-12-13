@@ -1764,6 +1764,8 @@ static bool aimedWingFor(const AttackTell& tell,Difficulty rank) {
 void Game::moveEnemies(float dt,float pilotVelocityY) {
     for (Enemy& e : enemies) {
         const auto previous=e.pos;
+        if(!shots.empty() && (e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss))
+            ShotContact::sampleDrones(e,true);
         for(auto& returning:e.returningDrones) returning.age+=dt;
         std::erase_if(e.returningDrones,[](const auto& flight){return flight.age>=flight.duration || !flight.hp;});
         const bool awaitingLock=drillIndex>=0 && e.volley==journal[drillIndex].volley && e.tell.pattern==AttackPattern::None;
@@ -2865,6 +2867,8 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
 }
 
 void Game::updateShots(float dt) {
+    if(!shots.empty()) for(auto& e:enemies)
+        if(e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) ShotContact::sampleDrones(e,false);
     std::erase_if(shots, [&](PlayerShot& shot) {
         const Vec2 start = shot.pos;
         if (shot.kind == ShotKind::Seeker) guideSeeker(shot, enemies, player.focused, dt);

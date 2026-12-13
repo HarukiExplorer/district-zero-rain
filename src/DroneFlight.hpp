@@ -8,6 +8,19 @@ namespace neon {
 inline constexpr float droneSpan(float authoredSize) { return authoredSize*1.60f; }
 inline constexpr float DroneImpactTime=.12f;
 
+// Sample each visible carrier once on either side of the flight step. A
+// newly launched carrier has no path from its old sortie or from (0,0).
+struct DroneStep {
+    Vec2 centre{},travel{};
+    bool visibleBefore{};
+    void begin(Vec2 position) { centre=position; visibleBefore=true; }
+    void finish(Vec2 position) {
+        travel=visibleBefore ? Vec2{position.x-centre.x,position.y-centre.y} : Vec2{};
+        centre=position;
+        visibleBefore=false;
+    }
+};
+
 // The flight is sampled by the moving carriage and its folding rails. The
 // nose reaches the recorded bore exactly; subsequent rounds use that point.
 struct DroneFlightPose {

@@ -144,33 +144,33 @@ void Game::moveInstruments(Enemy& e,float dt) {
     }
 }
 
-void Game::damageInstrument(InstrumentSet& set,int beat,int slot,int damage) {
+void Game::damageInstrument(InstrumentSet& set,int beat,int slot,int damage,const ShotContact* hit) {
     auto& c=set.banks[beat][slot];
     if(!c.visible || !c.hp) return;
     const bool announce=c.flash<=0.f;
     if(announce) c.flash=DroneImpactTime;
     if(c.armoured) {
-        if(announce) events.push_back({.kind=EventKind::ShieldDeflect,.pos=c.centre,.impactTarget=EnemyKind::Relay});
+        if(announce) droneImpact(EventKind::ShieldDeflect,c.centre,hit);
         return;
     }
     c.hp=std::max(0,c.hp-damage);
     if(c.hp) {
-        if(announce) events.push_back({.kind=EventKind::ShotImpact,.pos=c.centre,.impactTarget=EnemyKind::Relay});
+        if(announce) droneImpact(EventKind::ShotImpact,c.centre,hit);
         return;
     }
     c.visible=false;
     const auto tag=set.tag(beat,slot);
     std::erase_if(bullets,[&](const EnemyBullet& round) {return round.instrumentTag==tag && round.holdTime>0.f;});
     set.protectSurvivor(beat,slot);
-    events.push_back({.kind=EventKind::Destroy,.pos=c.centre,.impactTarget=EnemyKind::Relay});
+    droneImpact(EventKind::Destroy,c.centre,hit);
 }
 
-void Game::damageBatteryCarrier(Enemy& e,int slot,int damage) {
+void Game::damageBatteryCarrier(Enemy& e,int slot,int damage,const ShotContact* hit) {
     auto& rack=e.battery;
-    const Vec2 at=rack.bodyCentre(slot);
+    const Vec2 at=hit ? rack.steps[slot].centre : rack.bodyCentre(slot);
     const int lost=rack.damageCarrier(slot,damage);
     if(rack.carrierFlash[slot]>0.f && rack.alive(slot)) return;
     rack.carrierFlash[slot]=DroneImpactTime;
     const auto kind=!lost ? EventKind::ShieldDeflect : rack.alive(slot) ? EventKind::ShotImpact : EventKind::Destroy;
-    events.push_back({.kind=kind,.pos=at,.impactTarget=EnemyKind::Relay});
+    droneImpact(kind,at,hit);
 }
