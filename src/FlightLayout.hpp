@@ -9,7 +9,7 @@ namespace neon {
 // A practice run can begin halfway down the street with the scoring
 // clock still at zero. Only open the cockpit at the actual launch site.
 inline float launchCanopyProgress(const Game& game) {
-    if (game.sector != 1) return 1.f;
+    if (game.sector != 1 || game.training.testing()) return 1.f;
     return std::clamp(game.sceneryTime() / .57f, 0.f, 1.f);
 }
 
