@@ -82,10 +82,12 @@ struct TechniqueTake {
         if(p.rulesMargin() && playerY!=focusY) p.sealSightY=playerY;
         return p;
     }
-    std::string_view name() const {
-        return legacy || isEncore(kind) ? techniqueName(kind,beats) : phaseTitle(sector,phase,midboss());
+    std::string_view name(Language lang=Language::Japanese) const {
+        return legacy || isEncore(kind) ? techniqueName(kind,beats,lang) : phaseTitle(sector,phase,midboss(),lang);
     }
-    std::string_view part() const { return legacy ? "旧記録" : techniquePart(kind,phase,beats,score().reprise); }
+    std::string_view part(Language lang=Language::Japanese) const {
+        return legacy ? Phrase{"旧記録","Archive"}.in(lang) : techniquePart(kind,phase,beats,score().reprise,lang);
+    }
     bool archivedSteps() const { return hasStepVariants() && !revisedSteps; }
     bool valid() const {
         const auto id=static_cast<unsigned>(kind);

@@ -3,6 +3,7 @@
 #include "CampaignDialogue.hpp"
 #include "FlightRecord.hpp"
 #include "Menu.hpp"
+#include "TechniqueNames.hpp"
 #include "MessageRows.hpp"
 
 #include <sstream>
@@ -71,8 +72,42 @@ inline void storyChecks() {
     }
 }
 
+inline void aircraftChecks() {
+    using enum Language;
+    for(auto pilot : {Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
+        const auto& ja=pilotInfo(pilot);
+        const auto& en=pilotInfo(pilot,English);
+        require(en.callsign==ja.callsign && en.accent==ja.accent && en.name!=ja.name &&
+                !en.normalFire.empty() && !en.focusedFire.empty() && !en.bombAction.empty() &&
+                !en.bombName.empty() && !en.weapon.empty(),"Pilot card lost its loadout");
+    }
+    for(unsigned id=1;id<signatureEntries.size();++id) {
+        const auto kind=static_cast<BossSignature>(id);
+        for(const int count : {1,2}) {
+            auto name=techniqueName(kind,count,English);
+            require(!name.empty() && name!=techniqueName(kind,count),"Missing English technique name");
+        }
+    }
+    int total=0;
+    for(int sector=1;sector<=ExtraSector;++sector) {
+        for(bool midboss : {true,false}) {
+            const auto& hull=midboss ? midbossFor(sector) : bossFor(sector);
+            require(!hull.pilot(English).empty() && !hull.hull(English).empty(),
+                    "Encounter gauge is missing a pilot or ship");
+            for(int bar=1;bar<=hull.phases;++bar) {
+                const auto name=phaseTitle(sector,bar,midboss,English);
+                require(!name.empty() && name!=phaseTitle(sector,bar,midboss),
+                        "Missing title in a phase announcement");
+                ++total;
+            }
+        }
+    }
+    require(total==53,"Check language coverage for new phases");
+}
+
 inline void check() {
     storyChecks();
+    aircraftChecks();
     using enum Language;
     const auto rows=[](Language language,std::string_view words,int width) {
         std::vector<std::string> lines;
