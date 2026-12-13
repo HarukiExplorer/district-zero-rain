@@ -66,4 +66,31 @@ inline void read(const Tsukino::Input::InputSystem& input,const Map& map,const B
         edit.rejected|=input.IsButtonPressed(Button::Start) || input.IsButtonPressed(Button::Y);
     }
 }
+
+// Track the controls actually used, including rebound triggers and slight
+// stick movements below the threshold for a menu press. Mouse motion and
+// volume changes must not mask a disconnect during a volley.
+inline bool lostPad(const Tsukino::Input::InputSystem& input,const Map& map,
+                    FlightDevices& devices,bool playing) {
+    std::uint32_t connected=0,used=0;
+    static_assert(Tsukino::Input::kMaxGamepads<=32);
+    for(unsigned slot=0;slot<Tsukino::Input::kMaxGamepads;++slot) {
+        const auto& pad=input.GetGamepad(slot);
+        if(!pad.IsConnected()) continue;
+        const auto bit=std::uint32_t{1}<<slot;
+        connected|=bit;
+        const auto stick=pad.GetLeftStick();
+        const float x=static_cast<float>(stick.x),y=static_cast<float>(stick.y);
+        bool steering=x*x+y*y>.0025f || pad.IsButtonDown(Button::DPadLeft) || pad.IsButtonDown(Button::DPadRight) ||
+                      pad.IsButtonDown(Button::DPadUp) || pad.IsButtonDown(Button::DPadDown);
+        for(int i=Map::KeyCount;i<Map::Count;++i) steering|=pad.IsButtonDown(buttons[map.codes[i]]);
+        if(steering || (!playing && pad.AnyButtonPressed())) used|=bit;
+    }
+    bool keyboard=input.IsKeyPressed(Key::Left)||input.IsKeyPressed(Key::Right)||
+                  input.IsKeyPressed(Key::Up)||input.IsKeyPressed(Key::Down);
+    if(!playing) keyboard|=input.IsKeyPressed(Key::Enter)||input.IsKeyPressed(Key::Space)||input.IsKeyPressed(Key::LButton)||
+                           input.IsKeyPressed(Key::Escape)||input.IsKeyPressed(Key::P);
+    for(int i=0;i<Map::KeyCount;++i) keyboard|=input.IsKeyPressed(keys[map.codes[i]]);
+    return devices.update(connected,used,keyboard);
+}
 } // namespace neon::controls

@@ -228,6 +228,7 @@ struct Input {
     bool fire{}, focus{}, bomb{}, start{}, pause{}, advance{};
     MenuInput menu{};
     RadioInput radio{};
+    bool lostPad{};
 };
 
 struct SignalLink {
@@ -500,6 +501,7 @@ public:
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
     float drillResetIn{};
     float reentryLeft{};
+    bool pausedByDisconnect{};
     int reentryBeat() const {
         const float beat=settings.reentryDuration()/3.f;
         return reentryLeft<=0.f ? 0 : reentryLeft>beat*2.f+.00001f ? 3 : reentryLeft>beat+.00001f ? 2 : 1;

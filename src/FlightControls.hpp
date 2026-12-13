@@ -57,6 +57,21 @@ struct FlightControls {
     }
 };
 
+// Connected pads are a bitset of Tsukino slots, not a count. Unplugging
+// a spare should not interrupt a run, even when another pad is in use.
+struct FlightDevices {
+    std::uint32_t piloting{};
+
+    bool update(std::uint32_t connected,std::uint32_t used,bool usedKeyboard) {
+        const bool lost=(piloting&~connected)!=0;
+        used&=connected;
+        if(used) piloting=used;
+        else if(usedKeyboard) piloting=0;
+        else piloting&=connected; // Stay armed while coasting or using automatic fire.
+        return lost;
+    }
+};
+
 struct BindingInput {
     bool open{}, fromPad{}, select{}, rejected{};
     int clicked{-1}, code{-1};

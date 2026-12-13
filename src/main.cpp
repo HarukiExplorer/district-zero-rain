@@ -63,6 +63,7 @@ private:
     Tsukino::Input::InputActionMap actions_;
     Tsukino::ECS::ScopedConnection visuals_, feedback_;
     neon::Input pending_{};
+    neon::FlightDevices devices_{};
     double accumulated_{};
     bool fullscreen_{};
     bool menuArmed_{true};
@@ -433,6 +434,14 @@ private:
             if(bindings.capturing() || bindings.confirmingReset()) pending_.menu.back=true;
         }
 
+        const bool lost=neon::controls::lostPad(input,game_.settings.controls,devices_,game_.screen==Screen::Playing);
+        if(pending_.lostPad || (lost && focused && game_.screen==Screen::Playing)) {
+            // Keep the disconnect until the next fixed tick. Discard clicks,
+            // bombs and drill retries arriving on the same polling frame.
+            pending_={};
+            pending_.lostPad=true;
+            menuArmed_=false;
+        }
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
                                 pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.training ||
                                 pending_.menu.options || pending_.menu.back || pending_.menu.suspend || !pointerActive_;
@@ -462,7 +471,7 @@ private:
             const bool districtCleared=before!=Screen::SectorClear && game_.screen==Screen::SectorClear;
             if (districtCleared || game_.pilot != previousPilot || game_.difficulty != previousDifficulty ||
                 game_.journal.size()!=knownTechniques) saveRecord();
-            pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
+            pending_.lostPad = pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
             pending_.menu.bindings.held=game_.options.bindings.held;
             pending_.radio = {.skipHeld=game_.onRadio() && pending_.radio.skipHeld};

@@ -56,6 +56,7 @@ void Game::retryContact(const Input& input) {
 }
 
 void Game::beginReentry(bool count) {
+    pausedByDisconnect=false;
     screen=Screen::Playing;
     reentryLeft=count ? settings.reentryDuration() : 0.f;
     if(reentryLeft>0.f) events.push_back({EventKind::ReentryBeat,player.pos,3});

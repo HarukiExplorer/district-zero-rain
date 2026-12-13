@@ -1155,7 +1155,8 @@ void Game::update(float dt, const Input& input) {
         }
         return;
     }
-    if (input.pause) {
+    if (input.pause || input.lostPad) {
+        pausedByDisconnect=input.lostPad;
         reentryLeft=0.f;
         screen = Screen::Paused;
         events.push_back({EventKind::Pause, player.pos});
