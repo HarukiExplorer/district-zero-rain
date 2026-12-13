@@ -2074,9 +2074,8 @@ void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
 }
 
 void Presentation::Impl::launch(const Game& g) {
-    constexpr float duration=.57f;
-    if(g.sector!=1 || g.elapsed>=duration) return;
-    const float u=std::clamp(g.elapsed/duration,0.f,1.f);
+    const float u=launchCanopyProgress(g);
+    if(u>=1.f) return;
     const float w=g.fieldWidth,h=FieldHeight,travel=ease((u-.03f)/.84f)*w*.53f;
     const float alpha=1.f-ease((u-.18f)/.80f);
     const Image source=artImages[Key];
