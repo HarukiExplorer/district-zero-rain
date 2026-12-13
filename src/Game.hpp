@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <random>
 #include <vector>
@@ -197,7 +198,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot, ReentryBeat, RainCollected };
+                       StellarShot, ReentryBeat, RainCollected, PracticeReturn };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -484,6 +485,10 @@ public:
     int practiceSector{1};
     PracticePlan practicePlan{};
     bool canRestartPractice() const { return practice && !training.active() && drillIndex<0; }
+    bool canRetryContact() const {
+        return canRestartPractice() && canReview() && practiceMemory_.contact && practiceMemory_.lead>0.f;
+    }
+    float contactLead() const { return canRetryContact()?practiceMemory_.lead:0.f; }
     TechniqueJournal journal;
     EncounterLog encounters;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
@@ -560,6 +565,15 @@ private:
     Pilot drillReturnPilot_{};
     Difficulty drillReturnDifficulty_{};
     void startDrill(int index);
+
+    struct PracticeMemory {
+        std::shared_ptr<const Game> recent,previous,contact;
+        float lead{};
+    } practiceMemory_;
+    void rememberPractice();
+    void pinPractice(float contactTime);
+    void retryContact(const Input& input);
+    void beginReentry(bool count);
 
     void chooseIntermission(const MenuInput& menu,bool confirm);
     void resetFlight();

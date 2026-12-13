@@ -1735,6 +1735,7 @@ void Presentation::Impl::event(const Event& e) {
     float duration{};
     switch(e.kind) {
     case EventKind::Start:
+    case EventKind::PracticeReturn:
     case EventKind::SectorChange:
         effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
         seenRounds.clear(); withdrawn.clear();
