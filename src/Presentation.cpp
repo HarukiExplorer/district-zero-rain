@@ -271,6 +271,7 @@ struct Presentation::Impl {
     float dialogueOpacity{};
     float lineAge{}, dialogueEnteredAt{}, stationReversedAt{-1.f};
     float shake{}, shakePower{};     // Remaining seconds and peak offset of the field camera shake.
+    BossDamageTrace damageTrace{};
     int seenBossPhase{};
     float bossClock{};               // Seconds since the boss entered its current phase.
 
@@ -1754,6 +1755,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::PracticeReturn:
     case EventKind::SectorChange:
         effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
+        damageTrace={};
         seenRounds.clear(); withdrawn.clear();
         chipFlash=0; chipValue=0;
         cinematicRainTime=0; return;
@@ -4871,7 +4873,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const int currentPhase=midboss ? (g.midbossPhase>0?g.midbossPhase:contact.phases) : g.bossPhase;
         const float ending=midboss && midDown!=effects.rend()?BossFinale-midDown->age:g.finale;
         const auto gauge=bossHealthBar(currentPhase,boss!=g.enemies.end()?boss->hp:0,
-                                       boss!=g.enemies.end()?boss->maxHp:1,g.phaseBreak,ending);
+                                       boss!=g.enemies.end()?boss->maxHp:1,g.phaseBreak,ending,
+                                       g.practicePlan.firstBar);
         const float bar=std::min(410.f,width-32.f),left=middle-bar*.5f;
         const float cx=bar>=295.f ? left+bar*.53f : left+(bar-54)*.5f;
         if((boss!=g.enemies.end() || ending>0.f) && gauge.opacity>0.f) {
@@ -4886,6 +4889,14 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             code("P"+digits(gauge.phase)+"/"+digits(contact.phases),left+bar-7,23,12,contact.accent,1);
             const float track=bar-12,filled=track*gauge.fill;
             rect(left+6,28,track,4,0x34424c);
+            if(boss!=g.enemies.end()) {
+                const float damage=track*damageTrace.update(boss->kind,currentPhase,gauge.fill,g.elapsed,
+                                                          g.phaseBreak>0.f || ending>0.f);
+                if(damage>.2f) {
+                    rect(left+6+filled,28,damage,4,Vermilion,.52f);
+                    rect(left+6+filled,31,damage,1,Gold,.88f);
+                }
+            }
             if(filled>0.f) {
                 const float lower=std::min(filled,track*.5f);
                 rect(left+6,28,lower,4,contact.accent);

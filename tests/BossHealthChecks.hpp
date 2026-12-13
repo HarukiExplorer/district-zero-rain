@@ -51,6 +51,38 @@ inline void check() {
     const auto require = [](bool ok, const char* message) {
         if (!ok) throw std::runtime_error(message);
     };
+    // A direct practice entry has no preceding bar to display or refill.
+    for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) {
+        const auto& guardian=mid?midbossFor(sector):bossFor(sector);
+        for(int bar=1;bar<=guardian.phases;++bar) {
+            const int hp=guardian.phaseHp(bar);
+            for(float guard : {1.9f, 1.4f, .72f, .12f, 0.f}) {
+                const auto entry=bossHealthBar(bar,hp,hp,guard,0.f,bar);
+                require(entry.phase==bar && entry.fill==1.f, "Practice showed a phantom previous HP bar");
+            }
+        }
+    }
+
+    BossDamageTrace trace;
+    constexpr auto boss = EnemyKind::Boss;
+    require(trace.update(boss,1,1.f,0.f,false)==0.f, "Damage on arrival");
+    const float hit=trace.update(boss,1,.90f,tick,false);
+    require(hit>.099f && hit<.101f && trace.update(boss,1,.90f,tick,false)==hit,
+            "The damage strip drifted during pause");
+    auto slow = trace;
+    for(int i=2;i<=13;++i) trace.update(boss,1,.90f,i*tick,false);
+    require(trace.scar<hit && trace.scar>0.f &&
+            std::abs(slow.update(boss,1,.90f,13*tick,false)-trace.scar)<.00001f,
+            "Damage feedback depended on render cadence");
+    require(trace.update(boss,1,.70f,14*tick,false)<=.16f &&
+            trace.update(boss,1,.70f,15*tick,true)==0.f, "Shield inherited an old impact");
+    trace.update(boss,1,.63f,16*tick,false);
+    require(trace.update(boss,2,.5f,17*tick,false)==0.f &&
+            trace.update(EnemyKind::Midboss,2,.4f,18*tick,false)==0.f,
+            "HP damage bled into a new bar or a different guardian");
+    trace.update(EnemyKind::Midboss,2,.38f,19*tick,false);
+    require(trace.update(EnemyKind::Midboss,2,.3f,tick,false)==0.f, "Practice rewind kept future damage");
+
     for (int sector = 1; sector <= FinalSector; ++sector) {
         const auto& guardian = bossFor(sector);
         Game game;
