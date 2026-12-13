@@ -213,6 +213,7 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadeDepthPipeline;
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
     Tsukino::Renderer::BufferHandle facadeConstants;
+    Tsukino::Renderer::BufferHandle reflectionConstants;
     std::array<Tsukino::Renderer::MeshBuffer,ExtraSector> facades{};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
@@ -304,6 +305,7 @@ struct Presentation::Impl {
         if (resources && rainConstants.IsValid()) resources->DestroyBuffer(rainConstants);
         if (resources && stationConstants.IsValid()) resources->DestroyBuffer(stationConstants);
         if (resources && facadeConstants.IsValid()) resources->DestroyBuffer(facadeConstants);
+        if (resources && reflectionConstants.IsValid()) resources->DestroyBuffer(reflectionConstants);
         if (resources && airframeConstants.IsValid()) resources->DestroyBuffer(airframeConstants);
     }
 
@@ -386,6 +388,7 @@ struct Presentation::Impl {
                 Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
             if (facadeDepthPipeline && facadePipeline) {
                 facadeConstants=resources->CreateUserConstantBuffer(sizeof(float)*StreetConstants);
+                reflectionConstants=resources->CreateUserConstantBuffer(sizeof(float)*StreetConstants);
             }
         }
         const auto airVS=shader("InterceptorFlight.vs.sc"),airPS=shader("InterceptorFlight.ps.sc");
@@ -4053,22 +4056,30 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         const bool painted=facadeSheet.texture.IsValid() && facadeSheet.area.bottom>0;
         values[34]=painted?1.f:0.f;
         values[35]=painted?static_cast<float>(facadeSheet.area.right)/facadeSheet.area.bottom:1.f;
-        resources->UpdateUserConstantBuffer(facadeConstants,values.data(),sizeof(float)*StreetConstants);
-        // Fade the visible city surface as a whole. Blending every layer lets
-        // the windows behind a nearer facade shine through it during the tilt.
-        auto& silhouette=queue.AllocMaterial();
-        silhouette.SetPipeline(facadeDepthPipeline.get());
-        cmd.sortOrder=layer++; cmd.material=&silhouette; cmd.mesh=&facades[district];
-        cmd.userConstantBuffer=facadeConstants;
-        queue.Push(cmd);
-        auto& surfaces=queue.AllocMaterial();
-        surfaces.SetPipeline(facadePipeline.get());
-        surfaces.SetTexture(painted?facadeSheet.texture:img.texture);
-        surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
-                            artImages[YardPavement].texture.IsValid()?artImages[YardPavement].texture:img.texture);
-        surfaces.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
-        cmd.material=&surfaces;
-        queue.Push(cmd);
+        // Use the same lots and the same view for both passes. The reflected
+        // city is always behind the pavement, so the real depth pass can
+        // overwrite it without clearing the reverse-Z buffer between them.
+        const auto drawStreet=[&](Tsukino::Renderer::BufferHandle constants, bool reflection) {
+            values[7]=reflection ? -1.f : 0.f;
+            resources->UpdateUserConstantBuffer(constants,values.data(),sizeof(float)*StreetConstants);
+            auto& silhouette=queue.AllocMaterial();
+            silhouette.SetPipeline(facadeDepthPipeline.get());
+            cmd.sortOrder=layer++; cmd.material=&silhouette; cmd.mesh=&facades[district];
+            cmd.userConstantBuffer=constants;
+            queue.Push(cmd);
+            auto& surfaces=queue.AllocMaterial();
+            surfaces.SetPipeline(facadePipeline.get());
+            surfaces.SetTexture(painted?facadeSheet.texture:img.texture);
+            surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::MetallicRoughness,
+                                floor.IsValid()?floor:img.texture);
+            surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
+                                artImages[YardPavement].texture.IsValid()?artImages[YardPavement].texture:img.texture);
+            surfaces.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
+            cmd.sortOrder=layer++; cmd.material=&surfaces;
+            queue.Push(cmd);
+        };
+        if (camera.blend>.16f && reflectionConstants.IsValid()) drawStreet(reflectionConstants,true);
+        drawStreet(facadeConstants,false);
     }
     return true;
 }
