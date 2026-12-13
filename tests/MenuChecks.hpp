@@ -200,7 +200,7 @@ inline void checkMenuGeometry() {
             hit(Screen::PilotSelect, select, pilotBackButton(select.compact)) != Command::ReturnToTitle ||
             hit(Screen::PilotSelect, select, {270, 290, 30, 30}) != Command::None)
             throw std::runtime_error("Pilot selection controls are misplaced");
-        for (int i = 1; i <= FinalSector; ++i) {
+        for (int i = 1; i <= ExtraSector; ++i) {
             if (practiceStageFor(hit(Screen::PracticeSelect, select, practiceRow(i))) != i)
                 throw std::runtime_error("Practice selection opened a different sector");
         }

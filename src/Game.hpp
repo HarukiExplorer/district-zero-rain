@@ -6,6 +6,7 @@
 #include "FlightSettings.hpp"
 #include "FlightTraining.hpp"
 #include "RadioPlayback.hpp"
+#include "PracticePlan.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "InstrumentSet.hpp"
@@ -200,7 +201,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
     int direction{}, practiceStage{};
-    std::optional<bool> practiceFromBoss{};
+    std::optional<PracticeStart> practiceStart{};
     std::optional<Pilot> pilot{};
     std::optional<Difficulty> difficulty{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
@@ -209,6 +210,8 @@ struct MenuInput {
     int horizontal{};
     std::optional<Setting> setting{};
     bool training{}, campaign{};
+    int practiceBarStep{};
+    bool restartPractice{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -419,7 +422,8 @@ public:
     float interceptionTime() const { return extra ? ExtraMidbossTime : MidbossTime; }
     float roadDuration() const { return extra ? ExtraSectorDuration : SectorDuration; }
     int practiceSector{1};
-    bool practiceBossOnly{};
+    PracticePlan practicePlan{};
+    bool canRestartPractice() const { return practice && !training.active() && drillIndex<0; }
     TechniqueJournal journal;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
     float drillResetIn{};
@@ -501,7 +505,7 @@ private:
     void startDrill(int index);
 
     void resetFlight();
-    void startRun(int number, bool isPractice, bool fromBoss = false);
+    void startRun(int number, bool isPractice, PracticePlan plan = {});
     void enterSector(int number);
     void beginBossDialogue();
     void launchBoss();

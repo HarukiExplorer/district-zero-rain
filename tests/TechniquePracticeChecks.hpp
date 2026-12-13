@@ -250,7 +250,7 @@ inline void check() {
         Game restored; loaded.restoreSelections(restored);
         restored.pilot=Pilot::Nagi; restored.difficulty=Difficulty::Normal;
         restored.update(tick,open);
-        Input tide; tide.menu.direction=3; tide.menu.practiceFromBoss=bossStart;
+        Input tide; tide.menu.direction=3; tide.menu.practiceStart=bossStart?PracticeStart::Guardian:PracticeStart::Road;
         restored.update(tick,tide); restored.update(tick,techniques);
         Input click; click.menu.techniqueRow=0; restored.update(tick,click);
         require(restored.pilot==Pilot::Kohaku && restored.difficulty==Difficulty::Hard && restored.sector==5 &&
@@ -265,7 +265,7 @@ inline void check() {
         require(locks==2,"Drill did not reach the second lock");
         restored.update(tick,pause); restored.update(tick,back); restored.update(tick,back);
         require(restored.screen==Screen::PracticeSelect && restored.practiceSector==4 &&
-                restored.practiceBossOnly==bossStart && restored.pilot==Pilot::Nagi && restored.difficulty==Difficulty::Normal,
+                restored.practicePlan.direct()==bossStart && restored.pilot==Pilot::Nagi && restored.difficulty==Difficulty::Normal,
                 "Leaving a drill replaced the selected district, start point, difficulty or pilot");
         for(const auto& command:{confirm,Input{},confirm,Input{},confirm}) restored.update(tick,command);
         require(restored.screen==Screen::Playing && restored.sector==4 && restored.bossIntro.active()==bossStart,
@@ -329,8 +329,8 @@ inline void check() {
                           size.first,size.second,true,true,rows);
         };
         require(hit(JournalButton,Screen::PracticeSelect,1)==MenuCommand::OpenTechniques &&
-                hit(practiceRow(1),Screen::TechniqueSelect,1)==MenuCommand::Technique1 &&
-                hit(practiceRow(2),Screen::TechniqueSelect,1)==MenuCommand::None,"Journal hit boxes exposed an empty row");
+                hit(journalRow(1),Screen::TechniqueSelect,1)==MenuCommand::Technique1 &&
+                hit(journalRow(2),Screen::TechniqueSelect,1)==MenuCommand::None,"Journal hit boxes exposed an empty row");
     }
 }
 } // namespace neon::technique_practice_tests
