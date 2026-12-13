@@ -46,7 +46,8 @@ public:
 
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
-                                 Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio };
+                                 Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio,
+                                 PreviousBar, NextBar, RestartPractice };
     static constexpr double Tick = 1.0 / 60.0;
     const Tsukino::Input::InputAxisBinding movement_{
         {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
@@ -127,6 +128,9 @@ private:
         actions_.SetBinding(Training, {{Key::H}, {Pad::LeftShoulder}});
         actions_.SetBinding(History, {{Key::L}, {Pad::Y}});
         actions_.SetBinding(SkipRadio, {{Key::E}, {Pad::X}});
+        actions_.SetBinding(PreviousBar, {{Key::Q}, {Pad::LeftShoulder}});
+        actions_.SetBinding(NextBar, {{Key::E}, {Pad::RightShoulder}});
+        actions_.SetBinding(RestartPractice, {{Key::R}, {Pad::X}});
         actions_.SetBinding(Up, {{Key::Up, Key::W}, {Pad::DPadUp, Pad::LeftStickUp}});
         actions_.SetBinding(Down, {{Key::Down, Key::S}, {Pad::DPadDown, Pad::LeftStickDown}});
         actions_.SetBinding(Left, {{Key::Left, Key::A}, {Pad::DPadLeft, Pad::LeftStickLeft}});
@@ -189,7 +193,8 @@ private:
             game_.onRadio() ? neon::radioAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight(),game_.radio.history) :
             neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
                                          context_.window->GetHeight(), game_.practice,quickDrill,
-                                         std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount);
+                                         std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount,
+                                         game_.practicePlan.direct(),game_.canRestartPractice());
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -290,11 +295,16 @@ private:
             }
             if (const int sector = neon::practiceStageFor(clicked)) pending_.menu.practiceStage = sector;
             if (stageSelect) {
-                if (clicked == neon::MenuCommand::PracticeApproach || pressed(Left))
-                    pending_.menu.practiceFromBoss = false;
-                else if (clicked == neon::MenuCommand::PracticeGuardian || pressed(Right))
-                    pending_.menu.practiceFromBoss = true;
-                if (pressed(Left) || pressed(Right)) pointerActive_ = false;
+                using Command=neon::MenuCommand;
+                if(clicked==Command::PracticeApproach) pending_.menu.practiceStart=neon::PracticeStart::Road;
+                if(clicked==Command::PracticeIntercept) pending_.menu.practiceStart=neon::PracticeStart::Midboss;
+                if(clicked==Command::PracticeGuardian) pending_.menu.practiceStart=neon::PracticeStart::Guardian;
+                const int horizontal=int(pressed(Right))-int(pressed(Left));
+                const int bar=int(pressed(NextBar) || clicked==Command::NextBar)-
+                              int(pressed(PreviousBar) || clicked==Command::PreviousBar);
+                if(horizontal) pending_.menu.horizontal=horizontal;
+                if(bar) pending_.menu.practiceBarStep=bar;
+                if(horizontal || (bar && !mousePressed)) pointerActive_=false;
             }
             if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;
             if (const auto difficulty = neon::difficultyForCommand(clicked)) pending_.menu.difficulty = difficulty;
@@ -305,6 +315,10 @@ private:
             }
         } else if (game_.screen == Screen::Paused) {
             using Command = neon::MenuCommand;
+            if(game_.canRestartPractice() && (pressed(RestartPractice) || clicked==Command::RestartPractice)) {
+                pending_.menu.restartPractice=true;
+                changedMenu=true;
+            }
             const int musicDelta = int(pressed(Right) || clicked == Command::MusicUp) -
                                    int(pressed(Left) || clicked == Command::MusicDown);
             const int effectsDelta = int(pressed(Up) || clicked == Command::EffectsUp) -
@@ -377,7 +391,10 @@ private:
             pending_.radio = {.skipHeld=game_.onRadio() && pending_.radio.skipHeld};
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
-                if (event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
+                const bool clearedBar=event.kind==neon::EventKind::BossPhase ||
+                    event.kind==neon::EventKind::BossDown || event.kind==neon::EventKind::MidbossDown;
+                if ((clearedBar && game_.encounters!=record_.encounters) ||
+                    event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
                     saveRecord();
             }
             sound_.update(game_, static_cast<float>(Tick));

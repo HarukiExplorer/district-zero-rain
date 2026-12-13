@@ -19,6 +19,44 @@ inline void check() {
         std::istringstream file(text);
         return FlightRecord::read(file);
     };
+    {
+        Game game;
+        for(int sector=1;sector<=ExtraSector;++sector) for(const auto rank:allDifficulties) {
+            if(sector==ExtraSector && rank!=Difficulty::Ultimate) continue;
+            for(bool mid : {false,true}) {
+                const auto& target=mid?midbossFor(sector):bossFor(sector);
+                for(int bar=1;bar<=target.phases;++bar) {
+                    const int goal=(sector+bar+int(rank)+int(mid))%4;
+                    if(goal==0) continue;
+                    require(game.encounters.mark(sector,rank,mid,bar,false,true),"First clear was lost");
+                    if(goal>=2) require(game.encounters.mark(sector,rank,mid,bar,true,true),"A clean retry did not upgrade a bar");
+                    if(goal==3) require(game.encounters.mark(sector,rank,mid,bar,true,false),"Clean sortie did not earn a gold seal");
+                    require(!game.encounters.mark(sector,rank,mid,bar,false,false) &&
+                            game.encounters.marks(sector,rank,mid).grade(bar)==BarGrade(goal),
+                            "A later failure downgraded a seal");
+                }
+            }
+        }
+        FlightRecord record;
+        record.capture(game,true,4,3);
+        record.extraBest=3200;
+        std::stringstream stream;
+        record.write(stream);
+        const auto restored=FlightRecord::read(stream);
+        Game replay;
+        restored.restoreSelections(replay);
+        require(record==restored && replay.encounters==game.encounters,
+                "Saving mixed up a stage, difficulty, midboss or Extra bar");
+        const std::string prefix="123 0 8 7 0\ndifficulties-v1 1 0 123 0 0 0\ntechniques-v15 0\nextra-best-v1 432\n";
+        const auto damaged=read((prefix+
+            "encounter-v1 9 2 1 1 1 0\nencounter-v1 1 -1 0 1 0 0\nencounter-v1 1 1 0 15 7 0\n"
+            "encounter-v1 1 1 0 1 2 0\nencounter-v1 1 0 0 1 1 2\nencounter-v1 6 2 0 4 4 4\n"
+            "encounter-v1 1 0 1 2 0\nencounter-v1 6 4 0 512 512 0\n").c_str());
+        EncounterLog expected;
+        expected.mark(ExtraSector,Difficulty::Ultimate,false,10,true,true);
+        require(damaged.encounters==expected && damaged.bestFor(Difficulty::Normal)==123 && damaged.extraBest==432,
+                "An invalid encounter row changed another record");
+    }
     const auto oldest = read("1200 1");
     require(oldest.bestFor(Difficulty::Normal) == 1200 && oldest.muted && oldest.settings.music() == 10 &&
             oldest.pilot == Pilot::Nagi && oldest.difficulty == Difficulty::Normal, "Oldest pilot record lost settings");

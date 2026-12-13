@@ -26,6 +26,7 @@
 #include "FlightTrainingChecks.hpp"
 #include "RadioChecks.hpp"
 #include "ReentryChecks.hpp"
+#include "EncounterPracticeChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -1920,9 +1921,14 @@ void checkPractice() {
     }
     game.startPractice(0);
     require(game.practiceSector == 1, "Practice accepted a stage before the campaign");
-    game.startPractice(FinalSector + 1);
-    require(game.practiceSector == FinalSector, "Practice accepted a stage after the campaign");
-    game.screen = Screen::Title;
+    game.startPractice(ExtraSector + 1);
+    require(game.practiceSector == ExtraSector && game.extra, "Practice accepted a stage after Extra");
+    game.update(Tick, {.pause=true});
+    game.update(Tick, {.menu={.back=true}});
+    require(game.screen == Screen::PracticeSelect && !game.extra && game.practiceSector == ExtraSector,
+            "Leaving Extra practice lost the selected district or leaked its flight rules");
+    game.update(Tick, {.menu={.back=true}});
+    require(game.screen == Screen::Title && !game.practice, "Practice district selection did not return to the title");
     start(game);
     require(!game.practice && game.sector == 1 && game.screen == Screen::Playing && countEvent(game, EventKind::Start) == 1,
             "Launching from the title still started practice");
@@ -2263,6 +2269,7 @@ int main() {
         checkFlightTraining();
         checkRadioPlayback();
         reentry_tests::check();
+        encounter_practice_tests::check();
         checkMenuFeedback();
         checkControlsAndDamage();
         checkItemDrops();

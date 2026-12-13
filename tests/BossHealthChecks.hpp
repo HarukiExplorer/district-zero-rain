@@ -18,7 +18,7 @@ inline void checkRepertoireAtFullPower() {
         game.setFieldWidth(480.f);
         Input open, district, confirm, fire;
         open.menu.openPractice = true;
-        district.menu.practiceFromBoss = true;
+        district.menu.practiceStart = PracticeStart::Guardian;
         district.menu.practiceStage = sector;
         confirm.start = true;
         fire.focus = fire.fire = true;

@@ -23,6 +23,7 @@ struct FlightRecord {
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     TechniqueJournal journal;
+    EncounterLog encounters;
 
     bool operator==(const FlightRecord&) const = default;
 
@@ -49,6 +50,7 @@ struct FlightRecord {
             pilot = game.pilot;
         }
         journal=game.journal;
+        encounters=game.encounters;
         muted = silence;
         settings = game.settings;
         settings.set(Setting::Music,music);
@@ -59,6 +61,7 @@ struct FlightRecord {
         game.pilot = pilot;
         game.difficulty = difficulty;
         game.journal = journal;
+        game.encounters=encounters;
         game.settings = settings;
     }
 
@@ -132,7 +135,22 @@ struct FlightRecord {
         if(file>>format>>score && format=="extra-best-v1") result.extraBest=scoreValue(score);
         while (std::getline(file,line)) {
             std::istringstream row(line);
-            if (!(row>>format) || format!="controls-v1") continue;
+            if(!(row>>format)) continue;
+            if(format=="encounter-v1") {
+                int district{},rank{},mid{},cleared{},decoded{},inFlight{};
+                if(!(row>>district>>rank>>mid>>cleared>>decoded>>inFlight) ||
+                   district<1 || district>ExtraSector || rank<0 || rank>=int(allDifficulties.size()) ||
+                   (district==ExtraSector && Difficulty(rank)!=Difficulty::Ultimate) ||
+                   (mid!=0 && mid!=1) || cleared<0 || decoded<0 || inFlight<0) continue;
+                const auto& target=mid?midbossFor(district):bossFor(district);
+                if(cleared>=(1<<target.phases) || (decoded&~cleared) || (inFlight&~decoded)) continue;
+                auto& marks=result.encounters.districts[EncounterLog::index(district,allDifficulties[rank])][mid];
+                marks.cleared|=cleared;
+                marks.decoded|=decoded;
+                marks.inFlight|=inFlight;
+                continue;
+            }
+            if(format!="controls-v1") continue;
             auto candidate=result.settings;
             bool valid=true;
             for (const auto key : ControlKeys) {
@@ -172,6 +190,14 @@ struct FlightRecord {
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
         file<<' '<<settings.get(Setting::Reentry);
         file<<'\n';
+        for(int district=1;district<=ExtraSector;++district) for(const auto rank:allDifficulties) {
+            if(district==ExtraSector && rank!=Difficulty::Ultimate) continue;
+            for(bool mid : {false,true}) {
+                const auto& marks=encounters.marks(district,rank,mid);
+                if(marks.cleared) file<<"encounter-v1 "<<district<<' '<<int(rank)<<' '<<int(mid)<<' '
+                    <<marks.cleared<<' '<<marks.decoded<<' '<<marks.inFlight<<'\n';
+            }
+        }
     }
 
 private:

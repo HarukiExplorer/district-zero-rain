@@ -22,7 +22,7 @@ inline constexpr std::array<DistrictBoss, 5> districtMidbosses{{
 inline constexpr DistrictBoss observatoryMidboss{"測星儀","ASTROLABE","律花",2500,5,0x9be9ff};
 
 inline constexpr const DistrictBoss& midbossFor(int sector) {
-    if(sector==6) return observatoryMidboss;
+    if(sector==ExtraSector) return observatoryMidboss;
     return districtMidbosses[std::clamp(sector, 1, static_cast<int>(districtMidbosses.size())) - 1];
 }
 

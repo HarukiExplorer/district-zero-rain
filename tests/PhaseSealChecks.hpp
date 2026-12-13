@@ -17,7 +17,7 @@ inline void check() {
     constexpr float tick = 1.f / 60.f;
     Input open, direct, confirm, bomb, pause, back;
     open.menu.openPractice = true;
-    direct.menu.practiceFromBoss = true;
+    direct.menu.practiceStart = PracticeStart::Guardian;
     confirm.start = true;
     bomb.bomb = true;
     pause.pause = true;
@@ -39,7 +39,7 @@ inline void check() {
         Game game;
         game.update(tick,open);
         game.update(tick,direct);
-        require(game.screen == Screen::PracticeSelect && game.practiceBossOnly,
+        require(game.screen == Screen::PracticeSelect && game.practicePlan.direct(),
                 "Selecting the starting point prematurely confirmed the district");
         Input row;
         row.menu.practiceStage = district;
@@ -47,7 +47,7 @@ inline void check() {
         game.update(tick,confirm);
         game.update(tick,{});
         game.update(tick,confirm);
-        require(game.screen == Screen::Playing && game.practiceBossOnly && game.bossPhase == 1 &&
+        require(game.screen == Screen::Playing && game.practicePlan.direct() && game.bossPhase == 1 &&
                 game.enemies.size() == 1 && game.enemies.front().kind == EnemyKind::Boss &&
                 game.midbossCleared() && game.player.power == 3 && game.recordScore() == 0,
                 "Boss practice did not start a fresh scoring-isolated guardian encounter");
@@ -84,6 +84,10 @@ inline void check() {
             game.shots.insert(game.shots.end(),boss.hp + 3,PlayerShot{boss.pos,{}});
             game.update(tick,{});
             if (clean) ++won;
+            require(game.encounters.marks(district,game.difficulty,false).grade(phase)==
+                    (clean?BarGrade::Rehearsed:BarGrade::Cleared) && game.phaseSeal.newDecodes==won &&
+                    game.phaseSeal.decoded.test(phase-1)==clean,
+                    "A broken seal was promoted to a clean clear");
             const int award = (district + phase)*750; // Normal
             const int phaseChange = phase < phases ? 1500 : 0;
             const auto successes = std::count_if(game.events.begin(),game.events.end(),[&](const Event& e) {
@@ -102,11 +106,11 @@ inline void check() {
                 game.player.score == 0, "Retry failed to restart at the chosen boss with fresh seals");
         game.update(tick,pause);
         game.update(tick,back);
-        require(game.screen == Screen::PracticeSelect && game.practiceBossOnly && game.practiceSector == district,
+        require(game.screen == Screen::PracticeSelect && game.practicePlan.direct() && game.practiceSector == district,
                 "Returning from boss practice lost the chosen starting point");
         game.update(tick,back);
         game.update(tick,confirm);
-        require(game.screen == Screen::DifficultySelect && !game.practiceBossOnly && !game.practice,
+        require(game.screen == Screen::DifficultySelect && !game.practicePlan.direct() && !game.practice,
                 "Boss-only training leaked into a subsequent campaign");
     }
 }

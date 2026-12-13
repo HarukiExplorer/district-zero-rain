@@ -556,7 +556,7 @@ int Game::scene() const {
 }
 
 void Game::startPractice(int number) {
-    startRun(std::clamp(number, 1, FinalSector), true);
+    startRun(std::clamp(number, 1, ExtraSector), true);
 }
 
 void Game::resetFlight() {
@@ -564,6 +564,7 @@ void Game::resetFlight() {
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
     const Difficulty selectedDifficulty = drillIndex>=0 ? drillReturnDifficulty_ : campaignDifficulty();
     auto savedJournal = std::move(journal);
+    const auto log=encounters;
     const auto bags=routeBags_;
     const auto random=routeRandom_;
     const auto preferences=settings;
@@ -572,6 +573,7 @@ void Game::resetFlight() {
     routeBags_=bags;
     routeRandom_=random;
     journal = std::move(savedJournal);
+    encounters=log;
     pilot = selected;
     difficulty = selectedDifficulty;
     setFieldWidth(width);
@@ -589,18 +591,12 @@ void Game::startDrill(int index) {
     if(index<0 || static_cast<std::size_t>(index)>=journal.size()) return;
     const auto take=journal[index];
     const int selectedDistrict=practiceSector;
-    const bool selectedBossStart=practiceBossOnly;
+    const auto route=practicePlan;
     const bool interceptor=take.midboss();
-    startRun(take.sector,true,!interceptor);
-    if (interceptor) {
-        sectorTime=MidbossTime;
-        midbossState_=MidbossState::Engaged;
-        beginBossDialogue();
-        launchBoss();
-    }
+    startRun(take.sector,true,{interceptor?PracticeStart::Midboss:PracticeStart::Guardian,take.phase});
     // The live fight uses sector. These two fields belong to the district selector.
     practiceSector=selectedDistrict;
-    practiceBossOnly=selectedBossStart;
+    practicePlan=route;
     drillReturnPilot_=pilot;
     drillReturnDifficulty_=difficulty;
     pilot=take.pilot; difficulty=take.difficulty;
@@ -625,7 +621,7 @@ void Game::startDrill(int index) {
     events.clear();
 }
 
-void Game::startRun(int number, bool isPractice, bool fromBoss) {
+void Game::startRun(int number, bool isPractice, PracticePlan plan) {
     resetFlight();
     if(number==ExtraSector) {
         extra=true;
@@ -635,13 +631,15 @@ void Game::startRun(int number, bool isPractice, bool fromBoss) {
     }
     practice = isPractice;
     practiceSector = number;
-    practiceBossOnly = isPractice && fromBoss;
+    practicePlan=isPractice ? plan : PracticePlan{};
+    practicePlan.select(practicePlan.start,number);
     player.invulnerable = 2.0f;
     enterSector(number);
-    if (practiceBossOnly) {
-        sectorTime = SectorDuration;
-        midbossState_ = MidbossState::Cleared;
-        player.power = 3;
+    if (practicePlan.direct()) {
+        const bool intercept=practicePlan.interceptor();
+        sectorTime=intercept?interceptionTime():roadDuration();
+        midbossState_=intercept?MidbossState::Engaged:MidbossState::Cleared;
+        player.power=extra?4:intercept?2:3;
         beginBossDialogue();
         launchBoss();
     }
@@ -722,14 +720,20 @@ void Game::launchBoss() {
     screen = Screen::Playing;
     bossIntro.beginReturn();
     fireTimer_ = 0.0f;
+    const int first=practicePlan.firstBar;
     if (midbossActive()) {
-        midbossPhase = 1;
+        midbossPhase = first;
         phaseBreak = .72f;
     } else {
-        bossPhase = 1;
+        bossPhase = first;
         phaseBreak = 1.9f;
         events.push_back({.kind=EventKind::BossPhase, .pos={fieldWidth*.5f,100.f},
-                          .impactTarget=EnemyKind::Boss, .bossPhase=1});
+                          .impactTarget=EnemyKind::Boss, .bossPhase=first});
+    }
+    if(first>1) {
+        auto& enemy=enemies.front();
+        enemy.hp=enemy.maxHp=practicePlan.opponent(sector).phaseHp(first);
+        enemy.shotTimer=std::max(.7f,warningTime(difficulty,enemy.kind,sector,first,0));
     }
     phaseSeal.begin();
 }
@@ -786,14 +790,14 @@ void Game::update(float dt, const Input& input) {
     if (input.menu.back && (screen == Screen::Paused || result)) {
         const bool selectStage = practice && training.lesson==Lesson::Off;
         const int stage = practiceSector;
-        const bool fromBoss = practiceBossOnly;
+        const auto plan = practicePlan;
         const int previousDrill=drillIndex;
         resetFlight();
         if (selectStage) {
             screen = Screen::PracticeSelect;
             practice = true;
             practiceSector = stage;
-            practiceBossOnly = fromBoss;
+            practicePlan = plan;
             if(previousDrill>=0) {
                 screen=Screen::TechniqueSelect;
                 techniqueCursor=techniqueCount()-1-previousDrill;
@@ -817,7 +821,7 @@ void Game::update(float dt, const Input& input) {
             events.push_back({EventKind::MenuConfirm});
         } else if (input.menu.openPractice || launchPressed) {
             practice = input.menu.openPractice || (titleConfirm && titleAction==TitleAction::Practice);
-            practiceBossOnly = false;
+            practicePlan = {};
             screen = practice ? Screen::PracticeSelect : Screen::DifficultySelect;
             events.push_back({EventKind::MenuConfirm});
         } else {
@@ -843,15 +847,17 @@ void Game::update(float dt, const Input& input) {
             return;
         }
         const int previous = practiceSector;
-        const bool previousStart = practiceBossOnly;
-        if (input.menu.practiceFromBoss) practiceBossOnly = *input.menu.practiceFromBoss;
+        const auto previousStart = practicePlan;
         const int choice = input.menu.practiceStage ? input.menu.practiceStage : practiceSector + input.menu.direction;
-        practiceSector = std::clamp(choice, 1, FinalSector);
+        practiceSector = std::clamp(choice, 1, ExtraSector);
+        if(previous!=practiceSector) practicePlan.firstBar=1;
+        const auto point=input.menu.practiceStart.value_or(practicePlan.step(input.menu.horizontal));
+        practicePlan.select(point,practiceSector,input.menu.practiceBarStep);
         if (input.menu.practiceStage || launchPressed) {
             practice = true;
-            screen = Screen::DifficultySelect;
+            screen = practiceSector==ExtraSector ? Screen::PilotSelect : Screen::DifficultySelect;
             events.push_back({EventKind::MenuConfirm});
-        } else if (practiceSector != previous || practiceBossOnly != previousStart)
+        } else if (practiceSector != previous || practicePlan != previousStart)
             events.push_back({EventKind::MenuMove});
         return;
     }
@@ -894,6 +900,7 @@ void Game::update(float dt, const Input& input) {
     if (screen == Screen::PilotSelect) {
         if (input.menu.back) {
             if(extra || training.lesson==Lesson::ChoosePilot) resetFlight();
+            else if(practice && practiceSector==ExtraSector) screen=Screen::PracticeSelect;
             else screen = Screen::DifficultySelect;
             events.push_back({EventKind::MenuBack});
             return;
@@ -917,7 +924,7 @@ void Game::update(float dt, const Input& input) {
                 dialogueAge = 0.f;
                 events.push_back({EventKind::MenuConfirm});
             } else {
-                startRun(extra ? ExtraSector : practice ? practiceSector : 1, practice, practiceBossOnly);
+                startRun(extra ? ExtraSector : practice ? practiceSector : 1, practice, practicePlan);
             }
             startHeld_ = input.start;
             advanceHeld_ = input.advance;
@@ -982,6 +989,12 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::Paused) {
+        if(input.menu.restartPractice && canRestartPractice()) {
+            startRun(practiceSector,true,practicePlan);
+            startHeld_=input.start;
+            bombHeld_=input.bomb;
+            return;
+        }
         if (input.pause || input.start) {
             screen = Screen::Playing;
             const bool threats=!bullets.empty() || !enemies.empty() || training.barrier() || player.deathbombTime>0.f;
@@ -1099,6 +1112,19 @@ void Game::advance(float dt, const Input& input) {
     elapsed += dt;
     if(training.active()) {
         advanceTraining(dt,input);
+        return;
+    }
+    if(practicePlan.interceptor() && drillIndex<0 && midbossCleared()) {
+        // Let the defeated interceptor climb out before the departure. The
+        // back half of the route and its formations never start in this mode.
+        sectorTime+=dt;
+        moveEnemies(dt,0.f);
+        if(enemies.empty()) {
+            departure=DepartureDuration;
+            departureStartY_=player.pos.y;
+            player.firing=player.focused=false;
+            shots.clear();
+        }
         return;
     }
     if (midbossState_ == MidbossState::Clearing || midbossActive()) {
@@ -2580,6 +2606,8 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         });
         pendingTake_.reset();
         const int bonus = phaseSeal.finish(sector, phase, difficulty);
+        if(encounters.mark(sector,difficulty,interceptor,phase,bonus>0,practice) && bonus>0)
+            ++phaseSeal.newDecodes;
         if (bonus > 0) {
             awardScore(bonus);
             events.push_back({.kind=EventKind::PhaseDecoded, .pos=e.pos, .value=bonus, .impactTarget=e.kind, .bossPhase=phase});
@@ -2648,7 +2676,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         nextFormation_ = std::max(nextFormation_, sectorTime + (sector==4 ? 2.6f : 1.f));
         bullets.clear();
         awardScore(700 * sector);
-        dropSupplyPair(e.pos);
+        if(!practicePlan.interceptor()) dropSupplyPair(e.pos);
         events.push_back({EventKind::MidbossDown, e.pos});
         break;
     case EnemyKind::Boss:

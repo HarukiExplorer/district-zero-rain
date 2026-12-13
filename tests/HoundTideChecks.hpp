@@ -23,7 +23,7 @@ inline Game practiceTechnique(int sector,int phase,Difficulty difficulty,float w
     g.difficulty=difficulty;
     Input menu,district,start;
     menu.menu.openPractice=true;
-    district.menu.practiceFromBoss=true;
+    district.menu.practiceStart=PracticeStart::Guardian;
     district.menu.practiceStage=sector;
     start.start=true;
     for (const auto& input:{menu,district,start,Input{},start}) g.update(tick,input);

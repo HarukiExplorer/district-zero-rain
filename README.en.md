@@ -137,7 +137,11 @@ When an arrow reaches the end of its warning line, the volley fires. In the Spir
 
 After a district boss falls, your fighter climbs out of sight and the score for that district appears. Confirm to enter the next district with your lives and weapon power intact. You receive one more bomb, up to eight. Take control as your fighter finishes its approach from below.
 
-In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the two on-screen buttons to choose your starting point before confirming a district. 「道中から」 starts on the approach. 「ボス直行」 takes you straight to the guardian’s first bar with three lives, three bombs and level-three guns. Choose a difficulty and pilot next. Retry starts at the same point. Campaign flights set a separate high score for each difficulty.
+In 「ステージ練習」 (Stage Practice), choose the approach (「道中から」), midboss (「中ボス」) or guardian (「ボス」) in any of the five districts or Extra. Pick a health bar to practice from there to the end of that fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
+
+Press R or controller X while paused to restart at the same point. Practice scores are kept separate from campaign and Extra high scores.
+
+Empty a health bar to earn a check mark. Clear the whole bar without taking a hit or using a bomb to decode it. A blue diamond marks a clean run in Stage Practice. A gold diamond means you did it in the campaign or an Extra sortie. Your strongest result for each bar is saved separately by difficulty and shared across pilots.
 
 Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Pick an attack to start just before its warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
 
@@ -164,6 +168,9 @@ Resuming in combat starts a three-beat countdown. Brackets draw your eye to your
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Open Barrage Practice from the district list / Restart the current drill | T | Y |
+| Choose a starting point | Left / Right or A / D | D-pad or left stick left / right |
+| Select the first health bar | Q / E | LB / RB |
+| Retry Stage Practice | R while paused | X while paused |
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
 | Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
