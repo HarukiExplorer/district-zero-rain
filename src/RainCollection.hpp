@@ -7,7 +7,7 @@
 namespace neon {
 
 // The same field reaches score chips on the road and cancelling bullets at a
-// signature change. Power and bomb drops keep their normal attraction rules.
+// signature change. Flying forward can also retrieve supplies independently.
 struct RainCollection {
     static constexpr int Capacity=12;
     static constexpr int PointsPerRound=10;

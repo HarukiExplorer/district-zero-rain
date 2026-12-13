@@ -391,11 +391,18 @@ struct PlayerShot {
 };
 enum class PickupKind { Power, Bomb, Score };
 struct Pickup {
+    static constexpr float Front=FieldHeight*.325f;
+    static constexpr float Ejection=.16f;
     Vec2 pos{};
     float age{};
     bool attracted{};
     PickupKind kind{PickupKind::Power};
     int scoreMultiplier{1}; // Locked when the chip is caught, before its flight to the player.
+    bool swept{}; // Acquired beyond the normal magnet radius by flying forward.
+    Vec2 approach(Vec2 delta,float distance,float width) const;
+    bool visible(float width) const {
+        return pos.x>=0.f && pos.x<=width && pos.y>=0.f && pos.y<=FieldHeight;
+    }
 };
 struct HullBreak {
     Vec2 velocity;
@@ -638,6 +645,8 @@ private:
     void firePlayerVolley();
     void dropPickup(Vec2 position, PickupKind kind);
     void dropSupplyPair(Vec2 position);
+    void creditPickup(const Pickup& item);
+    void closePickupField();
     void updatePickups(float dt);
     void updateThreats(float dt, Vec2 playerStart);
     void recordContact(float dt, Vec2 playerStart, float fraction, const std::uint32_t* source);

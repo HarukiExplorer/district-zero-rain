@@ -33,11 +33,11 @@ LessonCaption trainingCaption(const Game& game) {
             return {"標的の下から狙う","AUTO","自動で連射中。ショットボタンを押す間だけ射撃が止まる。"};
         return {"標的の下から連射",map.hint(C::Shot,true),"ショットボタンを押し続けよう。低速に切り替えると正面を狙いやすい。"};
     case Lesson::Pickup:
-        return {"緑のＰを回収",map.hint(C::Focus),"近づいて火力を上げよう。低速中は少し遠くのアイテムも引き寄せられる。"};
+        return {"緑のＰを回収",map.hint(C::Focus),"低速で近づくと引き寄せられる。両端の水色の印まで上がれば、遠くの分も回収。"};
     case Lesson::Gate:
-        if(drill.retry>0) return {"同じ隙間でもう一度","RETRY","画面上の水色の印に注目。弾の列が来る前に、その真下へ移動しよう。"};
+        if(drill.retry>0) return {"同じ隙間でもう一度","RETRY","画面上端の二本の線に注目。弾の列が来る前に、隙間の真下へ移動しよう。"};
         if(drill.crossed) return {"後ろの列も通す","HOLD","二列目が通りすぎるまで、左右に動きすぎないように。"};
-        return {drill.passed?"反対の隙間を通る":"水色の印の真下へ",drill.passed?"02 / 02":"01 / 02",
+        return {drill.passed?"反対の隙間を通る":"上端の隙間に合わせる",drill.passed?"02 / 02":"01 / 02",
             "上端に光る二本の印が弾の切れ目。印の間に入ったら、二列目も見送ろう。"};
     case Lesson::Bomb:
         if(game.player.deathbombTime>0.f)
@@ -78,6 +78,8 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
         } else code("TRAINING    "+digits(step+1,2)+" / 05",9,18,12,accent);
         text(caption.prompt,9,42,19,Paper);
         if(step==0) text("矢印 / スティックで移動",471,18,13,Ice,Type::Japanese,1);
+        else if(drill.lesson==Lesson::Pickup)
+            text("左右の水色の印まで上がると一斉回収",471,18,13,Ice,Type::Japanese,1);
         code(caption.keys,471,42,std::min(17.f,318.f/float(std::max<std::size_t>(1,caption.keys.size()))),accent,1);
         return;
     }
