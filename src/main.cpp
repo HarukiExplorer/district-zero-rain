@@ -83,20 +83,24 @@ private:
         record_ = neon::FlightRecord::read(file);
     }
 
-    void saveRecord() {
-        const auto before = record_;
-        record_.capture(game_, sound_.muted(), game_.settings.music(), game_.settings.effects());
-        if (recordDirectory_.empty() || (before == record_ && !recordDirty_)) return;
-        recordDirty_ = true;
-        const auto temporary = recordDirectory_ / "record.tmp";
-        std::ofstream file(temporary, std::ios::trunc);
-        record_.write(file);
-        file.close();
-        if (!file) return;
-        std::error_code error;
-        std::filesystem::rename(temporary, recordDirectory_ / "record.txt", error);
-        recordDirty_ = static_cast<bool>(error);
-        if (error) Tsukino::Core::Log::Warn("Could not save the pilot record.");
+    bool saveRecord() {
+        const auto before=record_;
+        record_.capture(game_,sound_.muted(),game_.settings.music(),game_.settings.effects());
+        const bool handoff=game_.intermission.pending();
+        if(!recordDirectory_.empty()) {
+            if(!handoff && before==record_ && !recordDirty_) return true;
+            if(record_.store(recordDirectory_,handoff)) {
+                recordDirty_=false;
+                return true;
+            }
+        }
+        // A failed handoff must not be committed by a subsequent volume
+        // change or shutdown. Keep the current flight and the old slot.
+        record_.suspended=before.suspended;
+        recordDirty_=true;
+        if(!recordDirectory_.empty() || handoff)
+            Tsukino::Core::Log::Warn("Could not save the pilot record.");
+        return false;
     }
 
     void setLevels(int music, int effects) {
@@ -394,6 +398,10 @@ private:
             if (pending_.start && (game_.screen == Screen::GameOver || game_.screen == Screen::Victory))
                 saveRecord();
             game_.update(static_cast<float>(Tick), pending_);
+            if(game_.intermission.pending()) {
+                const bool saved=saveRecord();
+                game_.finishIntermission(saved);
+            }
             if (game_.settings!=preferences) {
                 setLevels(game_.settings.music(),game_.settings.effects());
                 if (preferences.rumble()!=game_.settings.rumble()) {
