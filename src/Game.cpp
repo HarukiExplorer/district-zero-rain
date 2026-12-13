@@ -1003,6 +1003,7 @@ void Game::update(float dt, const Input& input) {
             techniqueCursor=0;
             for(int row=0;row<techniqueCount();++row)
                 if(journal[techniqueAt(row)].sector==practiceSector) { techniqueCursor=row; break; }
+            studyingTechnique=false;
             screen=Screen::TechniqueSelect;
             events.push_back({EventKind::MenuConfirm});
             return;
@@ -1029,6 +1030,15 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if(screen==Screen::TechniqueSelect) {
+        if(input.menu.studyTechnique || (studyingTechnique && input.menu.back)) {
+            if(!studyingTechnique && input.menu.techniqueRow>=0) {
+                const int row=(techniqueCursor/5)*5+input.menu.techniqueRow;
+                if(row<techniqueCount()) techniqueCursor=row;
+            }
+            studyingTechnique=!studyingTechnique && !journal.empty();
+            events.push_back({studyingTechnique?EventKind::MenuConfirm:EventKind::MenuBack});
+            return;
+        }
         if(input.menu.back) {
             screen=Screen::PracticeSelect;
             events.push_back({EventKind::MenuBack});

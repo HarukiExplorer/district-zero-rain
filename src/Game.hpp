@@ -228,6 +228,7 @@ struct MenuInput {
     std::optional<PracticeStart> practiceStart{};
     std::optional<Pilot> pilot{};
     std::optional<Difficulty> difficulty{};
+    bool studyTechnique{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
     bool options{}, changeLanguage{};
@@ -545,6 +546,7 @@ public:
     TechniqueJournal journal;
     EncounterLog encounters;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
+    bool studyingTechnique{};
     float drillResetIn{};
     float reentryLeft{};
     bool pausedByDisconnect{};
