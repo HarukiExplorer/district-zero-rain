@@ -16,10 +16,9 @@ void Presentation::Impl::exhaustWake(Pilot pilot,int nozzle,float gain,float lif
 }
 
 // Keep the breakup pose and the live hull on exactly the same sprite and pivot.
-Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float age,int variant) {
-    if(kind==EnemyKind::Warden) return {BlockadeWarden,art::Lancer,67.f,.045f*std::sin(age*1.35f+variant*.7f)};
-    if(kind==EnemyKind::Scout) return {ScoutArt,art::Scout,43.f,.135f*std::sin(age*2.7f+variant*.81f)};
-    const float bank=.07f*std::sin(age*1.5f+variant*.81f);
+Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank) {
+    if(kind==EnemyKind::Warden) return {BlockadeWarden,art::Lancer,67.f,bank};
+    if(kind==EnemyKind::Scout) return {ScoutArt,art::Scout,43.f,bank};
     if(kind==EnemyKind::Relay) return {RelayArt,art::Relay,63.f,bank};
     return {LancerArt,art::Lancer,53.f,bank};
 }
@@ -39,10 +38,57 @@ void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) 
     const int ink=scout?0x52efee:heavy?Red:0xff985e;
     for(int side:{-1,1}) {
         const float px=x+side*dx*cs-dy*sn,py=y+side*dx*sn+dy*cs;
-        const float len=span*(.16f+.17f*speed+.058f*wave(e.age*31.f+e.variant+side*.6f));
+        const float steer=std::clamp(angle*.76f*side,-.19f,.19f);
+        const float len=span*(.16f+.17f*speed+.058f*wave(e.age*31.f+e.variant+side*.6f))*(1.f+steer);
         shape(art::Halo,px,py,span*.28f,2.3f*len,ink,.51f,angle);
         shape(art::Jet,px+len*.36f*sn,py-len*.36f*cs,scout?7.f:5.3f,len,ink,.87f,angle+Pi);
         shape(art::Jet,px+len*.13f*sn,py-len*.13f*cs,3.6f,len*.44f,Ice,.96f,angle+Pi);
+    }
+}
+
+// A pair of small indicators closes on the painted hull. Only the real
+// ports light up on the last beat. All of this stays below the live rounds.
+void Presentation::Impl::patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,
+                                       int sector,float charge,float flash) {
+    const auto ink=[&](const auto& bank) {
+        return relay ? art::relayRoundInk(bank.kind,relay) : bulletInk(bank.kind,sector);
+    };
+    const float gain=std::max(charge,flash);
+    if(gain<=.01f || !banks.primary.count) return;
+    const bool paired=banks.echo.count>0;
+    const auto [x,y]=mount;
+    const float span=std::max(std::abs(banks.primary.halfSpan),std::abs(banks.echo.halfSpan));
+    if(span>0.f) line(x-span-1,y,x+span+1,y,4.6f,Ink,gain*.74f);
+    const auto row=[&](const PatrolLamps::Bank& bank,int side) {
+        const float half=std::abs(bank.halfSpan);
+        const int hue=ink(bank);
+        const float axis=paired?float(side):0.f;
+        if(half>0.f) {
+            line(x-half,y+axis,x+half,y+axis,1.6f,hue,gain*.77f);
+            // The slots stay horizontal as the airframe banks: this is
+            // the exact horizontal chord used by the outgoing rays.
+            const float ready=.32f+.68f*gain;
+            for(int i=0;i<bank.lamps();++i) {
+                const float px=x+bank.offset(i);
+                const float reach=side*(1.5f+2.4f*gain);
+                line(px,y,px,y+reach,1.f,hue,ready);
+            }
+        }
+        if(charge>0.f) {
+            const float radius=half+4.f+7.f*(1.f-charge);
+            for(int s:{-1,1}) {
+                const float tip=x+radius*s;
+                line(tip+s*2.7f,y+4.3f*side,tip,y,1.6f,Ink,.87f);
+                line(tip+s*2.7f,y+4.3f*side,tip,y,1.f,hue,.48f+.52f*charge);
+            }
+        }
+        shape(art::Halo,x,y+axis,half*2.f+13.f+13.f*gain,13.f+10.f*gain,hue,.56f*gain);
+        shape(art::Needle,x,y+axis,half*2.f+4.f+10.f*gain,2.1f,hue,.96f*gain);
+    };
+    row(banks.primary,1);
+    if(paired) row(banks.echo,-1);
+    if(flash>0.f) {
+        shape(art::Needle,x,y,2.f*span+18.f*flash,1.8f,Paper,flash);
     }
 }
 
@@ -106,7 +152,7 @@ void Presentation::Impl::breakDrone(const FlightEffect& e,int sector,float glow)
 
 void Presentation::Impl::breakHull(const FlightEffect& e) {
     const auto& loss=*e.hullBreak;
-    const auto [sprite,fallback,span,angle]=formationArt(e.target,loss.age,loss.variant);
+    const auto [sprite,fallback,span,angle]=formationArt(e.target,loss.bank);
     const float u=e.age/e.duration;
     const float fade=1.f-ease((u-.24f)/.76f);
     const float drag=-std::expm1(-5.f*e.age)/5.f;

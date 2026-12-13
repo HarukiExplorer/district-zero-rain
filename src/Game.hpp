@@ -155,6 +155,21 @@ struct PatrolSalvo {
     float ringAxis() const;
     BarragePath path(Vec2 hull,const VolleyRays& bank,AttackPattern pattern,bool reply,int ray) const;
 };
+// The pilot sees each patrol bank charge and flash on the same ports that
+// produce the rounds. A negative half span reverses the order of the bank.
+struct PatrolLamps {
+    struct Bank {
+        BulletKind kind{};
+        int count{};
+        float halfSpan{};
+        int lamps() const { return halfSpan==0.f && count ? 1 : count; }
+        float offset(int ray) const {
+            return count<2 ? 0.f : halfSpan*(2.f*ray/(count-1)-1.f);
+        }
+    };
+    Bank primary{},echo{};
+};
+
 struct AttackTell {
     AttackPattern pattern{AttackPattern::None};
     BulletKind kind{};
@@ -181,6 +196,7 @@ struct AttackTell {
     bool interceptionMount{};
     float engravingWidth{};
     BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
+    PatrolLamps patrolLamps() const;
     static constexpr float CurtainPitch = 20.f;
     static constexpr float curtainFirstX(int row) { return 8.f + row * CurtainPitch * .5f; }
     bool curtainFiresAt(float x) const {
@@ -353,6 +369,7 @@ struct Enemy {
     float partingWait{};
     int partingStep{}, partingRetries{};
     Vec2 flightVelocity{}; // Last movement of this hull, in field units per second.
+    float patrolBank{};     // Visual steering follows the last few movement ticks.
 };
 
 struct EnemyBullet {
@@ -408,6 +425,7 @@ struct HullBreak {
     Vec2 velocity;
     float age;
     int variant;
+    float bank{};
 };
 struct DroneBreak {
     Vec2 velocity;
@@ -427,6 +445,7 @@ struct Event {
     std::optional<HullBreak> hullBreak{}; // Drones also emit Destroy, but have no formation hull.
     float impactAngle{}; // Contact normal at impact, or nearest approach for a graze.
     std::optional<DroneBreak> droneBreak{}; // Destroy.value carries just this interception's award.
+    PatrolLamps patrol{};   // Only road patrols leave a coloured muzzle flash.
 };
 
 // A flight can be banked only between districts. The next district creates

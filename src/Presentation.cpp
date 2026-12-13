@@ -143,6 +143,7 @@ struct FlightEffect {
     std::optional<HullBreak> hullBreak;
     float contactAngle{};
     std::optional<DroneBreak> droneBreak;
+    PatrolLamps patrol;
 };
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
@@ -669,7 +670,8 @@ struct Presentation::Impl {
     void guardianGlass(const Enemy& hull,float left,float glow);
     void shotImpact(const FlightEffect& e,int ink,float glow);
     struct FormationArt { Art sprite; art::Tile fallback; float span, bank; };
-    static FormationArt formationArt(EnemyKind kind,float age,int variant);
+    static FormationArt formationArt(EnemyKind kind,float bank);
+    void patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,int sector,float charge,float flash);
     void formationJets(const Enemy& enemy,const FormationArt& hull);
     void breakHull(const FlightEffect& e);
     void phaseBurst(const FlightEffect& e,int accent);
@@ -1877,7 +1879,9 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::WingVolley: wingFlare=.18f; return;
     case EventKind::EnemyShot:
-        if (e.value>0) return; // The boss hull itself carries the flash of the volley it fired.
+        // Bosses carry their own launch flash. The rim contacts light each
+        // curtain port, never the transmitter or the centre of a safe lane.
+        if(e.value>0 || e.enemyAttack==EnemyAttack::Curtain) return;
         duration=.13f; break;
     case EventKind::ShotImpact: duration=.15f; break;
     case EventKind::ShieldDeflect: duration=.21f; break;
@@ -1922,7 +1926,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
     default: return;
     }
-    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak,e.impactAngle,e.droneBreak});
+    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak,e.impactAngle,e.droneBreak,e.patrol});
 }
 
 void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity) {
@@ -2492,7 +2496,7 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         return;
     }
     const bool relay=e.kind==EnemyKind::Relay;
-    const auto hull=formationArt(e.kind,e.age,e.variant);
+    const auto hull=formationArt(e.kind,e.patrolBank);
     const auto [portrait,fallback,span,bank]=hull;
     formationJets(e,hull);
     fitArt(portrait,fallback,x,y,span,span,1,bank);
@@ -2504,11 +2508,11 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         shape(art::Halo,x,y,span*.56f,span*.56f,0xff3595,.35f+.37f*charge);
         shape(art::Halo,x,y,span*.26f,span*.23f,Paper,.18f+.63f*charge);
         for(int side:{-1,1}) {
-            const float mast=x+side*25.f;
-            shape(art::Needle,mast,y+1.f,16.f,12.f,Ink,.88f);
+            const float mast=x+side*25.f*std::cos(bank),h=y+side*25.f*std::sin(bank);
+            shape(art::Needle,mast,h+1.f,16.f,12.f,Ink,.88f,bank);
             if(twin) {
-                for(int rib:{-1,1}) shape(art::Chev,mast,y+rib*2.7f,12.f,6.f,trim);
-            } else rect(mast-6.5f,y-.6f,13.f,2.7f,trim);
+                for(int rib:{-1,1}) shape(art::Chev,mast,h+rib*2.7f,12.f,6.f,trim,1.f,bank);
+            } else shape(art::Solid,mast,h+.75f,13.f,2.7f,trim,1.f,bank);
         }
     }
     if(e.flash>0) {
@@ -2520,26 +2524,24 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
 
 void Presentation::Impl::wardenCraft(const Enemy& e,int sector) {
     const float x=e.pos.x,y=e.pos.y;
-    const auto hull=formationArt(e.kind,e.age,e.variant);
+    const auto hull=formationArt(e.kind,e.patrolBank);
     const auto [portrait,fallback,span,bank]=hull;
     formationJets(e,hull);
     fitArt(portrait,fallback,x,y,span,span,1.f,bank);
     if(e.tell.pattern!=AttackPattern::None) {
+        // The two wing capacitors feed the centre rail. They are not the
+        // launch sites, so the glints move inboard and die at the real rail.
         const auto& tell=e.tell;
         const float charge=ease(tell.progress);
-        const auto contact=[&](float port,float forward,int ink) {
-            shape(art::Halo,x+port,y+forward,7.f+11.f*charge,6.f+7.f*charge,ink,.32f+.48f*charge);
-            line(x+port-2.8f,y+forward,x+port+2.8f,y+forward,1.f+1.4f*charge,Paper,.50f+.47f*charge);
-        };
-        if(tell.echo.count) {
-            const int hand=std::cos(tell.angle)<std::cos(tell.echo.angle)?-1:1;
-            contact(hand*11.5f,21.5f,bulletInk(tell.kind,sector));
-            contact(-hand*11.5f,21.5f,bulletInk(tell.echo.kind,sector));
-        } else {
-            contact(0,3.f,bulletInk(tell.kind,sector));
-            for(int side:{-1,1}) {
-                line(x+side*3.f,y+4,x+side*11.5f,y+21.5f,1.2f,bulletInk(tell.kind,sector),.66f*charge);
-            }
+        const int hand=tell.echo.count && std::cos(tell.angle)<std::cos(tell.echo.angle)?-1:1;
+        for(int side:{-1,1}) {
+            const int ink=bulletInk(tell.echo.count && side!=hand? tell.echo.kind:tell.kind,sector);
+            const float dx=side*11.5f*std::cos(bank)-21.5f*std::sin(bank);
+            const float dy=21.5f*std::cos(bank)+side*11.5f*std::sin(bank);
+            const float tip=1.f-charge;
+            const float tail=std::min(1.f,tip+.23f);
+            line(x,y,x+dx,y+dy,1.1f,ink,.19f+.38f*charge);
+            line(x+tip*dx,y+tip*dy,x+tail*dx,y+tail*dy,1.75f,Paper,.73f);
         }
     }
     if(e.flash>0.f) {
@@ -3946,6 +3948,10 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
             for(int ray=0;ray<bank.count;++ray) {
                 const auto path=tell.rayPath(e.pos,echoBank,ray);
                 const float launch=path.hold;
+                // Keep each fan attached to the actual rail, including
+                // the two separate banks on the armoured escort.
+                if(tell.patrol.district && tell.pattern==AttackPattern::Fan && (!ray || ray==bank.count-1))
+                    pathLine(path,launch,launch+near/bank.speed,1.f,tint,.62f*glow);
                 pathLine(path,launch+near/bank.speed,launch+far/bank.speed,1.2f,tint,glow);
             }
         };
@@ -3953,7 +3959,9 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
         rays(tell.echo,true,tell.mountSector?12.f:boss?28.f:warden?25.f:20.f);
         if(boss) normalGuides(tell,width,u,sector);
     }
-    if(!boss && !warden) {
+    if(tell.patrol.district) {
+        patrolLights(e.pos,tell.patrolLamps(),e.relayId,sector,ease(u),0.f);
+    } else if(!boss && !warden && tell.pattern!=AttackPattern::Curtain) {
         shape(art::Halo,x,y,15+20*u,15+20*u,pigment,glow*.76f);
         shape(art::Needle,x,y,6+14*u,1.7f,pigment,glow);
     }
@@ -4961,8 +4969,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         } else if(e.type==EventKind::ShotImpact) {
             shotImpact(e,shotInk,g.settings.glow());
         } else if(e.type==EventKind::EnemyShot) {
-            shape(art::Halo,x,y,23+u*9,20+u*8,Red,.60f*fade);
-            shape(art::Needle,x,y,22.f*fade,1.7f,Paper,.89f*fade);
+            if(e.patrol.primary.count) patrolLights(e.position,e.patrol,e.relayId,sector,0.f,fade);
+            else {
+                shape(art::Halo,x,y,23+u*9,20+u*8,Red,.60f*fade);
+                shape(art::Needle,x,y,22.f*fade,1.7f,Paper,.89f*fade);
+            }
         } else if(e.type==EventKind::PowerCollected || e.type==EventKind::PowerMaxBonus ||
                   e.type==EventKind::BombCollected || e.type==EventKind::ScoreCollected) {
             if (filming || g.screen==Screen::Dialogue) continue;
