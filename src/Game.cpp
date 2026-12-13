@@ -2049,10 +2049,9 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
             }
             if(previousProgress<e.tell.press.aimLock())
                 e.tell.press.aim(player.pos);
-            if(e.tell.optics.figure==OpticalNormal::Figure::Parallax && previousProgress<OpticalNormal::capture)
-                e.tell.optics.second=e.tell.optics.plate(player.pos);
             if(e.tell.optics.active()) {
-                const auto& optics=e.tell.optics;
+                auto& optics=e.tell.optics;
+                if(previousProgress<OpticalNormal::capture) optics.second=optics.plate(player.pos);
                 const float lock=optics.figure==OpticalNormal::Figure::Parallax ? OpticalNormal::capture : .83f;
                 if(previousProgress<lock && e.tell.progress>=lock)
                     events.push_back({.kind=EventKind::ObservatoryLock,.pos=optics.field(optics.node(optics.emitter(false))),
@@ -3036,6 +3035,8 @@ void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::
 }
 
 void Game::updateThreats(float dt, Vec2 playerStart) {
+    if(bossDischarge.attack.optics.active())
+        bossDischarge.opticalAge+=dt;
     const Vec2 travel{player.pos.x - playerStart.x, player.pos.y - playerStart.y};
     const bool vulnerable=player.invulnerable==0.f && (!training.active() || training.barrier() || training.testing());
     float fraction=1.f;

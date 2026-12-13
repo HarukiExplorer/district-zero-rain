@@ -39,6 +39,102 @@ inline void checkRimReflections() {
     }
 }
 
+inline void checkOppositeEdge() {
+    using enum OpticalNormal::Figure;
+    for(bool mid:{true,false}) for(int bar=1;bar<=(mid?5:10);++bar)
+    for(int side:{-1,1}) for(Vec2 start:{Vec2{240,550},Vec2{22,320},Vec2{455,320},Vec2{240,14}}) {
+        const bool vertical=start.y==320.f;
+        const auto move=[&](float length){
+            return vertical ? Vec2{start.x,start.y+side*length} : Vec2{start.x+side*length,start.y};
+        };
+        OpticalNormal opt{OpticalNormal::chart(mid,bar),bar%2,480.f,start,move(96.f)};
+        require(!opt.reflectedWing(0,19),"A focused sidestep recruited the opposite edge");
+        opt.second=move(165.f);
+        if(opt.figure==Alignment) {
+            require(!opt.reflectedWing(0,19),"A second turn was superimposed on the alignment train");
+            continue;
+        }
+        for(int beat=0;beat<opt.relayBeats();++beat) {
+            const int n=opt.raysPerPort(beat,2*(mid ? 6+bar : 8+bar)+1);
+            const int wing=opt.reflectedWing(0,n);
+            const auto lamp=opt.port(opt.relayPort(beat,0));
+            require(wing>=2 && n-2*wing>=3 && !opt.reflectedWing(1,n),"The original sight lost its fan");
+            const auto centre=opt.relayRay(beat,0,n/2,n,370.f);
+            require(missDistance(centre,opt.relayTarget(beat))<.04f,"The centre spoke missed its relay sight");
+            float previous=0.f;
+            for(int i=0;i<2*wing;++i) {
+                const auto shot=opt.relayRay(beat,0,i<wing ? i : n-2*wing+i,n,370.f);
+                const auto guide=opt.reflectedRay(beat,lamp,i,2*wing,370.f);
+                require(range(shot.pointAt(shot.hold),lamp)<.01f && shot.hold==opt.relayDelay(beat)
+                        && range(shot.velocity,{})<=900.01f,"An outer sliver left its socket early or too fast");
+                for(int j=0;j<=8;++j) {
+                    const float t=shot.hold+shot.curveTime*j/8.f;
+                    const auto p=shot.pointAt(t);
+                    require(p.x>=0 && p.x<=480 && p.y>=0 && p.y<=640 && range(p,guide.pointAt(t))<.02f,
+                            "The announced arc left the plate before the bend or drifted off the guide");
+                }
+                const float turn=shot.hold+shot.curveTime;
+                const auto a=shot.pointAt(turn),b=shot.pointAt(turn+.16f);
+                const float gap=vertical ? a.x : a.y;
+                const bool high=vertical ? start.x>240.f : start.y>320.f;
+                const float depth=high ? gap : (vertical ? 480.f : 640.f)-gap;
+                require(depth>=10.f && depth<=123.f && std::abs(gap-(vertical ? b.x : b.y))<.01f &&
+                        (vertical ? b.y-a.y : b.x-a.x)*side>0.f,
+                        "The mirror did not turn against the orbit at the opposing rim");
+                if(i) require(i%2 ? depth-previous<10.f : depth-previous>22.f,
+                              "A reflected pair closed the focus lane");
+                previous=depth;
+            }
+        }
+    }
+}
+
+// Start with the same full-speed bank. After reading the warning, a pilot
+// should be able to escape with a focused step instead of orbiting forever.
+inline void checkChangingCourse() {
+    constexpr float dt=1.f/60.f;
+    for(bool mid:{true,false}) for(int bar=1;bar<=(mid?5:10);++bar) for(int side:{-1,1}) {
+        Game game(9193+bar);
+        game.practice=true;
+        game.practiceSector=ExtraSector;
+        game.practicePlan={mid?PracticeStart::Midboss:PracticeStart::Guardian,bar};
+        game.difficulty=Difficulty::Ultimate;
+        game.screen=Screen::PilotSelect;
+        game.update(dt,Input{.start=true});
+        for(int i=0;i<240 && (game.bossIntro.active() || game.phaseBreak>0.f);++i) game.update(dt,{});
+        const auto orbit=[&](int i) {
+            Input fly{};
+            fly.moveX=side*std::cos(i*dt*1.34f);
+            fly.moveY=-std::sin(i*dt*1.34f);
+            return fly;
+        };
+        const auto hit=[](const Game& g){return g.player.deathbombTime>0.f || g.player.lives<3;};
+        int read=0;
+        while(read<110 && !game.enemies.empty() && game.enemies.front().tell.progress<.67f)
+            game.update(dt,orbit(read++));
+        require(read<110 && !game.enemies.empty(),"The mirror never reached the relay warning");
+        const auto sight=game.enemies.front().tell.optics.second;
+        for(int i=0;i<18;++i)game.update(dt,orbit(read++));
+        const auto& glass=game.bossDischarge.attack.optics.active() ?
+            game.bossDischarge.attack.optics : game.enemies.front().tell.optics;
+        require(!hit(game) && glass.active() && glass.sweepSense() &&
+                range(sight,glass.second)<.01f,"The mirror tracked the pilot after locking");
+        auto cruise=game;
+        for(int i=read;i<720 && !hit(cruise);++i)cruise.update(dt,orbit(i));
+        require(hit(cruise),"One continuous orbit solved an entire observational sequence");
+        bool route=false;
+        for(int d=0;d<8 && !route;++d) {
+            auto change=game;
+            Input focus{};
+            focus.focus=true;
+            focus.moveX=std::cos(d*.78539816f); focus.moveY=std::sin(d*.78539816f);
+            for(int i=read;i<180 && !hit(change);++i) change.update(dt,focus);
+            route=!hit(change);
+        }
+        require(route,"A telegraphed mirror sweep sealed every focused exit");
+    }
+}
+
 inline void live(bool mid,int bar) {
     constexpr float dt=1.f/60.f;
     Game game;
@@ -132,6 +228,8 @@ inline void live(bool mid,int bar) {
                     return std::abs(shot.first-age)<dt*1.2f && range(shot.second,event.pos)<.03f;
                 });
                 require(entry!=expected.end(),"A joint sounded twice or away from its advertised tick");
+                const float since=sounding.bossDischarge.opticalAge-entry->first;
+                require(since>=-.0001f && since<=dt+.0001f,"A delayed muzzle flashed on the wrong tick");
                 expected.erase(entry);
             }
         }
@@ -165,6 +263,8 @@ inline void live(bool mid,int bar) {
 
 inline void check() {
     checkRimReflections();
+    checkOppositeEdge();
+    checkChangingCourse();
     using enum OpticalNormal::Figure;
     for(bool mid:{true,false}) for(int phase=1;phase<=(mid?5:10);++phase) {
         live(mid,phase);

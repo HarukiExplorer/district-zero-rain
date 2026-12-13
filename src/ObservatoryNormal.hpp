@@ -208,9 +208,54 @@ struct OpticalNormal {
                 .acceleration=field({(tangent.x-launch.x)/transit,(tangent.y-launch.y)/transit}),
                 .curveTime=transit,.kind=BulletKind::Needle,.hold=relayDelay(beat)};
     }
+    // Two sightings define a signed chord about the optical centre. A slow
+    // sidestep stays under the aperture. A broad sweep exposes the opposing
+    // edge, where the outer slivers turn back against the pilot's rotation.
+    int sweepSense() const {
+        const float x=first.x-240.f,y=first.y-320.f;
+        const float chord=x*(second.y-first.y)-y*(second.x-first.x);
+        if(std::abs(chord)<=104.f*std::max(120.f,std::hypot(x,y))) return 0;
+        return chord<0.f ? -1 : 1;
+    }
+    int reflectedWing(int station,int count) const {
+        if(count<7 || station || skimsRim(station) || !sweepSense()) return 0;
+        return std::min(4,(count+2)/4);
+    }
+    BarragePath reflectedRay(int beat,Vec2 source,int i,int size,float speed) const {
+        const bool vertical=std::abs(first.x-240.f)*4.f>std::abs(first.y-320.f)*3.f;
+        const float across=vertical ? 480.f : 640.f, along=vertical ? 640.f : 480.f;
+        const float side=(vertical ? first.x : first.y)>across*.5f ? 1.f : -1.f;
+        const float direction=(vertical ? side : -side)*sweepSense();
+        const float depth=11.f+32.f*(i/2)+9.f*(i%2)+6.f*(beat%2);
+        const float rail=side>0.f ? depth : across-depth;
+        const float landing=std::clamp(along-(vertical ? first.y : first.x),112.f,along-112.f);
+        const auto xy=[&](float u,float v){ return vertical ? Vec2{u,v} : Vec2{v,u}; };
+        const Vec2 goal=xy(rail,landing);
+        const float dx=goal.x-source.x, dy=goal.y-source.y;
+        // Limit even the longest opening chord to 15 pixels per 60 Hz
+        // step. The terminal tangent can oppose the initial displacement.
+        const float alongTrack=direction*(vertical ? dy : dx)*speed;
+        const float budget=900.f*900.f-speed*speed;
+        const float minimum=2.f*(std::sqrt(alongTrack*alongTrack+budget*(dx*dx+dy*dy))-alongTrack)/budget;
+        const float transit=std::max({.86f,std::hypot(dx,dy)/450.f,minimum})+.10f*i/(size-1);
+        // A quadratic Bezier with the control point on the same rail as
+        // the exit stays on the glass all the way to its terminal tangent.
+        const float room=direction>0.f ? landing : along-landing;
+        const float slide=direction*std::min(speed,2.f*(room-8.f)/transit);
+        const Vec2 tangent=xy(0.f,slide);
+        const Vec2 launch{2.f*dx/transit-tangent.x,2.f*dy/transit-tangent.y};
+        return {.origin=field(source),.velocity=field(launch),
+                .acceleration=field({(tangent.x-launch.x)/transit,(tangent.y-launch.y)/transit}),
+                .curveTime=transit,.kind=BulletKind::Needle,.hold=relayDelay(beat)};
+    }
     BarragePath relayRay(int beat,int station,int index,int count,float speed) const {
         const auto source=port(relayPort(beat,station)),target=relayTarget(beat);
         if(skimsRim(station)) return rimReflection(beat,source,index,count,speed);
+        const int wing=reflectedWing(station,count);
+        if(index<wing || index>=count-wing)
+            return reflectedRay(beat,source,index<wing ? index : index-count+wing*2,2*wing,speed);
+        index-=wing;
+        count-=2*wing;
         const float x=target.x-source.x,y=target.y-source.y;
         const float distance=std::hypot(x,y),slot=2.f*index/(count-1)-1.f;
         const float axis=std::atan2(y,x),spread=std::atan2(surveyor() ? 78.f : 108.f,std::max(58.f,distance));

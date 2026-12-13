@@ -3689,8 +3689,8 @@ void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,fl
         fieldCurtainGuide(fired.attack.curtain,1.f,age,false,fired.attack.signature.kind);
     }
     if(fired.attack.optics.active()) {
-        if(age>=0.f && age<fired.attack.optics.releaseTail())
-            opticalGuide(fired.attack,1.f,age,devices);
+        if(fired.opticalAge<fired.attack.optics.releaseTail())
+            opticalGuide(fired.attack,1.f,fired.opticalAge,devices);
         return;
     }
     if(age<0.f || age>=contactTime || fired.attack.pattern==AttackPattern::None) return;
@@ -4925,7 +4925,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         // fires. Painting the next mirrored assembly here would falsely move
         // live muzzles across the field. Parallax still records two sights.
         const bool readingNext=e.tell.optics.active() && armed && fired.attack.optics.active() &&
-            g.elapsed-fired.firedAt<fired.attack.optics.releaseTail();
+            fired.opticalAge<fired.attack.optics.releaseTail();
         if(!readingNext) warning(e,width,sector);
         else if(e.tell.optics.figure==OpticalNormal::Figure::Parallax) {
             for(bool second:{false,true}) {
@@ -4935,9 +4935,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
         if(armed && sector==ExtraSector) {
-            const float age=g.elapsed-fired.firedAt;
-            if(fired.attack.optics.active() && age>=0.f && age<fired.attack.optics.releaseTail())
-                opticalDrones(fired.attack,e,age);
+            if(fired.attack.optics.active() && fired.opticalAge<fired.attack.optics.releaseTail())
+                opticalDrones(fired.attack,e,fired.opticalAge);
             if(e.tell.optics.active()) opticalDrones(e.tell,e,-1.f);
         }
         fadeSpritesFrom(entranceStart,arrival);

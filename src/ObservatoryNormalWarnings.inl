@@ -140,19 +140,43 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
     }
     for(int beat=0;beat<opt.relayBeats();++beat) {
         const float delay=opt.relayDelay(beat);
-        const bool preview=live ? age>= (beat ? opt.relayDelay(beat-1) : 0.f) && age<delay :
-                                  charge>=.67f && beat==0;
-        const bool flash=live && age>=delay && age<delay+.13f;
+        // Keep the arrow on a single clock across the primary flash.
+        // The first relay already started its sweep during the warning.
+        const float start=beat ? opt.relayDelay(beat-1) : -.33f*tell.duration;
+        const float clock=live ? age : (charge-1.f)*tell.duration;
+        const bool preview=clock>=start && clock<delay;
+        const bool flash=clock>=delay && clock<delay+.13f;
         if(!preview && !flash) continue;
-        const float cue=flash ? 1.f-(age-delay)/.13f : live ? std::clamp(1.f-(delay-age)/.32f,0.f,1.f) : ease(charge);
+        const float cue=flash ? 1.f-(clock-delay)/.13f : std::clamp((clock-start)/(delay-start),0.f,1.f);
         for(int socket=0;socket<opt.relayPorts(beat);++socket) {
             const int port=opt.relayPort(beat,socket);
             if(port%2==0 && !intact(port/2)) continue;
             const auto p=opt.field(opt.port(port));
             const int rays=opt.raysPerPort(beat,tell.count);
             shape(art::Rim,p.x,p.y,18.f+8.f*cue,18.f+8.f*cue,flash ? Paper : tint,.84f*relayLight);
-            if(flash) shape(art::Halo,p.x,p.y,24.f*cue,24.f*cue,Paper,relayLight*cue);
-            else for(int i:{0,rays/2,rays-1}) {
+            if(flash) {
+                shape(art::Halo,p.x,p.y,24.f*cue,24.f*cue,Paper,relayLight*cue);
+                continue;
+            }
+            const int wing=opt.reflectedWing(socket,rays);
+            if(wing) {
+                // The long traces delimit the returned packet. Their tips
+                // show the turn, not a new source of projectiles at the rim.
+                const int violet=bulletInk(BulletKind::Needle,ExtraSector);
+                for(int i=0;i<2*wing;++i) {
+                    const auto path=opt.reflectedRay(beat,opt.port(port),i,2*wing,tell.speed);
+                    const float bend=delay+path.curveTime;
+                    const auto a=path.pointAt(bend),b=path.pointAt(bend+.041f);
+                    // Short double strokes mark the two occupied rails of
+                    // each pair. The space between pairs remains unpainted.
+                    line(a.x,a.y,b.x,b.y,3.6f,Ink,.72f*relayLight);
+                    line(a.x,a.y,b.x,b.y,1.8f,violet,.94f*relayLight);
+                    if(i!=0 && i!=2*wing-1) continue;
+                    guideSweep(path,{delay,delay+path.curveTime+.31f},14,opt.width,cue,
+                               violet,.94f*relayLight,Paper);
+                }
+            }
+            for(int i:{wing,rays/2,rays-1-wing}) {
                 const auto ray=opt.relayRay(beat,socket,i,rays,tell.speed);
                 if(opt.skimsRim(socket)) {
                     // Show the actual bend and the direction of travel along
