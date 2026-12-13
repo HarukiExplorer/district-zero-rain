@@ -38,6 +38,9 @@ vec2 cityUv(vec2 p)
 // the wash. The soft footprint ends before its nearest-lot boundary.
 vec3 streetSpill(vec2 ground,float sector,float t,vec3 paint)
 {
+    // Sample the footprint before any lot-dependent returns. In perspective
+    // several pavement ridges may project into a single distant pixel.
+    float footprint=fwidth(ground.y);
     float side=sign(ground.x), x=abs(ground.x);
     if (x<68.0 || x>238.0) return vec3(0.0,0.0,0.0);
     float dx=0.0, dz=0.0;
@@ -93,7 +96,9 @@ vec3 streetSpill(vec2 ground,float sector,float t,vec3 paint)
     float edge=smoothstep(68.0,89.0,x)*(1.0-smoothstep(210.0,238.0,x));
     // Narrow glints break across the ridges in the wet paving. The sampling
     // phase is local to the lot, so nothing swims as the camera pitches.
-    float seam=sin(dz*51.0+4.0*pool+dx*1.4);
+    float pitch=(sector>1.5 && sector<2.5) ? 22.0 : 60.0;
+    float detail=1.0-smoothstep(1.2,3.0,51.0*footprint/pitch);
+    float seam=sin(dz*51.0+4.0*pool+dx*1.4)*detail;
     float shine=(1.0-smoothstep(0.0,0.47,abs(dx+0.09*seam)))*(0.87+0.32*seam);
     return lamp*span*span*(0.37+1.23*pool+shine)*edge;
 }
