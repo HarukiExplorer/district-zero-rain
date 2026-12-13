@@ -330,6 +330,7 @@ private:
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             const auto knownTechniques=game_.journal.size();
+            const auto before=game_.screen;
             const auto previousPilot = game_.pilot;
             const auto previousDifficulty = game_.difficulty;
             const auto preferences = game_.settings;
@@ -344,7 +345,9 @@ private:
                     else context_.inputSystem->StopGamepadVibration();
                 }
             }
-            if (game_.pilot != previousPilot || game_.difficulty != previousDifficulty || game_.journal.size()!=knownTechniques) saveRecord();
+            const bool districtCleared=before!=Screen::SectorClear && game_.screen==Screen::SectorClear;
+            if (districtCleared || game_.pilot != previousPilot || game_.difficulty != previousDifficulty ||
+                game_.journal.size()!=knownTechniques) saveRecord();
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
             for (const auto& event : game_.events) {

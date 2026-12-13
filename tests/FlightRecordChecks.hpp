@@ -101,6 +101,23 @@ inline void check() {
     require(record.bestScores == records && record.displayedBest(game) == record.bestFor(Difficulty::Easy) &&
             music::selectedTrack(game) == music::CelticDanmaku, "Difficulty menu imported a past sortie or switched music");
 
+    // Closing the window between districts must bank the score before the next launch.
+    for(bool extra:{false,true}) {
+        auto savedAtExit=record;
+        Game cleared;
+        cleared.screen=Screen::SectorClear;
+        cleared.difficulty=Difficulty::Ultimate;
+        cleared.extra=extra;
+        cleared.player.score=98200;
+        savedAtExit.capture(cleared,false,7,8);
+        std::stringstream disk;
+        savedAtExit.write(disk);
+        auto next=FlightRecord::read(disk);
+        require(next.extraBest==(extra?98200:record.extraBest) &&
+                next.bestFor(Difficulty::Ultimate)==(extra?record.bestFor(Difficulty::Ultimate):98200),
+                "Closing on a district result lost the high score or mixed Extra into the campaign table");
+    }
+
     std::stringstream saved;
     record.write(saved);
     const auto restored = FlightRecord::read(saved);

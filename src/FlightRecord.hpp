@@ -34,6 +34,7 @@ struct FlightRecord {
         case Screen::Playing:
         case Screen::Paused:
         case Screen::Dialogue:
+        case Screen::SectorClear:
         case Screen::GameOver:
         case Screen::Victory: return std::max(best, game.recordScore());
         default: return best;
