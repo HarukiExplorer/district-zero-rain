@@ -278,7 +278,7 @@ struct RelayFunnel {
     bool redeployed{}, persistent{};
     FunnelMode mode{FunnelMode::Launching};
     int hp{}, maxHp{}, rays{},pulses{};
-    float timer{}, duration{}, flash{}, heading{};
+    float timer{}, duration{}, flash{}, heading{}, hitFlash{};
     bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
     bool vulnerable() const { return mode!=FunnelMode::Docked && mode!=FunnelMode::Rebuilding && hp>0; }
     Vec2 bodyCentre() const { return DroneFlightPose{{},pos,heading}.bodyCentre(31.f); }

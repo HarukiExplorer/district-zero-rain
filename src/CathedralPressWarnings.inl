@@ -198,7 +198,7 @@ void Presentation::Impl::pressGuide(const CathedralPress& p,Vec2 hull,float char
     }
 }
 
-void Presentation::Impl::sealGuide(const SignaturePlan& plan,int beat,float charge,float age) {
+void Presentation::Impl::sealGuide(const SignaturePlan& plan,int beat,float charge,float age,const InstrumentSet* devices) {
     using namespace sealWorkshop;
     const bool live=age>=0.f;
     const float alpha=.65f+.32f*charge;
@@ -216,16 +216,20 @@ void Presentation::Impl::sealGuide(const SignaturePlan& plan,int beat,float char
     if(plan.kind==BossSignature::WaxDrip) {
         for(int cup=0;cup<2;++cup) {
             const auto rim=basin(plan,cup);
-            const bool full=cup==beat;
+            const bool full=cup==beat && InstrumentSet::rayActive(devices,beat,count(plan)-1);
             const float level=full ? (live ? std::min(1.f,.63f+.37f*age/BrimTime) : .26f+.37f*charge) : .15f;
             const float base=rim.y+7.f;
             line(rim.x-10,rim.y,rim.x-6,base,1.6f,Paper,alpha);
             line(rim.x-6,base,rim.x+6,base,1.7f,Paper,alpha);
             line(rim.x+6,base,rim.x+10,rim.y,1.6f,Paper,alpha);
             rect(rim.x-6,base-7.f*level,12,7.f*level,full ? Gold : Ice,alpha);
-            if(full) {
+            // The nozzle and the lip can be shot down independently.
+            if(cup==beat && InstrumentSet::rayActive(devices,beat,0)) {
                 const auto drop=path(plan,beat,0);
-                line(drop.origin.x,drop.origin.y,rim.x,rim.y,1.f,Gold,.58f*alpha);
+                const auto end=drop.pointAt(drop.curveTime);
+                line(drop.origin.x,drop.origin.y,end.x,end.y,1.f,Gold,.58f*alpha);
+            }
+            if(full) {
                 const auto drain=path(plan,beat,count(plan)-1);
                 pathLine(drain,drain.hold,drain.hold+.34f,1.5f,Gold,.78f*alpha);
             }
@@ -235,15 +239,17 @@ void Presentation::Impl::sealGuide(const SignaturePlan& plan,int beat,float char
         const float burnt=live ? std::clamp(age/FuseTime,0.f,1.f) : 0.f;
         for(int arm=0;arm<2;++arm) {
             const auto tip=branch(plan,arm);
-            const bool hot=arm==beat;
-            const float t=hot ? burnt : 0.f;
+            const bool lit=arm==beat && InstrumentSet::rayActive(devices,beat,0);
+            const bool hot=arm==beat && InstrumentSet::rayActive(devices,beat,3);
+            const float t=lit ? burnt : 0.f;
             const Vec2 head{std::lerp(stem.x,tip.x,t),std::lerp(stem.y,tip.y,t)};
             if(t>0.f) line(stem.x,stem.y,head.x,head.y,1.f,Muted,.58f*alpha);
-            line(head.x,head.y,tip.x,tip.y,hot ? 2.f : 1.f,hot ? Gold : Muted,alpha);
+            line(head.x,head.y,tip.x,tip.y,lit ? 2.f : 1.f,lit ? Gold : Muted,alpha);
             shape(art::Rim,tip.x,tip.y,7,7,hot ? Red : Muted,.76f*alpha);
+            if(lit) shape(art::Halo,head.x,head.y,14,14,Gold,alpha);
             if(hot) {
-                shape(art::Halo,head.x,head.y,14,14,Gold,alpha);
                 for(int i:{3,count(plan)/2,count(plan)-1}) {
+                    if(!InstrumentSet::rayActive(devices,beat,i)) continue;
                     const auto spark=path(plan,beat,i);
                     pathLine(spark,spark.hold,spark.hold+.22f,1.1f,Red,alpha*.72f);
                 }

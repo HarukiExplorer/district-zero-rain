@@ -39,10 +39,19 @@ inline void checkInterruptibleInstruments() {
     const int released=tagged(0,false);
     shootDrone(binary,first.centre,1);
     insist(first.hp==first.maxHp-1 && first.flash>0.f,"A normal shot must damage the carrier body");
+    shootDrone(binary,surviving.centre,1);
+    insist(surviving.flash>0.f && !surviving.armoured,"Expected hull feedback before protection activates");
     shootDrone(binary,first.centre,first.hp);
+    insist(binary.phaseSeal.interception==200 && binary.player.score==200,
+           "A seated optical instrument did not award one direct interception");
     insist(!first.hp && surviving.armoured && tagged(0,false)==released && !tagged(0,true),"Disabling a docked star must preserve its live pulse and cancel only pending pulses");
+    insist(surviving.flash==0.f,"Armour activation replayed a hull strike as a deflection");
     const int protectedHp=surviving.hp;
     shootDrone(binary,surviving.centre,protectedHp+1);
+    insist(binary.player.score==200,"A blocked hit paid another interception bonus");
+    insist(std::count_if(binary.events.begin(),binary.events.end(),[](const auto& e) {
+        return e.kind==EventKind::ShieldDeflect;
+    })==1,"A simultaneous shot packet must produce one deflection");
     insist(surviving.hp==protectedHp && surviving.flash>0.f && tagged(1,true),"Protected paired star must keep emitting after a whole shot packet");
     for(int i=0;i<85;++i) binary.update(tick,{});
     insist(!tagged(0,true) && tagged(1,false),"Later stellar beats ignored interrupted/guarded slots");
@@ -72,6 +81,17 @@ inline void checkInterruptibleInstruments() {
     }
     auto& last=choir.banks[2][0];
     insist(last.armoured && last.hp>0,"The third marked relay must deploy armour before another attack can hit it");
+    for(int beat=0;beat<3;++beat) {
+        const auto& bank=choir.charts.front().banks[beat];
+        int muted=0;
+        for(int ray=0;ray<int(bank.rayMount.size());++ray) {
+            const bool cancelled=beat<2 && choir.raySlot(beat,ray)==0;
+            if(cancelled) ++muted;
+            insist(InstrumentSet::rayActive(&choir,beat,ray)==!cancelled,
+                   "A relay's projected trajectory disagreed with its surviving rack");
+        }
+        insist(beat==2 || muted>0,"The relay interruption test did not exercise a cancelled ray");
+    }
     shootDrone(relay,last.centre,last.hp+1);
     for(int i=0;i<230 && choir.lastBeat<2;++i) relay.update(tick,{});
     insist(choir.lastBeat>=2 && std::any_of(relay.bullets.begin(),relay.bullets.end(),[&](const auto& b){return b.instrumentTag==choir.tag(2,0);}),"Surviving memory station must fire an actual response");

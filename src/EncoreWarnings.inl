@@ -1,8 +1,9 @@
-void Presentation::Impl::encoreGuide(const SignaturePlan& plan,int beat,float charge) {
+void Presentation::Impl::encoreGuide(const SignaturePlan& plan,int beat,float charge,const InstrumentSet* devices) {
     const int count=plan.count(beat),half=count/2;
     const int ink=signatureInk(plan.kind);
     const float light=.58f+.42f*ease(charge);
     const auto sweep=[&](int ray,float start,float end,float opacity) {
+        if(!InstrumentSet::rayActive(devices,beat,ray)) return;
         guideSweep(plan.path(beat,ray),{start,end},10,plan.width,charge,ink,opacity*light,Paper);
     };
     const auto join=[&](Vec2 a,Vec2 b,float opacity) {
@@ -16,6 +17,7 @@ void Presentation::Impl::encoreGuide(const SignaturePlan& plan,int beat,float ch
                 const auto rail=plan.path(beat,bank+edge);
                 sweep(bank+edge,rail.hold,rail.hold+.55f,.78f);
             }
+            if(!InstrumentSet::rayActive(devices,beat,bank)) continue;
             const auto nose=plan.path(beat,bank).pointAt(.090f);
             shape(art::Gem,nose.x,nose.y,6,6,Paper,light);
         }
@@ -34,6 +36,7 @@ void Presentation::Impl::encoreGuide(const SignaturePlan& plan,int beat,float ch
                 stroke(mast.x-4,mast.y-4,8,8,Teal,light);
                 continue;
             }
+            if(!InstrumentSet::rayActive(devices,beat,(id-int(id>silent))*half)) continue;
             shape(art::Gem,mast.x,mast.y,7,7,Paper,light);
             const float radius=8.f+5.f*charge;
             for(float side:{0.f,Pi})
@@ -50,11 +53,12 @@ void Presentation::Impl::encoreGuide(const SignaturePlan& plan,int beat,float ch
         if(beat==0) {
             const float radius=spireTideEncore::shellRadius(plan,0.f);
             for(int quadrant=0;quadrant<4;++quadrant) {
-                arc(centre.x,centre.y,radius,radius,quadrant*Pi*.5f+.08f,Pi*.5f-.16f,1.5f,ink,light*.66f);
                 const int i=quadrant*count/4;
+                if(!InstrumentSet::rayActive(devices,beat,i)) continue;
+                arc(centre.x,centre.y,radius,radius,quadrant*Pi*.5f+.08f,Pi*.5f-.16f,1.5f,ink,light*.66f);
                 sweep(i,0.f,plan.path(beat,i).curveTime*.5f,.94f);
             }
-        } else {
+        } else if(InstrumentSet::rayActive(devices,beat,0)) {
             openWave(centre,spireTideEncore::outletAngle(plan),spireTideEncore::outletHalfAngle(plan),40,ink,light);
             for(int i:{0,count-1}) sweep(i,0.f,.36f,.88f);
         }
@@ -65,6 +69,7 @@ void Presentation::Impl::encoreGuide(const SignaturePlan& plan,int beat,float ch
         for(int side:{-1,1})
             line(fold.x,fold.y+side*16.f,fold.x,fold.y+side*29.f,1.3f,Paper,.64f*light);
         for(int plate:{0,half}) {
+            if(!InstrumentSet::rayActive(devices,beat,plate)) continue;
             const auto nib=[&](int i) { return plan.path(beat,plate+i).pointAt(.060f); };
             join(nib(0),nib(4),.95f);
             join(nib(0),nib(6),.95f);

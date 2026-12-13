@@ -1,4 +1,4 @@
-void Presentation::Impl::signalWaterGuide(const SignaturePlan& p,int beat,float charge,float age) {
+void Presentation::Impl::signalWaterGuide(const SignaturePlan& p,int beat,float charge,float age,const InstrumentSet* devices) {
     using namespace signalWater;
     const bool live=age>=0.f;
     const float elapsed=std::max(0.f,age), alpha=beat ? .78f*(1.f-ease((age-.42f)/.24f)) : .82f;
@@ -29,6 +29,7 @@ void Presentation::Impl::signalWaterGuide(const SignaturePlan& p,int beat,float 
     case BossSignature::ForkProngs: {
         const float phase=live?age:charge*.45f;
         for(int branch=0;branch<2;++branch) {
+            if(!InstrumentSet::rayActive(devices,beat,branch)) continue;
             const bool muted=branch && live && (beat || age>=p.path(0,1).curveTime);
             const float x=from.x+h*(branch?24.f:-25.f);
             Vec2 previous{x,from.y-60.f};
@@ -45,6 +46,7 @@ void Presentation::Impl::signalWaterGuide(const SignaturePlan& p,int beat,float 
     case BossSignature::Overtone: {
         const auto hub=ringHub(p);
         for(int shell=0;shell<2;++shell) {
+            if(!InstrumentSet::rayActive(devices,shell,1)) continue;
             const auto hole=ringGate(p,shell);
             const float angle=std::atan2(hole.y-hub.y,hole.x-hub.x);
             const float radius=shell?81.f:60.f;
@@ -67,6 +69,7 @@ void Presentation::Impl::signalWaterGuide(const SignaturePlan& p,int beat,float 
         const auto gate=nullPoint(p);
         const float contact=p.path(beat,0).curveTime;
         for(int bank=0;bank<2;++bank) {
+            if(!InstrumentSet::rayActive(devices,beat,bank)) continue;
             const auto front=p.path(beat,bank);
             const auto dir=direction(front.origin,gate); const Vec2 cross{-dir.y,dir.x};
             Vec2 prev=front.origin;
@@ -79,13 +82,15 @@ void Presentation::Impl::signalWaterGuide(const SignaturePlan& p,int beat,float 
             if(!live || elapsed<contact)
                 halo(front.pointAt(live?elapsed:charge*contact),7.f,Paper,.9f);
         }
-        if(live && elapsed>=contact && elapsed<contact+.16f)
+        if(live && elapsed>=contact && elapsed<contact+.16f &&
+           InstrumentSet::rayActive(devices,beat,0) && InstrumentSet::rayActive(devices,beat,1))
             halo(gate,10.f+80.f*(elapsed-contact),Teal,1.f-(elapsed-contact)/.16f);
         break;
     }
     case BossSignature::Bobline: {
         const auto gate=buoyGate(p);
         for(int group=-3;group<=3;++group) {
+            if(!InstrumentSet::rayActive(devices,beat,(group+3)*5+2)) continue;
             const Vec2 buoy{gate.x,gate.y+v*group*35.f};
             const bool selected=group==0 || group==-1;
             const auto fall=p.path(0,(group+3)*5+2);
@@ -109,6 +114,7 @@ void Presentation::Impl::signalWaterGuide(const SignaturePlan& p,int beat,float 
         const auto buoy=mooringVertex(p,2,t);
         const bool loose=!beat && live && elapsed>=p.path(0,p.count(0)/3+p.count(0)/6).curveTime;
         for(int i=0;i<3;++i) {
+            if(!InstrumentSet::rayActive(devices,beat,i*(p.count(beat)/3))) continue;
             const auto a=mooringVertex(p,i,t),b=mooringVertex(p,(i+1)%3,t);
             if(i!=1 || !loose) strip(a,b,i==1?1.8f:1.2f,tint,.75f);
             else {

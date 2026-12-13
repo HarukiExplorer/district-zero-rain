@@ -107,12 +107,23 @@ inline void checkCarrierInterruption(int sector,int target,bool bomb) {
     game.update(dt,{});
     if(rack.alive(target) || (rack.carriers()==2 && !rack.armoured(1-target)))
         throw std::runtime_error("A destroyed battery did not disable its carriage and shield its partner");
+    if(game.phaseSeal.interception!=(bomb ? 0 : 200) || game.player.score!=game.phaseSeal.interception)
+        throw std::runtime_error("Only a direct interception may earn the bar's drone bonus");
     if(!bomb && std::count_if(game.bullets.begin(),game.bullets.end(),[](const auto& b){return b.trainingVolley==713;})!=oldLive)
         throw std::runtime_error("Destroying the mobile gun removed shots already travelling");
     if(rack.carriers()==2) {
         const int remaining=1-target;
         if(rack.damageCarrier(remaining,rack.maxCarrierHp()) || !rack.alive(remaining))
             throw std::runtime_error("A second simultaneous hit bypassed the remaining gun's shield");
+        if(!bomb) {
+            for(int i=0;i<5;++i) game.shots.push_back({rack.bodyCentre(remaining),{}});
+            game.update(dt,{});
+            const auto deflected=std::count_if(game.events.begin(),game.events.end(),[](const auto& e) {
+                return e.kind==EventKind::ShieldDeflect;
+            });
+            if(deflected!=1 || rack.carrierFlash[remaining]<=0.f || rack.carrierHp[remaining]!=rack.maxCarrierHp())
+                throw std::runtime_error("An armoured battery must reflect a burst once and keep firing");
+        }
     }
     for(int f=0;f<90 && rack.running();++f) game.update(dt,{});
     if(rack.running()) throw std::runtime_error("The second salvo lost its cadence after a carrier kill");

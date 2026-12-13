@@ -148,7 +148,7 @@ void Game::damageInstrument(InstrumentSet& set,int beat,int slot,int damage) {
     auto& c=set.banks[beat][slot];
     if(!c.visible || !c.hp) return;
     const bool announce=c.flash<=0.f;
-    c.flash=.12f;
+    if(announce) c.flash=DroneImpactTime;
     if(c.armoured) {
         if(announce) events.push_back({.kind=EventKind::ShieldDeflect,.pos=c.centre,.impactTarget=EnemyKind::Relay});
         return;
@@ -169,6 +169,8 @@ void Game::damageBatteryCarrier(Enemy& e,int slot,int damage) {
     auto& rack=e.battery;
     const Vec2 at=rack.bodyCentre(slot);
     const int lost=rack.damageCarrier(slot,damage);
+    if(rack.carrierFlash[slot]>0.f && rack.alive(slot)) return;
+    rack.carrierFlash[slot]=DroneImpactTime;
     const auto kind=!lost ? EventKind::ShieldDeflect : rack.alive(slot) ? EventKind::ShotImpact : EventKind::Destroy;
     events.push_back({.kind=kind,.pos=at,.impactTarget=EnemyKind::Relay});
 }
@@ -208,8 +210,26 @@ bool Game::interceptDrone(Enemy& e,Vec2 start,Vec2 end) {
             if(c.visible && c.hp && touches(c.centre,c.radius)) { relay=nullptr; target=wing; beat=b; slot=i; }
         }
     }
-    if(target) damageInstrument(*target,beat,slot,1);
-    else if(relay) damageFunnel(*relay,1);
-    else if(slot>=0) damageBatteryCarrier(e,slot,1);
-    return target || relay || slot>=0;
+    // Only shots enter this path. Bombs can clear the wing without spending
+    // the bar's single interception opportunity.
+    bool deploying=false, destroyed=false;
+    if(target) {
+        const auto& carrier=target->banks[beat][slot];
+        deploying=carrier.travel<1.f;
+        damageInstrument(*target,beat,slot,1);
+        destroyed=carrier.hp==0;
+    } else if(relay) {
+        deploying=relay->mode==FunnelMode::Launching;
+        damageFunnel(*relay,1);
+        destroyed=relay->hp==0;
+    } else if(slot>=0) {
+        deploying=!e.battery.hasFiredFromFormation() && e.battery.carrierTravel()<1.f;
+        damageBatteryCarrier(e,slot,1);
+        destroyed=!e.battery.alive(slot);
+    } else return false;
+    if(destroyed && !phaseSeal.interception && drillIndex<0) {
+        phaseSeal.interception=deploying ? 400 : 200;
+        awardScore(phaseSeal.interception);
+    }
+    return true;
 }
