@@ -29,6 +29,7 @@
 #include "ReentryChecks.hpp"
 #include "EncounterPracticeChecks.hpp"
 #include "RainCollectionChecks.hpp"
+#include "WingVolleyChecks.hpp"
 #include "ContactReviewChecks.hpp"
 #include "IntermissionChecks.hpp"
 #include "RescueChecks.hpp"
@@ -2443,6 +2444,7 @@ int main() {
         checkPilotBossDamage();
         checkGrazeChain();
         rain_collection_tests::check();
+        wing_volley_tests::check();
         contact_review_tests::check();
         intermission_tests::check();
         neon::arcade_tests::check();

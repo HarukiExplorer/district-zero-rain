@@ -5,6 +5,7 @@
 #include "DistrictMidbosses.hpp"
 #include "DroneFlight.hpp"
 #include "GuardianScore.hpp"
+#include "WingVolley.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1351,8 +1352,15 @@ void Game::advanceFlight(float dt,const Input& input) {
     player.pos.x = clampPlayerX(player.pos.x + input.moveX / length * travel+drift.x, fieldWidth);
     player.pos.y = std::clamp(player.pos.y + input.moveY / length * travel+drift.y, 14.0f, FieldHeight - 15.0f);
     fireTimer_ = std::max(0.0f, fireTimer_ - dt);
-    if (player.firing && fireTimer_ <= 0.0f) {
-        firePlayerVolley();
+    if(player.firing) {
+        if(fireTimer_<=0.f) firePlayerVolley();
+        // A single tick at cruise is enough to release the wings. Do not
+        // borrow a beat from either the primary guns or the power cores.
+        if(player.wingsReady && !player.focused) {
+            player.wingsReady=false;
+            wingVolley(pilot,player.pos,[&](PlayerShot shot){shots.push_back(shot);});
+            events.push_back({EventKind::WingVolley,player.pos});
+        }
     }
     if(!training.active()) moveEnemies(dt,(player.pos.y-playerStart.y)/std::max(.0001f,dt));
     for(auto& enemy:enemies) if(enemy.instruments.id || enemy.releasedInstruments.id) moveInstruments(enemy,dt);
@@ -3049,6 +3057,10 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             player.bestGrazeChain = std::max(player.bestGrazeChain, player.grazeChain);
             player.chainTime = GrazeWindow;
             const int multiplier = player.grazeMultiplier();
+            // Earn on 3/6/10, then once per ten more. A long chain never
+            // needs to be dropped deliberately to earn another release.
+            if(player.focused && (multiplier>previous || player.grazeChain%10==0))
+                player.wingsReady=true;
             awardScore(50 * multiplier);
             events.push_back({.kind=EventKind::Graze,.pos=point,.impactAngle=std::atan2(pass.normal.y,pass.normal.x)});
             if (player.link.bridge()) events.push_back({EventKind::LinkBridge, point});
