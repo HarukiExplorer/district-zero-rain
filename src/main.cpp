@@ -46,7 +46,7 @@ public:
 
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
-                                 Practice, Extra, Up, Down, Left, Right };
+                                 Practice, Extra, Up, Down, Left, Right, Options, Training };
     static constexpr double Tick = 1.0 / 60.0;
     const Tsukino::Input::InputAxisBinding movement_{
         {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
@@ -81,9 +81,9 @@ private:
         record_ = neon::FlightRecord::read(file);
     }
 
-    void saveRecord(int music, int effects) {
+    void saveRecord() {
         const auto before = record_;
-        record_.capture(game_, sound_.muted(), music, effects);
+        record_.capture(game_, sound_.muted(), game_.settings.music(), game_.settings.effects());
         if (recordDirectory_.empty() || (before == record_ && !recordDirty_)) return;
         recordDirty_ = true;
         const auto temporary = recordDirectory_ / "record.tmp";
@@ -97,16 +97,16 @@ private:
         if (error) Tsukino::Core::Log::Warn("Could not save the pilot record.");
     }
 
-    void saveRecord() { saveRecord(record_.musicLevel, record_.effectsLevel); }
-
     void setLevels(int music, int effects) {
-        music = std::clamp(music, 0, 10);
-        effects = std::clamp(effects, 0, 10);
-        const bool preview = effects > 0 && effects != record_.effectsLevel;
+        game_.settings.set(neon::Setting::Music,music);
+        game_.settings.set(neon::Setting::Effects,effects);
+        music=game_.settings.music();
+        effects=game_.settings.effects();
+        const bool preview = effects > 0 && effects != record_.settings.effects();
         sound_.setLevels(music, effects);
         if (preview) sound_.previewEffects();
         presentation_.setLevels(music, effects);
-        saveRecord(music, effects);
+        saveRecord();
     }
 
     void OnInitialize(EngineAPI&) override {
@@ -122,6 +122,8 @@ private:
         actions_.SetBinding(AdvanceDialogue, {{Key::LButton, Key::Enter, Key::Space}, {Pad::A}});
         actions_.SetBinding(Practice, {{Key::T}, {Pad::Y}});
         actions_.SetBinding(Extra, {{Key::E}, {Pad::X}});
+        actions_.SetBinding(Options, {{Key::O}, {Pad::RightShoulder}});
+        actions_.SetBinding(Training, {{Key::H}, {Pad::LeftShoulder}});
         actions_.SetBinding(Up, {{Key::Up, Key::W}, {Pad::DPadUp, Pad::LeftStickUp}});
         actions_.SetBinding(Down, {{Key::Down, Key::S}, {Pad::DPadDown, Pad::LeftStickDown}});
         actions_.SetBinding(Left, {{Key::Left, Key::A}, {Pad::DPadLeft, Pad::LeftStickLeft}});
@@ -131,35 +133,39 @@ private:
         visuals_ = bus.Subscribe<neon::Event>([this](const auto& event) { presentation_.onEvent(event); });
         feedback_ = bus.Subscribe<neon::Event>([this](const auto& event) {
             auto& input = *context_.inputSystem;
+            const auto vibrate = [&](float low, float high, float duration) {
+                const float gain=game_.settings.rumble();
+                if (gain>0) input.SetGamepadVibration(low*gain,high*gain,duration);
+            };
             using Kind = neon::EventKind;
             switch (event.kind) {
             case Kind::Bomb:
                 switch (game_.pilot) {
-                case neon::Pilot::Nagi:   input.SetGamepadVibration(.68f, .39f, .20f); break;
-                case neon::Pilot::Kohaku: input.SetGamepadVibration(.34f, .24f, .075f); break;
-                case neon::Pilot::Shion:  input.SetGamepadVibration(.14f, .42f, .045f); break;
+                case neon::Pilot::Nagi:   vibrate(.68f, .39f, .20f); break;
+                case neon::Pilot::Kohaku: vibrate(.34f, .24f, .075f); break;
+                case neon::Pilot::Shion:  vibrate(.14f, .42f, .045f); break;
                 }
                 break;
             case Kind::BombStrike:
                 if (game_.pilot == neon::Pilot::Kohaku)
-                    input.SetGamepadVibration(.44f + .09f * event.value, .18f, .095f);
+                    vibrate(.44f + .09f * event.value, .18f, .095f);
                 if (game_.pilot == neon::Pilot::Shion)
-                    input.SetGamepadVibration(.12f, .36f + .08f * event.value, .068f);
+                    vibrate(.12f, .36f + .08f * event.value, .068f);
                 break;
-            case Kind::CriticalContact: input.SetGamepadVibration(.18f, .45f, .085f); break;
-            case Kind::Deathbomb: input.SetGamepadVibration(.72f, .36f, .32f); break;
-            case Kind::PlayerHit: input.SetGamepadVibration(.80f, .52f, .23f); break;
-            case Kind::MidbossDown: input.SetGamepadVibration(.32f, .14f, .15f); break;
-            case Kind::BossDown: input.SetGamepadVibration(.12f, .28f, .07f); break;
-            case Kind::BossRupture: input.SetGamepadVibration(.36f, .22f, .14f); break;
-            case Kind::BossCoreBurst: input.SetGamepadVibration(.69f, .24f, .28f); break;
-            case Kind::BossPhase: input.SetGamepadVibration(.26f, .12f, .19f); break;
+            case Kind::CriticalContact: vibrate(.18f, .45f, .085f); break;
+            case Kind::Deathbomb: vibrate(.72f, .36f, .32f); break;
+            case Kind::PlayerHit: vibrate(.80f, .52f, .23f); break;
+            case Kind::MidbossDown: vibrate(.32f, .14f, .15f); break;
+            case Kind::BossDown: vibrate(.12f, .28f, .07f); break;
+            case Kind::BossRupture: vibrate(.36f, .22f, .14f); break;
+            case Kind::BossCoreBurst: vibrate(.69f, .24f, .28f); break;
+            case Kind::BossPhase: vibrate(.26f, .12f, .19f); break;
             case Kind::Pause: input.StopGamepadVibration(); break;
             default: break;
             }
         });
         if (record_.muted) sound_.toggleMute();
-        setLevels(record_.musicLevel, record_.effectsLevel);
+        setLevels(game_.settings.music(), game_.settings.effects());
         sound_.update(game_, 0.f);
         Tsukino::Core::Log::Info("District Zero Rain: flight deck ready.");
     }
@@ -173,10 +179,13 @@ private:
         const bool quickDrill=game_.screen==Screen::PracticeSelect ? takeCount>0 :
             game_.drillIndex>=0 || (game_.canRevisitHit() && (game_.screen!=Screen::Paused || game_.practice));
         const int firstTake=game_.techniqueCursor/5*5;
-        const auto target = neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
+        const bool configuring=game_.options.open;
+        const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,context_.window->GetWidth(),
+                                                        context_.window->GetHeight()) : neon::SettingsHit{};
+        const auto target = configuring ? optionHit.target : neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
                                          context_.window->GetHeight(), game_.practice,quickDrill,
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount);
-        const auto hover = neon::canAdjust(target, record_.musicLevel, record_.effectsLevel) ? target : neon::MenuCommand::None;
+        const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
         if (mouseMoved || mousePressed)
@@ -188,6 +197,7 @@ private:
         if (!focused) menuArmed_ = false;
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) && !actions_.IsDown(input,Extra) &&
+                 !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
                  !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto screenAtInput = game_.screen;
@@ -200,13 +210,33 @@ private:
         const auto pressed = [&](Action action) { return focused && menuArmed_ && actions_.IsPressed(input, action); };
         const bool escape = focused && menuArmed_ && input.IsKeyPressed(Key::Escape);
         bool changedMenu = false;
-        if (game_.screen == Screen::Title && escape) {
+        if (!configuring && game_.screen == Screen::Title && escape) {
             running_ = false;
             return;
         }
         const bool backOnPad = focused && menuArmed_ && input.IsButtonPressed(Pad::Back);
         const bool back = clicked == neon::MenuCommand::ReturnToTitle || backOnPad || escape;
-        if (selector && (back || (focused && menuArmed_ && input.IsButtonPressed(Pad::B)))) {
+        if (configuring) {
+            if (clicked==neon::MenuCommand::CloseOptions || back || pressed(Options) || pressed(Launch) ||
+                (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) pending_.menu.back=true;
+            else if (clicked!=neon::MenuCommand::None && optionHit.row) {
+                pending_.menu.setting=optionHit.row;
+                pending_.menu.horizontal=optionHit.step;
+            } else {
+                const int vertical=int(pressed(Down))-int(pressed(Up));
+                const int horizontal=int(pressed(Right))-int(pressed(Left));
+                if (vertical || horizontal) {
+                    pending_.menu.direction=vertical;
+                    pending_.menu.horizontal=horizontal;
+                    pointerActive_=false;
+                }
+            }
+            changedMenu=true;
+        } else if ((game_.screen==Screen::Title || game_.screen==Screen::Paused) &&
+                   (pressed(Options) || clicked==neon::MenuCommand::OpenOptions)) {
+            pending_.menu.options=true;
+            changedMenu=true;
+        } else if (selector && (back || (focused && menuArmed_ && input.IsButtonPressed(Pad::B)))) {
             pending_.menu.back = true;
         } else if ((result && back) || (game_.screen == Screen::Paused && (backOnPad ||
                    clicked == neon::MenuCommand::ReturnToTitle || (focused && input.IsKeyPressed(Key::Q))))) {
@@ -218,6 +248,16 @@ private:
             pending_.menu.openExtra = true;
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
             pending_.menu.openPractice = true;
+        } else if (game_.screen == Screen::Title) {
+            pending_.menu.training|=pressed(Training) || clicked==neon::MenuCommand::OpenTraining;
+            pending_.menu.campaign|=clicked==neon::MenuCommand::Launch;
+            const int vertical=int(pressed(Down))-int(pressed(Up));
+            const int horizontal=int(pressed(Right))-int(pressed(Left));
+            if(vertical || horizontal) {
+                pending_.menu.direction=vertical;
+                pending_.menu.horizontal=horizontal;
+                pointerActive_=false;
+            }
         } else if (selector) {
             const int direction = int(pressed(Down) || (!stageSelect && !techniqueSelect && pressed(Right))) -
                                   int(pressed(Up) || (!stageSelect && !techniqueSelect && pressed(Left)));
@@ -248,7 +288,7 @@ private:
                                      int(pressed(Down) || clicked == Command::EffectsDown);
             if (musicDelta || effectsDelta) {
                 if (clicked == Command::None) pointerActive_ = false;
-                setLevels(record_.musicLevel + musicDelta, record_.effectsLevel + effectsDelta);
+                setLevels(game_.settings.music() + musicDelta, game_.settings.effects() + effectsDelta);
             }
         }
         if (focused && actions_.IsPressed(input, Mute)) {
@@ -261,7 +301,7 @@ private:
         }
 
         const auto axis = Tsukino::Input::ReadAxis(input, movement_);
-        if(quickDrill && (stageSelect || result || game_.screen==Screen::Paused ||
+        if(!configuring && quickDrill && (stageSelect || result || game_.screen==Screen::Paused ||
            (game_.screen==Screen::Playing && game_.drillIndex>=0)))
             pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::OpenTechniques;
         pending_.moveX = static_cast<float>(axis.x);
@@ -285,15 +325,25 @@ private:
         }
 
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
-                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.back || !pointerActive_;
+                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.training ||
+                                pending_.menu.options || pending_.menu.back || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             const auto knownTechniques=game_.journal.size();
             const auto previousPilot = game_.pilot;
             const auto previousDifficulty = game_.difficulty;
+            const auto preferences = game_.settings;
             if (pending_.start && (game_.screen == Screen::GameOver || game_.screen == Screen::Victory))
                 saveRecord();
             game_.update(static_cast<float>(Tick), pending_);
+            if (game_.settings!=preferences) {
+                setLevels(game_.settings.music(),game_.settings.effects());
+                if (preferences.rumble()!=game_.settings.rumble()) {
+                    const float gain=game_.settings.rumble();
+                    if (gain>0) context_.inputSystem->SetGamepadVibration(.43f*gain,.25f*gain,.10f);
+                    else context_.inputSystem->StopGamepadVibration();
+                }
+            }
             if (game_.pilot != previousPilot || game_.difficulty != previousDifficulty || game_.journal.size()!=knownTechniques) saveRecord();
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
@@ -305,7 +355,7 @@ private:
             sound_.update(game_, static_cast<float>(Tick));
             accumulated_ -= Tick;
         }
-        presentation_.setHover(pointerActive_ && screenAtInput == game_.screen ? hover : neon::MenuCommand::None);
+        presentation_.setHover(pointerActive_ && screenAtInput == game_.screen && configuring==game_.options.open ? hover : neon::MenuCommand::None);
         if (menuHoverSound_.update(game_.screen, hover, focused && menuArmed_ && screenAtInput == game_.screen,
                                    mouseMoved, menuAction, dt))
             sound_.previewEffects(.55f);

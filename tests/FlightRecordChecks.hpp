@@ -20,13 +20,59 @@ inline void check() {
         return FlightRecord::read(file);
     };
     const auto oldest = read("1200 1");
-    require(oldest.bestFor(Difficulty::Normal) == 1200 && oldest.muted && oldest.musicLevel == 10 &&
+    require(oldest.bestFor(Difficulty::Normal) == 1200 && oldest.muted && oldest.settings.music() == 10 &&
             oldest.pilot == Pilot::Nagi && oldest.difficulty == Difficulty::Normal, "Oldest pilot record lost settings");
     const auto levels = read("2000 0 2 8");
-    require(levels.musicLevel == 2 && levels.effectsLevel == 8 && levels.bestFor(Difficulty::Normal) == 2000,
+    require(levels.settings.music() == 2 && levels.settings.effects() == 8 && levels.bestFor(Difficulty::Normal) == 2000,
             "Four-field pilot record lost its volume settings");
+    {
+        Game setup;
+        constexpr float dt=1.f/60.f;
+        Input open,close,right,left;
+        open.menu.options=true;
+        close.menu.back=true;
+        right.menu.horizontal=1;
+        left.menu.horizontal=-1;
+        setup.update(dt,open);
+        setup.update(dt,left);
+        require(setup.options.open && setup.settings.music()==9 && setup.screen==Screen::Title,
+                "Setting a title volume launched a game");
+        for (const auto key : {Setting::AutoShot,Setting::Core,Setting::Shade,Setting::Glow,Setting::Shake,Setting::Rumble}) {
+            Input step=setup.settings.get(key)>0 ? left : right;
+            step.menu.setting=key;
+            setup.update(dt,step);
+        }
+        const auto preset=setup.settings;
+        require(preset.firing(false) && !preset.firing(true) && preset.alwaysShowCore() && preset.shade()>0.f &&
+                preset.glow()<1.f && preset.shake()<1.f && preset.rumble()<1.f,"An assistance control did not change");
+        setup.update(dt,close);
+        setup.startPractice(1);
+        setup.update(dt,{});
+        require(setup.settings==preset && setup.player.firing && !setup.shots.empty(),"Auto shot did not survive a sortie");
+        setup.update(dt,Input{.fire=true});
+        require(!setup.player.firing,"Held fire cannot interrupt automatic shots");
+        setup.update(dt,Input{.pause=true});
+        const float at=setup.elapsed;
+        setup.update(dt,open);
+        for(int i=0;i<15;++i) setup.update(dt,left);
+        setup.update(dt,close);
+        require(setup.screen==Screen::Paused && !setup.options.open && setup.elapsed==at &&
+                setup.settings.music()==0,"Editing options unpaused the flight or passed the volume limit");
+        FlightRecord saved;
+        saved.capture(setup,false,0,10);
+        std::stringstream stream;
+        saved.write(stream);
+        Game restored;
+        FlightRecord::read(stream).restoreSelections(restored);
+        require(restored.settings==setup.settings && !restored.options.open,"Flight settings did not survive a reboot");
+        auto damaged=stream.str();
+        damaged.replace(damaged.find("controls-v1"),std::string::npos,"controls-v1 1 1 1 -5");
+        const auto recovered=read(damaged.c_str());
+        require(recovered.settings.music()==0 && !recovered.settings.firing(false) && !recovered.settings.alwaysShowCore(),
+                "A truncated controls row silently enabled automatic shots");
+    }
     auto record = read("7300 0 3 6 2\n");
-    require(record.pilot == Pilot::Shion && record.musicLevel == 3 && record.effectsLevel == 6,
+    require(record.pilot == Pilot::Shion && record.settings.music() == 3 && record.settings.effects() == 6,
             "Legacy pilot or levels were lost");
     for (const auto level : allDifficulties)
         require(record.bestFor(level) == (level == Difficulty::Normal ? 7300 : 0),
@@ -77,7 +123,7 @@ inline void check() {
     require(corrupt.bestFor(Difficulty::Easy) == 0 && corrupt.bestFor(Difficulty::Normal) == 9 &&
             corrupt.bestFor(Difficulty::Hard) == std::numeric_limits<int>::max() &&
             corrupt.bestFor(Difficulty::Ultimate) == 0 && corrupt.difficulty == Difficulty::Normal &&
-            corrupt.musicLevel == 0 && corrupt.effectsLevel == 10 && corrupt.pilot == Pilot::Nagi,
+            corrupt.settings.music() == 0 && corrupt.settings.effects() == 10 && corrupt.pilot == Pilot::Nagi,
             "A damaged or partial record produced an invalid selection or score");
 }
 

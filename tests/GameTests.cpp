@@ -23,6 +23,7 @@
 #include "LateBarrageChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
+#include "FlightTrainingChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -2183,7 +2184,9 @@ void checkPilotSelection() {
     row.menu.practiceStage = practiceStageFor(MenuCommand::Practice3);
 
     game.update(Tick, next);
-    require(game.screen == Screen::Title && game.pilot == Pilot::Kohaku, "Title navigation changed the saved pilot");
+    require(game.screen == Screen::Title && game.pilot == Pilot::Kohaku && game.titleAction==TitleAction::Extra,
+            "Moving down to Extra changed the saved pilot");
+    game.update(Tick,{.menu={.direction=-1}});
     game.update(Tick, confirm);
     require(game.screen == Screen::DifficultySelect && music::selectedTrack(game) == music::CelticDanmaku,
             "Campaign skipped difficulty selection or dropped the menu music");
@@ -2252,6 +2255,7 @@ int main() {
         neon::extraFlightChecks::check();
         checkMusicTransitions();
         checkMenuGeometry();
+        checkFlightTraining();
         checkMenuFeedback();
         checkControlsAndDamage();
         checkItemDrops();

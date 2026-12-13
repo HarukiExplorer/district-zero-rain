@@ -3,6 +3,8 @@
 #include "UltimateCrossfire.hpp"
 #include "ObservatoryNormal.hpp"
 #include "PhaseSeal.hpp"
+#include "FlightSettings.hpp"
+#include "FlightTraining.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "InstrumentSet.hpp"
@@ -202,6 +204,10 @@ struct MenuInput {
     std::optional<Difficulty> difficulty{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
+    bool options{};
+    int horizontal{};
+    std::optional<Setting> setting{};
+    bool training{}, campaign{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -399,6 +405,10 @@ public:
     float transitThrust() const;
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
+    FlightSettings settings{};
+    SettingsMenu options{};
+    TitleAction titleAction{TitleAction::Campaign};
+    FlightTraining training{};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     bool practice{};
@@ -433,7 +443,7 @@ public:
     bool midbossActive() const { return midbossState_ == MidbossState::Engaged; }
     bool midbossCleared() const { return midbossState_ == MidbossState::Cleared; }
     // Scenery keeps moving while the mid-stage interception suspends the formation clock.
-    float sceneryTime() const { return sectorTime + midbossFlightTime_; }
+    float sceneryTime() const { return training.active() ? elapsed : sectorTime + midbossFlightTime_; }
     int bossPhase{};           // 0 during the approach and pre-boss dialogue.
     int midbossPhase{};        // Kept separate so the interception can resume the same road and music.
     PhaseSeal phaseSeal{};
@@ -518,6 +528,12 @@ private:
     void updatePickups(float dt);
     void updateThreats(float dt, Vec2 playerStart);
     void updateSignal(float dt);
+    void tuneSignal(float dt);
+    void fireCurtain(const AttackTell& attack);
+    void advanceFlight(float dt,const Input& input);
+    void startTraining();
+    void advanceTraining(float dt,const Input& input);
+    void repeatGate();
     void hurtPlayer();
     void awardScore(int points);
     void useBomb();

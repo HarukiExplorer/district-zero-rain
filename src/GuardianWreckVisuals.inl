@@ -308,5 +308,7 @@ void Presentation::Impl::wreck(const Game& g) {
         shape(art::Halo,core.x,core.y,19.f+50.f*charge,16.f+38.f*charge,ink,charge*.90f);
         shape(art::Disc,core.x,core.y,4.f+7.f*charge,3.f+6.f*charge,Paper,charge);
     }
+    const auto start=quads.size();
     wreckBurst(g.sector,core,burst);
+    fadeSpritesFrom(start,g.settings.glow());
 }

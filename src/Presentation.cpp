@@ -477,7 +477,10 @@ struct Presentation::Impl {
         shape(art::Solid,(x+xx)*.5f,(y+yy)*.5f,std::hypot(dx,dy),width,tint,alpha,std::atan2(dy,dx));
     }
     void stroke(float x,float y,float w,float h,int tint,float a=1) {
-        rect(x,y,w,1,tint,a); rect(x,y+h-1,w,1,tint,a); rect(x,y,1,h,tint,a); rect(x+w-1,y,1,h,tint,a);
+        // Keep the four edges present when a narrow viewport scales a key below one pixel.
+        const float edge=std::min({w,h,std::max(1.f,1.02f/zoom)});
+        rect(x,y,w,edge,tint,a); rect(x,y+h-edge,w,edge,tint,a);
+        rect(x,y,edge,h,tint,a); rect(x+w-edge,y,edge,h,tint,a);
     }
     void text(std::string_view value,float x,float baseline,float size,int ink=Paper,Type face=Type::Japanese,
               float align=0,float opacity=1) {
@@ -549,7 +552,11 @@ struct Presentation::Impl {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
-    void title(int best,Difficulty difficulty,bool muted);
+    void title(const Game& game,int best,bool muted);
+    void trainingHud(const Game& game,const FlightLayout& view);
+    void trainingReport(const Game& game);
+    void curtainGuide(float x,float halfWidth,int rows,float width,int tint,float progress);
+    void settingsPanel(const Game& game,bool muted);
     void difficultySelect(const Game& game,int best);
     void pilotSelect(const Game& game,float dt);
     void firingLane(bool focused,const MenuButton& bounds);
@@ -671,7 +678,7 @@ struct Presentation::Impl {
     void render(const Game& game,float dt,int best,bool muted);
 };
 
-void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
+void Presentation::Impl::title(const Game& g,int best,bool muted) {
     const int windowWidth=context->window->GetWidth(),windowHeight=context->window->GetHeight();
     const auto view=practiceViewport(windowWidth,windowHeight);
     zoom=view.scale; originX=view.x; originY=view.y;
@@ -691,26 +698,48 @@ void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
     text("電子雨",58,389,view.compact?108.f:131.f,Paper,Type::Display);
     rect(70,415,4,24,Red);
     code("D I S T R I C T   Z E R O   R A I N",86,435,18,Paper);
+    constexpr std::array activities{MenuCommand::OpenTraining, MenuCommand::OpenOptions, MenuCommand::Launch,
+                                    MenuCommand::OpenPractice, MenuCommand::OpenExtra};
+    const auto focused=activities[static_cast<int>(g.titleAction)];
+    const auto selected=hover==MenuCommand::None?focused:hover;
+    constexpr std::array titleButtons{TrainingButton,OptionsButton,LaunchButton,PracticeButton,ExtraButton};
+    const auto& cursor=titleButtons[static_cast<int>(g.titleAction)];
+    const float centre=cursor.y+cursor.height*.5f;
+    const int cursorInk=focused==MenuCommand::Launch?Red:focused==MenuCommand::OpenExtra?Gold:Teal;
+    line(cursor.x-16,centre-6,cursor.x-10,centre,2.3f,cursorInk);
+    line(cursor.x-10,centre,cursor.x-16,centre+6,2.3f,cursorInk);
+    const auto utility=[&](MenuButton b,MenuCommand command,std::string_view hint,std::string_view label){
+        const bool active=selected==command;
+        rect(b.x,b.y,b.width,b.height,active?0x213e44:Ink,active?.96f:.83f);
+        stroke(b.x,b.y,b.width,b.height,active?Teal:Ice,active?.94f:.33f);
+        key(b.x+19,b.y+10,59,hint);
+        text(label,b.x+94,b.y+29,19,active?Teal:Paper);
+    };
+    utility(TrainingButton,MenuCommand::OpenTraining,"H / LB","飛行訓練");
+    utility(OptionsButton,MenuCommand::OpenOptions,"O / RB","設定");
     constexpr float inset=19.f, keyGap=16.f;
     constexpr float launchKeyWidth=70.f, practiceKeyWidth=45.f;
     const auto& launch=LaunchButton;
-    const bool hot=hover==MenuCommand::Launch;
+    const bool hot=selected==MenuCommand::Launch;
     rect(launch.x,launch.y,launch.width,launch.height,hot?0x562923:Ink,.90f);
     stroke(launch.x,launch.y,launch.width,launch.height,Red,hot?1.f:.63f);
     rect(launch.x,launch.y,4,launch.height,Red);
-    key(launch.x+inset,launch.y+17,launchKeyWidth,"ENTER / A",Paper);
+    if(focused==MenuCommand::Launch) key(launch.x+inset,launch.y+17,launchKeyWidth,"ENTER / A",Paper);
+    else code("STORY",launch.x+inset+launchKeyWidth*.5f,launch.y+33,14,Ice,.5f);
     text("本編",launch.x+inset+launchKeyWidth+keyGap,launch.y+37,23,Paper);
     const float pulse=.5f+.5f*wave(clock*2.2f);
     const float arrowTip=launch.x+launch.width-inset-2;
-    line(arrowTip-8,launch.y+20,arrowTip,launch.y+28,2,Red,pulse);
-    line(arrowTip,launch.y+28,arrowTip-8,launch.y+36,2,Red,pulse);
+    if(hot) {
+        line(arrowTip-8,launch.y+20,arrowTip,launch.y+28,2,Red,pulse);
+        line(arrowTip,launch.y+28,arrowTip-8,launch.y+36,2,Red,pulse);
+    }
     const auto& practice=PracticeButton;
-    const bool practiceHot=hover==MenuCommand::OpenPractice;
+    const bool practiceHot=selected==MenuCommand::OpenPractice;
     rect(practice.x,practice.y,practice.width,practice.height,practiceHot?0x213e44:Ink,.89f);
     stroke(practice.x,practice.y,practice.width,practice.height,Ice,practiceHot?.88f:.38f);
     key(practice.x+inset,practice.y+17,practiceKeyWidth,"T / Y");
     text("ステージ練習",practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
-    const bool extraHot=hover==MenuCommand::OpenExtra;
+    const bool extraHot=selected==MenuCommand::OpenExtra;
     const auto& extra=ExtraButton;
     rect(extra.x,extra.y,extra.width,extra.height,extraHot?0x44382e:Ink,.91f);
     stroke(extra.x,extra.y,extra.width,extra.height,Gold,extraHot?.94f:.52f);
@@ -719,9 +748,12 @@ void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
     code("EXTRA",extra.x+inset+practiceKeyWidth+keyGap,extra.y+29,18,Paper);
     text("暁の観測環",extra.x+extra.width-inset,extra.y+30,18,extraHot?Gold:Ice,Type::Japanese,1);
     rect(68,662,width-136,1,Ice,.27f);
-    code("BEST  /  "+std::string(difficultyName(difficulty))+"   "+digits(best,8),69,693,14,Ice);
+    code("BEST  /  "+std::string(difficultyName(g.difficulty))+"   "+digits(best,8),69,693,14,Ice);
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
 }
+
+#include "SettingsPanel.inl"
+#include "FlightTrainingHud.inl"
 
 void Presentation::Impl::difficultySelect(const Game& g,int best) {
     const int winW=context->window->GetWidth(),winH=context->window->GetHeight();
@@ -836,6 +868,7 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     const auto& district=districts[g.extra?ExtraSector-1:g.practice?std::clamp(g.practiceSector,1,FinalSector)-1:0];
     std::string mission=g.extra?"EXTRA  /  ":g.practice?(g.practiceBossOnly?"ボス練習  /  ":"ステージ練習  /  "):"本編  /  ";
     mission+=district.name;
+    if(g.training.lesson==Lesson::ChoosePilot) mission="飛行訓練";
     text(mission,width-margin,55,compact?16.f:20.f,Ice,Type::Japanese,1);
 
     const float detailX=compact?193.f:464.f;
@@ -886,7 +919,7 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     rect(go.x,go.y,go.width,go.height,hover==MenuCommand::Launch?0x314650:Navy,.97f);
     stroke(go.x,go.y,go.width,go.height,pilot.accent,.9f);
     rect(go.x,go.y,4,go.height,pilot.accent);
-    text("出撃する",go.x+19,go.y+37,24,Paper);
+    text(g.training.lesson==Lesson::ChoosePilot?"訓練開始":"出撃する",go.x+19,go.y+37,24,Paper);
     code("ENTER / A",go.x+go.width-16,go.y+33,13,pilot.accent,1);
 }
 
@@ -1678,7 +1711,7 @@ void Presentation::Impl::syncLamp(const Game& g) {
     const bool confirmed=lamp.confirmed>0, expired=lamp.expired>0;
     const int station=expired?Muted:carriage?Gold:Teal;
     const int light=expired?Muted:0xd9fff4;
-    const float shown=ease((g.sectorTime-SignalOpen)/.24f);
+    const float shown=g.training.active()?ease(g.elapsed/.4f):ease((g.sectorTime-SignalOpen)/.24f);
     const float alpha=shown*(expired?ease(lamp.expired/.65f):confirmed?ease(lamp.confirmed/.40f):1.f);
     if (alpha<=0) return;
 
@@ -3590,6 +3623,32 @@ void Presentation::Impl::apertureGuide(const Enemy& e) {
     }
 }
 
+void Presentation::Impl::curtainGuide(float x,float halfWidth,int rows,float width,int pigment,float u) {
+    const float strength=.46f+.51f*ease(u);
+    curtainContacts(x,halfWidth,rows,width,pigment,u,1.f);
+    if(halfWidth<=0.f) return;
+    const float gap=std::max(8.f,halfWidth);
+    for (int side:{-1,1}) {
+        const float mark=x+side*gap;
+        if (mark<=0.f || mark>=width) continue;
+        // The two illuminated rails mark the exact opening for every curtain row.
+        rect(mark-1,5,2,28,Teal,strength);
+        for(int i=0;i<4;++i) {
+            const float y=45+i*19.f;
+            line(mark,y,mark,y+8,1.45f,Teal,strength*(1.f-i*.17f));
+        }
+        const float tip=mark-side*11;
+        line(mark,40,tip,46,2.1f,Paper,strength);
+        line(tip,46,mark,52,2.1f,Paper,strength);
+        for (int row=0;row<rows;++row)
+            line(mark,8+row*6,mark+side*35,8+row*6,1.8f,pigment,strength);
+        for(int i=0;i<3;++i) {
+            const float xx=mark+side*(8+i*9);
+            line(xx,19,xx+side*5,13,1.5f,pigment,strength*.8f);
+        }
+    }
+}
+
 void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     apertureGuide(e);
     batteryGuide(e.releasedBattery,e.age-e.batteryFiredAt);
@@ -3636,28 +3695,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
     const bool warden=e.kind==EnemyKind::Warden;
     const int pigment=e.relayId?art::relayRoundInk(tell.kind,e.relayId):bulletInk(tell.kind,sector);
     if(tell.pattern==AttackPattern::Curtain) {
-        const float gap=std::max(8.f,tell.gateHalfWidth);
-        const float strength=.46f+.51f*ease(u);
-        curtainContacts(tell.gateX,tell.gateHalfWidth,tell.curtainRows,width,pigment,u,1.f);
-        for (int side:{-1,1}) {
-            const float mark=tell.gateX+side*gap;
-            if (mark<=0.f || mark>=width) continue;
-            // The two illuminated rails mark the exact opening for every curtain row.
-            rect(mark-1,5,2,28,Teal,strength);
-            for(int i=0;i<4;++i) {
-                const float y=45+i*19.f;
-                line(mark,y,mark,y+8,1.45f,Teal,strength*(1.f-i*.17f));
-            }
-            const float tip=mark-side*11;
-            line(mark,40,tip,46,2.1f,Paper,strength);
-            line(tip,46,mark,52,2.1f,Paper,strength);
-            for (int row=0;row<tell.curtainRows;++row)
-                line(mark,8+row*6,mark+side*35,8+row*6,1.8f,pigment,strength);
-            for(int i=0;i<3;++i) {
-                const float xx=mark+side*(8+i*9);
-                line(xx,19,xx+side*5,13,1.5f,pigment,strength*.8f);
-            }
-        }
+        curtainGuide(tell.gateX,tell.gateHalfWidth,tell.curtainRows,width,pigment,u);
     } else {
         const auto rays=[&](const VolleyRays& bank,bool echoBank,float inner) {
             if (bank.count==0) return;
@@ -3856,7 +3894,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     };
     if (bomb) {
         const auto ink=color(pilotInfo(bomb->pilot).accent,1);
-        values[36]=ink.x; values[37]=ink.y; values[38]=ink.z;
+        const float glow=g.settings.glow();
+        values[36]=ink.x*glow; values[37]=ink.y*glow; values[38]=ink.z*glow;
         values[39]=std::max(0.f,1.f-bomb->age/.20f);
         values[47]=BombGuardRadius/FieldHeight; // w of the first strike's width/radius/intensity vector
         for(int i=0;i<bomb->count;++i) {
@@ -3901,6 +3940,12 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             light[7]=WaveSpeed/FieldHeight;
             break;
         }
+    }
+    if (g.settings.glow()<1.f) {
+        // No wide reflected pulse in the low-glare mode. Geometry, telegraphs
+        // and collision feedback are drawn in later passes.
+        if (g.settings.get(Setting::Glow)==0) values[RainWreckOffset+3]=0.f;
+        else for (int i=4;i<=6;++i) values[RainWreckOffset+i]*=g.settings.glow();
     }
     if (atYard) {
         camera.pack(values.data()+16);
@@ -4218,7 +4263,17 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float originalX=originX, originalY=originY, originalZoom=zoom;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
-    const auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
+    auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
+    const bool preview=g.options.open && g.screen==Screen::Paused;
+    if(preview) {
+        // The settings panel owns the left side. Show the complete frozen
+        // field beside it so changing contrast never hides the player's core.
+        const float edge=originX+SettingsEdge*zoom;
+        const float scale=std::min((windowWidth-edge-54.f*zoom)/FieldWidth,windowHeight*.90f/FieldHeight);
+        const float w=FieldWidth*scale, h=FieldHeight*scale;
+        view.field={std::floor((edge+windowWidth-w)*.5f),std::floor((windowHeight-h)*.5f),w,h};
+        view.sidePanels=true;
+    }
     const bool returning=g.bossIntro.active();
     const bool filming=returning || (g.screen==Screen::Dialogue && !g.epilogue);
     camera.blend=0;
@@ -4227,12 +4282,17 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const auto& frame=filming?camera.frame:view.field;
     const float glass=ease((.96f-camera.blend)/.96f);
     const float visibility=instruments*(returning ? ease((g.bossIntro.progress()-.42f)/.25f)*ease((glass-.16f)/.83f) : 1.f);
-    if (camera.blend>0) {
+    if (preview) {
+        originX=originY=0; zoom=1;
+        rect(0,0,windowWidth,windowHeight,Ink);
+        stroke(frame.x-2,frame.y-2,frame.width+4,frame.height+4,Teal,.53f);
+    } else if (camera.blend>0) {
         originX=originY=0; zoom=1;
         rect(0,0,windowWidth,windowHeight,Ink);
     } else {
         cockpitSurround(view,windowWidth,windowHeight,1.f,false);
-        flightHud(g,view,best,visibility);
+        if(g.training.active()) trainingHud(g,view);
+        else flightHud(g,view,best,visibility);
     }
     flush();
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
@@ -4281,6 +4341,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+32,filmWidth,64,Ink,.65f-.35f*camera.blend);
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
+    if (!filming && g.settings.shade()>0.f) rect(0,0,width,FieldHeight,Ink,g.settings.shade());
     // Shake the world, not the instruments: HUD, radio and captions stay still.
     const float tremor=g.screen==Screen::Paused || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
     float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
@@ -4296,9 +4357,16 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         shakeX=zoom*side*(2.4f*recoil(age,14.f)-4.4f*recoil(age-BossRuptureTime,10.f));
         shakeY=zoom*(2.2f*recoil(age,14.f)+(sector==FinalSector?7.6f:5.2f)*recoil(age-BossCoreBurstTime,8.f));
     }
-    originX+=shakeX; originY+=shakeY;
+    originX+=shakeX*g.settings.shake(); originY+=shakeY*g.settings.shake();
     launch(g);
     syncLamp(g);
+    if (g.training.barrier()) {
+        const auto& lesson=g.training;
+        const int ink=bulletInk(BulletKind::Diamond,sector);
+        if(lesson.warning()) curtainGuide(lesson.gateX,lesson.halfGap(),2,width,ink,lesson.progress());
+        else if(lesson.releasedAt>=0.f && lesson.age-lesson.releasedAt<.24f)
+            curtainContacts(lesson.gateX,lesson.halfGap(),2,width,ink,1.f,1.f-ease((lesson.age-lesson.releasedAt)/.24f));
+    }
 
     if (!filming && sector==4 && g.bossPhase==0 && g.midbossPhase==0) {
         if (g.tidePrimer.pattern==AttackPattern::Signature) {
@@ -4317,7 +4385,9 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     flightSpray(g);
     // Falling hardware belongs below live targets, firing guides and drops.
     if(!filming) for(const auto& effect:effects) if(effect.hullBreak) breakHull(effect);
+    const auto lightStart=quads.size();
     for(const auto& bomb:g.bombsInFlight) pilotBomb(bomb);
+    fadeSpritesFrom(lightStart,g.settings.glow());
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
@@ -4443,8 +4513,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         fadeSpritesFrom(entranceStart,arrival);
     }
     wreck(g);
+    const auto burstStart=quads.size();
     if(!filming) for(const auto& e:effects) if(e.type==EventKind::BossPhase)
         phaseBurst(e,phaseInk(e.target,sector));
+    fadeSpritesFrom(burstStart,g.settings.glow());
     if (!filming && g.screen!=Screen::Dialogue)
         for (const auto& item:g.pickups) pickupBadge(item);
     const auto& p=g.player;
@@ -4576,7 +4648,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     if(!filming) withdrawnRounds();
     enemyBullets(g);
-    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0)) {
+    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore())) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
         const float diameter=PlayerHitRadius*2;
         const bool urgent=p.deathbombTime>0;
@@ -4683,7 +4755,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float gaugeDistance=std::max(p.pos.y-44.f,std::abs(p.pos.x-middle)-gaugeHalfWidth);
     if(gaugeDistance<55.f)
         fadeSpritesFrom(gaugeStart,std::lerp(.18f,1.f,ease(gaugeDistance/55.f)));
-    if(visibility>0.f) {
+    if(visibility>0.f && !g.training.active()) {
         radio(g);
         districtCard(g);
         if(boss!=g.enemies.end() && boss->tell.pattern==AttackPattern::Signature)
@@ -4718,7 +4790,12 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     rect(x,y,63,3,Teal);
     code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
     text("一時停止",640,299,49,Paper,Type::Display,.5f);
-    text(g.practice?"ステージ練習":"作戦飛行",640,331,17,Ice,Type::Japanese,.5f);
+    text(g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
+    const auto& opt=PauseOptionsButton;
+    const bool optionsHot=hover==MenuCommand::OpenOptions;
+    if(optionsHot) rect(opt.x,opt.y,opt.width,opt.height,Teal,.16f);
+    key(opt.x+8,opt.y+9,64,"O / RB");
+    text("設定",opt.x+87,opt.y+26,17,optionsHot?Teal:Ice);
     rect(463,355,354,1,Ice,.31f);
     const auto action=[&](MenuButton button,MenuCommand command,std::string_view shortcut,std::string_view label) {
         const bool hot=hover==command;
@@ -4727,7 +4804,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
         text(label,button.x+108,button.y+26,19,hot?Teal:Paper);
     };
     action(ResumeButton,MenuCommand::Resume,"ESC / P","戦闘に戻る");
-    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.drillIndex>=0?"技選択に戻る":g.practice?"面選択に戻る":"タイトルへ");
+    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.drillIndex>=0?"技選択に戻る":g.practice && !g.training.active()?"面選択に戻る":"タイトルへ");
     if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? "技をやり直す" : std::string(g.journal[g.hitTechnique].name())+"を練習");
     rect(463,465,354,1,Ice,.24f);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
@@ -4994,8 +5071,12 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     const bool leavingStation=((dialogueScene==PrologueScene && game.sector==1) ||
         (dialogueScene==ExtraPrologueScene && game.extra)) && game.elapsed<takeoffDissolve &&
         (game.screen==Screen::Playing || game.screen==Screen::Paused);
-    if(game.screen==Screen::Title) {
-        title(best,game.difficulty,muted);
+    if(game.options.open) {
+        if(game.screen==Screen::Paused && !game.bossIntro.active() && !practiceViewport(w,h).compact)
+            field(game,best,0.f);
+        settingsPanel(game,muted);
+    } else if(game.screen==Screen::Title) {
+        title(game,best,muted);
     } else if(game.screen==Screen::DifficultySelect) {
         difficultySelect(game,best);
     } else if(game.screen==Screen::PilotSelect) {
@@ -5003,7 +5084,8 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     } else if(game.screen==Screen::PracticeSelect || game.screen==Screen::TechniqueSelect) {
         practiceSelect(game);
     } else if(game.screen==Screen::PracticeClear || (game.screen==Screen::GameOver && game.practice)) {
-        practiceResult(game);
+        if(game.training.lesson==Lesson::Complete) trainingReport(game);
+        else practiceResult(game);
     } else if(game.screen==Screen::Dialogue || game.screen==Screen::Prologue) {
         if(dialogueScene!=game.scene()) {
             dialogueScene=game.scene();

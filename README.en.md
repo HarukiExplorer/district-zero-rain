@@ -141,12 +141,22 @@ In 「ステージ練習」 (Stage Practice), use Left/Right, the D-pad or the t
 
 Once a guardian fires a signature attack, it appears under 「弾幕練習」 (Barrage Practice) on the district selection screen. Pick an attack to start just before its warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
 
+### Controls and visibility
+
+New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
+
+Open Settings from the title or pause screen. With automatic fire enabled, hold Z, Space or A on the controller to stop shooting while you line up a target.
+
+You can keep the hitbox visible at all times, dim the city behind the bullets, and adjust the glow from bombs and boss explosions, camera shake and gamepad vibration independently. Your choices carry over between sessions.
+
 <details>
 <summary>Show controls</summary>
 
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
-| Choose campaign / Confirm takeoff / Retry | Enter | Start / A |
+| Choose a title screen option | Arrow keys / WASD or click | D-pad / Left stick |
+| Confirm takeoff / Retry | Enter | Start / A |
+| Open Flight School | H on the title screen | LB on the title screen |
 | Launch Extra | E on the title screen or click EXTRA | X on the title screen |
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
@@ -162,6 +172,8 @@ Once a guardian fires a signature attack, it appears under 「弾幕練習」 (B
 | Pause / Resume | Esc / P | Start |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
+| Open Settings | O on the title or pause screen | RB |
+| Choose a setting and change its value | Up/down to select, left/right to adjust | Same directions on the D-pad |
 
 Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
 
