@@ -249,6 +249,14 @@ struct FlightRecord : FlightBests {
                 marks.inFlight|=inFlight;
                 continue;
             }
+            if(format=="language-v1") {
+                std::string tag;
+                if((row>>tag) && !(row>>format)) {
+                    if(tag=="en") result.settings.language=Language::English;
+                    if(tag=="ja") result.settings.language=Language::Japanese;
+                }
+                continue;
+            }
             if(format=="bindings-v1") {
                 FlightControls candidate;
                 bool complete=true;
@@ -319,6 +327,7 @@ struct FlightRecord : FlightBests {
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
         file<<' '<<settings.get(Setting::Reentry)<<'\n';
+        if(settings.language==Language::English) file<<"language-v1 en\n";
         file<<"bindings-v1";
         for(const int code:settings.controls.codes) file<<' '<<code;
         file<<'\n';

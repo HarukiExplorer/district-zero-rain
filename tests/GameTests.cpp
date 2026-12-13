@@ -23,6 +23,7 @@
 #include "LateBarrageChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
+#include "LanguageChecks.hpp"
 #include "FlightControlsChecks.hpp"
 #include "FlightPacingChecks.hpp"
 #include "DistrictStreetChecks.hpp"
@@ -2444,6 +2445,7 @@ int main() {
         neon::extraFlightChecks::check();
         checkMusicTransitions();
         checkMenuGeometry();
+        neon::language_tests::check();
         checkFlightTraining();
         test_flight_checks::check();
         flight_pacing_tests::check();

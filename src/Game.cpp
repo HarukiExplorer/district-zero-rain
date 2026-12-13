@@ -880,6 +880,11 @@ void Game::update(float dt, const Input& input) {
         events.push_back({EventKind::MenuConfirm});
         return;
     }
+    if(input.menu.changeLanguage && !options.bindings.visible() && (options.open || screen==Screen::Title)) {
+        settings.language=settings.language==Language::English ? Language::Japanese : Language::English;
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
     if (options.open) {
         if (options.bindings.visible() || input.menu.bindings.open) {
             const auto& menu=input.menu;

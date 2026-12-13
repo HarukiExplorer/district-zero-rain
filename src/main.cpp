@@ -50,7 +50,7 @@ public:
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
                                  Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio,
-                                 PreviousBar, NextBar, RestartPractice };
+                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage };
     static constexpr double Tick = 1.0 / 60.0;
     Tsukino::Input::InputAxisBinding movement_{};
     EngineContext& context_;
@@ -138,6 +138,7 @@ private:
         actions_.SetBinding(Options, {{Key::O}, {Pad::RightShoulder}});
         actions_.SetBinding(Training, {{Key::H}, {Pad::LeftShoulder}});
         actions_.SetBinding(History, {{Key::L}, {Pad::Y}});
+        actions_.SetBinding(ChangeLanguage, {{Key::L}, {Pad::RightThumb}});
         actions_.SetBinding(SkipRadio, {{Key::E}, {Pad::X}});
         actions_.SetBinding(PreviousBar, {{Key::Q}, {Pad::LeftShoulder}});
         actions_.SetBinding(NextBar, {{Key::E}, {Pad::RightShoulder}});
@@ -227,7 +228,7 @@ private:
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) && !actions_.IsDown(input,Extra) &&
                  !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
-                 !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) &&
+                 !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) && !actions_.IsDown(input,ChangeLanguage) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto screenAtInput = game_.screen;
@@ -260,6 +261,10 @@ private:
                 const int step=int(pressed(Down)||pressed(Right))-int(pressed(Up)||pressed(Left));
                 if(step) pending_.menu.direction=step;
             }
+            changedMenu=true;
+        } else if(!reviewing && !bindings.visible() && (configuring || game_.screen==Screen::Title) &&
+                  (pressed(ChangeLanguage) || clicked==neon::MenuCommand::ChangeLanguage)) {
+            pending_.menu.changeLanguage=true;
             changedMenu=true;
         } else if(game_.canSuspend() && (clicked==neon::MenuCommand::SuspendFlight || backOnPad ||
                                         (focused && menuArmed_ && input.IsKeyPressed(Key::Q)))) {
@@ -456,7 +461,8 @@ private:
         }
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
                                 pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.training ||
-                                pending_.menu.options || pending_.menu.back || pending_.menu.suspend || !pointerActive_;
+                                pending_.menu.options || pending_.menu.back || pending_.menu.suspend ||
+                                pending_.menu.changeLanguage || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             const auto knownTechniques=game_.journal.size();

@@ -16,7 +16,7 @@ enum class MenuCommand {
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
-    OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count
+    OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -65,6 +65,7 @@ struct MenuButton {
     }
 };
 
+inline constexpr MenuButton LanguageButton{411, 37, 167, 39};
 inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
 inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
 inline constexpr MenuButton ExtraButton{LaunchButton.x,605,PracticeButton.x+PracticeButton.width-LaunchButton.x,45};
@@ -298,6 +299,10 @@ inline constexpr MenuButton settingRow(Setting setting, bool compact) {
     return {compact?26.f:68.f, 126.f+48.f*static_cast<int>(setting),compact?588.f:564.f,43.f};
 }
 
+inline constexpr MenuButton setupLanguageButton(bool compact) {
+    const auto first=settingRow(Setting::Music,compact);
+    return {first.x+first.width-LanguageButton.width,28,LanguageButton.width,LanguageButton.height};
+}
 inline constexpr MenuButton settingsBackButton(bool compact) {
     return {compact?26.f:68.f,620.f,177.f,55.f};
 }
@@ -344,6 +349,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
             if(bindingBox(slot,view.compact).contains(x,y)) return {bindingCommand(slot)};
         return {};
     }
+    if(setupLanguageButton(view.compact).contains(x,y)) return {MenuCommand::ChangeLanguage};
     if(bindingsButton(view.compact).contains(x,y)) return {MenuCommand::OpenBindings};
     for (int i=0;i<SettingCount;++i) {
         const auto row=static_cast<Setting>(i);
@@ -370,6 +376,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     const float y = (py - view.y) / view.scale;
     switch (screen) {
     case Screen::Title:
+        if (LanguageButton.contains(x,y)) return MenuCommand::ChangeLanguage;
         if (OptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
         if (TrainingButton.contains(x,y)) return MenuCommand::OpenTraining;
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;

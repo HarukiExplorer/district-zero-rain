@@ -230,7 +230,7 @@ struct MenuInput {
     std::optional<Difficulty> difficulty{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
-    bool options{};
+    bool options{}, changeLanguage{};
     int horizontal{};
     std::optional<Setting> setting{};
     bool training{}, campaign{};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FlightControls.hpp"
+#include "Language.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,6 +17,7 @@ struct FlightSettings {
     std::array<int, SettingCount> values{10, 10, 0, 0, 0, 2, 2, 2, 1};
 
     FlightControls controls{};
+    Language language{Language::Japanese};
     bool operator==(const FlightSettings&) const = default;
     int get(Setting row) const { return values[static_cast<int>(row)]; }
     void set(Setting row, int value) {

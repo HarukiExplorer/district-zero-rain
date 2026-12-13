@@ -1,4 +1,5 @@
 #include "Presentation.hpp"
+#include "MessageRows.hpp"
 #include "BossHealthBar.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
@@ -246,6 +247,7 @@ struct Presentation::Impl {
     std::array<Image, ArtCount> artImages{};
     std::array<bool,ExtraSector> sceneryRequested{};
     std::array<bool,EchoHull-KohakuPortrait+1> artRequested{};
+    Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -528,30 +530,31 @@ struct Presentation::Impl {
     void code(std::string_view s,float x,float baseline,float size,int tint=Muted,float align=0) {
         text(s,x,baseline,size,tint,Type::Mono,align);
     }
-    float wrapped(std::string_view value,float x,float baseline,float width,float size,float leading,float alpha=1,int ink=Paper) {
-        if (!japanese || value.empty()) return baseline;
-        std::size_t start=0, at=0;
-        float used=0;
-        while (at<value.size()) {
-            auto next=at;
-            const char32_t rune=Tsukino::Core::Utf8::DecodeNext(value,next);
-            const auto character=value.substr(at,next-at);
-            const float advance=float(japanese->MeasureString(character).x)*size/32.f;
-            // Japanese closing punctuation stays on the same line as the preceding character.
-            const bool punctuation=rune==U'。' || rune==U'、' || rune==U'？' ||
-                rune==U'！' || rune==U'」' || rune==U'』';
-            const bool newline=rune==U'\n';
-            if (newline || (used+advance>width && at>start && !punctuation)) {
-                text(value.substr(start,at-start),x,baseline,size,ink,Type::Japanese,0,alpha);
+    bool english() const { return language==Language::English; }
+    const char* tr(const char* ja,const char* en) const { return english() ? en : ja; }
+
+    float typeWidth(std::string_view value,float size,Type face=Type::Japanese) const {
+        auto* font=face==Type::Mono && mono ? mono.get() : face==Type::Display && display ? display.get() : japanese.get();
+        return font ? float(font->MeasureString(value).x)*size/32.f : 0.f;
+    }
+    void fitted(std::string_view value,float x,float baseline,float width,float size,int ink=Paper,
+                Type face=Type::Japanese,float align=0,float opacity=1) {
+        const float measured=typeWidth(value,size,face);
+        text(value,x,baseline,measured>width ? size*width/measured : size,ink,face,align,opacity);
+    }
+    float wrapped(std::string_view value,float x,float baseline,float width,float size,float leading,float alpha=1,
+                  int ink=Paper,std::size_t bytes=std::string_view::npos) {
+        if(!japanese || value.empty()) return baseline;
+        float last=baseline;
+        messageRows(value,language,width,
+            [&](std::string_view glyph){ return typeWidth(glyph,size); },
+            [&](std::size_t start,std::size_t end) {
+                if(start<bytes)
+                    text(value.substr(start,std::min(bytes,end)-start),x,baseline,size,ink,Type::Japanese,0,alpha);
+                last=baseline;
                 baseline+=leading;
-                start=newline?next:at;
-                used=0;
-            }
-            if (!newline) used+=advance;
-            at=next;
-        }
-        text(value.substr(start),x,baseline,size,ink,Type::Japanese,0,alpha);
-        return baseline;
+            });
+        return last;
     }
     void flush(const FlightRect* clip=nullptr) {
         Tsukino::Renderer::DrawCommand command{};
@@ -586,6 +589,16 @@ struct Presentation::Impl {
     void key(float x,float y,float width,std::string_view label,int tint=Ice) {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
+    }
+    void languageButton(MenuButton b) {
+        const bool lit=hover==MenuCommand::ChangeLanguage;
+        const float cy=b.y+b.height*.5f;
+        rect(b.x,b.y,b.width,b.height,lit?0x173841:Ink,lit?.94f:.48f);
+        stroke(b.x,b.y,b.width,b.height,lit?Teal:Ice,lit?.9f:.26f);
+        key(b.x+10,cy-11,54,"L / R3",lit?Teal:Ice);
+        const int tint=lit ? Teal : Paper;
+        if(english()) text("日本語",b.x+113,cy+6,16,tint,Type::Japanese,.5f);
+        else code("ENGLISH",b.x+113,cy+5,15,tint,.5f);
     }
     void drawIllustration(const Image& sheet,Tsukino::Renderer::PipelineState* pipeline,
                           Tsukino::Renderer::BufferHandle constants,const std::array<float,RainConstants>& values) {
@@ -803,6 +816,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     code("DISTRICT ZERO  /  FLIGHT DIVISION",109,65,15,Paper);
     rect(68,98,40,2,Red);
     code("NEON DANMAKU",120,103,12,Ice);
+    languageButton(LanguageButton);
     const auto mark=[&](float dx,float dy,int ink,float strength) {
         text("零番街の",63+dx,266+dy,view.compact?76.f:93.f,ink,Type::Display,0,strength);
         text("電子雨",58+dx,389+dy,view.compact?108.f:131.f,ink,Type::Display,0,strength);
@@ -829,8 +843,8 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
         key(b.x+19,b.y+10,59,hint);
         text(label,b.x+94,b.y+29,19,active?Teal:Paper);
     };
-    utility(TrainingButton,MenuCommand::OpenTraining,"H / LB","飛行訓練");
-    utility(OptionsButton,MenuCommand::OpenOptions,"O / RB","設定");
+    utility(TrainingButton,MenuCommand::OpenTraining,"H / LB",tr("飛行訓練","Flight school"));
+    utility(OptionsButton,MenuCommand::OpenOptions,"O / RB",tr("設定","Settings"));
     constexpr float inset=19.f, keyGap=16.f;
     constexpr float launchKeyWidth=70.f, practiceKeyWidth=45.f;
     const auto& launch=LaunchButton;
@@ -839,10 +853,10 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     stroke(launch.x,launch.y,launch.width,launch.height,Red,hot?1.f:.63f);
     rect(launch.x,launch.y,4,launch.height,Red);
     if(focused==MenuCommand::Launch) key(launch.x+inset,launch.y+17,launchKeyWidth,"ENTER / A",Paper);
-    else code("STORY",launch.x+inset+launchKeyWidth*.5f,launch.y+33,14,Ice,.5f);
-    text("本編",launch.x+inset+launchKeyWidth+keyGap,launch.y+37,23,Paper);
+    else code(tr("STORY","MAIN"),launch.x+inset+launchKeyWidth*.5f,launch.y+33,14,Ice,.5f);
+    text(tr("本編","Story"),launch.x+inset+launchKeyWidth+keyGap,launch.y+37,23,Paper);
     if(g.intermission.slot)
-        text("中断あり",launch.x+171,launch.y+34,15,Teal);
+        fitted(tr("中断あり","Saved"),launch.x+176,launch.y+34,58,15,Teal);
     const float pulse=.5f+.5f*wave(clock*2.2f);
     const float arrowTip=launch.x+launch.width-inset-2;
     if(hot) {
@@ -854,7 +868,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     rect(practice.x,practice.y,practice.width,practice.height,practiceHot?0x213e44:Ink,.89f);
     stroke(practice.x,practice.y,practice.width,practice.height,Ice,practiceHot?.88f:.38f);
     key(practice.x+inset,practice.y+17,practiceKeyWidth,"T / Y");
-    text("ステージ練習",practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
+    text(tr("ステージ練習","Practice"),practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
     const bool extraHot=selected==MenuCommand::OpenExtra;
     const auto& extra=ExtraButton;
     rect(extra.x,extra.y,extra.width,extra.height,extraHot?0x44382e:Ink,.91f);
@@ -862,10 +876,11 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     rect(extra.x,extra.y,3,extra.height,Gold);
     key(extra.x+inset,extra.y+12,practiceKeyWidth,"E / X",Gold);
     code("EXTRA",extra.x+inset+practiceKeyWidth+keyGap,extra.y+29,18,Paper);
-    text("暁の観測環",extra.x+extra.width-inset,extra.y+30,18,extraHot?Gold:Ice,Type::Japanese,1);
+    text(tr("暁の観測環","Dawn Observatory"),extra.x+extra.width-inset,extra.y+30,18,extraHot?Gold:Ice,Type::Japanese,1);
     rect(68,662,width-136,1,Ice,.27f);
     code("BEST  /  "+std::string(difficultyName(g.difficulty))+"   "+digits(best,8),69,693,14,Ice);
-    text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
+    fitted(tr("F11  全画面     M  音声 ","F11  Fullscreen     M  Sound ")+std::string(muted?"OFF":"ON")+
+           tr("     ESC  終了","     Esc  Quit"),width-70,693,view.compact?269.f:520.f,14,Paper,Type::Japanese,1);
 }
 
 #include "SettingsPanel.inl"
@@ -5320,6 +5335,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
 #include "GuardianWreckVisuals.inl"
 
 void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
+    language=game.settings.language;
     if (!context || !context->window) return;
     const float w=static_cast<float>(context->window->GetWidth()),h=static_cast<float>(context->window->GetHeight());
     if(w<=0 || h<=0) return;
