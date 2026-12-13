@@ -232,9 +232,8 @@ namespace Tsukino::IO {
     //---------------------------------------------------------
     Tsukino::Core::Path FileSystem::GetAssetRootPath() {
 #if TSUKINO_ASSETS_FROM_SOURCE_TREE
-        // デバッグ時はプロジェクトルート（Premakeのdebugdir・CMakeの作業フォルダ設定に依存）
-        std::error_code ec;
-        return Tsukino::Core::Path(std::filesystem::current_path(ec));
+        // 起動時の作業ディレクトリにかかわらずゲームの素材とキャッシュを同じルートから解決する。
+        return Tsukino::Core::Path(DISTRICT_ZERO_SOURCE_ROOT);
 #elif defined(__ANDROID__)
         // Android はアセットを APK の直下に入れる。SDL は相対パスを APK の中から読むので、ルートは空にする
         return Tsukino::Core::Path("");

@@ -318,7 +318,9 @@ struct Presentation::Impl {
                 context->assetManager->RegisterAsset(handle,asset);
             }
         } else {
-            handle=context->assetManager->Load(assetRoot/(stem+".png"));
+            // Absolute game keys would put the importer's KTX beside the PNG,
+            // where the next launch would mistake it for a packaged asset.
+            handle=context->assetManager->Load(Tsukino::Core::Path(stem+".png"));
         }
         auto texture=std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
         if(texture && texture->width && texture->height) {
