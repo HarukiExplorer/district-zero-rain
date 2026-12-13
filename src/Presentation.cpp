@@ -14,6 +14,7 @@
 #include "ReentryLayout.hpp"
 #include "Menu.hpp"
 #include "PilotPreview.hpp"
+#include "TechniquePreview.hpp"
 #include "SignatureMounts.hpp"
 #include "Pilots.hpp"
 #include "SpriteAtlas.hpp"
@@ -245,7 +246,7 @@ struct Presentation::Impl {
     static constexpr std::array<Art,ExtraSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot,SaeStanding};
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,ExtraSector> sceneryRequested{};
+    std::array<bool,ExtraSector> sceneryRequested{}, texturesRequested{};
     std::array<bool,EchoHull-KohakuPortrait+1> artRequested{};
     Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
@@ -262,6 +263,7 @@ struct Presentation::Impl {
     static constexpr float WithdrawnPop=.26f;
     static constexpr float WaveSpeed=2100.f;
     PilotPreview pilotPreview;
+    TechniquePreview techniquePreview;
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     Screen renderedScreen{Screen::Title};
     float canopyFocus{};
@@ -480,6 +482,18 @@ struct Presentation::Impl {
         }
         return artImages[id];
     }
+    // Browsing the journal only needs the two paintings. Leave street
+    // meshes to the first fly-through, reusing these textures on entry.
+    const DistrictScenery& districtArt(int district) {
+        const auto& location=scenery[district];
+        if(!texturesRequested[district]) {
+            const auto root=Tsukino::IO::FileSystem::GetAssetRootPath();
+            if(!artwork(location.horizon).texture.IsValid()) loadArtwork(location.horizon,location.horizonFile,root);
+            if(!artwork(location.floor).texture.IsValid()) loadArtwork(location.floor,location.floorFile,root);
+            texturesRequested[district]=true;
+        }
+        return location;
+    }
     static Art shipFor(Pilot pilot) {
         return pilot==Pilot::Kohaku?KiteHull:pilot==Pilot::Shion?EchoHull:Ship;
     }
@@ -635,7 +649,9 @@ struct Presentation::Impl {
     void firingLane(bool focused,const MenuButton& bounds);
     void playerShot(const PlayerShot& shot,int accent);
     void pilotBomb(const BombAttack& attack);
-    void practiceSelect(const Game& game);
+    void practiceSelect(const Game& game,float dt);
+    void patternSample(const Game& menu,const TechniqueTake& take,const MenuButton& bounds,float dt);
+    void studyPattern(const Game& g,bool compact,float dt);
     void practiceEncounter(const Game& game,int preview);
     void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
@@ -664,6 +680,8 @@ struct Presentation::Impl {
     void linkGauge(const Game& game,float x,float baseline,float width,bool compact);
     void sealMark(float x,float y,float radius,bool whole,int ink,float alpha=1.f);
     void enemyBullets(const Game& game);
+    void rememberRounds(const Game& game);
+    void enemyFormation(const Game& g,bool filming,bool returning,float glow);
     void withdrawnRounds();
     void cockpitSurround(const FlightLayout& view,float width,float height,float opacity,bool maskField);
     void flightHud(const Game& game,const FlightLayout& view,int best,float instruments,bool encounter);
@@ -1109,7 +1127,9 @@ void Presentation::Impl::techniqueButton(const MenuButton& b,std::string_view la
 
 #include "PracticePreview.inl"
 
-void Presentation::Impl::practiceSelect(const Game& g) {
+#include "TechniquePreview.inl"
+
+void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const auto view=practiceViewport(context->window->GetWidth(),context->window->GetHeight());
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom;
@@ -1118,9 +1138,20 @@ void Presentation::Impl::practiceSelect(const Game& g) {
     const int hovered=practiceStageFor(hover);
     const int preview=hovered?hovered:sector;
     rect(left,top,w,h,Ink);
-    cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
+    const int count=g.techniqueCount(), page=g.techniqueCursor/5;
+    const int hotRow=techniqueRowFor(hover);
+    const int previewRow=hotRow>=0 && page*5+hotRow<count ? page*5+hotRow : g.techniqueCursor;
+    if(g.screen==Screen::TechniqueSelect && count) {
+        const auto& take=g.journal[g.techniqueAt(previewRow)];
+        cover(districtArt(take.sector-1).horizon,left,top,w,h,.5f,.50f,1.03f,.75f);
+    } else cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
     shape(art::FadeX,340,360,680,h,Ink,.96f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
+    if(g.screen==Screen::TechniqueSelect && g.studyingTechnique && g.techniqueCount()>0) {
+        rect(left,top,w,h,Ink,.54f);
+        studyPattern(g,view.compact,dt);
+        return;
+    }
     insignia(73,51,26,Red);
     code("DISTRICT ZERO  /  TRAINING",111,72,15,Ice);
     if(g.screen==Screen::TechniqueSelect) {
@@ -1132,12 +1163,9 @@ void Presentation::Impl::practiceSelect(const Game& g) {
                 part+=part.empty()?tr("旧記録","Archive"):tr("  /  旧記録","  /  Archive");
             return part;
         };
-        const int count=g.techniqueCount(), page=g.techniqueCursor/5;
-        int previewRow=g.techniqueCursor;
         for(int row=0;row<5 && page*5+row<count;++row) {
             const int ordinal=page*5+row;
             const bool selected=ordinal==g.techniqueCursor,hot=techniqueRowFor(hover)==row;
-            if(hot) previewRow=ordinal;
             const auto& take=g.journal[g.techniqueAt(ordinal)];
             const auto& district=districts[take.sector-1];
             const auto b=journalRow(row+1);
@@ -1153,9 +1181,9 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         }
         if(!view.compact && count>0) {
             const auto& take=g.journal[g.techniqueAt(previewRow)];
-            cover(backgrounds[take.sector-1],600,190,607,324,.5f,.5f);
-            text(take.name(language),600,573,40,Paper,Type::Display);
-            text(recordingPart(take),601,602,18,Ice);
+            patternSample(g,take,InlinePattern,dt);
+        } else {
+            techniquePreview.clear();
         }
         const auto pageButton=[&](MenuButton b,MenuCommand command,std::string_view label) {
             rect(b.x,b.y,b.width,b.height,Ink,.9f);
@@ -1166,6 +1194,14 @@ void Presentation::Impl::practiceSelect(const Game& g) {
         if((page+1)*5<count) pageButton(TechniqueNextButton,MenuCommand::TechniqueNext,tr("次へ","Next"));
         code(digits(page+1)+" / "+digits((count+4)/5),302,560,18,Ice,.5f);
         pageButton(PracticeBackButton,MenuCommand::ReturnToTitle,tr("地区選択へ","Districts"));
+        if(count) {
+            const auto& b=StudyButton;
+            const bool hot=hover==MenuCommand::StudyTechnique;
+            rect(b.x,b.y,b.width,b.height,hot?0x19333b:Ink,.95f);
+            stroke(b.x,b.y,b.width,b.height,Teal,hot?.97f:.63f);
+            key(b.x+16,b.y+12,64,"H / LB",Teal);
+            text(tr("半速で観察","Slow preview"),b.x+97,b.y+30,18,hot?Teal:Paper);
+        }
         text(tr("Enter / A  開始     T / Y  練習中にやり直す","Enter / A  Start     T / Y  Restart during drill"),74,677,16,Ice);
         return;
     }
@@ -4216,12 +4252,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     constexpr std::array<float,ExtraSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f,.174f};
     constexpr std::array<float,ExtraSector> lightPalette{1,2,3,2,4,3};
     const int district=std::clamp(g.sector,1,ExtraSector)-1;
-    const auto& location=scenery[district];
+    const auto& location=districtArt(district);
     if (!sceneryRequested[district]) {
-        const auto root=Tsukino::IO::FileSystem::GetAssetRootPath();
-        loadArtwork(location.floor,location.floorFile,root);
-        if(!artwork(location.horizon).texture.IsValid())
-            loadArtwork(location.horizon,location.horizonFile,root);
         if (facadeConstants.IsValid()) {
             for(int i=0;i<YardSections;++i) {
                 auto& section=facades[district][i];
@@ -4646,12 +4678,17 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     if(hasSignature) for(const auto& b:game.bullets)
         if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f && b.signature!=BossSignature::None)
             shell(b,0xffffff);
+}
+
+// Only the live field can seed a phase-change effect.
+void Presentation::Impl::rememberRounds(const Game& game) {
     seenRounds.clear();
     seenAt=clock;
     for(const auto& b:game.bullets) {
         if(b.concealUntilRelease && b.holdTime>0.f) continue;
         int ink=0xc9d8e1; // Field columns leave in the steel of their shells.
-        if(!b.fieldRound || b.concealUntilRelease) ink=art::projectileTileInk(tileFor(b));
+        if(!b.fieldRound || b.concealUntilRelease)
+            ink=art::projectileTileInk(art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound,game.sector));
         seenRounds.push_back({b.pos,b.radius,ink,b.guardianRound});
     }
 }
@@ -4675,6 +4712,141 @@ void Presentation::Impl::withdrawnRounds() {
 }
 
 #include "EncounterRail.inl"
+
+// Keep the formation, its deployed hardware and its warnings on the same
+// clock in the live field and in the journal's scaled-down flight.
+void Presentation::Impl::enemyFormation(const Game& g,bool filming,bool returning,float glow) {
+    const int sector=std::clamp(g.sector,1,ExtraSector);
+    const float width=g.fieldWidth;
+    const auto& guardian=bossFor(sector);
+    const int phase=(std::clamp(g.bossPhase,1,guardian.phases)-1)*3/guardian.phases;
+    for(const auto& e:g.enemies) {
+        const bool counterpart=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
+        const float arrival=filming && counterpart ? g.bossIntro.bossVisibility() : 1.f;
+        if (arrival<=0.f) continue;
+        const auto entranceStart=quads.size();
+        if (camera.blend>0 && counterpart) {
+            const auto ground=quads.size();
+            const float shadow=e.kind==EnemyKind::Midboss?96.f:158.f;
+            shape(art::Halo,e.pos.x,e.pos.y,shadow,shadow*.28f,Ink,.52f*camera.blend);
+            projectActor(ground,e.pos,0);
+        }
+        const auto aircraft=quads.size();
+        const auto& fired=g.bossDischarge;
+        const bool armed=counterpart && !e.retreat && e.hp>0 && !filming && g.phaseBreak==0.f;
+        const float discharge=armed && fired.attack.pattern!=AttackPattern::None
+            ? ease(1.f-(g.elapsed-fired.firedAt)/.23f) : 0.f;
+        enemyCraft(e,sector,phase,discharge,glow);
+        if(counterpart && e.hp>0 && !e.retreat && g.phaseBreak>0.f && (!filming || returning)) {
+            const auto shield=quads.size();
+            guardianGlass(e,g.phaseBreak,glow);
+            if(returning) fadeSpritesFrom(shield,ease((g.bossIntro.progress()-.75f)/.22f));
+        }
+        if(counterpart && e.hp>0 && !filming) for(const auto& drone:e.returningDrones) {
+            const bool mid=e.kind==EnemyKind::Midboss;
+            const auto approach=droneRecovery(drone.from,drone.bearing,e.pos,mid,drone.slot,drone.launchSide);
+            returningDrone(sector,mid,approach,std::clamp(drone.age/drone.duration,0.f,1.f),
+                           drone.size,drone.armoured,float(drone.hp)/drone.maxHp);
+        }
+        if(armed) {
+            if(discharge>0.f) bossWeapon(e,sector,fired.attack,0.f,discharge,fired.beat);
+            if(e.tell.signature.orderedPreviewCount()) {
+                const auto card=orderExposure(e.tell.progress);
+                if(card.beat>=0) bossWeapon(e,sector,e.tell,.85f,0.f,card.beat);
+            } else if(e.tell.pattern!=AttackPattern::None) bossWeapon(e,sector,e.tell,ease(e.tell.progress),0.f);
+            else if(e.sequence.kind==BossSignature::Occultation) {
+                const float progress=e.sequence.beatProgress(e.nextBeat,e.sequenceAge);
+                if(e.sequence.markedOpeningBeat(e.nextBeat,progress)==e.nextBeat) {
+                    AttackTell shutter;
+                    shutter.pattern=AttackPattern::Signature;
+                    shutter.signature=e.sequence;
+                    bossWeapon(e,sector,shutter,ease(progress),0.f,e.nextBeat);
+                }
+            }
+        }
+        projectActor(aircraft,e.pos,77.f);
+        if(armed) {
+            binaryStars(e,fired,g.elapsed);
+            const float age=g.elapsed-fired.firedAt;
+            if(e.sequence.kind!=BossSignature::None)
+                signatureHardware(e.sequence,e.sequenceAge,e.nextBeat,e.sequence.orderedPreviewCount(),
+                                  sector,e.kind==EnemyKind::Midboss,&e.instruments);
+            else if(fired.attack.pattern==AttackPattern::Signature && e.techniqueActive && age>=0.f) {
+                const auto& plan=fired.attack.signature;
+                signatureHardware(plan,plan.delay(fired.beat)+age,fired.beat,plan.orderedPreviewCount(),
+                                  sector,e.kind==EnemyKind::Midboss,e.instrumentSet(fired.attack.instrumentId));
+            }
+            if(e.tell.pattern==AttackPattern::Signature) {
+                const auto& plan=e.tell.signature;
+                const auto card=orderExposure(e.tell.progress);
+                const int seen=plan.orderedPreviewCount() ? (card.beat>=0 ? card.beat+1 : plan.orderedPreviewCount()) : 0;
+                if(!plan.trackingRailAim() || e.tell.progress>=SignaturePlan::RailAimLock)
+                    signatureHardware(plan,-e.shotTimer,0,seen,sector,e.kind==EnemyKind::Midboss,
+                                      e.instrumentSet(e.tell.instrumentId));
+            }
+            const auto& press=fired.attack.press;
+            if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,fired.attack.duration,age);
+            if(sealWorkshop::used(fired.attack.signature) && age>=0.f && age<.56f)
+                sealGuide(fired.attack.signature,fired.beat,1.f,age,e.instrumentSet(fired.attack.instrumentId));
+        }
+        if(armed && fired.beat==1 && signalWater::active(fired.attack.signature)) {
+            const float age=g.elapsed-fired.firedAt;
+            if(age>=0.f && age<.66f) signalWaterGuide(fired.attack.signature,1,1.f,age,e.instrumentSet(fired.attack.instrumentId));
+        }
+        if(armed && fired.attack.signature.kind==BossSignature::Maelstrom &&
+           fired.attack.signature.distinctFigures && fired.beat==1) {
+            const float age=g.elapsed-fired.firedAt;
+            if(age>=0.f && age<.54f) {
+                const auto& plan=fired.attack.signature;
+                const auto head=plan.readPoint(0), push=plan.pumpOffset();
+                const float progress=plan.pumpStroke(age), inverse=1.f/std::hypot(push.x,push.y);
+                const Vec2 along{push.x*inverse,push.y*inverse};
+                const Vec2 across{-along.y,along.x};
+                const float light=(.27f+.50f*std::sin(Pi*progress))*(1.f-ease((age-.44f)/.10f));
+                for(float side:{-1.f,1.f}) {
+                    const float x=head.x+push.x*progress+across.x*side*14.f;
+                    const float y=head.y+push.y*progress+across.y*side*14.f;
+                    line(x-7.f*along.x,y-7.f*along.y,x,y,1.7f,Ice,light);
+                }
+            }
+        }
+        if(armed && fired.attack.signature.kind==BossSignature::Oculus && fired.attack.signature.distinctFigures) {
+            const float age=g.elapsed-fired.firedAt;
+            const auto shutter=scoreGeometry::oculusShutter(fired.attack.signature,fired.beat);
+            const float contact=shutter.arrival*scoreGeometry::OculusShutter::plateDepth;
+            if(age>=0.f && age<.47f)
+                shutterGuide(fired.attack.signature,fired.beat,1.f-ease((age-.34f)/.13f),
+                             std::abs(age-contact)<.09f);
+        }
+        if (discharge>0.f && fired.attack.pattern==AttackPattern::Signature)
+            signatureFlash(fired.attack.signature,fired.beat,discharge,e.instrumentSet(fired.attack.instrumentId));
+        if(armed) landedGuide(fired,g.elapsed,width,sector,e.instrumentSet(fired.attack.instrumentId));
+        const auto& curtain=e.releasedCurtain;
+        const float contactAge=g.elapsed-curtain.at;
+        if(!filming && g.phaseBreak==0.f && !e.retreat && contactAge>=0.f && contactAge<.24f)
+            curtainContacts(curtain.gateX,curtain.halfWidth,curtain.rows,width,e.relayId?art::relayRoundInk(BulletKind::Diamond,e.relayId):bulletInk(BulletKind::Diamond,sector),
+                            1.f,1.f-ease(contactAge/.24f));
+        // The current instrument stays mounted until its last exposed splice
+        // fires. Painting the next mirrored assembly here would falsely move
+        // live muzzles across the field. Parallax still records two sights.
+        const bool readingNext=e.tell.optics.active() && armed && fired.attack.optics.active() &&
+            fired.opticalAge<fired.attack.optics.releaseTail();
+        if(!readingNext) warning(e,width,sector);
+        else if(e.tell.optics.figure==OpticalNormal::Figure::Parallax) {
+            for(bool second:{false,true}) {
+                const auto sight=e.tell.optics.field(second ? e.tell.optics.second : e.tell.optics.first);
+                shape(art::Rim,sight.x,sight.y,second ? 13.f : 19.f,second ? 13.f : 19.f,
+                      second ? Teal : Ice,.83f);
+            }
+        }
+        if(armed && sector==ExtraSector) {
+            if(fired.attack.optics.active() && fired.opticalAge<fired.attack.optics.releaseTail())
+                opticalDrones(fired.attack,e,fired.opticalAge);
+            if(e.tell.optics.active()) opticalDrones(e.tell,e,-1.f);
+        }
+        fadeSpritesFrom(entranceStart,arrival);
+    }
+}
 
 void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float originalX=originX, originalY=originY, originalZoom=zoom;
@@ -4728,7 +4900,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     if (g.sectorTime>=g.interceptionTime()-2.f) artwork(g.extra?ObservatoryAirframes:MidbossAirframes);
     if (g.sectorTime>=g.interceptionTime()-1.f) artwork(midbossPilots[sector-1]);
     const auto& guardian=bossFor(sector);
-    const int phase=(std::clamp(g.bossPhase,1,guardian.phases)-1)*3/guardian.phases;
     const float t=g.elapsed;
     const Art background=backgrounds[sector-1];
     const float filmLeft=(frame.x-originX)/zoom,filmTop=(frame.y-originY)/zoom;
@@ -4843,132 +5014,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     fadeSpritesFrom(firstBanner,visibility);
     originX=worldX; originY=worldY;
 
-    for(const auto& e:g.enemies) {
-        const bool counterpart=e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss;
-        const float arrival=filming && counterpart ? g.bossIntro.bossVisibility() : 1.f;
-        if (arrival<=0.f) continue;
-        const auto entranceStart=quads.size();
-        if (camera.blend>0 && counterpart) {
-            const auto ground=quads.size();
-            const float shadow=e.kind==EnemyKind::Midboss?96.f:158.f;
-            shape(art::Halo,e.pos.x,e.pos.y,shadow,shadow*.28f,Ink,.52f*camera.blend);
-            projectActor(ground,e.pos,0);
-        }
-        const auto aircraft=quads.size();
-        const auto& fired=g.bossDischarge;
-        const bool armed=counterpart && !e.retreat && e.hp>0 && !filming && g.phaseBreak==0.f;
-        const float discharge=armed && fired.attack.pattern!=AttackPattern::None
-            ? ease(1.f-(g.elapsed-fired.firedAt)/.23f) : 0.f;
-        enemyCraft(e,sector,phase,discharge,g.settings.glow());
-        if(counterpart && e.hp>0 && !e.retreat && g.phaseBreak>0.f && (!filming || returning)) {
-            const auto shield=quads.size();
-            guardianGlass(e,g.phaseBreak,g.settings.glow());
-            if(returning) fadeSpritesFrom(shield,ease((g.bossIntro.progress()-.75f)/.22f));
-        }
-        if(counterpart && e.hp>0 && !filming) for(const auto& drone:e.returningDrones) {
-            const bool mid=e.kind==EnemyKind::Midboss;
-            const auto approach=droneRecovery(drone.from,drone.bearing,e.pos,mid,drone.slot,drone.launchSide);
-            returningDrone(sector,mid,approach,std::clamp(drone.age/drone.duration,0.f,1.f),
-                           drone.size,drone.armoured,float(drone.hp)/drone.maxHp);
-        }
-        if(armed) {
-            if(discharge>0.f) bossWeapon(e,sector,fired.attack,0.f,discharge,fired.beat);
-            if(e.tell.signature.orderedPreviewCount()) {
-                const auto card=orderExposure(e.tell.progress);
-                if(card.beat>=0) bossWeapon(e,sector,e.tell,.85f,0.f,card.beat);
-            } else if(e.tell.pattern!=AttackPattern::None) bossWeapon(e,sector,e.tell,ease(e.tell.progress),0.f);
-            else if(e.sequence.kind==BossSignature::Occultation) {
-                const float progress=e.sequence.beatProgress(e.nextBeat,e.sequenceAge);
-                if(e.sequence.markedOpeningBeat(e.nextBeat,progress)==e.nextBeat) {
-                    AttackTell shutter;
-                    shutter.pattern=AttackPattern::Signature;
-                    shutter.signature=e.sequence;
-                    bossWeapon(e,sector,shutter,ease(progress),0.f,e.nextBeat);
-                }
-            }
-        }
-        projectActor(aircraft,e.pos,77.f);
-        if(armed) {
-            binaryStars(e,fired,g.elapsed);
-            const float age=g.elapsed-fired.firedAt;
-            if(e.sequence.kind!=BossSignature::None)
-                signatureHardware(e.sequence,e.sequenceAge,e.nextBeat,e.sequence.orderedPreviewCount(),
-                                  sector,e.kind==EnemyKind::Midboss,&e.instruments);
-            else if(fired.attack.pattern==AttackPattern::Signature && e.techniqueActive && age>=0.f) {
-                const auto& plan=fired.attack.signature;
-                signatureHardware(plan,plan.delay(fired.beat)+age,fired.beat,plan.orderedPreviewCount(),
-                                  sector,e.kind==EnemyKind::Midboss,e.instrumentSet(fired.attack.instrumentId));
-            }
-            if(e.tell.pattern==AttackPattern::Signature) {
-                const auto& plan=e.tell.signature;
-                const auto card=orderExposure(e.tell.progress);
-                const int seen=plan.orderedPreviewCount() ? (card.beat>=0 ? card.beat+1 : plan.orderedPreviewCount()) : 0;
-                if(!plan.trackingRailAim() || e.tell.progress>=SignaturePlan::RailAimLock)
-                    signatureHardware(plan,-e.shotTimer,0,seen,sector,e.kind==EnemyKind::Midboss,
-                                      e.instrumentSet(e.tell.instrumentId));
-            }
-            const auto& press=fired.attack.press;
-            if(press.bar && age>=0.f && age<press.sourceDuration()) pressGuide(press,e.pos,1.f,fired.attack.duration,age);
-            if(sealWorkshop::used(fired.attack.signature) && age>=0.f && age<.56f)
-                sealGuide(fired.attack.signature,fired.beat,1.f,age,e.instrumentSet(fired.attack.instrumentId));
-        }
-        if(armed && fired.beat==1 && signalWater::active(fired.attack.signature)) {
-            const float age=g.elapsed-fired.firedAt;
-            if(age>=0.f && age<.66f) signalWaterGuide(fired.attack.signature,1,1.f,age,e.instrumentSet(fired.attack.instrumentId));
-        }
-        if(armed && fired.attack.signature.kind==BossSignature::Maelstrom &&
-           fired.attack.signature.distinctFigures && fired.beat==1) {
-            const float age=g.elapsed-fired.firedAt;
-            if(age>=0.f && age<.54f) {
-                const auto& plan=fired.attack.signature;
-                const auto head=plan.readPoint(0), push=plan.pumpOffset();
-                const float progress=plan.pumpStroke(age), inverse=1.f/std::hypot(push.x,push.y);
-                const Vec2 along{push.x*inverse,push.y*inverse};
-                const Vec2 across{-along.y,along.x};
-                const float light=(.27f+.50f*std::sin(Pi*progress))*(1.f-ease((age-.44f)/.10f));
-                for(float side:{-1.f,1.f}) {
-                    const float x=head.x+push.x*progress+across.x*side*14.f;
-                    const float y=head.y+push.y*progress+across.y*side*14.f;
-                    line(x-7.f*along.x,y-7.f*along.y,x,y,1.7f,Ice,light);
-                }
-            }
-        }
-        if(armed && fired.attack.signature.kind==BossSignature::Oculus && fired.attack.signature.distinctFigures) {
-            const float age=g.elapsed-fired.firedAt;
-            const auto shutter=scoreGeometry::oculusShutter(fired.attack.signature,fired.beat);
-            const float contact=shutter.arrival*scoreGeometry::OculusShutter::plateDepth;
-            if(age>=0.f && age<.47f)
-                shutterGuide(fired.attack.signature,fired.beat,1.f-ease((age-.34f)/.13f),
-                             std::abs(age-contact)<.09f);
-        }
-        if (discharge>0.f && fired.attack.pattern==AttackPattern::Signature)
-            signatureFlash(fired.attack.signature,fired.beat,discharge,e.instrumentSet(fired.attack.instrumentId));
-        if(armed) landedGuide(fired,g.elapsed,width,sector,e.instrumentSet(fired.attack.instrumentId));
-        const auto& curtain=e.releasedCurtain;
-        const float contactAge=g.elapsed-curtain.at;
-        if(!filming && g.phaseBreak==0.f && !e.retreat && contactAge>=0.f && contactAge<.24f)
-            curtainContacts(curtain.gateX,curtain.halfWidth,curtain.rows,width,e.relayId?art::relayRoundInk(BulletKind::Diamond,e.relayId):bulletInk(BulletKind::Diamond,sector),
-                            1.f,1.f-ease(contactAge/.24f));
-        // The current instrument stays mounted until its last exposed splice
-        // fires. Painting the next mirrored assembly here would falsely move
-        // live muzzles across the field. Parallax still records two sights.
-        const bool readingNext=e.tell.optics.active() && armed && fired.attack.optics.active() &&
-            fired.opticalAge<fired.attack.optics.releaseTail();
-        if(!readingNext) warning(e,width,sector);
-        else if(e.tell.optics.figure==OpticalNormal::Figure::Parallax) {
-            for(bool second:{false,true}) {
-                const auto sight=e.tell.optics.field(second ? e.tell.optics.second : e.tell.optics.first);
-                shape(art::Rim,sight.x,sight.y,second ? 13.f : 19.f,second ? 13.f : 19.f,
-                      second ? Teal : Ice,.83f);
-            }
-        }
-        if(armed && sector==ExtraSector) {
-            if(fired.attack.optics.active() && fired.opticalAge<fired.attack.optics.releaseTail())
-                opticalDrones(fired.attack,e,fired.opticalAge);
-            if(e.tell.optics.active()) opticalDrones(e.tell,e,-1.f);
-        }
-        fadeSpritesFrom(entranceStart,arrival);
-    }
+    enemyFormation(g,filming,returning,g.settings.glow());
     wreck(g);
     const auto burstStart=quads.size();
     if(!filming) for(const auto& e:effects) if(e.type==EventKind::BossPhase)
@@ -5105,6 +5151,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         collectionWisps(g);
     }
     enemyBullets(g);
+    rememberRounds(g);
     if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore() || g.reentryLeft>0.f)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
         const float diameter=PlayerHitRadius*2;
@@ -5352,6 +5399,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
 
 void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     language=game.settings.language;
+    if(game.screen!=Screen::TechniqueSelect) techniquePreview.clear();
     if (!context || !context->window) return;
     const float w=static_cast<float>(context->window->GetWidth()),h=static_cast<float>(context->window->GetHeight());
     if(w<=0 || h<=0) return;
@@ -5407,7 +5455,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     } else if(game.screen==Screen::PilotSelect) {
         pilotSelect(game,dt);
     } else if(game.screen==Screen::PracticeSelect || game.screen==Screen::TechniqueSelect) {
-        practiceSelect(game);
+        practiceSelect(game,dt);
     } else if(game.screen==Screen::PracticeClear || (game.screen==Screen::GameOver && game.practice)) {
         if(game.training.lesson==Lesson::Complete) trainingReport(game);
         else practiceResult(game);
