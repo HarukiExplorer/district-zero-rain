@@ -148,7 +148,7 @@ void Game::damageInstrument(InstrumentSet& set,int beat,int slot,int damage) {
     auto& c=set.banks[beat][slot];
     if(!c.visible || !c.hp) return;
     const bool announce=c.flash<=0.f;
-    c.flash=.12f;
+    if(announce) c.flash=DroneImpactTime;
     if(c.armoured) {
         if(announce) events.push_back({.kind=EventKind::ShieldDeflect,.pos=c.centre,.impactTarget=EnemyKind::Relay});
         return;
@@ -169,6 +169,8 @@ void Game::damageBatteryCarrier(Enemy& e,int slot,int damage) {
     auto& rack=e.battery;
     const Vec2 at=rack.bodyCentre(slot);
     const int lost=rack.damageCarrier(slot,damage);
+    if(rack.carrierFlash[slot]>0.f && rack.alive(slot)) return;
+    rack.carrierFlash[slot]=DroneImpactTime;
     const auto kind=!lost ? EventKind::ShieldDeflect : rack.alive(slot) ? EventKind::ShotImpact : EventKind::Destroy;
     events.push_back({.kind=kind,.pos=at,.impactTarget=EnemyKind::Relay});
 }

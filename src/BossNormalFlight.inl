@@ -236,6 +236,7 @@ void Game::moveFunnels(Enemy& guardian, float dt) {
         const float orbit=guardian.age*.84f+i*2.24f;
         const Vec2 station=orbitStation(f,i,guardian.age);
         f.flash=std::max(0.f,f.flash-dt);
+        f.hitFlash=std::max(0.f,f.hitFlash-dt);
         f.timer=std::max(0.f,f.timer-dt);
         switch(f.mode) {
         case FunnelMode::Destroyed:
@@ -308,9 +309,9 @@ void Game::damageFunnel(RelayFunnel& f,int damage) {
     if (f.hp==0) {
         f.mode=f.persistent ? FunnelMode::Destroyed : FunnelMode::Rebuilding;
         f.duration=f.timer=f.persistent ? 0.f : 6.1f-.32f*static_cast<int>(difficulty);
-        events.push_back({.kind=EventKind::Destroy,.pos=f.pos,.impactTarget=EnemyKind::Relay});
-    } else if (f.flash<=0.f) {
-        f.flash=.075f;
-        events.push_back({.kind=EventKind::ShotImpact,.pos=f.pos,.impactTarget=EnemyKind::Relay});
+        events.push_back({.kind=EventKind::Destroy,.pos=f.bodyCentre(),.impactTarget=EnemyKind::Relay});
+    } else if (f.hitFlash<=0.f) {
+        f.hitFlash=DroneImpactTime;
+        events.push_back({.kind=EventKind::ShotImpact,.pos=f.bodyCentre(),.impactTarget=EnemyKind::Relay});
     }
 }

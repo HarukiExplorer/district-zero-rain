@@ -23,6 +23,7 @@ struct DistrictBattery {
     bool stationed{}, issued{}, aimedWing{};
     std::array<Vec2,2> lastPorts{}, lastBearings{};
     std::array<int,2> carrierHp{};
+    std::array<float,2> carrierFlash{};
 
     static int responses(int rank,int volley) {
         switch(rank) {
@@ -40,6 +41,7 @@ struct DistrictBattery {
     float sortieProgress() const { return sighted ? std::min(1.f,progress()/.82f) : 0.f; }
     void launch(Vec2 hull,Vec2 pilot) {
         launchHull=hull;
+        carrierFlash.fill(0.f);
         flightAge=0.f;
         stationed=false;
         flank=0.f;
@@ -102,6 +104,7 @@ struct DistrictBattery {
         if(damage<=0 || !alive(slot) || armoured(slot)) return 0;
         const int taken=std::min(carrierHp[slot],damage);
         carrierHp[slot]-=taken;
+        if(!carrierHp[slot] && carriers()==2) carrierFlash[1-slot]=0.f;
         return taken;
     }
     float carrierSize() const { return midboss ? 29.f : 33.f; }

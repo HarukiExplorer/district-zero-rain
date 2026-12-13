@@ -6,6 +6,7 @@
 namespace neon {
 
 inline constexpr float droneSpan(float authoredSize) { return authoredSize*1.60f; }
+inline constexpr float DroneImpactTime=.12f;
 
 // The flight is sampled by the moving carriage and its folding rails. The
 // nose reaches the recorded bore exactly; subsequent rounds use that point.

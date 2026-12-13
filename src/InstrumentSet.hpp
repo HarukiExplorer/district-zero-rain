@@ -57,6 +57,15 @@ struct InstrumentSet {
         const int mount=bank.rayMount[ray];
         return mount<0 ? -1 : bank.mounts[mount].rackSlot;
     }
+    // A recovered gun keeps its last flash. Only a destroyed carrier
+    // cancels the rays on its rack. Fixed and off-field sources stay live.
+    static bool rayActive(const InstrumentSet* set,int beat,int ray) {
+        if(!set || set->charts.empty()) return true;
+        const auto& banks=set->charts.front().banks;
+        if(beat<0 || beat>=int(banks.size()) || ray<0 || ray>=int(banks[beat].rayMount.size())) return false;
+        const auto* gun=set->instrument(beat,set->raySlot(beat,ray));
+        return !gun || gun->hp>0;
+    }
     std::uint64_t tag(int beat,int slot) const {
         return (std::uint64_t(id)<<32)|(std::uint32_t(beat*3+slot)+1u);
     }
@@ -80,7 +89,10 @@ struct InstrumentSet {
                 count(banks[beat][i]);
             }
         }
-        if(casualty && installed>=2 && living==1) survivor->armoured=true;
+        if(casualty && installed>=2 && living==1 && !survivor->armoured) {
+            survivor->armoured=true;
+            survivor->flash=0.f;
+        }
     }
     void tick(float dt) {
         for(auto& row:banks) for(auto& c:row) {

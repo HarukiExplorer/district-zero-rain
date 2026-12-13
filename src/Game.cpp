@@ -1585,7 +1585,10 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
             e.pos.y>=BossHoverY-10.f && drillIndex<0) moveFunnels(e,dt);
         e.shotTimer -= dt;
         e.battery.dockingLeft=std::max(0.f,e.battery.dockingLeft-dt);
-        if(e.battery.deployed()) e.battery.flightAge+=dt;
+        if(e.battery.deployed()) {
+            e.battery.flightAge+=dt;
+            for(auto& flash:e.battery.carrierFlash) flash=std::max(0.f,flash-dt);
+        }
         else if(e.battery.issued && e.battery.dockingLeft==0.f &&
                 (e.battery.running() || (e.tell.pattern!=AttackPattern::None &&
                  DistrictBattery::responses(int(difficulty),e.volley)>0))) {

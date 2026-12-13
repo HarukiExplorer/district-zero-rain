@@ -115,6 +115,15 @@ inline void checkCarrierInterruption(int sector,int target,bool bomb) {
         const int remaining=1-target;
         if(rack.damageCarrier(remaining,rack.maxCarrierHp()) || !rack.alive(remaining))
             throw std::runtime_error("A second simultaneous hit bypassed the remaining gun's shield");
+        if(!bomb) {
+            for(int i=0;i<5;++i) game.shots.push_back({rack.bodyCentre(remaining),{}});
+            game.update(dt,{});
+            const auto deflected=std::count_if(game.events.begin(),game.events.end(),[](const auto& e) {
+                return e.kind==EventKind::ShieldDeflect;
+            });
+            if(deflected!=1 || rack.carrierFlash[remaining]<=0.f || rack.carrierHp[remaining]!=rack.maxCarrierHp())
+                throw std::runtime_error("An armoured battery must reflect a burst once and keep firing");
+        }
     }
     for(int f=0;f<90 && rack.running();++f) game.update(dt,{});
     if(rack.running()) throw std::runtime_error("The second salvo lost its cadence after a carrier kill");

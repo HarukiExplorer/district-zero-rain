@@ -74,6 +74,10 @@ inline void checkRelayFunnels() {
             for(int frame=0;frame<20;++frame) centreRun.update(tick,{.moveX=1.f});
             require(centreRun.player.pos.x>.58f*centreRun.fieldWidth && lead.mode==FunnelMode::Launching &&
                     lead.target==seat,"Crossing the centreline during launch redirected a relay in midair");
+            centreRun.shots.push_back({lead.bodyCentre(),{}});
+            centreRun.update(.001f,{});
+            require(lead.hp==lead.maxHp-1 && lead.hitFlash>0.f && lead.flash==0.f &&
+                    !centreRun.phaseSeal.interception,"A hull hit flashed the muzzle or paid before the kill");
             centreRun.player.score=ExtendScoreInterval-400;
             const auto where=lead.bodyCentre();
             for(int i=0;i<lead.hp;++i) centreRun.shots.push_back({where,{}});
