@@ -187,14 +187,17 @@ private:
             game_.drillIndex>=0 || (game_.canRevisitHit() && (game_.screen!=Screen::Paused || game_.practice));
         const int firstTake=game_.techniqueCursor/5*5;
         const bool configuring=game_.options.open;
+        const bool reviewing=game_.review.open();
+        const auto reviewHit=reviewing ? neon::reviewAt(mouseX,mouseY,context_.window->GetWidth(),
+                                                       context_.window->GetHeight(),game_.review.lastIndex()) : neon::ReviewHit{};
         const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,context_.window->GetWidth(),
                                                         context_.window->GetHeight()) : neon::SettingsHit{};
-        const auto target = configuring ? optionHit.target :
+        const auto target = reviewing ? reviewHit.target : configuring ? optionHit.target :
             game_.onRadio() ? neon::radioAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight(),game_.radio.history) :
             neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
                                          context_.window->GetHeight(), game_.practice,quickDrill,
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount,
-                                         game_.practicePlan.direct(),game_.canRestartPractice());
+                                         game_.practicePlan.direct(),game_.canRestartPractice(),game_.canReview());
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -230,7 +233,23 @@ private:
         if(!game_.onRadio() || !focused || hover!=neon::MenuCommand::HoldSkip || !input.IsKeyDown(Key::LButton))
             pointerSkipping_=false;
         if(!game_.onRadio() || !focused || !actions_.IsDown(input,SkipRadio)) keySkipping_=false;
-        if (game_.onRadio()) {
+        if (reviewing) {
+            using Command=neon::MenuCommand;
+            if (back || pressed(Training) || pressed(Pause) || clicked==Command::CloseReview ||
+                (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) pending_.menu.back=true;
+            else if (pressed(Launch) || clicked==Command::PlayReview) pending_.menu.toggleReview=true;
+            else if (focused && menuArmed_ && input.IsKeyDown(Key::LButton) && reviewHit.frame>=0)
+                pending_.menu.reviewFrame=reviewHit.frame;
+            else {
+                const int step=int(pressed(Right) || clicked==Command::StepForward)-
+                               int(pressed(Left) || clicked==Command::StepBack);
+                if(step) pending_.menu.horizontal=step;
+            }
+            changedMenu=true;
+        } else if (!configuring && game_.canReview() && (pressed(Training) || clicked==neon::MenuCommand::OpenReview)) {
+            pending_.menu.review=true;
+            changedMenu=true;
+        } else if (game_.onRadio()) {
             using Command=neon::MenuCommand;
             if(clicked==Command::HoldSkip) pointerSkipping_=true;
             if(pressed(SkipRadio)) keySkipping_=true;
@@ -338,7 +357,7 @@ private:
         }
 
         const auto axis = Tsukino::Input::ReadAxis(input, movement_);
-        if(!configuring && quickDrill && (stageSelect || result || game_.screen==Screen::Paused ||
+        if(!reviewing && !configuring && quickDrill && (stageSelect || result || game_.screen==Screen::Paused ||
            (game_.screen==Screen::Playing && game_.drillIndex>=0)))
             pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::OpenTechniques;
         pending_.moveX = static_cast<float>(axis.x);
@@ -400,7 +419,7 @@ private:
             sound_.update(game_, static_cast<float>(Tick));
             accumulated_ -= Tick;
         }
-        presentation_.setHover(pointerActive_ && screenAtInput == game_.screen && configuring==game_.options.open ? hover : neon::MenuCommand::None);
+        presentation_.setHover(pointerActive_ && screenAtInput == game_.screen && configuring==game_.options.open && reviewing==game_.review.open() ? hover : neon::MenuCommand::None);
         if (menuHoverSound_.update(game_.screen, hover, focused && menuArmed_ && screenAtInput == game_.screen,
                                    mouseMoved, menuAction, dt))
             sound_.previewEffects(.55f);

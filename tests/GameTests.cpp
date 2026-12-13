@@ -28,6 +28,7 @@
 #include "ReentryChecks.hpp"
 #include "EncounterPracticeChecks.hpp"
 #include "RainCollectionChecks.hpp"
+#include "ContactReviewChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -2282,6 +2283,7 @@ int main() {
         checkPilotBossDamage();
         checkGrazeChain();
         rain_collection_tests::check();
+        contact_review_tests::check();
         neon::arcade_tests::check();
         checkDeathbomb();
         checkPilotBombs();

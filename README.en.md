@@ -159,6 +159,12 @@ You can keep the hitbox visible at all times, dim the city behind the bullets, a
 
 Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set 「戦闘の再開カウント」 to 1.2 seconds, 2.4 seconds or off.
 
+Blue arcs flank your fighter during invulnerability, including after a respawn or bomb. They drain in three steps over the final 0.9 seconds. When the last pair disappears, you can take damage again.
+
+**Contact replay** lets you see what clipped your fighter. After a hit or a last-second bomb, pause and choose 「接触を確認」 to review up to 0.9 seconds at quarter speed. Teal marks your hitbox. Red marks the bullet, hull or drone that touched it. Follow the gold trail to see where your paths crossed. A blue line above the timeline marks the time your fighter was invulnerable.
+
+This works in the campaign, Extra and Stage Practice. You can also check the replay on the game over or practice results screen before you retry. The latest contact is kept until you start a fresh flight or enter the next district.
+
 <details>
 <summary>Show controls</summary>
 
@@ -186,6 +192,9 @@ Resuming in combat starts a three-beat countdown. Brackets draw your eye to your
 | Slow movement and show hitbox | Hold Shift | Hold LB |
 | Bomb | X | B |
 | Pause / Resume | Esc / P | Start |
+| Open or close contact replay | H while paused or on results | LB |
+| Play or pause the replay | Enter | A |
+| Step back or forward one frame | Left or Right, or click the timeline to jump | D-pad left or right |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
 | Open Settings | O on the title or pause screen | RB |

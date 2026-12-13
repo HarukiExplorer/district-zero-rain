@@ -570,6 +570,9 @@ struct Presentation::Impl {
     void practiceEncounter(const Game& game,int preview);
     void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
+    void reviewButton(const Game& game);
+    void contactChart(const Game& game,const MenuButton& chart);
+    void contactReview(const Game& game);
     void practiceResult(const Game& game);
     void practicePortrait(const Game& game,bool cleared);
     void sectorResult(const Game& game);
@@ -669,6 +672,7 @@ struct Presentation::Impl {
     void crossfireGuide(const UltimateCrossfire& volley,float charge,float width,float age=-1.f,bool showCourse=true);
     void warning(const Enemy& enemy,float width,int sector);
     void syncLamp(const Game& game);
+    void shieldClock(Vec2 centre,float radius,float remaining,float opacity);
     void interceptor(const Game& game);
     void exhaustWake(int nozzle,float gain,float lifetime);
     void drawAirframe(const Game& game,float alpha,float squeeze,int nozzle);
@@ -764,6 +768,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
 }
 
 #include "SettingsPanel.inl"
+#include "ContactReviewView.inl"
 #include "FlightTrainingHud.inl"
 
 void Presentation::Impl::difficultySelect(const Game& g,int best) {
@@ -1103,6 +1108,7 @@ void Presentation::Impl::practiceResult(const Game& g) {
     rect(retry.x,retry.y,3,retry.height,accent);
     key(retry.x+13,retry.y+15,60,"ENTER");
     text(g.practicePlan.direct()?"同じ地点から":"この面を再挑戦",retry.x+88,retry.y+35,20,Paper);
+    if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
     const auto& back=ResultReturnButton;
     rect(back.x,back.y,back.width,back.height,Ink,.77f);
@@ -3846,6 +3852,26 @@ void Presentation::Impl::drawAirframe(const Game& game,float alpha,float squeeze
     cmd.hasClipRect=true; cmd.clipRect=clipRect(frame); queue.Push(cmd);
 }
 
+void Presentation::Impl::shieldClock(Vec2 centre,float radius,float remaining,float opacity) {
+    // Two banks of three arcs stay visible on either edge of the field.
+    // Each bank empties towards the tail over the last 0.9 seconds.
+    if(remaining<=0.f || opacity<=0.f) return;
+    const float scale=radius/27.f;
+    for(int side:{-1,1}) {
+        const float base=side>0 ? 0.f : Pi;
+        for(int i=0;i<3;++i) {
+            const float fraction=ContactReview::segment(remaining,i);
+            const float start=base+side*(1.02f-.72f*i);
+            const float span=-side*.60f;
+            arc(centre.x,centre.y,radius,radius,start,span,3.1f*scale,Ink,.79f*opacity);
+            if(fraction>0.f) {
+                const float light=remaining<=.30f ? 1.f : .83f;
+                arc(centre.x,centre.y,radius,radius,start,span*fraction,1.82f*scale,ArcBlue,light*opacity);
+            }
+        }
+    }
+}
+
 void Presentation::Impl::interceptor(const Game& g) {
     const auto& player=g.player;
     if(player.lives<=0) return;
@@ -3919,9 +3945,11 @@ void Presentation::Impl::interceptor(const Game& g) {
             shape(art::Needle,cannon.x,cannon.y-2,1.8f,10.f*f,Paper,.85f*f,bank);
         }
     }
-    if(shield>0) {
-        const float spin=t*1.35f;
-        for(int i=0;i<3;++i) arc(pos.x,pos.y,24,24,spin+2*Pi*i/3,.97f,1.25f,Teal,shield*(.37f+.18f*wave(t*7)));
+    if(g.bossIntro.active()) {
+        // Keep the shot's arming transition aligned with the first live frame.
+        shieldClock(pos,27.f,1.f,arming);
+    } else if(g.finale<=0.f && g.departure<=0.f && g.arrival<=0.f && camera.blend<=0.f) {
+        shieldClock(pos,27.f,player.invulnerable,1.f);
     }
     if(player.focused) {
         shape(art::Ring,pos.x,pos.y,38,38,Teal,.64f);
@@ -4924,7 +4952,8 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     rect(x,y,63,3,Teal);
     code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
     text("一時停止",640,299,49,Paper,Type::Display,.5f);
-    text(g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
+    if(g.canReview()) reviewButton(g);
+    else text(g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
     const auto& opt=PauseOptionsButton;
     const bool optionsHot=hover==MenuCommand::OpenOptions;
     if(optionsHot) rect(opt.x,opt.y,opt.width,opt.height,Teal,.16f);
@@ -5173,6 +5202,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
         text("ESC  タイトルへ",74,684,15,hover==MenuCommand::ReturnToTitle?Teal:Ice);
     }
     originX=savedX; originY=savedY; zoom=savedZoom;
+    if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
 }
 
@@ -5211,7 +5241,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     const bool leavingStation=((dialogueScene==PrologueScene && game.sector==1) ||
         (dialogueScene==ExtraPrologueScene && game.extra)) && game.elapsed<takeoffDissolve &&
         (game.screen==Screen::Playing || game.screen==Screen::Paused);
-    if(game.options.open) {
+    if(game.review.open()) {
+        contactReview(game);
+    } else if(game.options.open) {
         if(game.screen==Screen::Paused && !game.bossIntro.active() && !practiceViewport(w,h).compact)
             field(game,best,0.f);
         settingsPanel(game,muted);

@@ -1,0 +1,183 @@
+#pragma once
+
+#include "Game.hpp"
+#include "Menu.hpp"
+#include <utility>
+#include <cmath>
+#include <stdexcept>
+
+namespace neon::contact_review_tests {
+
+inline void check() {
+    constexpr float step=1.f/60.f;
+    static_assert(ContactReview::segment(1.f,2)==1.f && ContactReview::segment(.6f,2)==0.f &&
+                  ContactReview::segment(.3f,0)==1.f && ContactReview::segment(.3f,1)==0.f &&
+                  ContactReview::segment(0.f,0)==0.f);
+    const auto expect=[](bool ok,const char* what){if(!ok) throw std::runtime_error(what);};
+    for(const auto [width,height]:std::array{std::pair{540,720},std::pair{1280,720},std::pair{2560,1080}}) {
+        const auto layout=reviewLayout(width,height);
+        const auto pick=[&](MenuButton b,float u=.5f){
+            return reviewAt(int(layout.view.x+layout.view.scale*(b.x+b.width*u)),
+                            int(layout.view.y+layout.view.scale*(b.y+b.height*.5f)),width,height,54);
+        };
+        expect(pick(layout.close).target==MenuCommand::CloseReview && pick(layout.next).target==MenuCommand::StepForward &&
+               pick(layout.previous).target==MenuCommand::StepBack && pick(layout.play).target==MenuCommand::PlayReview,
+               "Review controls missed their visible buttons");
+        expect(pick(layout.track,.01f).frame==0 && pick(layout.track).frame==27 && pick(layout.track,.99f).frame==54,
+               "Timeline seek cannot reach both ends of the clip");
+        for(auto screen:{Screen::Paused,Screen::GameOver,Screen::PracticeClear}) {
+            const auto v=screen==Screen::Paused?pauseViewport(width,height):practiceViewport(width,height);
+            const auto b=screen==Screen::Paused?PauseReviewButton:ResultReviewButton;
+            const int x=int(v.x+v.scale*(b.x+.5f*b.width)),y=int(v.y+v.scale*(b.y+.5f*b.height));
+            expect(menuAt(screen,x,y,width,height,true,false,0,false,false,false,false,true)==MenuCommand::OpenReview &&
+                   menuAt(screen,x,y,width,height,true)!=MenuCommand::OpenReview,
+                   "A visible review button was lost or an invisible one was active");
+        }
+    }
+    {
+        ContactReview review;
+        std::uint32_t shot{};
+        for(int i=0;i<=10;++i) {
+            review.begin({469.f-i,628.f},i*step);
+            review.plot(shot,{458.f,600.f},4.f,ContactKind::Orb,i==10);
+            review.commit();
+        }
+        review.resolve(ContactResult::Miss);
+        review.show();
+        const auto start=review.viewCentre(480,640);
+        review.seek(10);
+        const auto end=review.viewCentre(480,640);
+        expect(start.x<=405 && start.y<=565 && std::abs(start.x-end.x)<=1.f,
+               "A small dodge at the corner was obscured by off-field space or camera motion");
+    }
+    const auto open=[](Game& g) {g.update(step,{.menu={.review=true}});};
+    const auto setup=[](Game& g) {
+        g.startPractice(1);
+        g.player.invulnerable=0.f;
+        g.player.bombs=0;
+        g.player.lives=1;
+        g.player.pos={240,520};
+    };
+    {
+        Game g;
+        setup(g);
+        for(int i=0;i<70;++i)g.update(step,{});
+        g.bullets.push_back({{240,470},{0,1800},BulletKind::Diamond,4});
+        g.bullets.push_back({.pos={242,520},.kind=BulletKind::Orb,.radius=9,.holdTime=3.f});
+        g.update(step,{});
+        const auto token=g.bullets.front().trace;
+        g.update(step,{});
+        expect(g.screen==Screen::GameOver && g.canReview() && g.bullets.empty(),
+               "Game over did not retain the last collision independently of the round list");
+        auto& review=g.review;
+        expect(review.lastIndex()==ContactReview::Frames-1 && review.source()==token && token!=0,
+               "The rolling tape lost the source across a wrap or an erase");
+        const auto& contact=review.frame(review.lastIndex());
+        const auto* shot=contact.find(token);
+        expect(shot && shot->kind==ContactKind::Diamond && contact.marks.size()==1 &&
+               std::abs(shot->centre.y-513.f)<.001f && review.outcome()==ContactResult::Miss,
+               "The display included a dormant round or missed the swept point of first contact");
+        open(g);
+        const auto clock=g.elapsed;
+        expect(review.open() && review.playing() && review.index()==0 && review.timeLeft()>.88f &&
+               review.timeLeft()<=.901f,"Review did not start at the oldest retained frame");
+        for(int i=0;i<60;++i)g.update(step,{});
+        expect(review.index()==15 && g.elapsed==clock && g.screen==Screen::GameOver,
+               "Quarter-speed playback changed the live state");
+        g.update(step,{.menu={.horizontal=-1}});
+        expect(review.index()==14 && !review.playing(),"Stepping back did not freeze the reel");
+        g.update(step,{.menu={.reviewFrame=1000}});
+        expect(review.index()==review.lastIndex(),"Pointer seek crossed the end");
+        g.update(step,{.menu={.toggleReview=true}});
+        expect(review.playing() && review.index()==0,"Play at contact should restart the clip");
+        for(int i=0;i<225;++i)g.update(step,{});
+        expect(!review.playing() && review.timeLeft()==0.f,"The last contact must remain on screen");
+        g.update(step,{.menu={.back=true}});
+        expect(!review.open() && g.screen==Screen::GameOver,"Closing playback retried the stage");
+        g.update(step,{.start=true});
+        expect(!g.review.available() && g.screen==Screen::Playing,"A retry inherited an old clip");
+    }
+    {
+        Game g;
+        setup(g);
+        // A held needle launches halfway through the tick. The core moves
+        // right by 7 while the needle travels 18 after its release.
+        g.bullets.push_back({.pos={226,520},.velocity={2160,0},.kind=BulletKind::Needle,
+                             .radius=4,.holdTime=step*.5f});
+        g.update(step,{.moveX=1});
+        expect(g.canReview(),"Held shot was not captured at the end of the active segment");
+        const auto& frame=g.review.frame(g.review.lastIndex());
+        const auto* shot=frame.find(g.review.source());
+        const float entry=.5f+10.5f/29.f;
+        expect(shot && std::abs(frame.player.x-(240.f+7.f*entry))<.001f &&
+               std::abs(shot->centre.x-frame.player.x+7.f)<.001f,
+               "Player motion was not evaluated over the actual release interval");
+    }
+    {
+        Game g;
+        setup(g);
+        g.player.invulnerable=1.1f;
+        g.bullets.push_back({{240,520},{},BulletKind::Orb,4});
+        for(int i=0;i<88 && g.screen==Screen::Playing;++i) g.update(step,{});
+        expect(g.canReview() && g.review.lastIndex()==ContactReview::Frames-1,
+               "A hit at shield expiry lost the approach");
+        const auto last=g.review.lastIndex();
+        expect(g.review.frame(last-1).shield && !g.review.frame(last).shield &&
+               g.review.frame(last-1).find(g.review.source()),"Shield expiry was not visible on the clip");
+    }
+    {
+        Game g;
+        setup(g);
+        g.player.bombs=1;
+        g.bullets.push_back({{240,520},{},BulletKind::Orb,5});
+        g.update(step,{});
+        expect(!g.review.available() && g.player.deathbombTime>0,"A pending hit was reported as a loss");
+        g.update(step,{.bomb=true});
+        g.update(step,{.pause=true});
+        expect(g.canReview() && g.review.outcome()==ContactResult::Saved && g.player.lives==1,
+               "A saved contact was labelled as a miss");
+        open(g);
+        const auto protectedTime=g.player.invulnerable;
+        g.update(step,{.pause=true});
+        expect(!g.review.open() && g.screen==Screen::Paused && g.player.invulnerable==protectedTime,
+               "Leaving review also unpaused combat");
+    }
+    {
+        Game g;
+        setup(g);
+        g.enemies.push_back({.kind=EnemyKind::Scout,.pos={240,520},.origin={240,520},.hp=1,.maxHp=1,
+                             .radius=15,.shotTimer=2.f});
+        g.update(step,{});
+        expect(g.canReview(),"Hull contact has no review");
+        const auto* hull=g.review.frame(g.review.lastIndex()).find(g.review.source());
+        expect(hull && hull->kind==ContactKind::Hull && hull->radius==15,"Hull contact was shown as a shot");
+    }
+    {
+        Game g;
+        setup(g);
+        g.enemies.push_back({.kind=EnemyKind::Scout,.pos={100,110},.origin={100,110},.hp=1,.maxHp=1,
+                             .radius=15,.shotTimer=2.f});
+        auto& funnel=g.enemies.back().funnels.emplace_back();
+        funnel.mode=FunnelMode::Patrolling;
+        funnel.pos=g.player.pos;
+        g.update(step,{});
+        expect(g.canReview(),"Exposed funnel contact has no review");
+        const auto* source=g.review.frame(g.review.lastIndex()).find(g.review.source());
+        expect(source && source->kind==ContactKind::Funnel && source->radius==RelayFunnel::Radius,
+               "Funnel collision lost the true source");
+    }
+    {
+        Game g;
+        setup(g);
+        for(int i=0;i<ContactReview::Limit+7;++i)
+            g.bullets.push_back({{240,478},{},BulletKind::Orb,3});
+        g.bullets.push_back({{240,520},{},BulletKind::Orb,3});
+        g.update(step,{});
+        expect(g.canReview(),"Crowded screen lost the review");
+        const auto& frame=g.review.frame(g.review.lastIndex());
+        expect(frame.marks.size()==ContactReview::Limit+1 && frame.find(g.review.source()),
+               "A dense curtain squeezed the touching shot out of the frame");
+    }
+}
+
+} // namespace neon::contact_review_tests

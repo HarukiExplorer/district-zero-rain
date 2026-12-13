@@ -9,6 +9,7 @@
 #include "RadioPlayback.hpp"
 #include "PracticePlan.hpp"
 #include "EncounterLog.hpp"
+#include "ContactReview.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "InstrumentSet.hpp"
@@ -212,6 +213,8 @@ struct MenuInput {
     bool training{}, campaign{};
     int practiceBarStep{};
     bool restartPractice{};
+    bool review{}, toggleReview{};
+    int reviewFrame{-1};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -291,6 +294,7 @@ struct RelayFunnel {
     FunnelMode mode{FunnelMode::Launching};
     int hp{}, maxHp{}, rays{},pulses{};
     float timer{}, duration{}, flash{}, heading{}, hitFlash{};
+    std::uint32_t trace{};
     bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
     bool vulnerable() const { return mode!=FunnelMode::Docked && mode!=FunnelMode::Rebuilding && hp>0; }
     Vec2 bodyCentre() const { return DroneFlightPose{{},pos,heading}.bodyCentre(31.f); }
@@ -319,6 +323,7 @@ struct Enemy {
     std::vector<RelayFunnel> funnels; // Only the Spire guardian deploys these.
     InstrumentSet instruments{}, releasedInstruments{};
     std::vector<ReturningDrone> returningDrones;
+    std::uint32_t trace{};
     void recoverDrone(Vec2 from,Vec2 bearing,int slot,int side,float size,int hp,int maxHp,bool armoured,float duration=.52f) {
         if(hp>0) returningDrones.push_back({from,droneDirection(bearing),slot,side,0.f,duration,size,hp,maxHp,armoured});
     }
@@ -363,6 +368,7 @@ struct EnemyBullet {
     bool concealUntilRelease{}; // The instrument draws its own tell while this round is unarmed.
     bool opticalEchoMuzzle{}; // The first ray of the delayed receiver voices that physical muzzle once.
     int stellarEmitter{-1};  // Only the first grain of a delayed stellar pulse voices its source.
+    std::uint32_t trace{};
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -413,6 +419,10 @@ public:
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     FlightSettings settings{};
+    ContactReview review{};
+    bool canReview() const {
+        return review.available() && (screen==Screen::Paused || screen==Screen::GameOver || screen==Screen::PracticeClear);
+    }
     SettingsMenu options{};
     TitleAction titleAction{TitleAction::Campaign};
     FlightTraining training{};
@@ -544,6 +554,7 @@ private:
     void dropSupplyPair(Vec2 position);
     void updatePickups(float dt);
     void updateThreats(float dt, Vec2 playerStart);
+    void recordContact(float dt, Vec2 playerStart, float fraction, const std::uint32_t* source);
     void updateSignal(float dt);
     void tuneSignal(float dt);
     void fireCurtain(const AttackTell& attack);
