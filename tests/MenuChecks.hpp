@@ -165,7 +165,8 @@ inline void checkMenuGeometry() {
             hit(Screen::Title, select, PracticeButton) != Command::OpenPractice ||
             hit(Screen::Title, select, ExtraButton) != Command::OpenExtra ||
             hit(Screen::Title, select, {69,599,509,2}) != Command::None ||
-            hit(Screen::Title, select, {69, 475, 38, 40}) != Command::None)
+            hit(Screen::Title, select, TrainingButton) != Command::OpenTraining ||
+            hit(Screen::Title, select, {69, 528, 38, 7}) != Command::None)
             throw std::runtime_error("Title activities share an input target");
         const float launchRight = LaunchButton.x + LaunchButton.width;
         const float practiceRight = PracticeButton.x + PracticeButton.width;

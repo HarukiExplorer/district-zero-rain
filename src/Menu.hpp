@@ -10,7 +10,7 @@ enum class MenuCommand {
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
-    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions,
+    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining,
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1
 };
 
@@ -64,6 +64,7 @@ inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
 inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
 inline constexpr MenuButton ExtraButton{LaunchButton.x,605,PracticeButton.x+PracticeButton.width-LaunchButton.x,45};
 inline constexpr MenuButton OptionsButton{PracticeButton.x,481,PracticeButton.width,43};
+inline constexpr MenuButton TrainingButton{LaunchButton.x,OptionsButton.y,LaunchButton.width,OptionsButton.height};
 inline constexpr MenuButton PauseOptionsButton{651,304,155,39};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
@@ -211,6 +212,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     switch (screen) {
     case Screen::Title:
         if (OptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
+        if (TrainingButton.contains(x,y)) return MenuCommand::OpenTraining;
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
         if (ExtraButton.contains(x, y)) return MenuCommand::OpenExtra;

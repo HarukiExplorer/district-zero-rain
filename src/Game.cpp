@@ -470,6 +470,7 @@ void Game::setFieldWidth(float width) {
     fieldWidth = width;
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
     signal.pos.x *= ratio;
+    training.gateX *= ratio;
     bossDischarge.attack.refitWidth(ratio);
     tidePrimer.refitWidth(ratio);
     // The hull moves with the field, but its ports stay the same distance from its centre.
@@ -751,7 +752,10 @@ void Game::update(float dt, const Input& input) {
         }
         return;
     }
-    if (input.menu.options && (screen == Screen::Title || screen == Screen::Paused)) {
+    const bool titleConfirm=screen==Screen::Title && launchPressed && !input.menu.campaign &&
+        !input.menu.openExtra && !input.menu.openPractice && !input.menu.training;
+    if ((input.menu.options || (titleConfirm && titleAction==TitleAction::Settings)) &&
+        (screen == Screen::Title || screen == Screen::Paused)) {
         options.open = true;
         events.push_back({EventKind::MenuConfirm});
         return;
@@ -780,7 +784,7 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (input.menu.back && (screen == Screen::Paused || result)) {
-        const bool selectStage = practice;
+        const bool selectStage = practice && training.lesson==Lesson::Off;
         const int stage = practiceSector;
         const bool fromBoss = practiceBossOnly;
         const int previousDrill=drillIndex;
@@ -800,7 +804,11 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::Title) {
-        if(input.menu.openExtra) {
+        if(input.menu.training || (titleConfirm && titleAction==TitleAction::Training)) {
+            training.lesson=Lesson::ChoosePilot;
+            screen=Screen::PilotSelect;
+            events.push_back({EventKind::MenuConfirm});
+        } else if(input.menu.openExtra || (titleConfirm && titleAction==TitleAction::Extra)) {
             extra=true;
             sector=ExtraSector;
             beforeExtra_=difficulty;
@@ -808,10 +816,14 @@ void Game::update(float dt, const Input& input) {
             screen=Screen::PilotSelect;
             events.push_back({EventKind::MenuConfirm});
         } else if (input.menu.openPractice || launchPressed) {
-            practice = input.menu.openPractice;
+            practice = input.menu.openPractice || (titleConfirm && titleAction==TitleAction::Practice);
             practiceBossOnly = false;
             screen = practice ? Screen::PracticeSelect : Screen::DifficultySelect;
             events.push_back({EventKind::MenuConfirm});
+        } else {
+            const auto choice=navigateTitle(titleAction,input.menu.direction,input.menu.horizontal);
+            if(choice!=titleAction) events.push_back({EventKind::MenuMove});
+            titleAction=choice;
         }
         return;
     }
@@ -881,7 +893,7 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::PilotSelect) {
         if (input.menu.back) {
-            if(extra) resetFlight();
+            if(extra || training.lesson==Lesson::ChoosePilot) resetFlight();
             else screen = Screen::DifficultySelect;
             events.push_back({EventKind::MenuBack});
             return;
@@ -893,7 +905,13 @@ void Game::update(float dt, const Input& input) {
     }
     if (screen == Screen::PilotSelect || result) {
         if (launchPressed) {
-            if (screen == Screen::PilotSelect && !practice) {
+            if (training.lesson==Lesson::ChoosePilot) {
+                startTraining();
+            } else if (training.lesson==Lesson::Complete) {
+                resetFlight();
+                screen=Screen::DifficultySelect;
+                events.push_back({EventKind::MenuConfirm});
+            } else if (screen == Screen::PilotSelect && !practice) {
                 screen = Screen::Prologue;
                 dialogueLine = 0;
                 dialogueAge = 0.f;
@@ -968,7 +986,8 @@ void Game::update(float dt, const Input& input) {
         return;
     }
 
-    if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f) useBomb();
+    if (bombPressed && player.bombs > 0 && finale == 0.f && arrival == 0.f && departure == 0.f &&
+        (!training.active() || training.bombLive())) useBomb();
     for (auto& e : enemies) e.impactSent = false;
     // A slow render frame still runs small collision steps. Ignore time lost to a suspended window.
     float remaining = std::clamp(dt, 0.0f, 0.25f);
@@ -1040,6 +1059,10 @@ void Game::advance(float dt, const Input& input) {
         return;
     }
     elapsed += dt;
+    if(training.active()) {
+        advanceTraining(dt,input);
+        return;
+    }
     if (midbossState_ == MidbossState::Clearing || midbossActive()) {
         midbossFlightTime_ += dt;
     } else {
@@ -1086,6 +1109,10 @@ void Game::advance(float dt, const Input& input) {
         if (roadOpen && sectorTime >= nextFormation_ && sectorTime < roadDuration() - 2.0f) spawnFormation();
     }
 
+    advanceFlight(dt,input);
+}
+
+void Game::advanceFlight(float dt,const Input& input) {
     phaseBreak = std::max(0.0f, phaseBreak - dt);
     bombFlash = std::max(0.0f, bombFlash - dt);
     player.invulnerable = std::max(0.0f, player.invulnerable - dt);
@@ -1119,7 +1146,7 @@ void Game::advance(float dt, const Input& input) {
     if (player.firing && fireTimer_ <= 0.0f) {
         firePlayerVolley();
     }
-    moveEnemies(dt,(player.pos.y-playerStart.y)/std::max(.0001f,dt));
+    if(!training.active()) moveEnemies(dt,(player.pos.y-playerStart.y)/std::max(.0001f,dt));
     for(auto& enemy:enemies) if(enemy.instruments.id || enemy.releasedInstruments.id) moveInstruments(enemy,dt);
     for (auto& bomb : bombsInFlight) advanceBomb(bomb, dt);
     std::erase_if(bombsInFlight, [](const BombAttack& b) {
@@ -1128,7 +1155,7 @@ void Game::advance(float dt, const Input& input) {
     updateShots(dt);
     if (screen == Screen::Playing) updateThreats(dt, playerStart);
     if (screen == Screen::Playing && player.deathbombTime == 0.0f && finale == 0.0f) {
-        if (!midbossActive() && midbossState_ != MidbossState::Clearing) updateSignal(dt);
+        if (!training.active() && !midbossActive() && midbossState_ != MidbossState::Clearing) updateSignal(dt);
         updatePickups(dt);
     }
 }
@@ -1258,6 +1285,10 @@ void Game::updateSignal(float dt) {
         signal.kind = sector == 2 ? SignalKind::Carriage : SignalKind::Sluice;
         signal.pos = sector == 2 ? Vec2{fieldWidth * 0.32f, 472.0f} : Vec2{fieldWidth * 0.68f, 456.0f};
     }
+    tuneSignal(dt);
+}
+
+void Game::tuneSignal(float dt) {
     signal.syncing = player.focused && overlaps(player.pos, signal.pos, signal.radius);
     if (signal.syncing) {
         signalGrace_ = 0.30f;
@@ -1281,6 +1312,8 @@ void Game::updateSignal(float dt) {
         signal.progress = std::max(0.0f, signal.progress - (dt - graceUsed) * 0.5f);
     }
 }
+
+#include "FlightTraining.inl"
 
 void Game::spawnFormation() {
     const int wave = formation_++;
@@ -2111,6 +2144,16 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
 
 #include "InstrumentCombat.inl"
 
+void Game::fireCurtain(const AttackTell& attack) {
+    for (int row=0;row<attack.curtainRows;++row) {
+        const float y=-8.f-row*10.f;
+        const float speed=attack.speed*(row==0 ? 1.f : .84f);
+        for(float x=AttackTell::curtainFirstX(row);x<fieldWidth;x+=AttackTell::CurtainPitch)
+            if(attack.curtainFiresAt(x))
+                bullets.push_back({{x,y},{0.f,speed},attack.kind,4.f});
+    }
+}
+
 void Game::fireVolley(Enemy& e) {
     if(e.tell.instrumentId) {
         moveInstruments(e,0.f);
@@ -2152,14 +2195,7 @@ void Game::fireVolley(Enemy& e) {
     }
     const auto before = bullets.size();
     if (attack.pattern == AttackPattern::Curtain) {
-        for (int row = 0; row < attack.curtainRows; ++row) {
-            const float y = -8.0f - row * 10.0f;
-            const float speed = attack.speed * (row == 0 ? 1.0f : 0.84f);
-            for (float x = AttackTell::curtainFirstX(row); x < fieldWidth; x += AttackTell::CurtainPitch) {
-                if (attack.curtainFiresAt(x))
-                    bullets.push_back({{x, y}, {0.0f, speed}, attack.kind, 4.0f});
-            }
-        }
+        fireCurtain(attack);
     } else if (attack.optics.active() || attack.press.bar || !overlaps(player.pos, e.pos, 70.0f)) {
         auto emitRays = [&](const VolleyRays& rays,bool echoBank) {
             const int slot=attack.optics.twoSources() && echoBank ? 1 : 0;
@@ -2547,7 +2583,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         }
     }
     if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {
-        if (--armoredKillsUntilBomb_ == 0) {
+        if (!training.active() && --armoredKillsUntilBomb_ == 0) {
             dropSupplyPair(e.pos);
             armoredKillsUntilBomb_ = ArmoredKillsPerBomb;
         } else dropPickup(e.pos, PickupKind::Power);
@@ -2653,7 +2689,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         const Vec2 closest{end.x - t * step.x, end.y - t * step.y};
         return closest.x * closest.x + closest.y * closest.y <= radius * radius;
     };
-    const bool vulnerable = player.invulnerable == 0.f;
+    const bool vulnerable = player.invulnerable == 0.f && (!training.active() || training.barrier());
     bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
         if (e.hp<=0) return false;
         if (overlaps(e.pos,player.pos,e.radius+PlayerHitRadius)) return true;
@@ -2770,6 +2806,10 @@ void Game::awardScore(int points) {
 void Game::hurtPlayer() {
     events.push_back({EventKind::PlayerHit, player.pos});
     bullets.clear();
+    if(training.barrier()) {
+        repeatGate();
+        return;
+    }
     if (--player.lives == 0) {
         player.firing = false;
         pickups.clear();

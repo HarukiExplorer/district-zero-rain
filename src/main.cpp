@@ -46,7 +46,7 @@ public:
 
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
-                                 Practice, Extra, Up, Down, Left, Right, Options };
+                                 Practice, Extra, Up, Down, Left, Right, Options, Training };
     static constexpr double Tick = 1.0 / 60.0;
     const Tsukino::Input::InputAxisBinding movement_{
         {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
@@ -123,6 +123,7 @@ private:
         actions_.SetBinding(Practice, {{Key::T}, {Pad::Y}});
         actions_.SetBinding(Extra, {{Key::E}, {Pad::X}});
         actions_.SetBinding(Options, {{Key::O}, {Pad::RightShoulder}});
+        actions_.SetBinding(Training, {{Key::H}, {Pad::LeftShoulder}});
         actions_.SetBinding(Up, {{Key::Up, Key::W}, {Pad::DPadUp, Pad::LeftStickUp}});
         actions_.SetBinding(Down, {{Key::Down, Key::S}, {Pad::DPadDown, Pad::LeftStickDown}});
         actions_.SetBinding(Left, {{Key::Left, Key::A}, {Pad::DPadLeft, Pad::LeftStickLeft}});
@@ -196,7 +197,8 @@ private:
         if (!focused) menuArmed_ = false;
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) && !actions_.IsDown(input,Extra) &&
-                 !actions_.IsDown(input, Options) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
+                 !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
+                 !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto screenAtInput = game_.screen;
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver ||
@@ -246,6 +248,16 @@ private:
             pending_.menu.openExtra = true;
         } else if (game_.screen == Screen::Title && (pressed(Practice) || clicked == neon::MenuCommand::OpenPractice)) {
             pending_.menu.openPractice = true;
+        } else if (game_.screen == Screen::Title) {
+            pending_.menu.training|=pressed(Training) || clicked==neon::MenuCommand::OpenTraining;
+            pending_.menu.campaign|=clicked==neon::MenuCommand::Launch;
+            const int vertical=int(pressed(Down))-int(pressed(Up));
+            const int horizontal=int(pressed(Right))-int(pressed(Left));
+            if(vertical || horizontal) {
+                pending_.menu.direction=vertical;
+                pending_.menu.horizontal=horizontal;
+                pointerActive_=false;
+            }
         } else if (selector) {
             const int direction = int(pressed(Down) || (!stageSelect && !techniqueSelect && pressed(Right))) -
                                   int(pressed(Up) || (!stageSelect && !techniqueSelect && pressed(Left)));
@@ -313,7 +325,8 @@ private:
         }
 
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
-                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.back || !pointerActive_;
+                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.training ||
+                                pending_.menu.options || pending_.menu.back || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
             const auto knownTechniques=game_.journal.size();

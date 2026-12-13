@@ -143,6 +143,8 @@ Once a guardian fires a signature attack, it appears under 「弾幕練習」 (B
 
 ### Controls and visibility
 
+New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
+
 Open Settings from the title or pause screen. With automatic fire enabled, hold Z, Space or A on the controller to stop shooting while you line up a target.
 
 You can keep the hitbox visible at all times, dim the city behind the bullets, and adjust the glow from bombs and boss explosions, camera shake and gamepad vibration independently. Your choices carry over between sessions.
@@ -152,7 +154,9 @@ You can keep the hitbox visible at all times, dim the city behind the bullets, a
 
 | Action | Keyboard / Mouse | Gamepad |
 | --- | --- | --- |
-| Choose campaign / Confirm takeoff / Retry | Enter | Start / A |
+| Choose a title screen option | Arrow keys / WASD or click | D-pad / Left stick |
+| Confirm takeoff / Retry | Enter | Start / A |
+| Open Flight School | H on the title screen | LB on the title screen |
 | Launch Extra | E on the title screen or click EXTRA | X on the title screen |
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
