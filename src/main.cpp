@@ -1,6 +1,7 @@
 #include "Game.hpp"
 #include "FlightRecord.hpp"
 #include "FlightInput.hpp"
+#include "FlightPacing.hpp"
 #include "Menu.hpp"
 #include "Presentation.hpp"
 #include "Sound.hpp"
@@ -15,6 +16,7 @@
 #include <Tsukino/Renderer/Renderer.hpp>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
@@ -552,17 +554,21 @@ int main(int argc, char* argv[]) {
         Tsukino::Core::Log::Info("Launch check: rendered the title and the Old Quarter.");
         return EXIT_SUCCESS;
     }
-    auto previous = std::chrono::steady_clock::now();
+    const auto& window=*engine.GetContext().window;
+    using Pacing=neon::FlightPacing;
+    Pacing pacing(Pacing::Clock::now());
     while (running && api.ProcessMessages()) {
-        const auto now = std::chrono::steady_clock::now();
-        api.Update(std::min(.1f, std::chrono::duration<float>(now - previous).count()));
-        previous = now;
-        if (!running) break;
-        if (suspended(*engine.GetContext().window)) {
-            SDL_Delay(80);
-        } else {
-            api.Render();
+        const auto mode=suspended(window) ? Pacing::Mode::Hidden :
+                        window.IsFocused() ? Pacing::Mode::Active : Pacing::Mode::Unfocused;
+        const auto frame=pacing.poll(Pacing::Clock::now(),mode);
+        if (frame.waitMs>0) {
+            // Wake on restore/quit without taking the event from Tsukino's queue.
+            SDL_WaitEventTimeout(nullptr,frame.waitMs);
+            continue;
         }
+        api.Update(frame.elapsed);
+        if (!running) break;
+        if (mode!=Pacing::Mode::Hidden) api.Render();
     }
     return EXIT_SUCCESS;
 }
