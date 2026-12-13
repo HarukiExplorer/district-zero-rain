@@ -149,6 +149,8 @@ Open Settings from the title or pause screen. With automatic fire enabled, hold 
 
 You can keep the hitbox visible at all times, dim the city behind the bullets, and adjust the glow from bombs and boss explosions, camera shake and gamepad vibration independently. Your choices carry over between sessions.
 
+Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set 「戦闘の再開カウント」 to 1.2 seconds, 2.4 seconds or off.
+
 <details>
 <summary>Show controls</summary>
 

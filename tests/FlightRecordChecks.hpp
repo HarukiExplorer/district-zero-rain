@@ -37,14 +37,15 @@ inline void check() {
         setup.update(dt,left);
         require(setup.options.open && setup.settings.music()==9 && setup.screen==Screen::Title,
                 "Setting a title volume launched a game");
-        for (const auto key : {Setting::AutoShot,Setting::Core,Setting::Shade,Setting::Glow,Setting::Shake,Setting::Rumble}) {
+        for (const auto key : {Setting::AutoShot,Setting::Core,Setting::Shade,Setting::Glow,Setting::Shake,Setting::Rumble,Setting::Reentry}) {
             Input step=setup.settings.get(key)>0 ? left : right;
             step.menu.setting=key;
             setup.update(dt,step);
         }
         const auto preset=setup.settings;
         require(preset.firing(false) && !preset.firing(true) && preset.alwaysShowCore() && preset.shade()>0.f &&
-                preset.glow()<1.f && preset.shake()<1.f && preset.rumble()<1.f,"An assistance control did not change");
+                preset.glow()<1.f && preset.shake()<1.f && preset.rumble()<1.f && preset.reentryDuration()==0.f,
+                "An assistance control did not change");
         setup.update(dt,close);
         setup.startPractice(1);
         setup.update(dt,{});

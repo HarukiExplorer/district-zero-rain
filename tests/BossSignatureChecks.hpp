@@ -1,4 +1,5 @@
 #pragma once
+#include "ReentryChecks.hpp"
 
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
@@ -175,6 +176,7 @@ inline void verifyScore(int sector, int phase, Difficulty difficulty, float widt
                 require(g.screen==Screen::Paused && g.enemies.front().sequenceAge==age && g.events.empty(),
                         "A paused score advanced its echo timer");
                 g.update(tick,pause);
+                reentry_tests::finishCountdown(g);
             }
             ++beat;
             break;
@@ -278,6 +280,7 @@ inline void checkCrossfireFlight() {
     require(near(game.bullets.front().pos,shot.pos) && game.bullets.front().holdTime==shot.holdTime,
             "Crossing fire advanced while the fight was paused");
     game.update(tick,pause);
+    reentry_tests::finishCountdown(game);
     const auto path=bank.path(ray);
     for(int frame=2;frame<=30;++frame) {
         if(frame==13) game.setFieldWidth(480.f);
@@ -358,6 +361,7 @@ inline void checkRecall(int sector,int phase,BossSignature kind,bool midboss,Dif
             for(int i=0;i<8;++i) game.update(tick,{});
             require(game.screen==Screen::Paused && game.enemies.front().tell.progress==clock,"A paused read lost its place");
             game.update(tick,pause);
+            reentry_tests::finishCountdown(game);
         }
     }
     require(cards==3 && shots==3,"An ordered recall move failed to finish");

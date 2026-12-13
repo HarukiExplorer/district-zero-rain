@@ -567,6 +567,7 @@ struct Presentation::Impl {
     void practiceResult(const Game& game);
     void sectorResult(const Game& game);
     void pause(const Game& game,bool muted);
+    void reentry(const Game& game);
     void dialogue(const Game& game,float dt,float entrance);
     void transmissionLog(const Game& game,const RadioLayout& layout);
     void radioControls(const Game& game,const RadioLayout& layout,bool takeoff,bool revealed,int tint);
@@ -4348,7 +4349,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
     if (!filming && g.settings.shade()>0.f) rect(0,0,width,FieldHeight,Ink,g.settings.shade());
     // Shake the world, not the instruments: HUD, radio and captions stay still.
-    const float tremor=g.screen==Screen::Paused || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
+    const float tremor=g.screen==Screen::Paused || g.reentryLeft>0.f || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
     float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
     float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
     if(g.finale>0.f) {
@@ -4653,7 +4654,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     if(!filming) withdrawnRounds();
     enemyBullets(g);
-    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore())) {
+    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore() || g.reentryLeft>0.f)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
         const float diameter=PlayerHitRadius*2;
         const bool urgent=p.deathbombTime>0;
@@ -4774,6 +4775,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         bossCutIn(g,width-w-14,y,w);
     }
     fadeSpritesFrom(firstInstrument,visibility);
+    if(g.reentryLeft>0.f) reentry(g);
     flush(&frame);
     if(camera.blend>0.f) {
         cockpitSurround(view,windowWidth,windowHeight,glass,true);
@@ -4781,6 +4783,32 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         flush();
     }
     originX=originalX; originY=originalY; zoom=originalZoom;
+}
+
+void Presentation::Impl::reentry(const Game& g) {
+    const auto position=g.player.pos;
+    const float remaining=g.reentryLeft/g.settings.reentryDuration();
+    const int beat=g.reentryBeat();
+    const float phase=std::clamp(3.f*remaining-beat+1.f,0.f,1.f);
+    const int tone=g.player.deathbombTime>0.f ? Gold : Teal;
+    const float r=23.f+20.f*ease(remaining);
+    // Keep the readout on the far half of the field. The moving brackets
+    // converge on the real core, leaving the immediate escape paths visible.
+    for(int side:{-1,1}) for(int v:{-1,1}) {
+        const float x=position.x+side*r,y=position.y+v*r;
+        line(x,y,x-side*8,y,3,Ink,.87f);
+        line(x,y,x,y-v*8,3,Ink,.87f);
+        line(x,y,x-side*8,y,1.7f,tone,.94f);
+        line(x,y,x,y-v*8,1.7f,tone,.94f);
+    }
+    const float x=g.fieldWidth*.5f,y=position.y<FieldHeight*.5f?FieldHeight-91.f:99.f;
+    shape(art::Disc,x,y,70,70,Ink,.86f);
+    for(int i=0;i<3;++i) {
+        const float start=-Pi*.5f+2*Pi*i/3.f+.046f,sweep=2*Pi/3.f-.092f;
+        arc(x,y,32,32,start,sweep,2.f,Ice,.26f);
+        if(beat>i) arc(x,y,32,32,start,sweep*(beat>i+1?1.f:phase),2.5f,tone,.96f);
+    }
+    code(digits(beat),x,y+12.f,33.f,Paper,.5f);
 }
 
 void Presentation::Impl::pause(const Game& g,bool muted) {
@@ -5048,7 +5076,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if(w<=0 || h<=0) return;
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
-    if(game.screen!=Screen::Paused) {
+    if(game.screen!=Screen::Paused && game.reentryLeft<=0.f) {
         if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
         for(auto& e:effects) {
             if(e.age==0.f && e.type==EventKind::Graze)

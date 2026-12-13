@@ -26,10 +26,12 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
         {"背景を暗くする","戦闘中の背景を暗くして、弾と予兆を見やすくします。"},
         {"ボム・撃破時の光","ボムやボス撃破の発光と路面の反射を抑えられます。"},
         {"画面の揺れ","被弾、ボム、撃破時の揺れを調整します。"},
-        {"ゲームパッドの振動","振動の強さを変更すると、短く振動します。"}
+        {"ゲームパッドの振動","振動の強さを変更すると、短く振動します。"},
+        {"戦闘の再開カウント","一時停止から戻るとき、自機の位置を確認する時間を設けます。"}
     }};
     constexpr std::array<std::string_view,4> shades{"標準","少し暗く","暗く","最も暗く"};
     constexpr std::array<std::string_view,3> gains{"OFF","弱い","標準"}, lights{"最小","控えめ","標準"};
+    constexpr std::array<std::string_view,3> delays{"OFF","1.2 秒","2.4 秒"};
     for(int i=0;i<SettingCount;++i) {
         const auto id=static_cast<Setting>(i);
         const auto row=settingRow(id,view.compact);
@@ -53,6 +55,7 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
         } else {
             const auto label=id==Setting::Core ? (value?"常時":"低速時") :
                              id==Setting::AutoShot ? (value?"ON":"OFF") :
+                             id==Setting::Reentry ? delays[value] :
                              id==Setting::Shade ? shades[value] : id==Setting::Glow ? lights[value] : gains[value];
             text(label,right-128,mid+7,18,selected?Teal:Paper,Type::Japanese,.5f);
         }

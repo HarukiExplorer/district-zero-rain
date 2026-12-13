@@ -1,4 +1,5 @@
 #pragma once
+#include "ReentryChecks.hpp"
 
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
@@ -509,6 +510,7 @@ inline void checkSignalContactAndPump() {
         g.update(.20f,{});
         require(distance(middle,g.player.pos)<.01f,"A paused sluice continued carrying the ship");
         g.update(1.f/60.f,pause);
+        reentry_tests::finishCountdown(g);
         for(int i=0;i<33;++i) g.update(1.f/60.f,{});
         require(distance(g.player.pos,current ? land : wait)<.03f,
                 "The sluice thrust disagreed with its projected landing or displaced an archived pilot");

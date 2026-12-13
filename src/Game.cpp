@@ -984,13 +984,31 @@ void Game::update(float dt, const Input& input) {
     if (screen == Screen::Paused) {
         if (input.pause || input.start) {
             screen = Screen::Playing;
-            events.push_back({EventKind::Resume, player.pos});
+            const bool threats=!bullets.empty() || !enemies.empty() || training.barrier() || player.deathbombTime>0.f;
+            if(threats && !bossIntro.active() && departure==0.f && arrival==0.f && finale==0.f && drillResetIn<=0.f)
+                reentryLeft=settings.reentryDuration();
+            if(reentryLeft>0.f) events.push_back({EventKind::ReentryBeat,player.pos,3});
+            else events.push_back({EventKind::Resume,player.pos});
         }
         return;
     }
     if (input.pause) {
+        reentryLeft=0.f;
         screen = Screen::Paused;
         events.push_back({EventKind::Pause, player.pos});
+        return;
+    }
+    // The count has a separate clock. A paused trace, a contact's last-chance
+    // window and the warning that led to it all resume on the same next tick.
+    if(reentryLeft>0.f) {
+        const int previous=reentryBeat();
+        reentryLeft-=std::clamp(dt,0.f,.25f);
+        if(reentryLeft<=.00001f) {
+            reentryLeft=0.f;
+            events.push_back({EventKind::Resume,player.pos});
+        } else if(reentryBeat()!=previous) {
+            events.push_back({EventKind::ReentryBeat,player.pos,reentryBeat()});
+        }
         return;
     }
     if(drillIndex>=0 && drillResetIn>0.f) {

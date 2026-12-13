@@ -1,4 +1,5 @@
 #pragma once
+#include "ReentryChecks.hpp"
 
 #include "DistrictBosses.hpp"
 #include "Menu.hpp"
@@ -77,6 +78,7 @@ inline void check() {
             game.update(.25f,{});
             require(game.phaseSeal.eligible == clean, "Pausing changed the current phase challenge");
             game.update(tick,pause);
+            reentry_tests::finishCountdown(game);
             const int before = game.player.score;
             const Enemy& boss = game.enemies.front();
             game.shots.insert(game.shots.end(),boss.hp + 3,PlayerShot{boss.pos,{}});

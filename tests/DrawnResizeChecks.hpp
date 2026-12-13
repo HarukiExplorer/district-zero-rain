@@ -1,4 +1,5 @@
 #pragma once
+#include "ReentryChecks.hpp"
 
 #include "FlightLayout.hpp"
 #include <array>
@@ -100,6 +101,7 @@ inline void check() {
                     if(retry.fieldWidth!=(cancel?240.f:795.f))
                         throw std::runtime_error("A retry kept the previous viewport");
                     game.update(dt,pause);
+                    reentry_tests::finishCountdown(game);
                     resized=true;
                 }
                 const auto& p=boss.sequence;

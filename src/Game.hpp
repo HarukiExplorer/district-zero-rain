@@ -195,7 +195,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot };
+                       StellarShot, ReentryBeat };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -423,6 +423,11 @@ public:
     TechniqueJournal journal;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
     float drillResetIn{};
+    float reentryLeft{};
+    int reentryBeat() const {
+        const float beat=settings.reentryDuration()/3.f;
+        return reentryLeft<=0.f ? 0 : reentryLeft>beat*2.f+.00001f ? 3 : reentryLeft>beat+.00001f ? 2 : 1;
+    }
     int techniqueCount() const;
     int techniqueAt(int row) const;
     bool canRevisitHit() const { return hitTechnique>=0 && static_cast<std::size_t>(hitTechnique)<journal.size(); }

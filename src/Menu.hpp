@@ -211,7 +211,7 @@ inline MenuCommand radioAt(int px,int py,int width,int height,bool inHistory) {
 }
 
 inline constexpr MenuButton settingRow(Setting setting, bool compact) {
-    return {compact?26.f:68.f, 126.f+54.f*static_cast<int>(setting),compact?588.f:564.f,48.f};
+    return {compact?26.f:68.f, 126.f+48.f*static_cast<int>(setting),compact?588.f:564.f,43.f};
 }
 
 inline constexpr MenuButton settingsBackButton(bool compact) {

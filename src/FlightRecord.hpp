@@ -143,6 +143,10 @@ struct FlightRecord {
                 }
                 candidate.set(key,value);
             }
+            // Early controls-v1 records end after vibration.
+            int reentry{};
+            if(row>>reentry && reentry>=0 && reentry<=FlightSettings::Limits[int(Setting::Reentry)])
+                candidate.set(Setting::Reentry,reentry);
             if (valid) result.settings=candidate;
         }
         return result;
@@ -166,6 +170,7 @@ struct FlightRecord {
         file<<"extra-best-v1 "<<extraBest<<'\n';
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
+        file<<' '<<settings.get(Setting::Reentry);
         file<<'\n';
     }
 
