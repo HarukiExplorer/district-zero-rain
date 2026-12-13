@@ -210,6 +210,25 @@ inline void checkLivePatrolGeometry(Game approach, const Enemy& emitter) {
     require(approach.bullets.size()==static_cast<size_t>(tell.count+tell.echo.count),
             "The patrol changed the number of spokes between the lock and the live volley");
     const Vec2 source=approach.enemies.front().pos;
+    const auto flash=std::find_if(approach.events.begin(),approach.events.end(),[](const Event& event){
+        return event.kind==EventKind::EnemyShot;
+    });
+    require(flash!=approach.events.end() && flash->pos.x==source.x && flash->pos.y==source.y &&
+            flash->relayId==emitter.relayId,"A patrol flash lost its transmitter or stayed behind the emitter");
+    const auto warning=tell.patrolLamps();
+    for(bool reply:{false,true}) {
+        const auto& before=reply?warning.echo:warning.primary;
+        const auto& after=reply?flash->patrol.echo:flash->patrol.primary;
+        const auto rays=reply?tell.echo:tell.primary();
+        require(before.count==rays.count && before.kind==rays.kind && before.count==after.count &&
+                before.kind==after.kind && before.halfSpan==after.halfSpan,
+                "The patrol changed the number or ink of its ports on release");
+        for(int i=0;i<rays.count;++i) {
+            const auto port=tell.rayPath(source,reply,i).origin;
+            require(std::abs(source.x+after.offset(i)-port.x)<.001f && port.y==source.y,
+                    "The patrol lit a different point than the actual firing port");
+        }
+    }
     Game flight;
     flight.screen=Screen::Playing;
     flight.player.invulnerable=3.f;
@@ -365,6 +384,10 @@ inline void checkPatrolFigures() {
             game.update(tick,{});
             const auto& left=game.enemies[0].tell;
             const auto& right=game.enemies[1].tell;
+            const auto& wing=game.enemies.front();
+            require(wing.patrolBank*wing.flightVelocity.x<=0.f && std::abs(wing.patrolBank)<.08f &&
+                    std::abs(wing.patrolBank+game.enemies[1].patrolBank)<.0001f,
+                    "Mirror escorts did not ease into opposing banks on approach");
             const float interval=left.interval/difficultyTuning(rank).volleyInterval;
             const int count=(beat+sector-1)%4;
             require(left.pattern==AttackPattern::Fan && left.interval==right.interval &&

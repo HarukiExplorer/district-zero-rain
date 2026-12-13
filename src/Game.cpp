@@ -1913,6 +1913,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
             }
         }
         if(dt>0.f) e.flightVelocity={(e.pos.x-previous.x)/dt,(e.pos.y-previous.y)/dt};
+        if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss) e.patrolBank=steerPatrol(e,dt);
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
             e.sequence = {};
@@ -2544,7 +2545,8 @@ void Game::fireVolley(Enemy& e) {
         if (boss) bossDischarge = {attack, elapsed};
         const Vec2 muzzle=attack.optics.active() ? attack.optics.field(attack.optics.node(attack.optics.emitter(false))) : e.pos;
         events.push_back({.kind=EventKind::EnemyShot, .pos=muzzle, .value=boss ? sector : 0,
-                          .enemyAttack=volleyKind(e.kind,attack.pattern), .impactTarget=e.kind, .bossPhase=phase});
+                          .enemyAttack=volleyKind(e.kind,attack.pattern), .impactTarget=e.kind, .relayId=e.relayId,
+                          .bossPhase=phase,.patrol=attack.patrolLamps()});
     }
     if(phase>0 && sector<=FinalSector && !e.techniqueActive) {
         auto& rack=e.battery;
@@ -2883,7 +2885,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     e.hp = 0;
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) {
         events.push_back({.kind=EventKind::Destroy,.pos=e.pos,.impactTarget=e.kind,
-                          .hullBreak=HullBreak{e.flightVelocity,e.age,e.variant}});
+                          .hullBreak=HullBreak{e.flightVelocity,e.age,e.variant,e.patrolBank}});
         if(training.testing()) {
             ++testFlight.destroyed;
             testFlight.rebuild[e.variant]=.80f;

@@ -1,3 +1,26 @@
+// Slew toward the direction of travel. The heavier airframes turn more
+// slowly and retain their forward orientation as they back out of a district.
+static float steerPatrol(const Enemy& e,float dt) {
+    const bool agile=e.kind==EnemyKind::Scout;
+    const bool heavy=e.kind==EnemyKind::Warden || e.kind==EnemyKind::Relay;
+    const float limit=agile?.34f:heavy?.16f:.24f;
+    const float inertia=agile?12.f:heavy?6.f:9.f;
+    const float heading=std::atan2(-e.flightVelocity.x,std::max(115.f,std::abs(e.flightVelocity.y)));
+    const float target=std::clamp(heading*(heavy?.52f:.88f),-limit,limit);
+    return std::lerp(e.patrolBank,target,-std::expm1(-inertia*dt));
+}
+
+PatrolLamps AttackTell::patrolLamps() const {
+    if(!patrol.district || (pattern!=AttackPattern::Fan && pattern!=AttackPattern::Ring)) return {};
+    const auto bank=[&](bool reply,const VolleyRays& rays) {
+        // Patrol ports are sampled uniformly on a horizontal chord centred
+        // on the fuselage. The last ray gives its signed half span.
+        const float end=rays.count>1 ? rayPath({},reply,rays.count-1).origin.x : 0.f;
+        return PatrolLamps::Bank{rays.kind,rays.count,end};
+    };
+    return {bank(false,primary()),bank(true,echo)};
+}
+
 float PatrolSalvo::ringAxis() const {
     if(district==3) return hand*(.19f+.14f*pulse);
     if(district==5) return .22f-.06f*pulse;
