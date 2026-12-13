@@ -75,7 +75,7 @@ bool isBossMusic(Clip clip) {
     return clip >= music::BossOldQuarter && clip <= music::BossObservatory;
 }
 
-enum class Priority { None, Weapon, Contact, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
+enum class Priority { None, Weapon, Contact, Wing, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
                       Resupply, LifeAward, MenuMove, MenuAction, Warning, Radio, Critical, Finale, Result };
 
 struct Effect {
@@ -227,6 +227,10 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
     case EventKind::SignalAcquired:
         return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, Radio, .94f, .15f, .38f};
+    case EventKind::WingVolley:
+        // Answer the normal shot with the pilot's focused timbre. A wing
+        // has its own cooldown and never takes priority over a hostile salvo.
+        return {pilot==Pilot::Kohaku?FanFocused:pilot==Pilot::Shion?SeekerFocused:PulseFocused, Wing, .74f, .12f};
     case EventKind::PlayerShot:
         if (pilot == Pilot::Kohaku) return {focused ? FanFocused : FanDischarge, Weapon, .60f, .11f};
         if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};

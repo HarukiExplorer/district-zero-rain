@@ -261,7 +261,7 @@ struct Presentation::Impl {
     float linkFlash{};
     float extendFlash{},chipFlash{};
     int chipValue{};
-    float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{};
+    float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{}, wingFlare{};
     Vec2 lastFlyPosition{}, exhaustDrift{};
     InterceptorWake wakeHistory;
     unsigned seed{};
@@ -860,6 +860,11 @@ void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
     rect(x,y,w,h,Ink,.94f);
     rect(x,y,w,2,pilot.accent,focused?.95f:.48f);
     text(focused?"低速移動時":"通常移動時",x+pad,y+32,compact?19.f:22.f,Paper);
+    if(!focused && pilotPreview.showingWings()) {
+        const float tag=compact?63.f:82.f;
+        rect(x+w-pad-tag,y+10,tag,27,pilot.accent,.17f);
+        text("追加射撃",x+w-pad-tag*.5f,y+29,compact?14.f:17.f,pilot.accent,Type::Japanese,.5f);
+    }
 
     const float scale=std::min((w-2*pad)/PilotPreview::Width,(h-119.f)/PilotPreview::Height);
     const float laneX=x+(w-PilotPreview::Width*scale)*.5f, laneY=y+44;
@@ -929,8 +934,12 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
 
     pilotPreview.update(g.pilot,dt);
     const float gap=compact?8.f:14.f, laneW=(width-margin-detailX-gap)*.5f;
-    firingLane(false,{detailX,200,laneW,268});
-    firingLane(true,{detailX+laneW+gap,200,laneW,268});
+    const char* extra=g.pilot==Pilot::Nagi?"交差弾を2発":g.pilot==Pilot::Kohaku?"扇の間に4発":"誘導弾を2発";
+    const std::string guide=compact?"低速で3連グレイズ → 通常射撃で":"低速で敵弾を3回続けてかすめ、通常射撃に戻すと";
+    text(guide+extra,detailX,compact?189.f:202.f,compact?15.f:17.f,pilotPreview.showingWings()?pilot.accent:Ice);
+    const float lanesY=compact?201.f:215.f;
+    firingLane(false,{detailX,lanesY,laneW,468.f-lanesY});
+    firingLane(true,{detailX+laneW+gap,lanesY,laneW,468.f-lanesY});
     const float bombWidth=width-margin-detailX;
     rect(detailX,477,bombWidth,56,Ink,.93f);
     rect(detailX,477,3,56,pilot.accent,.92f);
@@ -1761,12 +1770,13 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::Start:
     case EventKind::PracticeReturn:
     case EventKind::SectorChange:
-        effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
+        effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=wingFlare=0; shake=shakePower=0;
         damageTrace={};
         seenRounds.clear(); withdrawn.clear();
         chipFlash=0; chipValue=0;
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
+    case EventKind::WingVolley: wingFlare=.18f; return;
     case EventKind::EnemyShot:
         if (e.value>0) return; // The boss hull itself carries the flash of the volley it fired.
         duration=.13f; break;
@@ -1807,7 +1817,7 @@ void Presentation::Impl::event(const Event& e) {
         if(e.impactTarget==EnemyKind::Midboss) kick(.17f,2.3f); else kick(.55f,7.f);
         withdrawRounds(e.pos,false);
         break;
-    case EventKind::BossDown: gunFlare=0.f; withdrawRounds(e.pos,false); return;
+    case EventKind::BossDown: gunFlare=wingFlare=0.f; withdrawRounds(e.pos,false); return;
     case EventKind::BossRupture:
     case EventKind::BossCoreBurst: return; // The wreck camera follows the pausable finale clock.
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
@@ -3990,6 +4000,29 @@ void Presentation::Impl::interceptor(const Game& g) {
     } else {
         fitArt(Ship,art::Fighter,pos.x,pos.y,45,48,alpha,bank,squeeze);
     }
+    if((player.wingsReady || wingFlare>0.f) && player.deathbombTime<=0.f && !spatial) {
+        // Attach the paired rails to the banking wings. The focus ring,
+        // collision core and emergency bomb clock stay unobstructed.
+        const float ready=player.wingsReady?ease(player.chainTime/.29f):0.f;
+        const float flare=wingFlare/.18f;
+        const float charge=std::max(ready,flare);
+        for(float side:{-1.f,1.f}) {
+            const float spread=side*(14.f+3.f*charge);
+            const auto socket=port(spread,-3.f),knee=port(spread+side*6.f,4.f);
+            const auto end=port(spread+side*7.f,10.f);
+            const float pulse=.75f+.25f*wave(t*16.f);
+            shape(art::Halo,knee.x,knee.y,19,27,nozzle,(charge*.45f+pulse*.25f*ready)*g.settings.glow(),bank);
+            line(socket.x,socket.y,knee.x,knee.y,3.8f,Ink,charge);
+            line(knee.x,knee.y,end.x,end.y,3.8f,Ink,charge);
+            line(socket.x,socket.y,knee.x,knee.y,2.f,Paper,pulse*charge);
+            line(knee.x,knee.y,end.x,end.y,2.2f,nozzle,charge);
+            if(flare>0.f) {
+                const auto flash=port(spread,-6.f-8.f*flare);
+                shape(art::Jet,flash.x,flash.y,5.f+6.f*flare,31.f*flare,nozzle,flare,bank);
+                shape(art::Needle,flash.x,flash.y,3.f,23.f*flare,Paper,flare,bank);
+            }
+        }
+    }
     if (player.firing && gunFlare>0) {
         const float f=gunFlare/.095f;
         for(int side:{-1,1}) {
@@ -4328,6 +4361,12 @@ void Presentation::Impl::pilotBomb(const BombAttack& attack) {
 void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
     const float a=std::atan2(s.velocity.y,s.velocity.x)+Pi*.5f;
     const Vec2 tail{-std::sin(a),std::cos(a)};
+    if(s.fromWing) {
+        const auto x=s.pos.x+tail.x*12.f,y=s.pos.y+tail.y*12.f;
+        shape(art::Jet,x,y,11,39,shotInk,.77f,a);
+        for(float side:{-1.f,1.f})
+            shape(art::Needle,x+side*4*tail.y,y-side*4*tail.x,1.8f,21,Paper,.88f,a);
+    }
     if(s.kind==ShotKind::Lance) {
         shape(art::Halo,s.pos.x+tail.x*5,s.pos.y+tail.y*5,15,42,shotInk,.42f,a);
         shape(art::Jet,s.pos.x+tail.x*7,s.pos.y+tail.y*7,9,38,shotInk,.92f,a);
@@ -5186,6 +5225,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         if(withdrawnAge>=withdrawnEnd) withdrawn.clear();
         alarm=std::max(0.f,alarm-dt);
         gunFlare=std::max(0.f,gunFlare-dt);
+        wingFlare=std::max(0.f,wingFlare-dt);
         powerFlash=std::max(0.f,powerFlash-dt);
         linkFlash=std::max(0.f,linkFlash-dt);
         extendFlash=std::max(0.f,extendFlash-dt);

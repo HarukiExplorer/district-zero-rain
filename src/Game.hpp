@@ -199,7 +199,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot, ReentryBeat, RainCollected, PracticeReturn };
+                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -263,13 +263,14 @@ struct Player {
     int grazeChain{}, bestGrazeChain{};
     float chainTime{}, deathbombTime{}; // Remaining simulation seconds; both freeze while paused.
     SignalLink link{};
+    bool wingsReady{}; // One salvo, never a stockpile.
     int grazeMultiplier() const {
         if (grazeChain >= 10) return 4;
         if (grazeChain >= 6) return 3;
         return grazeChain >= 3 ? 2 : 1;
     }
     int collectionTier() const { return focused ? grazeMultiplier() : 1; }
-    void resetGrazeChain() { grazeChain = 0; chainTime = 0.0f; }
+    void resetGrazeChain() { grazeChain=0; chainTime=0.f; wingsReady=false; }
 };
 
 struct TideValve {
@@ -383,6 +384,7 @@ struct PlayerShot {
     Vec2 pos{}, velocity{};
     ShotKind kind{ShotKind::Lance};
     float nextScan{}, aimVelocityX{}; // Only seekers receive course updates.
+    bool fromWing{};
 };
 enum class PickupKind { Power, Bomb, Score };
 struct Pickup {

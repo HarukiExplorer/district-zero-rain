@@ -41,10 +41,12 @@ public:
             // Show a visible salvo on the first frame after changing seats.
             if (newPilot) advance(.18f);
         }
-        advance(std::clamp(dt, 0.f, .10f));
+        // Slow both lanes together for one launch from the wings.
+        advance(std::clamp(dt, 0.f, .10f)*(showingWings()?.48f:1.f));
     }
 
     const Game& flight(bool focused) const { return lanes_[focused ? 1 : 0]; }
+    bool showingWings() const { return lanes_[0].elapsed>=Release && lanes_[0].elapsed<Release+.52f; }
 
     template<class Draw>
     void forEachTrail(bool focused, Draw&& draw) const {
@@ -60,7 +62,7 @@ public:
 private:
     // Restart before the stage can spawn a formation. Allow the last salvo
     // time to leave the panel before the targets return to their start positions.
-    static constexpr float Cycle = 3.5f;
+    static constexpr float Cycle = 3.5f,Release=1.61f;
     static constexpr float SampleInterval = .04f, TrailLifetime = .20f;
     struct TrailSample {
         float time{};
@@ -75,6 +77,10 @@ private:
     void advance(float dt) {
         Input input{};
         input.fire = lanes_[0].elapsed < Cycle - .55f;
+        // The two targets are unarmed. Give the cruise lane one stored
+        // charge, then use the same release and guidance as live play.
+        if(lanes_[0].elapsed<Release && lanes_[0].elapsed+dt>=Release)
+            lanes_[0].player.wingsReady=true;
         lanes_[0].update(dt, input);
         input.focus = true;
         lanes_[1].update(dt, input);

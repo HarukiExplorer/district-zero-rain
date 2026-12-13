@@ -169,6 +169,7 @@ private:
                     vibrate(.12f, .36f + .08f * event.value, .068f);
                 break;
             case Kind::CriticalContact: vibrate(.18f, .45f, .085f); break;
+            case Kind::WingVolley: vibrate(.07f, .14f, .055f); break;
             case Kind::Deathbomb: vibrate(.72f, .36f, .32f); break;
             case Kind::PlayerHit: vibrate(.80f, .52f, .23f); break;
             case Kind::MidbossDown: vibrate(.32f, .14f, .15f); break;
