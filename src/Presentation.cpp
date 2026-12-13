@@ -216,7 +216,11 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
     Tsukino::Renderer::BufferHandle facadeConstants;
     Tsukino::Renderer::BufferHandle reflectionConstants;
-    std::array<Tsukino::Renderer::MeshBuffer,ExtraSector> facades{};
+    struct StreetSection {
+        Tsukino::Renderer::MeshBuffer mesh;
+        YardExtent extent;
+    };
+    std::array<std::array<StreetSection,YardSections>,ExtraSector> facades{};
     enum Art { Key, RainQuarter, City, Bridge, Spire, Ship, Sentinel, Dawn, ScoutArt, LancerArt, RelayArt,
         Tideworks, RelayFaces, NagiStanding, RitsuStanding, IoriStanding, DistantSkyline, FacadeSheet,
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
@@ -4099,7 +4103,13 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         loadArtwork(location.floor,location.floorFile,root);
         if(!artwork(location.horizon).texture.IsValid())
             loadArtwork(location.horizon,location.horizonFile,root);
-        if (facadeConstants.IsValid()) facades[district]=resources->CreateMesh(districtArchitecture(district+1));
+        if (facadeConstants.IsValid()) {
+            for(int i=0;i<YardSections;++i) {
+                auto& section=facades[district][i];
+                section.mesh=resources->CreateMesh(districtArchitecture(district+1,i,section.extent));
+                if(!section.mesh.gpu) artworkFailed=true;
+            }
+        }
         sceneryRequested[district]=true;
     }
     const auto floor=artImages[location.floor].texture;
@@ -4231,7 +4241,21 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     cmd.clipRect=clipRect(bounds);
     cmd.userConstantBuffer=rainConstants;
     queue.Push(cmd);
-    if (atYard && facadePipeline && facadeConstants.IsValid() && facades[district].gpu) {
+    if (atYard && facadePipeline && facadeDepthPipeline && facadeConstants.IsValid()) {
+        std::array<Tsukino::Renderer::MeshBuffer*,YardSections> visible{};
+        int count=0;
+        for(auto& section:facades[district]) {
+            if(section.mesh.gpu && section.extent.visible(values[33],camera.blend))
+                visible[count++]=&section.mesh;
+        }
+        const auto drawSections=[&](auto& finish) {
+            cmd.material=&finish;
+            for(int i=0;i<count;++i) {
+                cmd.sortOrder=layer++;
+                cmd.mesh=visible[i];
+                queue.Push(cmd);
+            }
+        };
         const auto accent=color(districts[district].accent,1.f);
         values[9]=YardPeriod;
         values[12]=float(accent.x); values[13]=float(accent.y); values[14]=float(accent.z);
@@ -4247,9 +4271,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             resources->UpdateUserConstantBuffer(constants,values.data(),sizeof(float)*StreetConstants);
             auto& silhouette=queue.AllocMaterial();
             silhouette.SetPipeline(facadeDepthPipeline.get());
-            cmd.sortOrder=layer++; cmd.material=&silhouette; cmd.mesh=&facades[district];
             cmd.userConstantBuffer=constants;
-            queue.Push(cmd);
+            drawSections(silhouette);
             auto& surfaces=queue.AllocMaterial();
             surfaces.SetPipeline(facadePipeline.get());
             surfaces.SetTexture(painted?facadeSheet.texture:img.texture);
@@ -4258,8 +4281,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
                                 artImages[YardPavement].texture.IsValid()?artImages[YardPavement].texture:img.texture);
             surfaces.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
-            cmd.sortOrder=layer++; cmd.material=&surfaces;
-            queue.Push(cmd);
+            drawSections(surfaces);
         };
         if (camera.blend>.16f && reflectionConstants.IsValid()) drawStreet(reflectionConstants,true);
         drawStreet(facadeConstants,false);
