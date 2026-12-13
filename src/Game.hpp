@@ -5,6 +5,7 @@
 #include "PhaseSeal.hpp"
 #include "FlightSettings.hpp"
 #include "FlightTraining.hpp"
+#include "RadioPlayback.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "InstrumentSet.hpp"
@@ -194,7 +195,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot };
+                       StellarShot, ReentryBeat };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -215,6 +216,7 @@ struct Input {
     float moveX{}, moveY{};
     bool fire{}, focus{}, bomb{}, start{}, pause{}, advance{};
     MenuInput menu{};
+    RadioInput radio{};
 };
 
 struct SignalLink {
@@ -421,6 +423,11 @@ public:
     TechniqueJournal journal;
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
     float drillResetIn{};
+    float reentryLeft{};
+    int reentryBeat() const {
+        const float beat=settings.reentryDuration()/3.f;
+        return reentryLeft<=0.f ? 0 : reentryLeft>beat*2.f+.00001f ? 3 : reentryLeft>beat+.00001f ? 2 : 1;
+    }
     int techniqueCount() const;
     int techniqueAt(int row) const;
     bool canRevisitHit() const { return hitTechnique>=0 && static_cast<std::size_t>(hitTechnique)<journal.size(); }
@@ -430,6 +437,8 @@ public:
     int sector{1};
     int dialogueLine{};        // Zero-based index into dialogueFor(scene(), story).
     float dialogueAge{};       // Seconds the current line has been shown.
+    RadioPlayback radio{};
+    bool onRadio() const { return screen==Screen::Dialogue || screen==Screen::Prologue; }
     bool withdrawing{};        // Approach complete; hostiles cease fire and leave before the boss conversation.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
     BossIntro bossIntro{};

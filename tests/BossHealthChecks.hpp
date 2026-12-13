@@ -1,4 +1,5 @@
 #pragma once
+#include "ReentryChecks.hpp"
 
 #include "BossHealthBar.hpp"
 #include "DistrictBosses.hpp"
@@ -96,6 +97,7 @@ inline void check() {
                 require(gauge().phase == phase && gauge().fill == 0.f && game.phaseBreak == BossPhaseBreak,
                         "Pausing advanced the bar exchange");
                 game.update(tick, pause);
+                reentry_tests::finishCountdown(game);
                 bool refilling = false, fullWhileShielded = false;
                 float last = 0.f;
                 while (game.phaseBreak > 0.f) {

@@ -1,4 +1,5 @@
 #pragma once
+#include "ReentryChecks.hpp"
 
 #include "CampaignDialogue.hpp"
 #include "Game.hpp"
@@ -121,6 +122,7 @@ inline void check() {
         game.update(.25f, {});
         require(game.screen == Screen::Paused && game.enemies.front().age == age, "A paused interception kept firing");
         game.update(tick, pause);
+        reentry_tests::finishCountdown(game);
         auto& enemy = game.enemies.front();
         const auto& hull=midbossFor(sector);
         for (int phase=1;phase<=hull.phases;++phase) {

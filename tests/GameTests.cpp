@@ -24,6 +24,8 @@
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
 #include "FlightTrainingChecks.hpp"
+#include "RadioChecks.hpp"
+#include "ReentryChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -1131,6 +1133,7 @@ void checkPilotBombs() {
     require(fan.bombsInFlight.front().age == held && fan.bullets.size() == 2,
             "A delayed bomb advanced while paused");
     fan.update(Tick, pause);
+    reentry_tests::finishCountdown(fan);
     fan.update(.25f, {});
     require(fan.bullets.size() == 2 && countEvent(fan, EventKind::BombStrike) == 1,
             "The inner wing charges sounded twice or reached the outer wing early");
@@ -1197,6 +1200,7 @@ void checkDeathbomb() {
         require(game.player.deathbombTime == DeathbombWindow && game.player.bombs == 3,
                 "Bomb input was accepted or its window expired during pause");
         game.update(Tick, pause);
+        reentry_tests::finishCountdown(game);
         for (int i = 0; i < 6; ++i) game.update(Tick, {});
         require(game.player.deathbombTime > 0 && game.player.deathbombTime < Tick &&
                 game.player.lives == 3 && countEvent(game, EventKind::CriticalContact) == 0,
@@ -1720,6 +1724,7 @@ void checkPartialSync(Game game) {
             game.signal.radius == signal.radius && game.signal.progress == signal.progress,
             "Window resize lost the signal lane, radius or partial charge");
     game.update(Tick, pause);
+    reentry_tests::finishCountdown(game);
     for (int i = 0; i < 8; ++i) game.update(Tick, {});
     require(game.signal.progress == signal.progress && !game.signal.syncing, "A brief release discarded partial sync");
     Game recovered = game;
@@ -2256,6 +2261,8 @@ int main() {
         checkMusicTransitions();
         checkMenuGeometry();
         checkFlightTraining();
+        checkRadioPlayback();
+        reentry_tests::check();
         checkMenuFeedback();
         checkControlsAndDamage();
         checkItemDrops();

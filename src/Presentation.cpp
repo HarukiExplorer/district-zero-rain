@@ -567,7 +567,10 @@ struct Presentation::Impl {
     void practiceResult(const Game& game);
     void sectorResult(const Game& game);
     void pause(const Game& game,bool muted);
+    void reentry(const Game& game);
     void dialogue(const Game& game,float dt,float entrance);
+    void transmissionLog(const Game& game,const RadioLayout& layout);
+    void radioControls(const Game& game,const RadioLayout& layout,bool takeoff,bool revealed,int tint);
     void dawnBackdrop(float opacity);
     void observatoryBackdrop(float opacity,bool sunrise);
     void prologueBackdrop(float opacity);
@@ -1172,6 +1175,8 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
     rain(x,y,w,h,32,clock,.11f*opacity);
 }
 
+#include "RadioPanel.inl"
+
 void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const auto lines=dialogueFor(g.scene(),g.story);
     if (lines.empty()) return;
@@ -1195,18 +1200,16 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
     const float previousX=originX, previousY=originY, previousZoom=zoom;
-    const bool narrow=windowWidth/windowHeight<1.55f;
-    if (narrow) {
-        zoom=windowHeight/720.f;
-        originX=originY=0;
-    }
-    const float stageWidth=narrow?windowWidth/zoom:1280.f;
-    const float margin=narrow?std::clamp(stageWidth*.035f,10.f,38.f):56.f;
+    const auto layout=radioLayout(int(windowWidth),int(windowHeight));
+    const bool narrow=layout.view.compact;
+    zoom=layout.view.scale; originX=layout.view.x; originY=layout.view.y;
+    const float stageWidth=layout.width;
+    const float margin=layout.margin;
     const float panelY=narrow?(stageWidth<700?469.f:496.f):516.f;
     const float panelWidth=stageWidth-2*margin;
-    const float panelHeight=(narrow?704.f:688.f)-panelY;
-    const float padding=narrow?std::clamp(stageWidth*.036f,14.f,28.f):32.f;
-    const float bodySize=narrow?(stageWidth<430?20.f:stageWidth<700?24.f:26.f):28.f;
+    const float panelHeight=layout.bottom-panelY;
+    const float padding=layout.pad;
+    float bodySize=narrow?(stageWidth<430?20.f:stageWidth<700?24.f:26.f):28.f;
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
     if(g.extra && (opening || closing)) observatoryBackdrop(1.f,closing);
@@ -1259,6 +1262,12 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     if (!allySpeaks) drawAlly();
     if (!opening) standing(standingFor(g.pilot),pilotX,script.speaker==cast.protagonist,1.f);
     if (allySpeaks) drawAlly();
+    if(g.radio.history) {
+        transmissionLog(g,layout);
+        fadeSpritesFrom(firstRadio,entrance);
+        originX=previousX; originY=previousY; zoom=previousZoom;
+        return;
+    }
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
     rect(badgeX+5,badgeY,closing?248.f:218.f,39,Ink,.83f);
@@ -1283,18 +1292,15 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     // Characters appear at the pace the simulation reveals them, so a press always shows the whole line.
     const int shown=static_cast<int>(g.dialogueAge/DialogueCharacterSeconds);
     const bool revealed=shown>=characterCount(script.text);
-    wrapped(revealed?script.text:firstCharacters(script.text,shown),margin+padding,panelY+81,
-            panelWidth-2*padding-(narrow?12.f:34.f),bodySize,bodySize+10,.86f+.14f*settled);
-    const float hintY=panelY+panelHeight-22;
-    const float hintX=margin+panelWidth-padding-13;
+    const float bodyWidth=panelWidth-2*padding-(narrow?12.f:34.f);
+    // Fit the complete line so a long radio message cannot grow into
+    // the controls or change font size halfway through the typewriter reveal.
+    while(bodySize>15.f && wrapped(script.text,0,0,bodyWidth,bodySize,bodySize+8,0)>panelHeight-133.f)
+        bodySize-=1.f;
+    wrapped(revealed?script.text:firstCharacters(script.text,shown),margin+padding,panelY+78,
+            bodyWidth,bodySize,bodySize+8,.86f+.14f*settled);
     const bool takeoff=opening && index+1==static_cast<int>(lines.size());
-    text(takeoff?"クリック / Enter / A　出撃":"クリック / Enter / A　次へ",hintX,hintY,
-         narrow?16.f:15.f,Ice,Type::Japanese,1,revealed?1.f:.38f);
-    if (revealed) {
-        const float chevron=hintX+9+2*wave(clock*3.f);
-        line(chevron,hintY-11,chevron+6,hintY-6,1.4f,colorKey);
-        line(chevron+6,hintY-6,chevron,hintY-1,1.4f,colorKey);
-    }
+    radioControls(g,layout,takeoff,revealed,colorKey);
     // The closing transmission rises over the same skyline already revealed by the last blast.
     fadeSpritesFrom(firstRadio,entrance);
     originX=previousX; originY=previousY; zoom=previousZoom;
@@ -4343,7 +4349,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
     if (!filming && g.settings.shade()>0.f) rect(0,0,width,FieldHeight,Ink,g.settings.shade());
     // Shake the world, not the instruments: HUD, radio and captions stay still.
-    const float tremor=g.screen==Screen::Paused || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
+    const float tremor=g.screen==Screen::Paused || g.reentryLeft>0.f || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
     float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
     float shakeY=tremor*std::sin(clock*53.f+1.3f)*.8f;
     if(g.finale>0.f) {
@@ -4648,7 +4654,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     if(!filming) withdrawnRounds();
     enemyBullets(g);
-    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore())) {
+    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore() || g.reentryLeft>0.f)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
         const float diameter=PlayerHitRadius*2;
         const bool urgent=p.deathbombTime>0;
@@ -4769,6 +4775,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         bossCutIn(g,width-w-14,y,w);
     }
     fadeSpritesFrom(firstInstrument,visibility);
+    if(g.reentryLeft>0.f) reentry(g);
     flush(&frame);
     if(camera.blend>0.f) {
         cockpitSurround(view,windowWidth,windowHeight,glass,true);
@@ -4776,6 +4783,32 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         flush();
     }
     originX=originalX; originY=originalY; zoom=originalZoom;
+}
+
+void Presentation::Impl::reentry(const Game& g) {
+    const auto position=g.player.pos;
+    const float remaining=g.reentryLeft/g.settings.reentryDuration();
+    const int beat=g.reentryBeat();
+    const float phase=std::clamp(3.f*remaining-beat+1.f,0.f,1.f);
+    const int tone=g.player.deathbombTime>0.f ? Gold : Teal;
+    const float r=23.f+20.f*ease(remaining);
+    // Keep the readout on the far half of the field. The moving brackets
+    // converge on the real core, leaving the immediate escape paths visible.
+    for(int side:{-1,1}) for(int v:{-1,1}) {
+        const float x=position.x+side*r,y=position.y+v*r;
+        line(x,y,x-side*8,y,3,Ink,.87f);
+        line(x,y,x,y-v*8,3,Ink,.87f);
+        line(x,y,x-side*8,y,1.7f,tone,.94f);
+        line(x,y,x,y-v*8,1.7f,tone,.94f);
+    }
+    const float x=g.fieldWidth*.5f,y=position.y<FieldHeight*.5f?FieldHeight-91.f:99.f;
+    shape(art::Disc,x,y,70,70,Ink,.86f);
+    for(int i=0;i<3;++i) {
+        const float start=-Pi*.5f+2*Pi*i/3.f+.046f,sweep=2*Pi/3.f-.092f;
+        arc(x,y,32,32,start,sweep,2.f,Ice,.26f);
+        if(beat>i) arc(x,y,32,32,start,sweep*(beat>i+1?1.f:phase),2.5f,tone,.96f);
+    }
+    code(digits(beat),x,y+12.f,33.f,Paper,.5f);
 }
 
 void Presentation::Impl::pause(const Game& g,bool muted) {
@@ -5043,7 +5076,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if(w<=0 || h<=0) return;
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
-    if(game.screen!=Screen::Paused) {
+    if(game.screen!=Screen::Paused && game.reentryLeft<=0.f) {
         if(game.bossIntro.active() || (game.screen==Screen::Dialogue && !game.epilogue)) cinematicRainTime+=dt;
         for(auto& e:effects) {
             if(e.age==0.f && e.type==EventKind::Graze)

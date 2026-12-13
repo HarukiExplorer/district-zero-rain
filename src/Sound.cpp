@@ -312,6 +312,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {Redline, Warning, .93f, .22f, .25f};
     case EventKind::Pause: return {Hold, Radio, .90f, .12f, .12f};
     case EventKind::Resume: return {Resume, Radio, .90f, .12f, .12f};
+    case EventKind::ReentryBeat: return {MenuStep, MenuMove, .41f + .055f*(3-event.value), .075f};
     case EventKind::Victory: return {Transmission, Result, .94f, .5f, .38f};
     case EventKind::GameOver: return {Blackout, Result, .96f, .5f, .34f};
     case EventKind::PracticeClear: return {PracticeLock, Result, .95f, .5f, .25f};

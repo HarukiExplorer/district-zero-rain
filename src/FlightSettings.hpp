@@ -6,12 +6,12 @@
 
 namespace neon {
 
-enum class Setting { Music, Effects, AutoShot, Core, Shade, Glow, Shake, Rumble, Count };
+enum class Setting { Music, Effects, AutoShot, Core, Shade, Glow, Shake, Rumble, Reentry, Count };
 inline constexpr int SettingCount = static_cast<int>(Setting::Count);
 
 struct FlightSettings {
-    static constexpr std::array<int, SettingCount> Limits{10, 10, 1, 1, 3, 2, 2, 2};
-    std::array<int, SettingCount> values{10, 10, 0, 0, 0, 2, 2, 2};
+    static constexpr std::array<int, SettingCount> Limits{10, 10, 1, 1, 3, 2, 2, 2, 2};
+    std::array<int, SettingCount> values{10, 10, 0, 0, 0, 2, 2, 2, 1};
 
     bool operator==(const FlightSettings&) const = default;
     int get(Setting row) const { return values[static_cast<int>(row)]; }
@@ -27,6 +27,7 @@ struct FlightSettings {
     float glow() const { return std::array{.22f, .52f, 1.f}[get(Setting::Glow)]; }
     float shake() const { return std::array{0.f, .35f, 1.f}[get(Setting::Shake)]; }
     float rumble() const { return std::array{0.f, .40f, 1.f}[get(Setting::Rumble)]; }
+    float reentryDuration() const { return get(Setting::Reentry)*1.2f; }
 };
 
 struct SettingsMenu {

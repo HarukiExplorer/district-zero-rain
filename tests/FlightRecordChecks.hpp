@@ -37,14 +37,15 @@ inline void check() {
         setup.update(dt,left);
         require(setup.options.open && setup.settings.music()==9 && setup.screen==Screen::Title,
                 "Setting a title volume launched a game");
-        for (const auto key : {Setting::AutoShot,Setting::Core,Setting::Shade,Setting::Glow,Setting::Shake,Setting::Rumble}) {
+        for (const auto key : {Setting::AutoShot,Setting::Core,Setting::Shade,Setting::Glow,Setting::Shake,Setting::Rumble,Setting::Reentry}) {
             Input step=setup.settings.get(key)>0 ? left : right;
             step.menu.setting=key;
             setup.update(dt,step);
         }
         const auto preset=setup.settings;
         require(preset.firing(false) && !preset.firing(true) && preset.alwaysShowCore() && preset.shade()>0.f &&
-                preset.glow()<1.f && preset.shake()<1.f && preset.rumble()<1.f,"An assistance control did not change");
+                preset.glow()<1.f && preset.shake()<1.f && preset.rumble()<1.f && preset.reentryDuration()==0.f,
+                "An assistance control did not change");
         setup.update(dt,close);
         setup.startPractice(1);
         setup.update(dt,{});
@@ -100,6 +101,23 @@ inline void check() {
     record.capture(game, false, 1, 2);
     require(record.bestScores == records && record.displayedBest(game) == record.bestFor(Difficulty::Easy) &&
             music::selectedTrack(game) == music::CelticDanmaku, "Difficulty menu imported a past sortie or switched music");
+
+    // Closing the window between districts must bank the score before the next launch.
+    for(bool extra:{false,true}) {
+        auto savedAtExit=record;
+        Game cleared;
+        cleared.screen=Screen::SectorClear;
+        cleared.difficulty=Difficulty::Ultimate;
+        cleared.extra=extra;
+        cleared.player.score=98200;
+        savedAtExit.capture(cleared,false,7,8);
+        std::stringstream disk;
+        savedAtExit.write(disk);
+        auto next=FlightRecord::read(disk);
+        require(next.extraBest==(extra?98200:record.extraBest) &&
+                next.bestFor(Difficulty::Ultimate)==(extra?record.bestFor(Difficulty::Ultimate):98200),
+                "Closing on a district result lost the high score or mixed Extra into the campaign table");
+    }
 
     std::stringstream saved;
     record.write(saved);

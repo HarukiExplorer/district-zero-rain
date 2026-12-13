@@ -1,4 +1,5 @@
 #pragma once
+#include "ReentryChecks.hpp"
 
 #include "Game.hpp"
 #include "DistrictBosses.hpp"
@@ -62,6 +63,7 @@ inline void checkLink() {
     game.update(tick, pause);
     game.update(.25f, {});
     game.update(tick, pause);
+    reentry_tests::finishCountdown(game);
     require(game.player.link.remaining == held, "Pause consumed signal link time");
     putScoutInSights(game);
     game.update(tick, {});

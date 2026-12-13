@@ -925,52 +925,90 @@ void Game::update(float dt, const Input& input) {
         }
         return;
     }
-    if (screen == Screen::Dialogue || screen == Screen::Prologue) {
+    if (onRadio()) {
         const float readingTime = std::clamp(dt, 0.f, .25f);
         if (screen == Screen::Dialogue && !epilogue) {
             bossIntro.updateDialogue(readingTime);
             enemies.front().pos.y = bossIntro.bossY();
         }
+        if(input.radio.history || (radio.history && (advanceLine || input.menu.back))) {
+            radio.toggle(dialogueLine,input.radio.skipHeld);
+            events.push_back({radio.history ? EventKind::MenuConfirm : EventKind::MenuBack});
+            return;
+        }
+        if(radio.history) {
+            if(radio.scroll(input.radio.step,dialogueLine)) events.push_back({EventKind::MenuMove});
+            return;
+        }
+        if(screen==Screen::Prologue && input.menu.back) {
+            screen=Screen::PilotSelect;
+            radio={};
+            events.push_back({EventKind::MenuBack});
+            return;
+        }
+        const bool skip=radio.skip(input.radio.skipHeld,readingTime);
         const auto lines = dialogueFor(scene(), story);
         const float reveal = dialogueLine < static_cast<int>(lines.size()) ?
             revealSeconds(pilotDialogueLine(scene(), story, pilot, dialogueLine).text) : 0.0f;
         dialogueAge += readingTime;
-        if (advanceLine) {
+        if (advanceLine && !input.radio.skipHeld) {
             // The radio key answers every press that changes the page: 0 completes
             // the line being typed, 1 turns to the next one.
             if (dialogueAge < reveal) {
                 dialogueAge = reveal;
                 events.push_back({EventKind::DialogueAdvance, player.pos, 0});
+                return;
             } else if (dialogueLine + 1 < static_cast<int>(lines.size())) {
                 ++dialogueLine;
                 dialogueAge = 0.0f;
                 events.push_back({EventKind::DialogueAdvance, player.pos, 1});
                 if (lines[dialogueLine].soundsFloodSiren)
                     events.push_back({EventKind::DawnSiren, player.pos});
-            } else if (screen == Screen::Prologue) {
-                startRun(extra ? ExtraSector : 1, false);
-                startHeld_ = input.start;
-                advanceHeld_ = input.advance;
-                bombHeld_ = input.bomb;
-            } else if (epilogue) {
-                screen = Screen::Victory;
-                events.push_back({EventKind::Victory, player.pos});
-            } else {
-                launchBoss();
+                return;
             }
+        } else if(!skip) return;
+        radio={};
+        if (screen == Screen::Prologue) {
+            startRun(extra ? ExtraSector : 1, false);
+            startHeld_ = input.start;
+            advanceHeld_ = input.advance;
+            bombHeld_ = input.bomb;
+        } else if (epilogue) {
+            screen = Screen::Victory;
+            events.push_back({EventKind::Victory, player.pos});
+        } else {
+            launchBoss();
         }
         return;
     }
     if (screen == Screen::Paused) {
         if (input.pause || input.start) {
             screen = Screen::Playing;
-            events.push_back({EventKind::Resume, player.pos});
+            const bool threats=!bullets.empty() || !enemies.empty() || training.barrier() || player.deathbombTime>0.f;
+            if(threats && !bossIntro.active() && departure==0.f && arrival==0.f && finale==0.f && drillResetIn<=0.f)
+                reentryLeft=settings.reentryDuration();
+            if(reentryLeft>0.f) events.push_back({EventKind::ReentryBeat,player.pos,3});
+            else events.push_back({EventKind::Resume,player.pos});
         }
         return;
     }
     if (input.pause) {
+        reentryLeft=0.f;
         screen = Screen::Paused;
         events.push_back({EventKind::Pause, player.pos});
+        return;
+    }
+    // The count has a separate clock. A paused trace, a contact's last-chance
+    // window and the warning that led to it all resume on the same next tick.
+    if(reentryLeft>0.f) {
+        const int previous=reentryBeat();
+        reentryLeft-=std::clamp(dt,0.f,.25f);
+        if(reentryLeft<=.00001f) {
+            reentryLeft=0.f;
+            events.push_back({EventKind::Resume,player.pos});
+        } else if(reentryBeat()!=previous) {
+            events.push_back({EventKind::ReentryBeat,player.pos,reentryBeat()});
+        }
         return;
     }
     if(drillIndex>=0 && drillResetIn>0.f) {
