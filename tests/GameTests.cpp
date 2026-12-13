@@ -1290,6 +1290,58 @@ void checkInterceptorWake() {
     require(wake.count==1 && wake.samples[0].centre.x==410.f,"Suspending the window drew a line across the field");
 }
 
+void checkSweptShots() {
+    const auto scout=[](float y) {
+        Enemy e;
+        e.kind=EnemyKind::Scout;
+        e.pos=e.origin={240.f,y};
+        e.radius=13.f;
+        e.shotTimer=30.f;
+        e.hp=e.maxHp=3;
+        return e;
+    };
+    // Both ends of the lance's first step lie outside the moving scout.
+    // At 60 Hz it crosses the rim. At 120 Hz we must get the same hit.
+    for(int steps:{1,2}) for(int side:{-1,1}) for(float offset:{15.f,16.5f}) {
+        Game g=collisionFixture();
+        g.setFieldWidth(480.f);
+        g.enemies={scout(145.f)};
+        g.shots.push_back({{240.f+side*offset,153.f},{0.f,-840.f}});
+        int hits=0;
+        for(int i=0;i<steps;++i) {
+            g.update(Tick/steps,{});
+            for(const auto& e:g.events) if(e.kind==EventKind::ShotImpact) {
+                ++hits;
+                const float y=145.f+118.f*(153.f-e.pos.y)/840.f;
+                require(std::abs(std::hypot(e.pos.x-240.f,e.pos.y-y)-16.f)<.002f &&
+                        std::cos(e.impactAngle)*side>.93f && std::sin(e.impactAngle)>0.f,
+                        "Moving rim contact or normal was sampled after the impact");
+            }
+        }
+        const bool hit=offset<16.f;
+        require(g.shots.empty()==hit && g.enemies.front().hp==3-int(hit) && hits==int(hit),
+                "A glancing hit or a clean miss depended on the frame boundaries");
+    }
+    for(bool reverse:{false,true}) {
+        Game g=collisionFixture();
+        g.setFieldWidth(480.f);
+        g.enemies={scout(130.f),scout(143.f)};
+        if(reverse) std::reverse(g.enemies.begin(),g.enemies.end());
+        g.shots.push_back({{240.f,160.5f},{0.f,-840.f}});
+        g.update(Tick,{});
+        require(g.shots.empty() && countEvent(g,EventKind::ShotImpact)==1 &&
+                g.enemies[reverse?0:1].hp==2 && g.enemies[reverse?1:0].hp==3,
+                "A lance ignored the nearer hull when formation order changed");
+    }
+    Game edge=collisionFixture();
+    edge.setFieldWidth(480.f);
+    edge.enemies={scout(0.f)};
+    edge.shots.push_back({{255.f,8.f},{0.f,-840.f}});
+    edge.update(Tick*2.f,{});
+    require(edge.enemies.front().hp==2 && edge.shots.empty(),
+            "An exiting shot was culled before hitting the edge of the arena");
+}
+
 void checkShotImpact() {
     for (const auto kind : {EnemyKind::Scout, EnemyKind::Lancer, EnemyKind::Relay, EnemyKind::Warden,
                             EnemyKind::Midboss, EnemyKind::Boss}) {
@@ -1375,9 +1427,12 @@ void checkShotImpact() {
         shielded.update(Tick,{});
         const auto bounce=std::find_if(shielded.events.begin(),shielded.events.end(),
             [](const Event& e){return e.kind==EventKind::ShieldDeflect;});
-        require(bounce!=shielded.events.end() && std::cos(bounce->impactAngle)*side>.96f &&
-                std::abs(std::hypot(bounce->pos.x-shielded.enemies.front().pos.x,
-                                    bounce->pos.y-shielded.enemies.front().pos.y)-44.f)<.02f,
+        require(bounce!=shielded.events.end(),"Missing shield contact");
+        const auto end=shielded.enemies.front().pos;
+        const float t=(54.f-(bounce->pos.x-center.x)*side)/(1080.f*Tick);
+        require(t>=0.f && t<=1.f && std::cos(bounce->impactAngle)*side>.96f &&
+                std::abs(std::hypot(bounce->pos.x-std::lerp(center.x,end.x,t),
+                                    bounce->pos.y-std::lerp(center.y,end.y,t))-44.f)<.02f,
                 "Shield reflection lost the incoming side of a moving guardian");
     }
     shielded.phaseBreak = 0.0f;
@@ -2324,6 +2379,7 @@ int main() {
         flight_report_tests::check();
         checkPilotBombs();
         checkInterceptorWake();
+        checkSweptShots();
         checkShotImpact();
         checkPractice();
         checkResize();

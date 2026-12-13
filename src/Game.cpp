@@ -210,18 +210,6 @@ void guideSeeker(PlayerShot& shot, const std::vector<Enemy>& enemies, bool focus
     shot.velocity.x += std::clamp(shot.aimVelocityX - shot.velocity.x, -turn, turn);
 }
 
-// The shot's end is inside the target. Find where this step first touched it.
-Vec2 impactPosition(Vec2 start, Vec2 end, Vec2 center, float radius) {
-    const Vec2 d{end.x - start.x, end.y - start.y};
-    const float outsideBy = distanceSquared(start, center) - radius * radius;
-    const float lengthSquared = d.x * d.x + d.y * d.y;
-    if (outsideBy <= 0.0f || lengthSquared == 0.0f) return start;
-    const float dot = (start.x - center.x) * d.x + (start.y - center.y) * d.y;
-    const float disc = std::max(0.0f, dot * dot - lengthSquared * outsideBy);
-    const float t = std::clamp((-dot - std::sqrt(disc)) / lengthSquared, 0.0f, 1.0f);
-    return {start.x + d.x * t, start.y + d.y * t};
-}
-
 bool outside(Vec2 p, float margin, float width) {
     return p.x < -margin || p.x > width + margin ||
            p.y < -margin || p.y > FieldHeight + margin;
@@ -1743,6 +1731,7 @@ void Game::updateTidePrimer(float previous,float dt) {
 }
 
 #include "PatrolSalvo.inl"
+#include "ShotContact.inl"
 #include "BossNormalFlight.inl"
 
 #include "SignatureCounterFlight.inl"
@@ -1850,8 +1839,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                 e.pos.y=std::lerp(e.pos.y,212.f,sweep);
             }
         }
-        if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss && dt>0.f)
-            e.flightVelocity={(e.pos.x-previous.x)/dt,(e.pos.y-previous.y)/dt};
+        if(dt>0.f) e.flightVelocity={(e.pos.x-previous.x)/dt,(e.pos.y-previous.y)/dt};
         if (e.pos.y < 25.0f || e.pos.y > FieldHeight - 92.0f || e.retreat || withdrawing || phaseBreak > 0.0f) {
             e.tell = {};
             e.sequence = {};
@@ -2882,39 +2870,11 @@ void Game::updateShots(float dt) {
         if (shot.kind == ShotKind::Seeker) guideSeeker(shot, enemies, player.focused, dt);
         shot.pos.x += shot.velocity.x * dt;
         shot.pos.y += shot.velocity.y * dt;
-        if (outside(shot.pos, 16.0f, fieldWidth)) return true;
-        for (Enemy& e : enemies) {
-            if((e.kind==EnemyKind::Boss || e.kind==EnemyKind::Midboss) && interceptDrone(e,start,shot.pos)) return true;
-            if (e.hp>0 && e.tideValve.open()) {
-                const auto valve=e.tideValve.position(e.pos);
-                const Vec2 step{shot.pos.x-start.x,shot.pos.y-start.y};
-                const float lengthSquared=step.x*step.x+step.y*step.y;
-                const float along=lengthSquared==0.f ? 0.f :
-                    std::clamp(((valve.x-start.x)*step.x+(valve.y-start.y)*step.y)/lengthSquared,0.f,1.f);
-                if (overlaps({start.x+step.x*along,start.y+step.y*along},valve,TideValve::Radius+3.f)) {
-                    if (e.tideValve.hitFlash==0.f) {
-                        e.tideValve.hitFlash=.10f;
-                        events.push_back({EventKind::ValveHit,valve,sector});
-                    }
-                    damageEnemy(e,3,DamageSource::Shot,valve);
-                    return true;
-                }
-            }
-            if (e.hp > 0 && e.pos.y >= 0.0f && overlaps(shot.pos, e.pos, e.radius + 3.0f)) {
-                const bool shielded = hasPhaseShield(e);
-                const auto contact = impactPosition(start, shot.pos, e.pos, e.radius + 3.0f);
-                damageEnemy(e, 1, DamageSource::Shot,contact);
-                if (!e.impactSent && (shielded || (e.hp > 0 && !hasPhaseShield(e)))) {
-                    events.push_back({.kind = shielded ? EventKind::ShieldDeflect : EventKind::ShotImpact,
-                                      .pos = contact, .impactTarget = e.kind,
-                                      .impactAngle = distanceSquared(contact,e.pos)>.001f ?
-                                          std::atan2(contact.y-e.pos.y,contact.x-e.pos.x) : Pi*.5f});
-                }
-                e.impactSent = true;
-                return true;
-            }
-        }
-        return false;
+        ShotContact hit{start,shot.pos};
+        for(auto& enemy:enemies) hit.scan(enemy,dt);
+        if(!hit.target.owner) return outside(shot.pos,16.f,fieldWidth);
+        if(!outside(hit.point(),16.f,fieldWidth)) applyShot(hit);
+        return true;
     });
     std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0 && e.kind != EnemyKind::Midboss; });
 }

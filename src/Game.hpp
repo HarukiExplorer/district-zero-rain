@@ -347,7 +347,7 @@ struct Enemy {
     SignaturePlan partingScore{};
     float partingWait{};
     int partingStep{}, partingRetries{};
-    Vec2 flightVelocity{}; // Last movement of a formation craft, in field units per second.
+    Vec2 flightVelocity{}; // Last movement of this hull, in field units per second.
 };
 
 struct EnemyBullet {
@@ -606,7 +606,8 @@ private:
     void recallInstruments(Enemy& enemy);
     void damageInstrument(InstrumentSet& set,int beat,int slot,int damage);
     void damageBatteryCarrier(Enemy& enemy,int slot,int damage);
-    bool interceptDrone(Enemy& enemy,Vec2 start,Vec2 end);
+    struct ShotContact;
+    void applyShot(const ShotContact& hit);
     void recordFiringTake(BossSignature kind);
     void cueCounter(Enemy& enemy,const SignaturePlan& plan,int beat,float duration);
     void updateCounter(Enemy& enemy,float dt);
