@@ -1,3 +1,44 @@
+// Two small marks, not a beam across a possible dodge. The chevrons settle
+// as an approach becomes a catch. Only loose supplies call the pilot up.
+void Presentation::Impl::supplyMarkers(const Game& g) {
+    const auto& pilot=g.player;
+    if(!pilot.lives || pilot.deathbombTime>0.f || g.pickups.empty()) return;
+    float open=0.f,locked=0.f;
+    for(const auto& item:g.pickups) {
+        if(!item.visible(g.fieldWidth)) continue;
+        if(item.swept) {
+            const float remaining=std::hypot(item.pos.x-pilot.pos.x,item.pos.y-pilot.pos.y);
+            locked=std::max(locked,ease(item.age/.12f)*ease((remaining-18.f)/119.f));
+        } else if(!item.attracted)
+            open=std::max(open,ease(item.age/.18f)*ease((FieldHeight-item.pos.y)/28.f));
+    }
+    const float alpha=std::max(open,locked);
+    if(alpha<=.01f) return;
+    const float y=Pickup::Front;
+    const float near=ease((y+148.f-pilot.pos.y)/148.f);
+    const float intensity=std::max(near,locked);
+    const float strength=alpha*(.70f+.30f*intensity);
+    const int color=locked>0?Paper:Teal;
+    for(int side:{1,-1}) {
+        const float x=side>0?4.f:g.fieldWidth-4.f;
+        const float inward=x+side*5.f;
+        const float end=x+side*(14.f+5.f*intensity);
+        shape(art::Halo,inward,y,44.f,30.f,Teal,alpha*(.21f+.34f*intensity)*g.settings.glow());
+        line(x,y,end,y,4.2f,Ink,strength);
+        line(x,y,end,y,1.8f,color,strength);
+        const float offset=2.f*wave(g.elapsed*6.f)*(1.f-locked);
+        for(int i=0;i<2;++i) {
+            const float a=y+4.f+5.f*i+offset;
+            const float fade=strength*(1.f-.32f*i);
+            for(int s:{-1,1}) {
+                const float b=inward+4.f*s;
+                line(inward,a,b,a+3.f,3.7f,Ink,fade);
+                line(inward,a,b,a+3.f,1.7f,Teal,fade);
+            }
+        }
+    }
+}
+
 // Keep scoring feedback underneath the hostile shells. The paired wing lights
 // sit outside the collision core, leaving the firing lane and focus ring clear.
 void Presentation::Impl::collectionWisps(const Game& game) {

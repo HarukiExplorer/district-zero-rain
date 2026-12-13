@@ -636,7 +636,8 @@ struct Presentation::Impl {
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     void radio(const Game& game);
     void powerBadge(float x,float y,float size,float flare);
-    void pickupBadge(const Pickup& pickup,const Player& pilot);
+    void pickupBadge(const Pickup& pickup,const Player& pilot,float width);
+    void supplyMarkers(const Game& game);
     void collectionWisps(const Game& game);
     void powerGauge(float x,float y,float width,float height,int level);
     void linkGauge(const Game& game,float x,float baseline,float width,bool compact);
@@ -1546,9 +1547,21 @@ void Presentation::Impl::powerBadge(float x,float y,float size,float flare) {
 
 #include "CollectionVisuals.inl"
 
-void Presentation::Impl::pickupBadge(const Pickup& pickup,const Player& pilot) {
+void Presentation::Impl::pickupBadge(const Pickup& pickup,const Player& pilot,float width) {
     const auto [x,y]=pickup.pos;
     const float glow=pickup.attracted?1.f:wave(pickup.age*6.f);
+    if(pickup.swept && pickup.age>=Pickup::Ejection) {
+        const Vec2 delta{pilot.pos.x-x,pilot.pos.y-y};
+        const auto direction=pickup.approach(delta,std::hypot(delta.x,delta.y),width);
+        const float dx=-direction.x,dy=-direction.y;
+        const float run=std::clamp((pickup.age-Pickup::Ejection)*200.f,0.f,24.f);
+        if(run>1.f) for(float side:{-1.f,1.f}) {
+            const float a=x+dx*9.f-dy*5.f*side;
+            const float b=y+dy*9.f+dx*5.f*side;
+            const float tail=run*(side>0?1.f:.68f);
+            line(a,b,a+dx*tail,b+dy*tail,1.2f,Teal,.42f);
+        }
+    }
     if (pickup.kind==PickupKind::Power) {
         powerBadge(x,y,18.f,glow);
         return;
@@ -4874,8 +4887,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     if(!filming) for(const auto& e:effects) if(e.type==EventKind::BossPhase)
         phaseBurst(e,phaseInk(e.target,sector));
     fadeSpritesFrom(burstStart,g.settings.glow());
-    if (!filming && g.screen!=Screen::Dialogue)
-        for (const auto& item:g.pickups) pickupBadge(item,g.player);
+    if (!filming && g.screen!=Screen::Dialogue) {
+        supplyMarkers(g);
+        for (const auto& item:g.pickups) pickupBadge(item,g.player,g.fieldWidth);
+    }
     const auto& p=g.player;
     if (camera.blend>0) {
         const auto ground=quads.size();
