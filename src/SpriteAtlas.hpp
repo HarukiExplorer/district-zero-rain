@@ -18,7 +18,7 @@ constexpr int CrossfirePalette = SignaturePalettes + 2; // Two relay bands follo
 constexpr int FirstDistrictPalette = CrossfirePalette + 1;
 constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
-            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket,
+            Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket, Vapour,
             FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
@@ -293,6 +293,17 @@ inline std::vector<std::uint8_t> pixels() {
             case Ring: alpha = edge(.94f - r) * edge(r - .80f); break;
             case Rim: alpha = edge(.013f - std::abs(r-RimRadius)); break;
             case Halo: alpha = std::pow(std::max(0.f, 1.f - r*r), 3.4f); break;
+            case Vapour: {
+                // Bake a soft, folded edge once. Several rotated impressions
+                // give a short-lived cloud without running noise per frame.
+                const float curl=std::sin(6.f*x-3.f*y+1.3f*std::sin(6.f*y));
+                const float ridge=std::cos(9.f*y+2.f*curl)*std::sin(10.f*x-3.f*y);
+                const float grain=std::sin(32.f*x+7.f*ridge)*std::cos(29.f*y-5.f*curl);
+                const float fold=.095f*curl+.084f*ridge+.034f*grain;
+                const float density=std::clamp((.73f+fold-r)*3.5f,0.f,1.f);
+                alpha=density*density*(3.f-2.f*density)*(.77f+.14f*ridge+.08f*grain);
+                break;
+            }
             case Headlamp: {
                 // The lower edge is the lens on the cab. Its footprint widens in front of it.
                 const float ahead=(1.f-y)*.5f;
