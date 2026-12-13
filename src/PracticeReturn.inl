@@ -12,7 +12,11 @@ void Game::rememberPractice() {
     // Don't copy the recorder's 55 arrays, nor retain a chain of older
     // checkpoints. Shared snapshots are immutable, even in copied games.
     auto film=std::exchange(review,{});
+    // A retry already keeps the current record book. Do not copy the
+    // three 90-second flight paths into every normal practice checkpoint.
+    auto records=std::exchange(bests.express,{});
     auto state=std::make_shared<Game>(*this);
+    bests.express=std::move(records);
     review=std::move(film);
     state->practiceMemory_={};
     state->events.clear();

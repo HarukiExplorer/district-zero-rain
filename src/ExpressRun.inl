@@ -6,6 +6,8 @@ void Game::startExpress() {
     express.previousRank=difficulty;
     express.record=bests.express.best(pilot);
     difficulty=Difficulty::Hard;
+    express.result.line.marks.reserve(ExpressTrace::Count);
+    express.result.line.sample(0.,player.pos,0,false);
     player.power=3;
     player.invulnerable=1.35f;
     nextFormation_=.45f;
@@ -40,12 +42,19 @@ void Game::advanceExpress(float dt,const Input& input) {
     }
     // The last frame of a leg can open a deathbomb window. Resolve that
     // before awarding a clean split, even if the clock is already at zero.
-    if(player.deathbombTime>0.f || r.clock+.000001<(r.finished+1)*ExpressRun::Sector) return;
+    const auto sample=[&]() {
+        r.result.line.sample(r.clock,player.pos,player.score,r.recovery>0.f);
+    };
+    if(player.deathbombTime>0.f || r.clock+.000001<(r.finished+1)*ExpressRun::Sector) {
+        sample();
+        return;
+    }
     const int leg=r.finished++;
     if(!r.hits[leg]) awardScore(ExpressRun::CleanBonus);
     if(r.finished==3) closePickupField();
     r.result.splits[leg]=player.score;
     r.result.grazes=player.grazes;
+    sample();
     r.lapFlash=1.9f;
     events.push_back({EventKind::ExpressSplit,player.pos,r.finished});
     if(r.finished<3) return;

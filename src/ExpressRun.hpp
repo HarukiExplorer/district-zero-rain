@@ -7,14 +7,62 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace neon {
+
+// Track a past run by combat time. Deathbomb freezes, pauses and menus
+// add no samples. Races compare like for like even after a restart.
+struct ExpressTrace {
+    struct Mark {
+        int x{},y{},points{};
+        bool operator==(const Mark&) const = default;
+        bool visible() const { return x>0; }
+    };
+    // Quarter-unit positions on the 60 Hz game clock preserve even a
+    // single-frame turn. Sample score differences at a readable 10 Hz.
+    static constexpr int Frequency=60, Count=90*Frequency+1;
+    static constexpr int Scale=4, Pitch=4096;
+    std::vector<Mark> marks;
+    bool operator==(const ExpressTrace&) const = default;
+    bool complete() const { return marks.size()==Count; }
+
+    void sample(double clock,Vec2 p,int score,bool hidden) {
+        const int due=at(clock);
+        const Mark mark{hidden?0:int(std::lround(p.x*Scale)),hidden?0:int(std::lround(p.y*Scale)),score};
+        if(int(marks.size())<=due) marks.resize(due+1,mark);
+        else if(due==int(marks.size())-1) marks.back()=mark; // Resolved on a split boundary.
+    }
+    int at(double clock) const { return std::clamp(int((clock+.000001)*Frequency),0,Count-1); }
+    // Do not interpolate through a wreck or trace a false shortcut to respawn.
+    bool position(double clock,Vec2& p) const {
+        if(!complete() || clock<0.) return false;
+        const int i=at(clock);
+        const auto& a=marks[i];
+        const auto& b=marks[std::min(i+1,Count-1)];
+        if(!a.visible() || !b.visible()) return false;
+        const float f=std::clamp(float(clock*Frequency-i),0.f,1.f);
+        p={(a.x+(b.x-a.x)*f)/Scale,(a.y+(b.y-a.y)*f)/Scale};
+        return true;
+    }
+    bool matches(const std::array<int,3>& splits) const {
+        if(!complete() || marks.front().points!=0) return false;
+        int last=0;
+        for(const auto& m:marks) {
+            if(m.x<0 || m.y<0 || m.x>480*Scale || m.y>640*Scale || (m.x==0)!=(m.y==0) || m.points<last) return false;
+            last=m.points;
+        }
+        for(int i=0;i<3;++i) if(marks[(i+1)*30*Frequency].points!=splits[i]) return false;
+        return true;
+    }
+};
 
 // One run per pilot is the reference for all three splits. Mixing individually
 // fastest sectors would show a rival the player never actually flew against.
 struct ExpressScore {
     std::array<int,3> splits{};
     int collected{},gold{},misses{},grazes{};
+    ExpressTrace line{};
     bool operator==(const ExpressScore&) const = default;
     int score() const { return splits.back(); }
     bool valid() const {
@@ -26,11 +74,13 @@ struct ExpressScore {
 
 struct ExpressRecords {
     std::array<ExpressScore,pilots.size()> personal{};
+    bool showGhost{};
     bool operator==(const ExpressRecords&) const = default;
     const ExpressScore& best(Pilot pilot) const { return personal[static_cast<unsigned>(pilot)]; }
     void credit(Pilot pilot,const ExpressScore& run) {
         auto& saved=personal[static_cast<unsigned>(pilot)];
-        if(run.valid() && run.score()>saved.score()) saved=run;
+        const bool recordTie=run.score()==saved.score() && !saved.line.complete() && run.line.complete();
+        if(run.valid() && (run.score()>saved.score() || recordTie)) saved=run;
     }
 };
 
@@ -59,6 +109,15 @@ struct ExpressRun {
     bool visible() const { return flying() && !stamps[index()] && age()<.7f+Travel; }
     bool available() const { return visible() && age()>=.7f && recovery<=0.f; }
     bool newRecord() const { return finished==3 && result.score()>record.score(); }
+    // Use the same tenth of a second on both runs. Otherwise an identical
+    // route would flash a lead after every single kill or ticket.
+    int pace() const {
+        const auto size=std::min(result.line.marks.size(),record.line.marks.size());
+        if(!size) return 0;
+        constexpr auto period=ExpressTrace::Frequency/10;
+        const auto i=(size-1)/period*period;
+        return result.line.marks[i].points-record.line.marks[i].points;
+    }
     int nextChain() const { return std::min(chain+1,ChainLimit); }
     int tier() const { return band(progress()); }
     static int band(float progress) { return progress<.33f?3:progress<.66f?2:1; }
