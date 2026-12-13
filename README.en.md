@@ -74,6 +74,8 @@ Shoot down a drone to stop its next volley. Watch out for rounds already in flig
 
 Watch for one, two, then three white notches beside an opening. Remember where each appeared. After the third mark goes dark, there is a short pause before the shots arrive in the same order. Line up with the first opening, then move as each volley passes.
 
+A blue ring shields the midboss or guardian. While your shots split into sparks along its edge, line up your next attack. When the ring vanishes, a red trail on the HP bar shows how much damage you just dealt.
+
 Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The campaign has 23 guardian bars and 15 midboss bars. Extra adds another 15, each with its own technique. Each new bar starts full, with a more intense ordinary pattern.
 
 | Pilot | What to watch for |
