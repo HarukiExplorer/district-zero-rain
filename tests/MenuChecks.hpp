@@ -149,6 +149,24 @@ inline void checkMenuGeometry() {
                     throw std::runtime_error("Preference arrows lost their targets after resizing");
             }
         }
+        const auto settingsHit=[&](MenuButton box,BindingMenu bindings) {
+            const int x=std::lround(config.x+(box.x+.5f*box.width)*config.scale);
+            const int y=std::lround(config.y+(box.y+.5f*box.height)*config.scale);
+            if(x<0 || x>=w || y<0 || y>=h) throw std::runtime_error("Flight input editor was clipped");
+            return settingsAt(x,y,w,h,bindings).target;
+        };
+        if(settingsHit(bindingsButton(config.compact),{})!=Command::OpenBindings)
+            throw std::runtime_error("Control layout cannot be opened with the mouse");
+        for(int slot=0;slot<=FlightControls::Count;++slot) {
+            const auto cell=bindingBox(slot,config.compact);
+            if(clickedBinding(settingsHit(cell,{BindingMenu::Mode::Browse}))!=slot ||
+               settingsHit(cell,{BindingMenu::Mode::Capture})!=Command::None ||
+               settingsHit(cell,{BindingMenu::Mode::Reset})!=(slot==FlightControls::Count?bindingCommand(slot):Command::None))
+                throw std::runtime_error("Flight controls accepted an inactive cell or lost the selected button");
+        }
+        for(auto mode:{BindingMenu::Mode::Browse,BindingMenu::Mode::Capture,BindingMenu::Mode::Reset})
+            if(settingsHit(settingsBackButton(config.compact),{mode})!=Command::CloseOptions)
+                throw std::runtime_error("Capture cannot be cancelled after resizing");
         const auto select = practiceViewport(w, h);
         const auto pause = pauseViewport(w, h);
         const auto hit = [=](Screen screen, const MenuViewport& view, const MenuButton& button, bool practice = false) {

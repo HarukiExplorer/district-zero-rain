@@ -219,6 +219,7 @@ struct MenuInput {
     int reviewFrame{-1};
     bool suspend{};
     std::optional<bool> secondChoice{};
+    BindingInput bindings{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.

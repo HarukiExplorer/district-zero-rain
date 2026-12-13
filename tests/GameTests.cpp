@@ -23,6 +23,7 @@
 #include "LateBarrageChecks.hpp"
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
+#include "FlightControlsChecks.hpp"
 #include "FlightTrainingChecks.hpp"
 #include "RadioChecks.hpp"
 #include "ReentryChecks.hpp"
@@ -2362,6 +2363,7 @@ int main() {
         checkDifficultySelection();
         neon::difficulty_combat_tests::check();
         neon::flight_record_tests::check();
+        neon::binding_tests::check();
         checkPilotSelection();
         checkFullClear(WideTestField);
         checkFullClear(FieldWidth);

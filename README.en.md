@@ -159,7 +159,11 @@ Once a guardian fires a signature attack, it appears under 「弾幕練習」 (B
 
 New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
 
-Open Settings from the title or pause screen. With automatic fire enabled, hold Z, Space or A on the controller to stop shooting while you line up a target.
+Open Settings from the title or pause screen, then choose **操作設定** (T / Y). Click a field or select it with the arrows or D-pad and confirm. Press the key or button you want. If another action uses it, the two trade places. Press Esc or the controller's Back button to cancel a pending assignment.
+
+Your layout applies in combat and in flight training. Menu controls stay fixed, and you can always steer with the arrow keys, left stick or D-pad. The table below shows the defaults.
+
+With automatic fire enabled, hold your shot button to stop shooting while you line up a target.
 
 You can keep the hitbox visible at all times, dim the city behind the bullets, and adjust the glow from bombs and boss explosions, camera shake and gamepad vibration independently. Your choices carry over between sessions.
 
@@ -209,6 +213,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
 | Open Settings | O on the title or pause screen | RB |
+| Change flight controls | T within Settings | Y |
 | Choose a setting and change its value | Up/down to select, left/right to adjust | Same directions on the D-pad |
 
 Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.

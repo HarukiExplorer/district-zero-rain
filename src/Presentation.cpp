@@ -565,6 +565,7 @@ struct Presentation::Impl {
     void trainingReport(const Game& game);
     void curtainGuide(float x,float halfWidth,int rows,float width,int tint,float progress);
     void settingsPanel(const Game& game,bool muted);
+    void bindingPanel(const Game& game,bool compact);
     void difficultySelect(const Game& game,int best);
     void pilotSelect(const Game& game,float dt);
     void firingLane(bool focused,const MenuButton& bounds);

@@ -31,11 +31,13 @@ void Presentation::Impl::rescueCue(const Game& g) {
         shape(art::Gem,x,pos.y,7,10,Ink);
     }
     if(g.training.active()) {
-        const float x=std::clamp(pos.x,48.f,width-48.f);
+        const auto label=g.settings.controls.hint(FlightControls::Bomb);
+        const float half=11.f+label.size()*5.3f;
+        const float x=std::clamp(pos.x,half+6.f,width-half-6.f);
         const float y=pos.y>106.f?pos.y-70:pos.y+70;
-        rect(x-39,y-15,78,30,Ink,.95f);
-        stroke(x-39,y-15,78,30,Gold);
-        code("X / B",x,y+6,17,Gold,.5f);
+        rect(x-half,y-15,2*half,30,Ink,.95f);
+        stroke(x-half,y-15,2*half,30,Gold);
+        code(label,x,y+6,17,Gold,.5f);
     }
 }
 

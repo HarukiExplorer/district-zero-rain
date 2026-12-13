@@ -1,20 +1,22 @@
 namespace {
 constexpr std::array<std::string_view,5> lessonNames{"低速と受信","ショット","火力の強化","予兆の読み方","ボム"};
-struct LessonCaption { std::string_view prompt, keys, detail; };
+struct LessonCaption { std::string_view prompt; std::string keys; std::string_view detail; };
 
 LessonCaption trainingCaption(const Game& game) {
     const auto& drill=game.training;
+    const auto& map=game.settings.controls;
+    using C=FlightControls;
     switch(drill.lesson) {
     case Lesson::Receiver:
         if(game.signal.confirmed>0) return {"受信完了","LINKED","その調子。次は標的の下に回り込もう。"};
-        if(game.signal.syncing) return {"そのまま低速を維持","SHIFT  /  LB","内側の水色の輪が一周すると受信完了。"};
-        return {"白い輪で低速を維持","SHIFT  /  LB","矢印キーか左スティックで白い輪へ。低速にすると自機の当たり判定が見える。"};
+        if(game.signal.syncing) return {"そのまま低速を維持",map.hint(C::Focus),"内側の水色の輪が一周すると受信完了。"};
+        return {"白い輪で低速を維持",map.hint(C::Focus),"矢印キーか左スティックで白い輪へ。低速にすると自機の当たり判定が見える。"};
     case Lesson::Target:
         if(game.settings.get(Setting::AutoShot))
             return {"標的の下から狙う","AUTO","自動で連射中。ショットボタンを押す間だけ射撃が止まる。"};
-        return {"標的の下から連射","Z / SPACE  /  A","ショットボタンを押し続けよう。低速に切り替えると正面を狙いやすい。"};
+        return {"標的の下から連射",map.hint(C::Shot,true),"ショットボタンを押し続けよう。低速に切り替えると正面を狙いやすい。"};
     case Lesson::Pickup:
-        return {"緑のＰを回収","SHIFT  /  LB","近づいて火力を上げよう。低速中は少し遠くのアイテムも引き寄せられる。"};
+        return {"緑のＰを回収",map.hint(C::Focus),"近づいて火力を上げよう。低速中は少し遠くのアイテムも引き寄せられる。"};
     case Lesson::Gate:
         if(drill.retry>0) return {"同じ隙間でもう一度","RETRY","画面上の水色の印に注目。弾の列が来る前に、その真下へ移動しよう。"};
         if(drill.crossed) return {"後ろの列も通す","HOLD","二列目が通りすぎるまで、左右に動きすぎないように。"};
@@ -22,16 +24,16 @@ LessonCaption trainingCaption(const Game& game) {
             "上端に光る二本の印が弾の切れ目。印の間に入ったら、二列目も見送ろう。"};
     case Lesson::Bomb:
         if(game.player.deathbombTime>0.f)
-            return {"今、ボムで切り返す","X  /  B","弾に触れた直後でも、金色の弧が消える前ならボムで助かる。"};
+            return {"今、ボムで切り返す",map.hint(C::Bomb),"弾に触れた直後でも、金色の弧が消える前ならボムで助かる。"};
         if(drill.saved) return {"喰らいボム成功","SAVED","接触した瞬間にボムで切り返した。本編では猶予が短くなる。"};
         if(drill.usedBomb) return {"進路を確保","CLEAR","ボムで近くの弾を消すと、しばらく無敵になる。"};
         if(drill.retry>0) return {"ボムでもう一度","RETRY","進路が塞がれたら、弾の列が近づいたところでボムを使おう。"};
         if(drill.bombLive()) {
             if(!game.bullets.empty() && game.bullets.front().pos.y<game.player.pos.y-238.f)
                 return {"弾を引きつける","WAIT","自機に近づくまで待とう。ボムはパイロットごとに攻撃範囲が違う。"};
-            return {"今、ボムで弾を消す","X  /  B","ボムはパイロットごとに違う。いずれも自機の近くの弾を消せる。"};
+            return {"今、ボムで弾を消す",map.hint(C::Bomb),"ボムはパイロットごとに違う。いずれも自機の近くの弾を消せる。"};
         }
-        return {"次はボムで突破","X  /  B","今度は隙間がない。弾の列が迫ってきたら、ボムを一度押そう。"};
+        return {"次はボムで突破",map.hint(C::Bomb),"今度は隙間がない。弾の列が迫ってきたら、ボムを一度押そう。"};
     default: return {};
     }
 }
@@ -106,12 +108,24 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     }
     rect(0,471,264,1,Ice,.3f);
     constexpr std::array<std::string_view,4> controls{"移動","低速","ショット","ボム"};
-    constexpr std::array<std::string_view,4> keys{"WASD  /  STICK","SHIFT  /  LB","Z  /  A","X  /  B"};
+    const auto& bindings=g.settings.controls;
+    using C=FlightControls;
+    std::string movement;
+    constexpr std::array directions{C::Up,C::Left,C::Down,C::Right};
+    const bool shortNames=std::all_of(directions.begin(),directions.end(),
+                                      [&](auto action) {return bindings.label(action).size()==1;});
+    for(const auto action:directions) {
+        if(!movement.empty() && !shortNames) movement+=" ";
+        movement+=bindings.label(action);
+    }
+    if(shortNames) movement+="  /  STICK";
+    const std::array<std::string,4> keys{movement,
+        bindings.hint(C::Focus),bindings.hint(C::Shot),bindings.hint(C::Bomb)};
     for(int i=0;i<4;++i) {
         const float y=512+42.f*i;
         const int tint=(i==1 && g.player.focused) || (i==2 && g.player.firing) || (i==3 && drill.bombLive() && caption.keys!="WAIT") ? accent : Ice;
         text(controls[i],0,y,17,tint);
-        code(keys[i],264,y,16,tint,1);
+        code(keys[i],264,y,std::min(16.f,278.f/float(keys[i].size())),tint,1);
     }
 }
 

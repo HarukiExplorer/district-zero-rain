@@ -249,6 +249,13 @@ struct FlightRecord : FlightBests {
                 marks.inFlight|=inFlight;
                 continue;
             }
+            if(format=="bindings-v1") {
+                FlightControls candidate;
+                bool complete=true;
+                for(int& code:candidate.codes) if(!(row>>code)) {complete=false;break;}
+                if(complete && candidate.valid() && !(row>>format)) result.settings.controls=candidate;
+                continue;
+            }
             if(format!="controls-v1") continue;
             auto candidate=result.settings;
             bool valid=true;
@@ -311,7 +318,9 @@ struct FlightRecord : FlightBests {
         }
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
-        file<<' '<<settings.get(Setting::Reentry);
+        file<<' '<<settings.get(Setting::Reentry)<<'\n';
+        file<<"bindings-v1";
+        for(const int code:settings.controls.codes) file<<' '<<code;
         file<<'\n';
         for(int district=1;district<=ExtraSector;++district) for(const auto rank:allDifficulties) {
             if(district==ExtraSector && rank!=Difficulty::Ultimate) continue;

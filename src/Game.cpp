@@ -878,6 +878,16 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (options.open) {
+        if (options.bindings.visible() || input.menu.bindings.open) {
+            const auto& menu=input.menu;
+            const auto result=options.bindings.step(settings.controls,menu.bindings,menu.back || input.pause,
+                                                     menu.direction,menu.horizontal);
+            using Result=BindingMenu::Response;
+            if(result!=Result::None)
+                events.push_back({result==Result::Move?EventKind::MenuMove:
+                                  result==Result::Back?EventKind::MenuBack:EventKind::MenuConfirm});
+            return;
+        }
         if (input.menu.back || input.menu.options || input.pause || launchPressed) {
             options.open = false;
             events.push_back({EventKind::MenuBack});
