@@ -3,6 +3,7 @@
 #include "UltimateCrossfire.hpp"
 #include "ObservatoryNormal.hpp"
 #include "PhaseSeal.hpp"
+#include "RainCollection.hpp"
 #include "FlightSettings.hpp"
 #include "FlightTraining.hpp"
 #include "RadioPlayback.hpp"
@@ -195,7 +196,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot, ReentryBeat };
+                       StellarShot, ReentryBeat, RainCollected };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -258,6 +259,7 @@ struct Player {
         if (grazeChain >= 6) return 3;
         return grazeChain >= 3 ? 2 : 1;
     }
+    int collectionTier() const { return focused ? grazeMultiplier() : 1; }
     void resetGrazeChain() { grazeChain = 0; chainTime = 0.0f; }
 };
 
@@ -375,6 +377,7 @@ struct Pickup {
     float age{};
     bool attracted{};
     PickupKind kind{PickupKind::Power};
+    int scoreMultiplier{1}; // Locked when the chip is caught, before its flight to the player.
 };
 struct HullBreak {
     Vec2 velocity;
@@ -466,6 +469,7 @@ public:
     std::vector<EnemyBullet> bullets;
     std::vector<PlayerShot> shots;
     std::vector<Pickup> pickups;
+    RainCollection collection;
     std::vector<Event> events;
 
 private:
@@ -553,7 +557,7 @@ private:
     void advanceBomb(BombAttack& bomb, float dt);
     enum class DamageSource { Shot, Bomb };
     void damageEnemy(Enemy& enemy, int damage, DamageSource source, Vec2 contact);
-    void beginTechnique(Enemy& enemy);
+    void beginTechnique(Enemy& enemy,DamageSource source);
     int phaseOf(EnemyKind kind) const {
         if (kind == EnemyKind::Midboss) return midbossPhase;
         return kind == EnemyKind::Boss ? bossPhase : 0;

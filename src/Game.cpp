@@ -471,6 +471,8 @@ void Game::setFieldWidth(float width) {
     player.pos.x = clampPlayerX(player.pos.x * ratio, width);
     signal.pos.x *= ratio;
     training.gateX *= ratio;
+    collection.center.x*=ratio;
+    for(int i=0;i<collection.count;++i) collection.traces[i].pos.x*=ratio;
     bossDischarge.attack.refitWidth(ratio);
     tidePrimer.refitWidth(ratio);
     // The hull moves with the field, but its ports stay the same distance from its centre.
@@ -652,6 +654,7 @@ void Game::enterSector(int number) {
     firingTake_=-1;
     sector = number;
     sectorStartScore_ = player.score;
+    collection={};
     departure = arrival = 0.f;
     screen = Screen::Playing;
     dialogueLine = 0;
@@ -1179,6 +1182,7 @@ void Game::advance(float dt, const Input& input) {
 void Game::advanceFlight(float dt,const Input& input) {
     phaseBreak = std::max(0.0f, phaseBreak - dt);
     bombFlash = std::max(0.0f, bombFlash - dt);
+    collection.remaining=std::max(0.f,collection.remaining-dt);
     player.invulnerable = std::max(0.0f, player.invulnerable - dt);
     if (player.grazeChain > 0) {
         player.chainTime -= dt;
@@ -1287,12 +1291,17 @@ void Game::updatePickups(float dt) {
         item.age += dt;
         if (!item.attracted) {
             item.pos.y += std::min(138.f, -50.f + 215.f * item.age) * dt;
-            item.attracted = overlaps(item.pos, player.pos, attractionRadius);
+            const int tier=player.collectionTier();
+            const bool boost=item.kind==PickupKind::Score &&
+                RainCollection::reaches(player.pos,item.pos,fieldWidth,FieldHeight,tier);
+            // Give a distant chip a short, visible ejection before drawing it in.
+            item.attracted=overlaps(item.pos,player.pos,attractionRadius) || (boost && item.age>=.16f);
+            if(item.attracted && boost) item.scoreMultiplier=tier;
         }
         if (!item.attracted) return item.pos.y > FieldHeight + 12.f;
         const Vec2 delta{player.pos.x - item.pos.x, player.pos.y - item.pos.y};
         const float distance = std::hypot(delta.x, delta.y);
-        const float travel = 510.f * dt;
+        const float travel = (510.f+120.f*(item.scoreMultiplier-1))*dt;
         if (distance > collectionRadius + travel) {
             item.pos.x += delta.x * travel / distance;
             item.pos.y += delta.y * travel / distance;
@@ -1318,10 +1327,12 @@ void Game::updatePickups(float dt) {
                 events.push_back({EventKind::ScoreCollected, player.pos, FullBombBonus});
             }
             break;
-        case PickupKind::Score:
-            awardScore(ScorePickupValue);
-            events.push_back({EventKind::ScoreCollected, player.pos, ScorePickupValue});
+        case PickupKind::Score: {
+            const int value=ScorePickupValue*item.scoreMultiplier;
+            awardScore(value);
+            events.push_back({EventKind::ScoreCollected, player.pos, value});
             break;
+        }
         }
         return true;
     });
@@ -2527,7 +2538,7 @@ void Game::cutRelay(const Enemy& relay) {
     });
 }
 
-void Game::beginTechnique(Enemy& e) {
+void Game::beginTechnique(Enemy& e,DamageSource source) {
     const int phase=phaseOf(e.kind);
     e.releasedCurtain={};
     e.counter={}; e.aperture={}; e.partingScore={};
@@ -2546,6 +2557,23 @@ void Game::beginTechnique(Enemy& e) {
                (event.kind==EventKind::CurtainWarning || event.kind==EventKind::EnemyShot ||
                 event.kind==EventKind::BatteryShot || event.kind==EventKind::ObservatoryLock);
     });
+    // This is the same withdrawal the signature already performs. Sampling
+    // *before* erasing never widens a gap or cancels someone else's volley.
+    const int tier=player.collectionTier();
+    if(source==DamageSource::Shot && tier>=2 && drillIndex<0) {
+        collection={.center=player.pos,.multiplier=tier};
+        for(const auto& b:bullets) {
+            // A socket waiting for its beat or a volley cancelled on its own
+            // launch tick was never a live round on screen.
+            if(!b.guardianRound || b.holdTime>0.f || (b.travel.x==0.f && b.travel.y==0.f)) continue;
+            if(RainCollection::reaches(player.pos,b.pos,fieldWidth,FieldHeight,tier)) collection.include(b.pos);
+        }
+        if(collection.count) {
+            collection.remaining=RainCollection::Lifetime;
+            awardScore(collection.points());
+            events.push_back({EventKind::RainCollected,player.pos,collection.points()});
+        }
+    }
     std::erase_if(bullets, [](const EnemyBullet& bullet) { return bullet.guardianRound; });
     e.shotTimer = .18f + warningTime(difficulty, e.kind, sector, phase, 0, true);
     events.push_back({.kind=EventKind::TechniqueShift, .pos=e.pos, .value=sector, .impactTarget=e.kind,
@@ -2566,7 +2594,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     e.flash = 0.07f;
     if (e.hp > 0) {
         if (phase>0 && !e.techniqueActive && e.hp <= e.maxHp/2) {
-            beginTechnique(e);
+            beginTechnique(e,source);
         }
         return;
     }

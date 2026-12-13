@@ -254,7 +254,8 @@ struct Presentation::Impl {
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     float powerFlash{};
     float linkFlash{};
-    float extendFlash{};
+    float extendFlash{},chipFlash{};
+    int chipValue{};
     float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{};
     Vec2 lastFlyPosition{}, exhaustDrift{};
     InterceptorWake wakeHistory;
@@ -580,7 +581,8 @@ struct Presentation::Impl {
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     void radio(const Game& game);
     void powerBadge(float x,float y,float size,float flare);
-    void pickupBadge(const Pickup& pickup);
+    void pickupBadge(const Pickup& pickup,const Player& pilot);
+    void collectionWisps(const Game& game);
     void powerGauge(float x,float y,float width,float height,int level);
     void linkGauge(const Game& game,float x,float baseline,float width,bool compact);
     void sealMark(float x,float y,float radius,bool whole,int ink,float alpha=1.f);
@@ -1400,7 +1402,9 @@ void Presentation::Impl::powerBadge(float x,float y,float size,float flare) {
     rect(x-1*u,y,4*u,2*u,Paper);
 }
 
-void Presentation::Impl::pickupBadge(const Pickup& pickup) {
+#include "CollectionVisuals.inl"
+
+void Presentation::Impl::pickupBadge(const Pickup& pickup,const Player& pilot) {
     const auto [x,y]=pickup.pos;
     const float glow=pickup.attracted?1.f:wave(pickup.age*6.f);
     if (pickup.kind==PickupKind::Power) {
@@ -1408,7 +1412,18 @@ void Presentation::Impl::pickupBadge(const Pickup& pickup) {
         return;
     }
     const bool bomb=pickup.kind==PickupKind::Bomb;
-    const int ink=bomb?Gold:ArcBlue;
+    const int tier=pickup.scoreMultiplier;
+    const int ink=bomb?Gold:tier==4?Teal:ArcBlue;
+    if(!bomb && tier>=2) {
+        const auto angle=std::atan2(y-pilot.pos.y,x-pilot.pos.x);
+        const float c=std::cos(angle),s=std::sin(angle);
+        for(int i=1;i<tier;++i) {
+            const float along=6.f+i*5.f;
+            const float tx=x+c*along,ty=y+s*along;
+            for(float side:{-1.f,1.f})
+                line(tx,ty,tx+c*4-s*3*side,ty+s*4+c*3*side,1.3f,ink,1.f-i*.19f);
+        }
+    }
     shape(art::Halo,x,y,32,32,ink,.15f+.12f*glow);
     if (bomb) {
         // An ammunition case with brass end caps and a stencil B.
@@ -1438,6 +1453,14 @@ void Presentation::Impl::powerGauge(float x,float y,float width,float height,int
 
 void Presentation::Impl::linkGauge(const Game& game,float x,float baseline,float width,bool compact) {
     const auto& link=game.player.link;
+    // During the signature announcement the normally idle LINK row shows the
+    // conversion. It returns to the drone bonus as soon as the receipt fades.
+    const auto& collection=game.collection;
+    if(collection.remaining>0.f) {
+        code(compact?"GET":"RAIN",x,baseline,compact?12.f:14.f,ArcBlue);
+        code("+"+digits(collection.points()),x+width,baseline,compact?15.f:21.f,Gold,1);
+        return;
+    }
     const int bonus=game.phaseSeal.interception;
     if(bonus && (game.bossPhase || game.midbossPhase)) {
         const int tint=bonus==400 ? Gold : Teal;
@@ -1565,7 +1588,9 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         linkGauge(g,246,42,86,true);
         code("GRAZE",352,18,12,Ice);
         code(digits(p.grazes),473,20,18,Paper,1);
-        code("CHAIN",352,41,12,Muted);
+        if(chipFlash>0.f)
+            text("+"+digits(chipValue),352,41,12,ArcBlue,Type::Mono,0.f,ease(chipFlash/.22f));
+        else code(p.collectionTier()>=2?"CATCH":"CHAIN",352,41,12,p.collectionTier()>=2?ArcBlue:Muted);
         code(digits(p.grazeChain)+" x"+digits(p.grazeMultiplier()),473,43,16,p.grazeChain?Gold:Ice,1);
         fadeSpritesFrom(firstInstrument,instruments);
         return;
@@ -1624,6 +1649,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     code(clockText(g.elapsed),left+w,671,23,Paper,1);
 
     code("S C O R E",right,58,16,Teal);
+    if(chipFlash>0.f && w>156.f)
+        text("+"+digits(chipValue),end,54.f+4.f*ease(chipFlash/.75f),17,ArcBlue,Type::Mono,1.f,ease(chipFlash/.24f));
     code(digits(p.score,8),right-2,111,std::min(49.f,w/5.2f),Paper);
     if(!g.practice) {
         code("BEST",right,146,13,Muted);
@@ -1657,9 +1684,10 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     rect(right,393,w,1,Ice,.31f);
     code("GRAZE",right,420,15,Teal);
     code(digits(p.grazes,4),end,423,24,Paper,1);
-    code("CHAIN",right,450,13,Muted);
+    code(p.collectionTier()>=2?"CATCH":"CHAIN",right,450,13,p.collectionTier()>=2?ArcBlue:Muted);
     code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,451,18,p.grazeChain?Gold:Ice,1);
-    if(p.chainTime>0) rect(right,460,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,Gold,.85f);
+    if(p.chainTime>0) rect(right,460,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,
+                           p.collectionTier()>=2?ArcBlue:Gold,.85f);
     linkGauge(g,right,494,w,false);
     const auto warden=std::find_if(g.enemies.begin(),g.enemies.end(),[](const Enemy& e) {
         return e.kind==EnemyKind::Warden && !e.retreat && e.pos.y>8.f;
@@ -1682,6 +1710,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::SectorChange:
         effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=0; shake=shakePower=0;
         seenRounds.clear(); withdrawn.clear();
+        chipFlash=0; chipValue=0;
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::EnemyShot:
@@ -1709,7 +1738,12 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
     case EventKind::PowerMaxBonus: duration=.22f; break;
     case EventKind::BombCollected: duration=.39f; break;
-    case EventKind::ScoreCollected: duration=.26f; break;
+    case EventKind::ScoreCollected:
+        if(e.value>ScorePickupValue) {
+            chipValue=(chipFlash>.56f?chipValue:0)+e.value;
+            chipFlash=.75f;
+        }
+        duration=.26f; break;
     case EventKind::Bomb: kick(.20f,2.8f); return;
     case EventKind::Deathbomb: duration=.28f; kick(.24f,3.5f); break;
     case EventKind::BossPhase:
@@ -4555,7 +4589,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         phaseBurst(e,phaseInk(e.target,sector));
     fadeSpritesFrom(burstStart,g.settings.glow());
     if (!filming && g.screen!=Screen::Dialogue)
-        for (const auto& item:g.pickups) pickupBadge(item);
+        for (const auto& item:g.pickups) pickupBadge(item,g.player);
     const auto& p=g.player;
     if (camera.blend>0) {
         const auto ground=quads.size();
@@ -4683,7 +4717,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             }
         }
     }
-    if(!filming) withdrawnRounds();
+    if(!filming) {
+        withdrawnRounds();
+        collectionWisps(g);
+    }
     enemyBullets(g);
     if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore() || g.reentryLeft>0.f)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
@@ -5129,6 +5166,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         powerFlash=std::max(0.f,powerFlash-dt);
         linkFlash=std::max(0.f,linkFlash-dt);
         extendFlash=std::max(0.f,extendFlash-dt);
+        chipFlash=std::max(0.f,chipFlash-dt);
         shake=std::max(0.f,shake-dt);
         bossClock+=dt;
     }
