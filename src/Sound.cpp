@@ -349,6 +349,7 @@ struct Sound::Impl {
     std::array<std::shared_ptr<AudioAsset>, ClipCount> clips{};
     std::array<std::optional<music::LoopPoints>, Pulse> musicLoops{};
     music::Transition score;
+    std::array<double,music::TrackCount> played{};
     std::array<bool, music::TrackCount> musicQueued{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
@@ -527,10 +528,10 @@ struct Sound::Impl {
         }
     }
 
-    void advanceMusic(const Game& game, float dt) {
+    music::Readout advanceMusic(const Game& game, float dt) {
         const auto desired = music::selectedTrack(game);
         if (game.extra) queueMusic(music::Observatory);
-        if (isBossMusic(desired)) {
+        if (game.screen==Screen::ListeningRoom || isBossMusic(desired)) {
             queueMusic(desired);
         } else if (desired >= music::OldQuarter && desired <= music::Observatory) {
             // Warm the upcoming encounter during the approach, before the final click.
@@ -548,7 +549,7 @@ struct Sound::Impl {
                 next = music::StageTracks.at(game.sector-1);
             } else {
                 next = existing != music::TrackCount ? existing : music::CelticDanmaku;
-                if (!ready(next)) return;
+                if (!ready(next)) return {};
             }
         }
         if (score.needsStart(next)) {
@@ -556,19 +557,36 @@ struct Sound::Impl {
                 mixer->Play(*clips[next], true, 0.0f, MusicBus, {loop->begin, loop->end, loop->sampleRate});
             else
                 mixer->Play(*clips[next], true, 0.0f, MusicBus);
-            if (!mixer->IsPlaying(*clips[next])) return;
+            if (!mixer->IsPlaying(*clips[next])) return {};
+            played[next]=0.;
             Tsukino::Core::Log::Info("Music: " + Tsukino::Core::Path(clips[next]->filePath).filename());
         }
         const auto before = score.voices;
+        const auto previousTrim=score.headroom();
         score.advance(next, dt);
+        const auto trim=score.headroom();
+        music::Readout reading;
         for (std::size_t i = 0; i < before.size(); ++i) {
             const auto& voice = score.voices[i];
             if (voice.track == music::TrackCount) {
                 if (before[i].track != music::TrackCount) mixer->Stop(*clips[before[i].track]);
-            } else if (voice.position != before[i].position) {
-                mixer->SetVolume(*clips[voice.track], voice.gain());
+                continue;
             }
+            if (voice.position != before[i].position || previousTrim!=trim)
+                mixer->SetVolume(*clips[voice.track], voice.gain()*trim);
+            // The transport follows the two live streams, not the cursor.
+            // Keep counting an outgoing voice during a rapid A-B-A switch.
+            auto& age=played[voice.track];
+            age+=dt;
+            double end=0.;
+            if(const auto& loop=musicLoops[voice.track]) {
+                end=double(loop->end)/loop->sampleRate;
+                const double intro=double(loop->begin)/loop->sampleRate;
+                if(age>=end) age=intro+std::fmod(age-intro,end-intro);
+            }
+            if(voice.track==desired) reading={desired,age,end};
         }
+        return reading;
     }
 };
 
@@ -605,8 +623,8 @@ bool Sound::playingScore(const Game& game) const {
     return impl_->mixer && track && impl_->mixer->IsPlaying(*track);
 }
 
-void Sound::update(const Game& game, float deltaTime) {
-    if (!impl_->mixer) return;
+music::Readout Sound::update(const Game& game, float deltaTime) {
+    if (!impl_->mixer) return {};
     const float dt = std::clamp(deltaTime, 0.0f, .25f);
     impl_->advanceEffects(game, dt);
     impl_->advanceFlyby(game, dt);
@@ -623,7 +641,7 @@ void Sound::update(const Game& game, float deltaTime) {
         impl_->weaponVolume = weaponGain;
         impl_->setBusGains();
     }
-    impl_->advanceMusic(game, dt);
+    return impl_->advanceMusic(game, dt);
 }
 
 void Sound::setLevels(int music, int effects) {

@@ -219,7 +219,9 @@ private:
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount,
                                          game_.practicePlan.direct(),game_.canRestart(),game_.canReview(),game_.canSuspend(),game_.studyingTechnique,
                                          {.express=game_.express.entered(),.toggleGhost=game_.canCompareLine(),
-                                          .continueDistrict=game_.canContinueDistrict()});
+                                          .continueDistrict=game_.canContinueDistrict(),
+                                          .tapeRows=neon::music::ListeningRoom::rows(game_.listening.tab()),
+                                          .cover=game_.listening.cover});
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -256,7 +258,29 @@ private:
         if(!game_.onRadio() || !focused || hover!=neon::MenuCommand::HoldSkip || !input.IsKeyDown(Key::LButton))
             pointerSkipping_=false;
         if(!game_.onRadio() || !focused || !actions_.IsDown(input,SkipRadio)) keySkipping_=false;
-        if(stopping) {
+        const bool musicKey=backOnPad || (focused && menuArmed_ && input.IsKeyPressed(Key::Q));
+        if(game_.screen==Screen::ListeningRoom) {
+            using Command=neon::MenuCommand;
+            auto& menu=pending_.menu;
+            if(back || musicKey || (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) menu.back=true;
+            else if(pressed(Training) || clicked==Command::CoverArt) menu.showCover=true;
+            else if(pressed(Practice) || clicked==Command::RepeatMode) menu.changeRepeat=true;
+            else if(clicked>=Command::TapeTab && clicked<=Command::TapeTabLast)
+                menu.musicTab=int(clicked)-int(Command::TapeTab);
+            else if(clicked>=Command::TapeRow && clicked<=Command::TapeRowLast)
+                menu.musicRow=int(clicked)-int(Command::TapeRow);
+            else {
+                pending_.start|=pressed(Launch);
+                const int vertical=int(pressed(Down))-int(pressed(Up));
+                const int horizontal=int(pressed(Right))-int(pressed(Left));
+                if(vertical || horizontal) {
+                    menu.direction=vertical;
+                    menu.horizontal=horizontal;
+                    pointerActive_=false;
+                }
+            }
+            changedMenu=true;
+        } else if(stopping) {
             using Command=neon::MenuCommand;
             if(back || clicked==Command::RestBack || (focused && menuArmed_ && input.IsButtonPressed(Pad::B)))
                 pending_.menu.back=true;
@@ -368,6 +392,9 @@ private:
             changedMenu=true;
         } else if(result && game_.express.entered() && (pressed(Practice) || clicked==neon::MenuCommand::OpenExpress)) {
             pending_.menu.openExpress=true;
+            changedMenu=true;
+        } else if(game_.screen==Screen::Title && (musicKey || clicked==neon::MenuCommand::OpenMusic)) {
+            pending_.menu.openMusic=true;
             changedMenu=true;
         } else if (game_.screen == Screen::Title && (pressed(Extra) || clicked == neon::MenuCommand::OpenExtra)) {
             pending_.menu.openExtra = true;
@@ -489,6 +516,7 @@ private:
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
                                 pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.openExpress || pending_.menu.training ||
                                 pending_.menu.options || pending_.menu.back || pending_.menu.suspend ||
+                                pending_.menu.openMusic || pending_.menu.showCover || pending_.menu.changeRepeat ||
                                 pending_.menu.changeLanguage || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
         while (accumulated_ >= Tick) {
@@ -497,6 +525,7 @@ private:
             const auto previousPilot = game_.pilot;
             const auto previousDifficulty = game_.difficulty;
             const bool showGhost=game_.bests.express.showGhost;
+            const auto tapes=game_.listening.records;
             const auto preferences = game_.settings;
             if (pending_.start && (game_.screen == Screen::GameOver || game_.screen == Screen::Victory))
                 saveRecord();
@@ -515,7 +544,7 @@ private:
                 }
             }
             const bool districtCleared=before!=Screen::SectorClear && game_.screen==Screen::SectorClear;
-            if (districtCleared || showGhost!=game_.bests.express.showGhost || game_.pilot != previousPilot || game_.difficulty != previousDifficulty ||
+            if (districtCleared || tapes!=game_.listening.records || showGhost!=game_.bests.express.showGhost || game_.pilot != previousPilot || game_.difficulty != previousDifficulty ||
                 game_.knownTechniques()!=knownTechniques) saveRecord();
             pending_.lostPad = pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
@@ -531,7 +560,7 @@ private:
                     event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)
                     saveRecord();
             }
-            sound_.update(game_, static_cast<float>(Tick));
+            game_.listening.head=sound_.update(game_, static_cast<float>(Tick));
             accumulated_ -= Tick;
         }
         const bool sameMenu=screenAtInput==game_.screen && configuring==game_.options.open &&

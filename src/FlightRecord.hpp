@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game.hpp"
+#include "Music.hpp"
 
 #include <algorithm>
 #include <array>
@@ -107,6 +108,7 @@ struct FlightRecord : FlightBests {
     Difficulty difficulty{Difficulty::Normal};
     TechniqueJournal journal, observatoryJournal;
     EncounterLog encounters;
+    music::Collection records;
     std::optional<SuspendedFlight> suspended;
 
     bool operator==(const FlightRecord&) const = default;
@@ -141,6 +143,8 @@ struct FlightRecord : FlightBests {
         journal=game.journal;
         observatoryJournal=game.observatoryJournal;
         encounters=game.encounters;
+        records.mask|=game.listening.records.mask;
+        records.sequence=game.listening.records.sequence;
         suspended=game.slotForSave();
         muted = silence;
         settings = game.settings;
@@ -155,6 +159,28 @@ struct FlightRecord : FlightBests {
         game.journal = journal;
         game.observatoryJournal = observatoryJournal;
         game.encounters=encounters;
+        game.listening.records=records;
+        if(records.count()==1) {
+            // Pre-room profiles can prove a route or a fight, never which
+            // ending was heard. Do not infer an ending from total score.
+            auto& known=game.listening.records;
+            const auto heard=[&](int district,bool mid) {
+                if(district<1 || district>ExtraSector) return;
+                known.add(mid ? (district==ExtraSector?music::BossRelay:music::StageTracks[district-1])
+                              : music::BossTracks[district-1]);
+            };
+            for(int d=1;d<=ExtraSector;++d) for(auto level:allDifficulties) {
+                if(d<=FinalSector && districtScores[difficultyIndex(level)][d-1]>0) {
+                    known.add(music::StageTracks[d-1]);
+                    known.add(music::BossTracks[d-1]);
+                }
+                for(bool mid:{true,false}) if(encounters.marks(d,level,mid).cleared) heard(d,mid);
+            }
+            for(const auto* volume:{&journal,&observatoryJournal})
+                for(const auto& take:*volume) heard(take.sector,take.midboss());
+            if(extraBest>0) known.add(music::Observatory);
+            for(const auto& score:express.personal) if(score.valid()) known.add(music::Viaduct);
+        }
         game.intermission.slot=suspended;
         game.settings = settings;
     }
@@ -252,6 +278,13 @@ struct FlightRecord : FlightBests {
                     tape.marks.push_back({xy/ExpressTrace::Pitch,xy%ExpressTrace::Pitch,points});
                 }
                 if(tape.matches(best.splits)) best.line=std::move(tape);
+                continue;
+            }
+            if(format=="listening-v1") {
+                long long bits{},sequence{};
+                if(row>>bits>>sequence && !(row>>format) && bits>0 && bits<=music::Collection::All &&
+                   (bits&1) && (sequence==0 || sequence==1))
+                    result.records={static_cast<std::uint32_t>(bits),sequence==1};
                 continue;
             }
             if(format=="express-ghost-v1") {
@@ -398,6 +431,7 @@ struct FlightRecord : FlightBests {
             }
         }
         if(express.showGhost) file<<"express-ghost-v1 1\n";
+        if(records.count()>1 || records.sequence) file<<"listening-v1 "<<records.mask<<' '<<int(records.sequence)<<'\n';
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
         file<<' '<<settings.get(Setting::Reentry)<<'\n';

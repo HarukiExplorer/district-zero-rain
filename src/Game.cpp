@@ -6,6 +6,7 @@
 #include "DroneFlight.hpp"
 #include "GuardianScore.hpp"
 #include "WingVolley.hpp"
+#include "Music.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -559,6 +560,7 @@ void Game::resetFlight() {
     auto savedJournal = std::move(journal);
     auto savedObservatory = std::move(observatoryJournal);
     const auto log=encounters;
+    const auto records=listening.records;
     const auto bags=routeBags_;
     const auto random=routeRandom_;
     const auto preferences=settings;
@@ -574,6 +576,7 @@ void Game::resetFlight() {
     journal = std::move(savedJournal);
     observatoryJournal = std::move(savedObservatory);
     encounters=log;
+    listening.records=records;
     pilot = selected;
     difficulty = selectedDifficulty;
     setFieldWidth(width);
@@ -875,6 +878,11 @@ void Game::launchBoss() {
 }
 
 void Game::update(float dt, const Input& input) {
+    stepFrame(dt,input);
+    music::collect(*this);
+}
+
+void Game::stepFrame(float dt, const Input& input) {
     if(pendingFieldWidth_>0.f && screen!=Screen::Playing) setFieldWidth(pendingFieldWidth_);
     events.clear();
     const bool launchPressed = input.start && !startHeld_;
@@ -884,6 +892,30 @@ void Game::update(float dt, const Input& input) {
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
     if(intermission.pending()) return;
+    if(screen==Screen::ListeningRoom) {
+        const auto& menu=input.menu;
+        listening.turnOver();
+        if(menu.back || input.pause || menu.openMusic) {
+            if(listening.cover) listening.cover=false;
+            else screen=Screen::Title;
+            events.push_back({EventKind::MenuBack});
+        } else if(menu.showCover || listening.cover) {
+            if(menu.showCover || launchPressed) {
+                listening.cover=!listening.cover;
+                events.push_back({listening.cover?EventKind::MenuConfirm:EventKind::MenuBack});
+            }
+        } else if(menu.changeRepeat) {
+            listening.records.sequence=!listening.records.sequence;
+            events.push_back({EventKind::MenuConfirm});
+        } else if(menu.musicTab>=0) {
+            if(listening.browse(menu.musicTab,0)) events.push_back({EventKind::MenuMove});
+        } else if(launchPressed || menu.musicRow>=0) {
+            if(menu.musicRow>=music::ListeningRoom::rows(listening.tab())) return;
+            if(menu.musicRow>=0) listening.browse(listening.tab(),menu.musicRow);
+            events.push_back({listening.choose()?EventKind::MenuConfirm:EventKind::MenuBack});
+        } else if(listening.step(menu.horizontal,menu.direction)) events.push_back({EventKind::MenuMove});
+        return;
+    }
     if(intermission.visible()) {
         chooseIntermission(input.menu,launchPressed);
         return;
@@ -1025,7 +1057,11 @@ void Game::update(float dt, const Input& input) {
         return;
     }
     if (screen == Screen::Title) {
-        if(input.menu.training || (titleConfirm && titleAction==TitleAction::Training)) {
+        if(input.menu.openMusic || (titleConfirm && titleAction==TitleAction::Music)) {
+            listening={.records=listening.records};
+            screen=Screen::ListeningRoom;
+            events.push_back({EventKind::MenuConfirm});
+        } else if(input.menu.training || (titleConfirm && titleAction==TitleAction::Training)) {
             training.lesson=Lesson::ChoosePilot;
             screen=Screen::PilotSelect;
             events.push_back({EventKind::MenuConfirm});

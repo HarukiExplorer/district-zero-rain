@@ -4,12 +4,13 @@
 
 namespace neon {
 
-enum class TitleAction { Training, Settings, Campaign, Practice, Extra, Express };
+enum class TitleAction { Training, Settings, Campaign, Practice, Extra, Express, Music };
 
 constexpr TitleAction navigateTitle(TitleAction previous,int vertical,int horizontal) {
     using enum TitleAction;
     const int before=static_cast<int>(previous);
-    if (vertical<0) return before<2 ? previous : static_cast<TitleAction>(before-2);
+    if(previous==Music) return vertical>0 ? Settings : Music;
+    if (vertical<0) return before<2 ? Music : static_cast<TitleAction>(before-2);
     if (vertical>0) return before>=4 ? previous : static_cast<TitleAction>(before+2);
     if (horizontal!=0)
         return static_cast<TitleAction>((before/2)*2 + int(horizontal>0));

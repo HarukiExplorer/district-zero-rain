@@ -42,6 +42,12 @@ Press **R / L3** on the title screen and pick a pilot. Difficulty is fixed at Ha
 
 The score difference compares your current run with your best at the same moment. Press **T / Y** at pilot select or while paused to show your best flight as a ghost. It fades near your fighter and disappears while the recorded ship recovers from a hit.
 
+### Music room
+
+Press **Q / Back** on the title screen to revisit the music from your flights. There are 17 tracks across districts, boss fights and endings. Each missing track carries a hint about where to find it.
+
+Move left or right to switch lists, up or down to pick a track, and press **Enter / A** to play it. **T / Y** switches between repeating one track and playing your collection in order. Press **H / LB** to hide the controls and watch the rain with Nagi.
+
 ## Flying Through the Rain
 
 Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
