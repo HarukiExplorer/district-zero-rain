@@ -220,7 +220,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley };
+                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{};
@@ -556,6 +556,8 @@ public:
     bool studyingTechnique{}, studyPaused{};
     int studyStep{};
     float drillResetIn{};
+    int drillStreak{};
+    bool drillRecord{};
     float reentryLeft{};
     bool pausedByDisconnect{};
     int reentryBeat() const {
