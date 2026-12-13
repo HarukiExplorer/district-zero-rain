@@ -649,6 +649,7 @@ void Game::startRun(int number, bool isPractice, PracticePlan plan) {
 }
 
 void Game::enterSector(int number) {
+    review={};
     pendingTake_.reset();
     liveTakes_.clear();
     firingTake_=-1;
@@ -699,6 +700,7 @@ void Game::enterSector(int number) {
 }
 
 void Game::beginBossDialogue() {
+    review.cut();
     screen = Screen::Dialogue;
     tidePrimer = {};
     bossDischarge = {};
@@ -750,6 +752,24 @@ void Game::update(float dt, const Input& input) {
     startHeld_ = input.start;
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
+    if (review.open()) {
+        if (input.menu.back || input.menu.review || input.pause) {
+            review.close();
+            events.push_back({EventKind::MenuBack});
+        } else if (input.menu.reviewFrame>=0 || input.menu.horizontal!=0) {
+            const int target=input.menu.reviewFrame>=0 ? input.menu.reviewFrame : review.index()+input.menu.horizontal;
+            review.seek(target);
+        } else if (input.menu.toggleReview || launchPressed) {
+            review.toggle();
+            events.push_back({EventKind::MenuConfirm});
+        } else review.update(dt);
+        return;
+    }
+    if (input.menu.review && canReview() && !options.open) {
+        review.show();
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
     if (options.open) {
         if (input.menu.back || input.menu.options || input.pause || launchPressed) {
             options.open = false;
@@ -2764,9 +2784,31 @@ void Game::updateShots(float dt) {
     std::erase_if(enemies, [](const Enemy& e) { return e.hp == 0 && e.kind != EnemyKind::Midboss; });
 }
 
+void Game::recordContact(float dt, Vec2 playerStart, float fraction, const std::uint32_t* source) {
+    const Vec2 centre{std::lerp(playerStart.x,player.pos.x,fraction),
+                      std::lerp(playerStart.y,player.pos.y,fraction)};
+    review.begin(centre,elapsed-dt*(1.f-fraction));
+    for(auto& e:enemies) if(e.hp>0) {
+        review.plot(e.trace,e.pos,e.radius,ContactKind::Hull,source==&e.trace);
+        for(auto& f:e.funnels) if(f.exposed())
+            review.plot(f.trace,f.pos,RelayFunnel::Radius,ContactKind::Funnel,source==&f.trace);
+    }
+    for(auto& b:bullets) {
+        const bool struck=source==&b.trace;
+        if(b.activeFraction<=0.f || (!struck && (fraction>b.endFraction ||
+                                               fraction<b.endFraction-b.activeFraction))) continue;
+        const float back=fraction==1.f ? 0.f : std::clamp((b.endFraction-fraction)/b.activeFraction,0.f,1.f);
+        const Vec2 position{b.pos.x-back*b.travel.x,b.pos.y-back*b.travel.y};
+        const auto kind=b.kind==BulletKind::Needle ? ContactKind::Needle :
+                        b.kind==BulletKind::Diamond ? ContactKind::Diamond : ContactKind::Orb;
+        review.plot(b.trace,position,b.radius,kind,struck);
+    }
+    review.commit();
+}
+
 void Game::updateThreats(float dt, Vec2 playerStart) {
     const Vec2 travel{player.pos.x - playerStart.x, player.pos.y - playerStart.y};
-    const auto passesWithin = [&](const EnemyBullet& bullet, float playerRadius) {
+    const auto passesWithin = [&](const EnemyBullet& bullet, float playerRadius, float* entry=nullptr) {
         if (bullet.activeFraction == 0.f) return false;
         const float radius = playerRadius + bullet.radius;
         Vec2 end{bullet.pos.x - player.pos.x, bullet.pos.y - player.pos.y};
@@ -2781,14 +2823,35 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         const float length2 = step.x * step.x + step.y * step.y;
         const float t = length2 > 0.f ? std::clamp((end.x * step.x + end.y * step.y) / length2, 0.f, 1.f) : 0.f;
         const Vec2 closest{end.x - t * step.x, end.y - t * step.y};
-        return closest.x * closest.x + closest.y * closest.y <= radius * radius;
+        const bool touches=closest.x*closest.x+closest.y*closest.y<=radius*radius;
+        if(touches && entry) {
+            // The collision rule above is unchanged. Solve for the first
+            // touching instant along the same segment for the last replay
+            // frame, before a fast shot exits the other side of the core.
+            float back=1.f;
+            if(length2>0.f) {
+                const float projection=(end.x*step.x+end.y*step.y)/length2;
+                const Vec2 normal{end.x-projection*step.x,end.y-projection*step.y};
+                const float inside=radius*radius-normal.x*normal.x-normal.y*normal.y;
+                back=std::clamp(projection+std::sqrt(std::max(0.f,inside)/length2),0.f,1.f);
+            }
+            *entry=std::clamp(bullet.endFraction-back*bullet.activeFraction,0.f,1.f);
+        }
+        return touches;
     };
     const bool vulnerable = player.invulnerable == 0.f && (!training.active() || training.barrier());
+    float fraction=1.f;
+    const std::uint32_t* source=nullptr;
     bool hit = vulnerable && std::any_of(enemies.begin(), enemies.end(), [&](const auto& e) {
         if (e.hp<=0) return false;
-        if (overlaps(e.pos,player.pos,e.radius+PlayerHitRadius)) return true;
+        if (overlaps(e.pos,player.pos,e.radius+PlayerHitRadius)) {
+            source=&e.trace;
+            return true;
+        }
         return std::any_of(e.funnels.begin(),e.funnels.end(),[&](const auto& f) {
-            return f.exposed() && overlaps(f.pos,player.pos,RelayFunnel::Radius+PlayerHitRadius);
+            if(!f.exposed() || !overlaps(f.pos,player.pos,RelayFunnel::Radius+PlayerHitRadius)) return false;
+            source=&f.trace;
+            return true;
         });
     });
     if(hit && drillIndex<0) { hitTechnique=-1; hitTake_.reset(); }
@@ -2831,14 +2894,17 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         }
         b.pos.x += b.travel.x;
         b.pos.y += b.travel.y;
-        if (vulnerable && !hit && passesWithin(b, PlayerHitRadius)) {
+        if (vulnerable && !hit && passesWithin(b, PlayerHitRadius,&fraction)) {
             hit = true;
+            source=&b.trace;
             const auto take=std::find_if(liveTakes_.begin(),liveTakes_.end(),[&](const auto& v){return v.id==b.trainingVolley;});
             hitTechnique=take!=liveTakes_.end() ? take->journalEntry : -1;
             if(take!=liveTakes_.end()) hitTake_=take->take;
             else hitTake_.reset();
         }
     }
+    if(vulnerable && !training.active() && drillIndex<0) recordContact(dt,playerStart,fraction,source);
+    else review.cut();
     if (hit) {
         phaseSeal.eligible = false;
         player.link.clear();
@@ -2898,6 +2964,7 @@ void Game::awardScore(int points) {
 }
 
 void Game::hurtPlayer() {
+    review.resolve(ContactResult::Miss);
     events.push_back({EventKind::PlayerHit, player.pos});
     bullets.clear();
     if(training.barrier()) {
@@ -2921,6 +2988,7 @@ void Game::useBomb() {
     --player.bombs;
     player.link.clear();
     const bool lastChance = player.deathbombTime > 0.0f;
+    if(lastChance) review.resolve(ContactResult::Saved);
     events.push_back({lastChance ? EventKind::Deathbomb : EventKind::Bomb, player.pos});
     player.deathbombTime = 0.0f;
     player.resetGrazeChain();
