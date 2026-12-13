@@ -132,6 +132,7 @@ struct FlightRecord : FlightBests {
             difficulty = game.campaignDifficulty();
             pilot = game.pilot;
         }
+        express.showGhost=game.bests.express.showGhost;
         if(game.express.finished==3) express.credit(game.pilot,game.express.result);
         journal=game.journal;
         observatoryJournal=game.observatoryJournal;
@@ -229,6 +230,31 @@ struct FlightRecord : FlightBests {
         while (std::getline(file,line)) {
             std::istringstream row(line);
             if(!(row>>format)) continue;
+            if(format=="express-line-v1") {
+                int who{};
+                if(!(row>>who) || who<0 || who>=int(pilots.size())) continue;
+                auto& best=result.express.personal[who];
+                if(!best.valid()) continue;
+                ExpressTrace tape;
+                tape.marks.reserve(ExpressTrace::Count);
+                int points{};
+                for(int i=0;i<ExpressTrace::Count;++i) {
+                    int xy{};
+                    if(!(row>>xy)) break;
+                    if(xy<0) {
+                        xy=-1-xy;
+                        if(!(row>>points)) break;
+                    }
+                    tape.marks.push_back({xy/ExpressTrace::Pitch,xy%ExpressTrace::Pitch,points});
+                }
+                if(tape.matches(best.splits)) best.line=std::move(tape);
+                continue;
+            }
+            if(format=="express-ghost-v1") {
+                int enabled{};
+                if(row>>enabled) result.express.showGhost=enabled==1;
+                continue;
+            }
             if(format=="express-v1") {
                 int who{};
                 ExpressScore scorecard;
@@ -352,7 +378,21 @@ struct FlightRecord : FlightBests {
             file<<"express-v1 "<<i;
             for(int points:run.splits) file<<' '<<points;
             file<<' '<<run.collected<<' '<<run.gold<<' '<<run.misses<<' '<<run.grazes<<'\n';
+            if(run.line.matches(run.splits)) {
+                file<<"express-line-v1 "<<i;
+                // The sign flags a score change. Position zero marks a
+                // recovery gap, so it too may carry newly awarded points.
+                int previous=0;
+                for(const auto& m:run.line.marks) {
+                    const int xy=m.x*ExpressTrace::Pitch+m.y;
+                    if(previous==m.points) file<<' '<<xy;
+                    else file<<' '<<(-1-xy)<<' '<<m.points;
+                    previous=m.points;
+                }
+                file<<'\n';
+            }
         }
+        if(express.showGhost) file<<"express-ghost-v1 1\n";
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
         file<<' '<<settings.get(Setting::Reentry)<<'\n';

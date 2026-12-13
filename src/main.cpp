@@ -216,7 +216,8 @@ private:
             neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
                                          context_.window->GetHeight(), game_.practice,quickDrill,
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount,
-                                         game_.practicePlan.direct(),game_.canRestart(),game_.canReview(),game_.canSuspend(),game_.studyingTechnique,game_.express.entered());
+                                         game_.practicePlan.direct(),game_.canRestart(),game_.canReview(),game_.canSuspend(),game_.studyingTechnique,
+                                         game_.express.entered(),game_.canCompareLine());
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -229,6 +230,7 @@ private:
         if (!focused) menuArmed_ = false;
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) && !actions_.IsDown(input,Extra) &&
+                 !actions_.IsDown(input,Express) &&
                  !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
                  !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) && !actions_.IsDown(input,ChangeLanguage) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
@@ -382,6 +384,9 @@ private:
             pending_.menu.studyTechnique=true;
             pending_.menu.techniqueRow=neon::techniqueRowFor(hover);
             changedMenu=true;
+        } else if(game_.canCompareLine() && (pressed(Practice) || clicked==neon::MenuCommand::ToggleGhost)) {
+            pending_.menu.toggleGhost=true;
+            changedMenu=true;
         } else if (pilotSelect && (pressed(Training) || clicked==neon::MenuCommand::OpenTestFlight)) {
             pending_.menu.training=true;
             changedMenu=true;
@@ -486,6 +491,7 @@ private:
             const auto before=game_.screen;
             const auto previousPilot = game_.pilot;
             const auto previousDifficulty = game_.difficulty;
+            const bool showGhost=game_.bests.express.showGhost;
             const auto preferences = game_.settings;
             if (pending_.start && (game_.screen == Screen::GameOver || game_.screen == Screen::Victory))
                 saveRecord();
@@ -504,7 +510,7 @@ private:
                 }
             }
             const bool districtCleared=before!=Screen::SectorClear && game_.screen==Screen::SectorClear;
-            if (districtCleared || game_.pilot != previousPilot || game_.difficulty != previousDifficulty ||
+            if (districtCleared || showGhost!=game_.bests.express.showGhost || game_.pilot != previousPilot || game_.difficulty != previousDifficulty ||
                 game_.knownTechniques()!=knownTechniques) saveRecord();
             pending_.lostPad = pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};

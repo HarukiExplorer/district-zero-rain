@@ -126,6 +126,63 @@ inline void check() {
     expect(copy==save && copy.express.best(Pilot::Kohaku)==best && !copy.express.best(Pilot::Nagi).score() &&
            !copy.bestFor(Difficulty::Hard) && !copy.extraBest && copy.difficulty==Difficulty::Savage,
            "Express mixed sectors from different attempts or corrupted campaign scores");
+    // A saved run carries one position per simulation tick.
+    // Neither re-entry nor the rescue timer may move the comparison.
+    expect(best.line.matches(best.splits) && best.line.marks.size()==5401,
+           "Express omitted the last mark or recorded before its clean bonus");
+    Input toggle;
+    toggle.menu.toggleGhost=true;
+    {
+        Game paired;
+        copy.restoreSelections(paired);
+        paired.update(step,express);
+        expect(paired.canCompareLine() && !paired.bests.express.showGhost,
+               "Ghost should be available but opt-in after a new record");
+        paired.update(step,toggle);
+        paired.update(step,test);
+        paired.update(step,back);
+        paired.update(step,confirm);
+        expect(paired.express.record.line==best.line && paired.bests.express.showGhost,
+               "Test flight dropped a saved line");
+        // Repeat the authored route for one sector. Beats and clean bonus
+        // must match even in the frames between the 10 Hz samples.
+        for(int i=0;i<1810;++i) {
+            paired.player.invulnerable=100.f;
+            paired.player.pos=paired.express.path(paired.express.progress(),paired.fieldWidth);
+            paired.update(step,{});
+            expect(!paired.express.pace(),"Equal routes drifted on a score tick");
+            Vec2 point{};
+            const auto& run=paired.express;
+            expect(run.record.line.position(run.clock,point) &&
+                   std::hypot(point.x-paired.player.pos.x,point.y-paired.player.pos.y)<.20f,
+                   "Ghost cut a turn instead of following its original path");
+        }
+        paired.update(step,pause);
+        const auto written=paired.express.result.line.marks.size();
+        paired.update(step,toggle);
+        expect(!paired.bests.express.showGhost && paired.screen==Screen::Paused &&
+               paired.express.result.line.marks.size()==written,"Changing the ghost broke the pause");
+        paired.update(step,toggle);
+        FlightRecord later;
+        later.capture(paired,false,10,10);
+        expect(later.express.showGhost,"Preference missing from saved profile");
+    }
+    {
+        auto damaged=best.line;
+        damaged.marks[2700].x=0;
+        Vec2 point{};
+        expect(!damaged.matches(best.splits),"Out-of-bounds Express flight accepted");
+        damaged.marks[2700].y=0;
+        expect(damaged.matches(best.splits) &&
+               !damaged.position(44.995,point) && !damaged.position(45.005,point) &&
+               damaged.position(45.15,point),"A ghost flew through its own respawn");
+        std::stringstream bad;
+        copy.write(bad);
+        bad<<"express-line-v1 1 0 0 1 2\nexpress-ghost-v1 1\n";
+        const auto recovered=FlightRecord::read(bad);
+        expect(recovered.express.showGhost && recovered.express.best(Pilot::Kohaku)==best,
+               "A truncated flight erased progress or prevented loading the next preference");
+    }
     g.update(step,express);
     expect(g.screen==Screen::PilotSelect && g.express.selected() && g.difficulty==Difficulty::Savage,
            "Change pilot went back to the campaign");

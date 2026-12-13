@@ -17,7 +17,7 @@ enum class MenuCommand {
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
-    StudyPrevious, StudyNext, StudyPlay, OpenExpress
+    StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -97,6 +97,9 @@ inline constexpr PatternStudyLayout patternStudyLayout(bool compact) {
             {cx-290,295,55,110},{cx+235,295,55,110}};
 }
 inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
+inline constexpr MenuButton ghostButton(bool compact) {
+    return compact?MenuButton{306,79,179,37}:MenuButton{650,81,271,42};
+}
 inline constexpr MenuButton HitPracticeButton{350,587,260,51};
 inline constexpr MenuButton RestartPracticeButton{495,595,304,38};
 inline constexpr MenuButton PauseTechniqueButton{495,640,264,38};
@@ -380,7 +383,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
                           bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false,
-                          bool studying=false,bool express=false) {
+                          bool studying=false,bool express=false,bool canToggleGhost=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
@@ -405,6 +408,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (difficultyBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PilotSelect:
+        if(canToggleGhost && ghostButton(view.compact).contains(x,y)) return MenuCommand::ToggleGhost;
         for (std::size_t i = 0; i < pilots.size(); ++i) {
             const auto pilot = static_cast<Pilot>(i);
             if (pilotCard(pilot, view.compact).contains(x, y)) return pilotCommand(pilot);
@@ -447,6 +451,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         break;
     case Screen::Paused:
         if(canReview && PauseReviewButton.contains(x,y)) return MenuCommand::OpenReview;
+        if(canToggleGhost && PauseTechniqueButton.contains(x,y)) return MenuCommand::ToggleGhost;
         if (PauseOptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
         if(canRestart && RestartPracticeButton.contains(x,y)) return MenuCommand::RestartPractice;
         if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;

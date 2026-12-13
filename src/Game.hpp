@@ -228,6 +228,7 @@ struct MenuInput {
     std::optional<PracticeStart> practiceStart{};
     std::optional<Pilot> pilot{};
     std::optional<Difficulty> difficulty{};
+    bool toggleGhost{};
     bool studyTechnique{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
@@ -535,6 +536,10 @@ public:
     float roadDuration() const { return extra ? ExtraSectorDuration : SectorDuration; }
     int practiceSector{1};
     PracticePlan practicePlan{};
+    bool canCompareLine() const {
+        if(screen==Screen::PilotSelect && express.selected()) return bests.express.best(pilot).line.complete();
+        return screen==Screen::Paused && express.flying() && express.record.line.complete();
+    }
     bool canRestartPractice() const { return practice && !training.active() && drillIndex<0 && !express.entered(); }
     bool canRestart() const { return canRestartPractice() || express.flying(); }
     bool canRetryContact() const {
