@@ -38,6 +38,8 @@ Choose one of three pilots before takeoff. Select a name to compare her normal a
 
 The campaign opens at Levee Station. Watch the seventh car pull away through Nagi's eyes, then follow it into the Old Quarter. Click, press Enter, or press A on a controller to read her opening narration and the conversations in flight at your own pace.
 
+**Test Flight** · Press H or LB on the pilot screen to take the selected fighter for a spin. Hold Focus in the middle of the cyan strip. Once the wings light up, release Focus and fire. Bombs recharge in three seconds. Press Esc or Back to return to the same course and try another pilot.
+
 ![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Echo Chain bomb](media/PilotSelect.png)
 
 | Pilot | Shot | Bomb |
@@ -194,6 +196,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Launch Extra | E on the title screen or click EXTRA | X on the title screen |
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
+| Start Test Flight / return to pilot selection | H on the pilot screen / Esc in flight | LB / Back |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Open Barrage Practice from the district list / Restart the current drill | T | Y |
 | Choose a starting point | Left / Right or A / D | D-pad or left stick left / right |
