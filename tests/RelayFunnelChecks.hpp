@@ -74,6 +74,15 @@ inline void checkRelayFunnels() {
             for(int frame=0;frame<20;++frame) centreRun.update(tick,{.moveX=1.f});
             require(centreRun.player.pos.x>.58f*centreRun.fieldWidth && lead.mode==FunnelMode::Launching &&
                     lead.target==seat,"Crossing the centreline during launch redirected a relay in midair");
+            centreRun.player.score=ExtendScoreInterval-400;
+            const auto where=lead.bodyCentre();
+            for(int i=0;i<lead.hp;++i) centreRun.shots.push_back({where,{}});
+            centreRun.update(.001f,{});
+            require(!lead.hp && centreRun.phaseSeal.interception==400 &&
+                    centreRun.player.score==ExtendScoreInterval && centreRun.player.lives==4,
+                    "An outbound interception must pay double and count towards the next life");
+            centreRun.phaseSeal.begin();
+            require(!centreRun.phaseSeal.interception,"New health bar inherited the previous interception");
         }
 
         auto g=encounter(rank,2);
@@ -116,6 +125,7 @@ inline void checkRelayFunnels() {
         g.update(tick,{});
         require(right.mode==FunnelMode::Rebuilding && boss.hp==hp &&
                 g.bullets.size()==static_cast<size_t>(locked.rays),"Destroying a repeater damaged its owner or erased a live salvo");
+        require(g.phaseSeal.interception==200,"A returning repeater counted as an outbound interception");
         int leftShots=0;
         for (int frame=0;frame<420 && right.mode==FunnelMode::Rebuilding;++frame) {
             g.update(tick,{});
@@ -151,9 +161,11 @@ inline void checkRelayFunnels() {
         const auto persistentShots=wing[0].pulses;
         require(persistentShots>=2,"Standing relay did not issue repeated waves");
         const auto centre=wing[0].bodyCentre();
+        const int previousScore=g.player.score;
         for(int shot=0;shot<wing[0].hp;++shot) g.shots.push_back({centre,{}});
         g.update(.001f,{});
         require(wing[0].mode==FunnelMode::Destroyed && !wing[0].vulnerable(),"Standing relay failed to break under sustained fire");
+        require(g.player.score==previousScore,"A later drone paid the same bar's bonus twice");
         for(int frame=0;frame<430;++frame) g.update(tick,{});
         require(wing[0].mode==FunnelMode::Destroyed && wing[0].pulses==persistentShots,
                 "Destroyed standing relay reappeared or fired again during the same HP bar");
