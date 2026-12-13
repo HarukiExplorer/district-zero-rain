@@ -161,6 +161,8 @@ You can keep the hitbox visible at all times, dim the city behind the bullets, a
 
 Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set 「戦闘の再開カウント」 to 1.2 seconds, 2.4 seconds or off.
 
+**Last-second bomb** — Gold diamonds beside your fighter mean you can still save a life. Press Bomb before the gold arcs run out. This costs one bomb. You have 30 frames in Flight School, 15 on Easy and 7 on Normal or higher. Contact replay shows which frame you pressed on.
+
 Blue arcs flank your fighter during invulnerability, including after a respawn or bomb. They drain in three steps over the final 0.9 seconds. When the last pair disappears, you can take damage again.
 
 **Contact replay** lets you see what clipped your fighter. After a hit or a last-second bomb, pause and choose 「接触を確認」 to review up to 0.9 seconds at quarter speed. Teal marks your hitbox. Red marks the bullet, hull or drone that touched it. Follow the gold trail to see where your paths crossed. A blue line above the timeline marks the time your fighter was invulnerable.

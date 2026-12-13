@@ -24,7 +24,7 @@ struct FlightTraining {
     Lesson lesson{};
     float age{}, retry{}, gateX{}, releasedAt{-1.f};
     int passed{};
-    bool crossed{}, usedBomb{};
+    bool crossed{}, usedBomb{}, saved{};
 
     bool active() const { return lesson>=Lesson::Receiver && lesson<Lesson::Complete; }
     bool barrier() const { return lesson==Lesson::Gate || lesson==Lesson::Bomb; }
@@ -39,6 +39,7 @@ struct FlightTraining {
         age=retry=0.f;
         releasedAt=-1.f;
         crossed=usedBomb=false;
+        if(next!=Lesson::Complete) saved=false;
     }
 };
 

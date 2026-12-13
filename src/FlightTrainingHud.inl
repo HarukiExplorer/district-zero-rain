@@ -21,6 +21,9 @@ LessonCaption trainingCaption(const Game& game) {
         return {drill.passed?"反対の隙間を通る":"水色の印の真下へ",drill.passed?"02 / 02":"01 / 02",
             "上端に光る二本の印が弾の切れ目。印の間に入ったら、二列目も見送ろう。"};
     case Lesson::Bomb:
+        if(game.player.deathbombTime>0.f)
+            return {"今、ボムで切り返す","X  /  B","弾に触れた直後でも、金色の弧が消える前ならボムで助かる。"};
+        if(drill.saved) return {"喰らいボム成功","SAVED","接触した瞬間にボムで切り返した。本編では猶予が短くなる。"};
         if(drill.usedBomb) return {"進路を確保","CLEAR","ボムで近くの弾を消すと、しばらく無敵になる。"};
         if(drill.retry>0) return {"ボムでもう一度","RETRY","進路が塞がれたら、弾の列が近づいたところでボムを使おう。"};
         if(drill.bombLive()) {
@@ -92,9 +95,10 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     if(drill.lesson==Lesson::Gate || drill.lesson==Lesson::Bomb) {
         // Separate progress from arrival. The lamp runs out as the marked
         // launch points at the top of the actual field discharge.
-        code(drill.warning()?"CHARGE":drill.retry>0?"RESET":"LIVE",0,390,13,accent);
+        code(g.player.deathbombTime>0.f?"BOMB":drill.warning()?"CHARGE":drill.retry>0?"RESET":"LIVE",0,390,13,accent);
         rect(0,407,263,3,Muted,.34f);
         if(drill.warning()) rect(0,407,263*drill.progress(),3,accent);
+        else if(g.player.deathbombTime>0.f) rect(0,407,263*g.rescueRemaining(),3,Gold);
     } else if(drill.lesson==Lesson::Receiver) {
         code("SIGNAL",0,390,13,accent);
         rect(0,407,263,3,Muted,.34f);
@@ -116,8 +120,17 @@ void Presentation::Impl::trainingReport(const Game& g) {
     const auto view=practiceViewport(w,h);
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom;
-    cover(Key,left,top,w/zoom,h/zoom,.70f,.40f,1.05f,view.compact?.39f:.85f);
+    if(g.pilot==Pilot::Nagi) {
+        cover(Key,left,top,w/zoom,h/zoom,.70f,.40f,1.05f,view.compact?.39f:.85f);
+    } else {
+        const Art portrait=g.pilot==Pilot::Kohaku?KohakuPortrait:ShionPortrait;
+        const float x=view.compact?left:468.f;
+        rect(left,top,w/zoom,h/zoom,Ink);
+        cover(portrait,x,top,left+w/zoom-x,h/zoom,.53f,.16f,1.f,view.compact?.5f:.94f);
+        if(!view.compact) shape(art::FadeX,x+116,360,233,h/zoom,Ink,1);
+    }
     shape(art::FadeX,300,360,758,h/zoom,Ink,.96f);
+    rain(left,top,w/zoom,h/zoom,view.compact?24:54,clock,.12f);
     insignia(72,68,30,Teal);
     code("FLIGHT SCHOOL  /  "+std::string(pilotInfo(g.pilot).callsign),124,91,15,Ice);
     text("訓練完了",71,204,64,Paper,Type::Display);
@@ -125,7 +138,7 @@ void Presentation::Impl::trainingReport(const Game& g) {
     for(int i=0;i<int(lessonNames.size());++i) {
         const float y=280+i*45.f;
         code(digits(i+1,2),75,y,16,Teal);
-        text(lessonNames[i],135,y,21,Paper);
+        text(i==4 && g.training.saved?"ボム　／　喰らいボム成功":lessonNames[i],135,y,21,Paper);
         line(508,y-8,514,y-2,2.4f,Teal);
         line(514,y-2,528,y-16,2.4f,Teal);
     }

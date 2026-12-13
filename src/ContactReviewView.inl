@@ -115,6 +115,10 @@ void Presentation::Impl::contactReview(const Game& g) {
     const float x=track.x,end=x+track.width;
     const int ticks=static_cast<int>(std::round(1000.f*reel.timeLeft()));
     const auto clock=digits(ticks/1000)+"."+digits(ticks%1000,3)+" s";
+    const int allowed=reel.rescueFrames();
+    const int used=reel.rescueInput();
+    const auto timing=saved?"喰らいボム　"+digits(used)+" / "+digits(allowed)+" コマ":
+        allowed?"被弾　ボム猶予 "+digits(allowed)+" コマ":std::string("被弾　ボムなし");
     if(!small) {
         code("F L I G H T   R E C O R D E R",123,77,15,Teal);
         text("接触リプレイ",x,141,35,Paper,Type::Display);
@@ -129,7 +133,7 @@ void Presentation::Impl::contactReview(const Game& g) {
         shape(art::Disc,x+9,388,12,12,Red);
         text(cause,x+28,395,18,Paper);
         code("1 / 4   S P E E D",end,355,14,Muted,1);
-        text(saved?"喰らいボム":"被弾",end,395,18,saved?Teal:Gold,Type::Japanese,1);
+        text(timing,end,395,16,saved?Teal:Gold,Type::Japanese,1);
         rect(x,414,track.width,1,Ice,.24f);
         text(ticks?"接触まで":"接触の瞬間",x,451,16,Ice);
         code(clock,end,454,25,Paper,1);
@@ -141,7 +145,7 @@ void Presentation::Impl::contactReview(const Game& g) {
         text("自機",55,90,15,Ice);
         shape(art::Disc,120,84,9,9,Red);
         text(cause,134,90,15,Paper);
-        text(saved?"喰らいボム":"被弾",437,90,15,saved?Teal:Gold,Type::Japanese,1);
+        text(timing,472,90,14,saved?Teal:Gold,Type::Japanese,1);
         code("1/4 SPEED",606,90,13,Muted,1);
     }
     contactChart(g,area.chart);
