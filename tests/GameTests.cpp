@@ -74,8 +74,39 @@ void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+void checkProjectileFilters(const std::vector<std::uint8_t>& atlas) {
+    require(atlas.size()==art::Width*art::Height*4u,"Sprite atlas dimensions changed without the upload");
+    std::vector<bool> used(art::Width*art::Height);
+    for(int id=art::FirstProjectile;id<art::Count;++id) {
+        const auto tile=static_cast<art::Tile>(id);
+        float fullCoverage=0.f;
+        for(const auto lens:art::lenses) {
+            const auto p=art::patch(tile,lens.side/1.5f);
+            require(p.side==lens.side && p.x>0 && p.y>art::BaseHeight &&
+                    p.x+p.side<art::Width && p.y+p.side<art::Height,"Round sampled outside the atlas");
+            int coverage=0;
+            for(int y=-1;y<=p.side;++y) for(int x=-1;x<=p.side;++x) {
+                const int at=(p.y+y)*art::Width+p.x+x;
+                require(!used[at],"Round palettes share texels or gutters");
+                used[at]=true;
+                const auto alpha=atlas[4*at+3];
+                if(x<0||y<0||x==p.side||y==p.side) require(alpha==0,"Adjacent palettes bleed at an edge");
+                else {
+                    if(std::abs(x+.5f-p.side*.5f)<1 && std::abs(y+.5f-p.side*.5f)<1)
+                        require(alpha==255,"A live round lost its centre");
+                    coverage+=alpha;
+                }
+            }
+            const float filled=coverage/(255.f*p.side*p.side);
+            if(!fullCoverage) fullCoverage=filled;
+            require(filled>.35f && std::abs(filled-fullCoverage)<.002f,"Zoom changed a projectile's coverage");
+        }
+    }
+}
+
 void checkShieldGlass() {
     const auto pixels=art::pixels();
+    checkProjectileFilters(pixels);
     const auto alpha=[&](art::Tile tile,int dx,int dy) {
         const int x=(int(tile)%art::Columns)*art::Cell+art::Cell/2+dx;
         const int y=(int(tile)/art::Columns)*art::Cell+art::Cell/2+dy;

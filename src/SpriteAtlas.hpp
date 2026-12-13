@@ -22,10 +22,29 @@ enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             ShieldGlass, ShieldLip, FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
-constexpr int Rows = (Count + Columns - 1) / Columns;
+// Each round owns five filtered patches in a 96 x 50 strip. One clear texel
+// around every patch protects adjacent palettes on rotated sprite samples.
+// Fixed-size HUD tiles and long additive trails stay at their original scale.
+struct Patch { int x,y,side; };
+constexpr Patch lenses[]{{1,1,48},{51,1,24},{77,1,16},{51,27,12},{65,27,8}};
+constexpr int Width=Columns*Cell;
+constexpr int BaseHeight=Cell*((FirstProjectile+Columns-1)/Columns);
+constexpr int StripHeight=50;
+constexpr int Height=BaseHeight+StripHeight*((Count-FirstProjectile+Columns-1)/Columns);
+constexpr Patch lensArea(Tile id,Patch lens) {
+    const int n=id-FirstProjectile;
+    return {n%Columns*Cell+lens.x,BaseHeight+n/Columns*StripHeight+lens.y,lens.side};
+}
+constexpr Patch patch(Tile id,float diameter) {
+    if(id<FirstProjectile) return {id%Columns*Cell+1,id/Columns*Cell+1,Cell-2};
+    // About 1.5 texels per screen pixel keeps a single-pixel outline
+    // between crossing volleys after the sprite sampler's bilinear pass.
+    const float target=1.5f*diameter;
+    return lensArea(id,lenses[target<9.8f?4:target<13.8f?3:target<19.6f?2:target<34.f?1:0]);
+}
 constexpr float RimRadius = .94f;
 constexpr float ShieldRadius = .884f;
-static_assert(Count <= Rows * Columns);
+static_assert(Cell==2*lenses[0].side);
 struct Point { float x, y; };
 
 constexpr bool twinBand(std::uint32_t relayId) { return relayId != 0 && relayId % 2 == 0; }
@@ -278,10 +297,44 @@ inline std::uint32_t craft(Tile tile, float x, float y) {
     return color;
 }
 
+// Supersample the same inset as a full cell. Filter in premultiplied,
+// approximately linear light, then put straight RGBA back for SpriteBatch.
+// Empty texels cannot darken a partially covered luminous edge.
+inline void paintLenses(std::vector<std::uint8_t>& pixels,Tile tile) {
+    const auto offset=[](Patch p,int x,int y){return ((p.y+y)*Width+p.x+x)*4;};
+    const auto write=[&](Patch p,int scale,auto sample) {
+        for(int y=0;y<p.side;++y) for(int x=0;x<p.side;++x) {
+            unsigned red=0,green=0,blue=0,coverage=0;
+            for(int sy=y*scale;sy<(y+1)*scale;++sy) for(int sx=x*scale;sx<(x+1)*scale;++sx) {
+                const auto rgba=sample(sx,sy);
+                const unsigned a=rgba&255u, r=rgba>>24, g=(rgba>>16)&255u, b=(rgba>>8)&255u;
+                red+=r*r*a; green+=g*g*a; blue+=b*b*a; coverage+=a;
+            }
+            if(!coverage) continue;
+            const int i=offset(p,x,y);
+            const auto channel=[&](unsigned sum){return std::uint8_t(std::sqrt(float(sum)/coverage)+.5f);};
+            pixels[i]=channel(red);
+            pixels[i+1]=channel(green);
+            pixels[i+2]=channel(blue);
+            pixels[i+3]=std::uint8_t((coverage+scale*scale/2)/(scale*scale));
+        }
+    };
+    const Patch source=lensArea(tile,lenses[0]);
+    write(source,2,[&](int x,int y){
+        constexpr auto position=[](int v){return ((v+.5f)*2/Cell-1.f)*((Cell-2.f)/Cell);};
+        return projectilePixel(tile,position(x),position(y));
+    });
+    for(const auto lens:lenses) if(lens.side!=source.side) {
+        write(lensArea(tile,lens),source.side/lens.side,[&](int x,int y) {
+            const int i=offset(source,x,y);
+            return (unsigned(pixels[i])<<24) | (pixels[i+1]<<16) | (pixels[i+2]<<8) | pixels[i+3];
+        });
+    }
+}
+
 inline std::vector<std::uint8_t> pixels() {
-    constexpr int width = Cell * Columns;
-    std::vector<std::uint8_t> out(width * Cell * Rows * 4, 0);
-    for (int tileId = 0; tileId < Count; ++tileId) {
+    std::vector<std::uint8_t> out(Width * Height * 4, 0);
+    for (int tileId = 0; tileId < FirstProjectile; ++tileId) {
         const auto tile = static_cast<Tile>(tileId);
         for (int py = 0; py < Cell; ++py) for (int px = 0; px < Cell; ++px) {
             const float x = (px + .5f) * 2 / Cell - 1, y = (py + .5f) * 2 / Cell - 1;
@@ -358,20 +411,16 @@ inline std::vector<std::uint8_t> pixels() {
                 const unsigned rgba = craft(tile,x,y);
                 rgb = rgba >> 8; alpha = (rgba & 255)/255.f; break;
             }
-            default:
-                if (tile >= FirstProjectile) {
-                    const unsigned rgba = projectilePixel(tile,x,y);
-                    rgb = rgba >> 8; alpha = (rgba & 255)/255.f;
-                }
-                break;
+            default: break;
             }
-            const int i = ((py + tileId/Columns*Cell)*width + px + tileId%Columns*Cell)*4;
+            const int i = ((py + tileId/Columns*Cell)*Width + px + tileId%Columns*Cell)*4;
             out[i] = static_cast<std::uint8_t>(rgb >> 16);
             out[i+1] = static_cast<std::uint8_t>(rgb >> 8);
             out[i+2] = static_cast<std::uint8_t>(rgb);
             out[i+3] = static_cast<std::uint8_t>(alpha * 255.f + .5f);
         }
     }
+    for(int id=FirstProjectile;id<Count;++id) paintLenses(out,static_cast<Tile>(id));
     return out;
 }
 } // namespace neon::art
