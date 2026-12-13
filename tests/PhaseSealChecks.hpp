@@ -2,6 +2,7 @@
 #include "ReentryChecks.hpp"
 
 #include "DistrictBosses.hpp"
+#include "FlightLayout.hpp"
 #include "Menu.hpp"
 #include <algorithm>
 #include <cmath>
@@ -22,6 +23,33 @@ inline void check() {
     bomb.bomb = true;
     pause.pause = true;
     back.menu.back = true;
+
+    {
+        Game road;
+        road.startPractice(1);
+        require(launchCanopyProgress(road)==0.f, "Old Quarter lost its opening cockpit");
+        for(int f=0;f<18;++f) road.update(tick,{});
+        const float half=launchCanopyProgress(road);
+        require(half>.48f && half<.60f,"Old Quarter canopy stopped moving");
+        for(int f=0;f<18;++f) road.update(tick,{});
+        require(launchCanopyProgress(road)==1.f,"Cockpit covered the first patrol");
+    }
+    for(const auto start : {PracticeStart::Midboss,PracticeStart::Guardian}) {
+        Game drill;
+        drill.update(tick,open);
+        Input row;
+        row.menu.practiceStage=1;
+        row.menu.practiceStart=start;
+        drill.update(tick,row);
+        drill.update(tick,confirm);
+        drill.update(tick,{});
+        drill.update(tick,confirm);
+        require(drill.bossIntro.active() && drill.elapsed==0.f,"Expected a fresh practice launch");
+        for(int f=0;f<125;++f) {
+            require(launchCanopyProgress(drill)==1.f,"Title artwork covered a direct boss encounter");
+            drill.update(tick,{});
+        }
+    }
 
     for (auto [width,height] : {std::pair{540,720}, std::pair{1280,720}}) {
         const auto view = practiceViewport(width,height);

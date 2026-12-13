@@ -1,13 +1,13 @@
-void Presentation::Impl::exhaustWake(int nozzle,float gain,float lifetime) {
+void Presentation::Impl::exhaustWake(Pilot pilot,int nozzle,float gain,float lifetime) {
     for(int side:{-1,1}) {
-        auto last=InterceptorWake::point(wakeHistory.last,side,0.f);
+        auto last=InterceptorWake::point(wakeHistory.last,side,0.f,pilot);
         for(int i=0;i<wakeHistory.count;++i) {
             const auto& sample=wakeHistory.samples[i];
             const float age=wakeHistory.last.time-sample.time;
             if(age>=lifetime) break;
             if(age<.001f) continue;
             const float k=1.f-age/lifetime;
-            const Vec2 p=InterceptorWake::point(sample,side,age);
+            const Vec2 p=InterceptorWake::point(sample,side,age,pilot);
             line(last.x,last.y,p.x,p.y,1.f+6.f*k,nozzle,.23f*gain*k);
             line(last.x,last.y,p.x,p.y,.6f+1.6f*k,nozzle,.8f*gain*k);
             last=p;

@@ -1273,6 +1273,18 @@ void checkDeathbomb() {
 }
 
 void checkInterceptorWake() {
+    for(auto pilot:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
+        const auto deck=interceptorProfile(pilot);
+        for(float bank:{-.31f,0.f,.31f}) for(int side:{-1,1}) {
+            const InterceptorWake::Sample pose{{140.f,467.f},bank,2.f};
+            const auto jet=InterceptorWake::point(pose,side,0.f,pilot);
+            const float x=jet.x-pose.centre.x,y=jet.y-pose.centre.y;
+            const float spread=x*std::cos(bank)+y*std::sin(bank);
+            const float aft=y*std::cos(bank)-x*std::sin(bank);
+            require(std::abs(spread-side*deck.spacing*deck.squeeze(bank))<.001f &&
+                    std::abs(aft-deck.aft)<.001f,"A banking wing left the exhaust floating beside its nozzle");
+        }
+    }
     InterceptorWake wake;
     wake.follow({160,450},0.f,0.f,true);
     wake.follow({192,450},.3f,.08f,false);

@@ -211,7 +211,7 @@ struct Presentation::Impl {
     FlightCamera camera;
     std::shared_ptr<Tsukino::Renderer::PipelineState> airframePipeline;
     Tsukino::Renderer::BufferHandle airframeConstants;
-    Tsukino::Renderer::MeshBuffer airframeMesh{};
+    std::array<Tsukino::Renderer::MeshBuffer,pilots.size()> airframeMeshes{};
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadeDepthPipeline;
     std::shared_ptr<Tsukino::Renderer::PipelineState> facadePipeline;
     Tsukino::Renderer::BufferHandle facadeConstants;
@@ -222,7 +222,7 @@ struct Presentation::Impl {
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
-        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, YardPavement,
+        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
@@ -239,7 +239,7 @@ struct Presentation::Impl {
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
     std::array<bool,ExtraSector> sceneryRequested{};
-    std::array<bool,ObservatoryHorizon-KohakuPortrait+1> artRequested{};
+    std::array<bool,EchoHull-KohakuPortrait+1> artRequested{};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
     std::vector<FlightEffect> effects;
@@ -403,7 +403,8 @@ struct Presentation::Impl {
                 Tsukino::Renderer::BlendMode::Alpha,Tsukino::Renderer::CullMode::None);
             if(airframePipeline) {
                 airframeConstants=resources->CreateUserConstantBuffer(sizeof(float)*36);
-                airframeMesh=resources->CreateMesh(interceptorAirframe());
+                for(std::size_t i=0;i<airframeMeshes.size();++i)
+                    airframeMeshes[i]=resources->CreateMesh(interceptorAirframe(static_cast<Pilot>(i)));
             }
         }
         quads.reserve(4000);
@@ -445,14 +446,15 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=ObservatoryHorizon) {
+        if (id>=KohakuPortrait && id<=EchoHull) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
                 "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","boss-drone-airframes","levee-station",
                 "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
-                "observatory-airframes","observatory-approach","horizon-observatory"};
-            static_assert(names.size()==ObservatoryHorizon-KohakuPortrait+1);
+                "observatory-airframes","observatory-approach","horizon-observatory",
+                "interceptor-kite","interceptor-echo"};
+            static_assert(names.size()==EchoHull-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -460,6 +462,15 @@ struct Presentation::Impl {
             }
         }
         return artImages[id];
+    }
+    static Art shipFor(Pilot pilot) {
+        return pilot==Pilot::Kohaku?KiteHull:pilot==Pilot::Shion?EchoHull:Ship;
+    }
+    void fighter(Pilot pilot,float x,float y,float scale=1.f,float alpha=1.f,
+                 float rotation=0.f,float squeeze=1.f,int tint=0xffffff) {
+        const auto skin=artwork(shipFor(pilot));
+        const float span=interceptorProfile(pilot).span*scale;
+        image(skin.texture.IsValid()?skin:tile(art::Fighter),x,y,span*squeeze,span,tint,alpha,rotation);
     }
     static Art standingFor(Pilot pilot) {
         if (pilot==Pilot::Kohaku) return KohakuStanding;
@@ -688,7 +699,7 @@ struct Presentation::Impl {
     void rescueCue(const Game& g);
     void rescueRelease(Vec2 pos,float u,float opacity);
     void interceptor(const Game& game);
-    void exhaustWake(int nozzle,float gain,float lifetime);
+    void exhaustWake(Pilot pilot,int nozzle,float gain,float lifetime);
     void drawAirframe(const Game& game,float alpha,float squeeze,int nozzle);
     void projectShipEffects(std::size_t first,Vec2 centre,float altitude);
     bool atmosphere(const Game& game, Art background,const FlightRect& bounds);
@@ -886,7 +897,7 @@ void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
         if (shot.pos.y>12 && shot.pos.x>5 && shot.pos.x<PilotPreview::Width-5)
             playerShot(shot,pilot.accent);
     const auto ship=demo.player.pos;
-    fitArt(Ship,art::Fighter,ship.x,ship.y,45,46);
+    fighter(demo.pilot,ship.x,ship.y);
     if (focused) shape(art::Ring,ship.x,ship.y,26,26,pilot.accent,.78f);
     originX=oldX; originY=oldY; zoom=oldZoom;
     rect(x+pad,y+h-66,w-2*pad,1,Ice,.22f);
@@ -932,6 +943,18 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     const float weaponX=detailX+(g.pilot==Pilot::Nagi?(compact?63.f:82.f):(compact?112.f:143.f));
     text(pilot.weapon,weaponX,compact?159.f:169.f,compact?19.f:24.f,pilot.accent);
 
+    // Match the craft on the roster to both live firing lanes.
+    const float cx=width-margin-(compact?41.f:78.f),cy=compact?125.f:142.f;
+    const float size=compact?70.f:123.f;
+    shape(art::Halo,cx,cy,size*1.9f,size*1.22f,pilot.accent,.22f);
+    for(int side:{-1,1}) {
+        const float x=cx+side*size*.52f;
+        line(x,cy-size*.24f,x,cy+size*.24f,1.f,pilot.accent,.45f);
+        line(x,cy-size*.24f,x-side*6.f,cy-size*.24f,1.f,pilot.accent,.9f);
+        line(x,cy+size*.24f,x-side*6.f,cy+size*.24f,1.f,pilot.accent,.9f);
+    }
+    fighter(g.pilot,cx+1,cy+4,size/45.f,.80f,0,1,Ink);
+    fighter(g.pilot,cx,cy,size/45.f);
     pilotPreview.update(g.pilot,dt);
     const float gap=compact?8.f:14.f, laneW=(width-margin-detailX-gap)*.5f;
     const char* extra=g.pilot==Pilot::Nagi?"交差弾を2発":g.pilot==Pilot::Kohaku?"扇の間に4発":"誘導弾を2発";
@@ -1639,7 +1662,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
             rect(55,48,98,2,Muted,.38f);
             rect(55,48,98*fraction,2,Teal);
         }
-        shape(art::Fighter,193,16,16,20,Ice);
+        fighter(g.pilot,193,16,.42f);
         code(digits(p.lives)+"/"+digits(MaxLives),236,22,17,lifeInk,1);
         shape(art::Gem,193,37,12,15,pilot.accent);
         code(digits(p.bombs)+"/"+digits(MaxBombs),236,44,17,p.deathbombTime>0?Gold:Paper,1);
@@ -1730,7 +1753,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code("BOMB",right+50,266,11,Muted);
     }
     const float stockIconX=end-81.f;
-    shape(art::Fighter,stockIconX,208,19,23,Ice);
+    fighter(g.pilot,stockIconX,208,.53f);
     code(digits(p.lives)+" / "+digits(MaxLives),end,216,23,lifeInk,1);
     shape(art::Gem,stockIconX,259,15,20,p.bombs>0?pilot.accent:Muted);
     if(p.bombs>0) shape(art::Gem,stockIconX,259,6,9,Paper);
@@ -2051,9 +2074,8 @@ void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
 }
 
 void Presentation::Impl::launch(const Game& g) {
-    constexpr float duration=.57f;
-    if(g.sector!=1 || g.elapsed>=duration) return;
-    const float u=std::clamp(g.elapsed/duration,0.f,1.f);
+    const float u=launchCanopyProgress(g);
+    if(u>=1.f) return;
     const float w=g.fieldWidth,h=FieldHeight,travel=ease((u-.03f)/.84f)*w*.53f;
     const float alpha=1.f-ease((u-.18f)/.80f);
     const Image source=artImages[Key];
@@ -3906,12 +3928,12 @@ void Presentation::Impl::drawAirframe(const Game& game,float alpha,float squeeze
     resources->UpdateUserConstantBuffer(airframeConstants,values.data(),sizeof(values));
     auto& queue=context->renderer->GetDrawQueue();
     auto& metal=queue.AllocMaterial();
-    metal.SetPipeline(airframePipeline.get()); metal.SetTexture(artImages[Ship].texture);
+    metal.SetPipeline(airframePipeline.get()); metal.SetTexture(artImages[shipFor(game.pilot)].texture);
     metal.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
     Tsukino::Renderer::DrawCommand cmd{};
     cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
     cmd.sortOrder=layer++; cmd.transform=Tsukino::Core::Math::matrix::identity();
-    cmd.mesh=&airframeMesh; cmd.material=&metal; cmd.userConstantBuffer=airframeConstants;
+    cmd.mesh=&airframeMeshes[static_cast<std::size_t>(game.pilot)]; cmd.material=&metal; cmd.userConstantBuffer=airframeConstants;
     cmd.hasClipRect=true; cmd.clipRect=clipRect(frame); queue.Push(cmd);
 }
 
@@ -3939,7 +3961,9 @@ void Presentation::Impl::interceptor(const Game& g) {
     const auto& player=g.player;
     if(player.lives<=0) return;
     const auto pos=player.pos;
-    const bool spatial=camera.blend>0 && airframeMesh.gpu && airframeConstants.IsValid() && artImages[Ship].texture.IsValid();
+    const auto deck=interceptorProfile(g.pilot);
+    const bool spatial=camera.blend>0 && airframeMeshes[static_cast<std::size_t>(g.pilot)].gpu &&
+                       airframeConstants.IsValid() && artwork(shipFor(g.pilot)).texture.IsValid();
     auto marks=quads.size();
     const float t=g.elapsed+cinematicRainTime, step=t-lastFlyTime;
     const bool reset=lastFlyTime<0 || step<0 || step>InterceptorWake::Lifetime || g.fieldWidth!=lastFieldWidth;
@@ -3970,35 +3994,35 @@ void Presentation::Impl::interceptor(const Game& g) {
     const int nozzle=g.pilot==Pilot::Nagi?ArcBlue:static_cast<int>(pilotInfo(g.pilot).accent);
     const float thrust=std::min(1.f,std::hypot(exhaustDrift.x,exhaustDrift.y));
     wakeHistory.follow(pos,bank,t,reset);
+    const float squeeze=deck.squeeze(bank);
     const float topDown=1.f-ease(camera.blend/.36f);
     if(topDown>0.f) {
         const float gain=topDown*alpha*power*(.55f+.36f*thrust+.32f*boost);
-        exhaustWake(nozzle,gain,InterceptorWake::Lifetime*power);
+        exhaustWake(g.pilot,nozzle,gain,InterceptorWake::Lifetime*power);
     }
     for(int side:{-1,1}) {
-        const float spread=std::lerp(6.8f,5.75f,spatial?camera.blend:0.f)*side;
+        const float spread=deck.spacing*squeeze*side;
         const float plume=(17.f+9.f*burn+11.f*thrust+13.f*boost)*power;
-        const auto outlet=port(spread,14);
-        const auto bend=port(spread,16+plume*.65f);
+        const auto outlet=port(spread,deck.aft);
+        const auto bend=port(spread,deck.aft+2.f+plume*.65f);
         const Vec2 tip{bend.x-24*exhaustDrift.x,bend.y+plume*(.66f-.55f*exhaustDrift.y)};
         line(outlet.x,outlet.y,bend.x,bend.y,2.8f,nozzle,.44f*alpha*thrust*(1.f-topDown));
         line(bend.x,bend.y,tip.x,tip.y,1.3f,nozzle,.33f*alpha*thrust*(1.f-topDown));
-        const auto diffusion=port(spread,14.f+plume*.37f);
-        const auto flame=port(spread,13.f+plume*.40f);
-        const auto core=port(spread,15.f);
+        const auto diffusion=port(spread,deck.aft+plume*.37f);
+        const auto flame=port(spread,deck.aft-1.f+plume*.40f);
+        const auto core=port(spread,deck.aft+1.f);
         shape(art::Halo,diffusion.x,diffusion.y,13.f+3.f*boost,plume*1.55f,g.pilot==Pilot::Nagi?0x188db8:nozzle,(.43f+.12f*boost)*alpha,bank);
         shape(art::Needle,flame.x,flame.y,5.0f,plume,nozzle,.82f*alpha,bank);
         shape(art::Needle,core.x,core.y,2.6f,10.f,0xedfffb,.98f*alpha,bank);
     }
-    const float squeeze=1.f-.40f*std::abs(bank);
-    fitArt(Ship,art::Fighter,pos.x+2,pos.y+4,45,48,.43f*alpha*(spatial?1.f-camera.blend:1.f),bank,squeeze,Ink);
+    fighter(g.pilot,pos.x+2,pos.y+4,1.f,.43f*alpha*(spatial?1.f-camera.blend:1.f),bank,squeeze,Ink);
     if(spatial) {
         projectShipEffects(marks,pos,40.f);
         flush(&camera.frame);
         drawAirframe(g,alpha,squeeze,nozzle);
         marks=quads.size();
     } else {
-        fitArt(Ship,art::Fighter,pos.x,pos.y,45,48,alpha,bank,squeeze);
+        fighter(g.pilot,pos.x,pos.y,1.f,alpha,bank,squeeze);
     }
     if((player.wingsReady || wingFlare>0.f) && player.deathbombTime<=0.f && !spatial) {
         // Attach the paired rails to the banking wings. The focus ring,
@@ -4007,11 +4031,14 @@ void Presentation::Impl::interceptor(const Game& g) {
         const float flare=wingFlare/.18f;
         const float charge=std::max(ready,flare);
         for(float side:{-1.f,1.f}) {
-            const float spread=side*(14.f+3.f*charge);
+            const float spread=side*(14.f+3.f*charge)*squeeze;
             const auto socket=port(spread,-3.f),knee=port(spread+side*6.f,4.f);
             const auto end=port(spread+side*7.f,10.f);
+            const auto root=port(side*deck.wingX*squeeze,deck.wingY);
             const float pulse=.75f+.25f*wave(t*16.f);
             shape(art::Halo,knee.x,knee.y,19,27,nozzle,(charge*.45f+pulse*.25f*ready)*g.settings.glow(),bank);
+            line(root.x,root.y,socket.x,socket.y,3.2f,Ink,charge);
+            line(root.x,root.y,socket.x,socket.y,1.6f,nozzle,charge*.85f);
             line(socket.x,socket.y,knee.x,knee.y,3.8f,Ink,charge);
             line(knee.x,knee.y,end.x,end.y,3.8f,Ink,charge);
             line(socket.x,socket.y,knee.x,knee.y,2.f,Paper,pulse*charge);
@@ -4154,7 +4181,9 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
                 light[4]=tint.x; light[5]=tint.y; light[6]=tint.z;
                 light[7]=strength*g.settings.glow();
             };
-            engineLight(10,{g.player.pos.x,g.player.pos.y+13.f},40.f,5.75f,
+            const auto deck=interceptorProfile(g.pilot);
+            engineLight(10,{g.player.pos.x-deck.aft*std::sin(bank),g.player.pos.y+deck.aft*std::cos(bank)},
+                        40.f,deck.spacing*deck.squeeze(bank)*std::cos(bank),
                         pilotInfo(g.pilot).accent,.52f+.48f*g.bossIntro.thrust());
             for (const auto& enemy:g.enemies) {
                 if (enemy.kind!=EnemyKind::Boss && enemy.kind!=EnemyKind::Midboss) continue;
@@ -4756,17 +4785,18 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         // Trace world-space wake from each aft outlet into the slipstream.
         {
             const float boost=g.bossIntro.thrust();
+            const auto deck=interceptorProfile(g.pilot);
             for (int side:{-1,1}) {
-                const float dx=side*5.75f;
-                const Vec2 outlet{p.pos.x+dx*std::cos(bank)-13.35f*std::sin(bank),
-                                  p.pos.y+dx*std::sin(bank)+13.35f*std::cos(bank)};
+                const float dx=side*deck.spacing*deck.squeeze(bank);
+                const Vec2 outlet{p.pos.x+dx*std::cos(bank)-deck.aft*std::sin(bank),
+                                  p.pos.y+dx*std::sin(bank)+deck.aft*std::cos(bank)};
                 Vec2 last; float scale;
                 if(!camera.project(outlet,40.12f+dx*std::sin(bank)*.65f,last,scale)) continue;
                 for (int i=1;i<=4;++i) {
                     Vec2 next; float nextScale;
                     const float u=i*.25f;
                     const float curl=std::sin(cinematicRainTime*4.8f-u*4.5f+side)*3.7f*u;
-                    if (!camera.project({p.pos.x+side*(7.f+u*8.f)+curl,p.pos.y+16.f+u*(76.f+59.f*boost)},
+                    if (!camera.project({p.pos.x+side*(deck.spacing+1.f+u*8.f)+curl,p.pos.y+deck.aft+3.f+u*(76.f+59.f*boost)},
                                         40.f-24.f*u,next,nextScale)) break;
                     const float a=camera.blend*(1.12f-u)*(.65f+.45f*boost);
                     const float x=(last.x-originX)/zoom,y=(last.y-originY)/zoom;
@@ -5305,7 +5335,8 @@ bool Presentation::graphicsReady() const {
         impl_->rainPipeline && impl_->rainQuad && impl_->rainConstants.IsValid() &&
         impl_->stationPipeline && impl_->stationConstants.IsValid() &&
         impl_->facadeDepthPipeline && impl_->facadePipeline && impl_->facadeConstants.IsValid() &&
-        impl_->airframePipeline && impl_->airframeMesh.gpu && impl_->airframeConstants.IsValid();
+        impl_->airframePipeline && impl_->airframeConstants.IsValid() &&
+        std::all_of(impl_->airframeMeshes.begin(),impl_->airframeMeshes.end(),[](const auto& mesh){return bool(mesh.gpu);});
 }
 void Presentation::onEvent(const Event& event) { if(impl_) impl_->event(event); }
 void Presentation::setHover(MenuCommand command) { if(impl_) impl_->hover=command; }
