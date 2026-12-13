@@ -24,6 +24,7 @@
 #include "DifficultyCombatChecks.hpp"
 #include "FlightRecordChecks.hpp"
 #include "FlightTrainingChecks.hpp"
+#include "RadioChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -2256,6 +2257,7 @@ int main() {
         checkMusicTransitions();
         checkMenuGeometry();
         checkFlightTraining();
+        checkRadioPlayback();
         checkMenuFeedback();
         checkControlsAndDamage();
         checkItemDrops();

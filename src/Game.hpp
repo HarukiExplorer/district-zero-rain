@@ -5,6 +5,7 @@
 #include "PhaseSeal.hpp"
 #include "FlightSettings.hpp"
 #include "FlightTraining.hpp"
+#include "RadioPlayback.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "InstrumentSet.hpp"
@@ -215,6 +216,7 @@ struct Input {
     float moveX{}, moveY{};
     bool fire{}, focus{}, bomb{}, start{}, pause{}, advance{};
     MenuInput menu{};
+    RadioInput radio{};
 };
 
 struct SignalLink {
@@ -430,6 +432,8 @@ public:
     int sector{1};
     int dialogueLine{};        // Zero-based index into dialogueFor(scene(), story).
     float dialogueAge{};       // Seconds the current line has been shown.
+    RadioPlayback radio{};
+    bool onRadio() const { return screen==Screen::Dialogue || screen==Screen::Prologue; }
     bool withdrawing{};        // Approach complete; hostiles cease fire and leave before the boss conversation.
     bool epilogue{};           // The closing conversation after the Sentinel falls.
     BossIntro bossIntro{};

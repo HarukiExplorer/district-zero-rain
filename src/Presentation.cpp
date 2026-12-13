@@ -568,6 +568,8 @@ struct Presentation::Impl {
     void sectorResult(const Game& game);
     void pause(const Game& game,bool muted);
     void dialogue(const Game& game,float dt,float entrance);
+    void transmissionLog(const Game& game,const RadioLayout& layout);
+    void radioControls(const Game& game,const RadioLayout& layout,bool takeoff,bool revealed,int tint);
     void dawnBackdrop(float opacity);
     void observatoryBackdrop(float opacity,bool sunrise);
     void prologueBackdrop(float opacity);
@@ -1172,6 +1174,8 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
     rain(x,y,w,h,32,clock,.11f*opacity);
 }
 
+#include "RadioPanel.inl"
+
 void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const auto lines=dialogueFor(g.scene(),g.story);
     if (lines.empty()) return;
@@ -1195,18 +1199,16 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
     const float previousX=originX, previousY=originY, previousZoom=zoom;
-    const bool narrow=windowWidth/windowHeight<1.55f;
-    if (narrow) {
-        zoom=windowHeight/720.f;
-        originX=originY=0;
-    }
-    const float stageWidth=narrow?windowWidth/zoom:1280.f;
-    const float margin=narrow?std::clamp(stageWidth*.035f,10.f,38.f):56.f;
+    const auto layout=radioLayout(int(windowWidth),int(windowHeight));
+    const bool narrow=layout.view.compact;
+    zoom=layout.view.scale; originX=layout.view.x; originY=layout.view.y;
+    const float stageWidth=layout.width;
+    const float margin=layout.margin;
     const float panelY=narrow?(stageWidth<700?469.f:496.f):516.f;
     const float panelWidth=stageWidth-2*margin;
-    const float panelHeight=(narrow?704.f:688.f)-panelY;
-    const float padding=narrow?std::clamp(stageWidth*.036f,14.f,28.f):32.f;
-    const float bodySize=narrow?(stageWidth<430?20.f:stageWidth<700?24.f:26.f):28.f;
+    const float panelHeight=layout.bottom-panelY;
+    const float padding=layout.pad;
+    float bodySize=narrow?(stageWidth<430?20.f:stageWidth<700?24.f:26.f):28.f;
     const float x=-originX/zoom, y=-originY/zoom;
     const float w=windowWidth/zoom, h=windowHeight/zoom;
     if(g.extra && (opening || closing)) observatoryBackdrop(1.f,closing);
@@ -1259,6 +1261,12 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     if (!allySpeaks) drawAlly();
     if (!opening) standing(standingFor(g.pilot),pilotX,script.speaker==cast.protagonist,1.f);
     if (allySpeaks) drawAlly();
+    if(g.radio.history) {
+        transmissionLog(g,layout);
+        fadeSpritesFrom(firstRadio,entrance);
+        originX=previousX; originY=previousY; zoom=previousZoom;
+        return;
+    }
     const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
     rect(badgeX,badgeY,5,39,badgeInk,.95f);
     rect(badgeX+5,badgeY,closing?248.f:218.f,39,Ink,.83f);
@@ -1283,18 +1291,15 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     // Characters appear at the pace the simulation reveals them, so a press always shows the whole line.
     const int shown=static_cast<int>(g.dialogueAge/DialogueCharacterSeconds);
     const bool revealed=shown>=characterCount(script.text);
-    wrapped(revealed?script.text:firstCharacters(script.text,shown),margin+padding,panelY+81,
-            panelWidth-2*padding-(narrow?12.f:34.f),bodySize,bodySize+10,.86f+.14f*settled);
-    const float hintY=panelY+panelHeight-22;
-    const float hintX=margin+panelWidth-padding-13;
+    const float bodyWidth=panelWidth-2*padding-(narrow?12.f:34.f);
+    // Fit the complete line so a long radio message cannot grow into
+    // the controls or change font size halfway through the typewriter reveal.
+    while(bodySize>15.f && wrapped(script.text,0,0,bodyWidth,bodySize,bodySize+8,0)>panelHeight-133.f)
+        bodySize-=1.f;
+    wrapped(revealed?script.text:firstCharacters(script.text,shown),margin+padding,panelY+78,
+            bodyWidth,bodySize,bodySize+8,.86f+.14f*settled);
     const bool takeoff=opening && index+1==static_cast<int>(lines.size());
-    text(takeoff?"クリック / Enter / A　出撃":"クリック / Enter / A　次へ",hintX,hintY,
-         narrow?16.f:15.f,Ice,Type::Japanese,1,revealed?1.f:.38f);
-    if (revealed) {
-        const float chevron=hintX+9+2*wave(clock*3.f);
-        line(chevron,hintY-11,chevron+6,hintY-6,1.4f,colorKey);
-        line(chevron+6,hintY-6,chevron,hintY-1,1.4f,colorKey);
-    }
+    radioControls(g,layout,takeoff,revealed,colorKey);
     // The closing transmission rises over the same skyline already revealed by the last blast.
     fadeSpritesFrom(firstRadio,entrance);
     originX=previousX; originY=previousY; zoom=previousZoom;

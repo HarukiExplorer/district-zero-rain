@@ -46,7 +46,7 @@ public:
 
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
-                                 Practice, Extra, Up, Down, Left, Right, Options, Training };
+                                 Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio };
     static constexpr double Tick = 1.0 / 60.0;
     const Tsukino::Input::InputAxisBinding movement_{
         {{Key::Up, Key::W}, {Pad::DPadUp}}, {{Key::Down, Key::S}, {Pad::DPadDown}},
@@ -69,6 +69,7 @@ private:
     bool fullscreen_{};
     bool menuArmed_{true};
     bool pointerActive_{true};
+    bool pointerSkipping_{}, keySkipping_{};
     neon::MenuHoverSound menuHoverSound_;
     int previousMouseX_{}, previousMouseY_{};
 
@@ -124,6 +125,8 @@ private:
         actions_.SetBinding(Extra, {{Key::E}, {Pad::X}});
         actions_.SetBinding(Options, {{Key::O}, {Pad::RightShoulder}});
         actions_.SetBinding(Training, {{Key::H}, {Pad::LeftShoulder}});
+        actions_.SetBinding(History, {{Key::L}, {Pad::Y}});
+        actions_.SetBinding(SkipRadio, {{Key::E}, {Pad::X}});
         actions_.SetBinding(Up, {{Key::Up, Key::W}, {Pad::DPadUp, Pad::LeftStickUp}});
         actions_.SetBinding(Down, {{Key::Down, Key::S}, {Pad::DPadDown, Pad::LeftStickDown}});
         actions_.SetBinding(Left, {{Key::Left, Key::A}, {Pad::DPadLeft, Pad::LeftStickLeft}});
@@ -182,7 +185,9 @@ private:
         const bool configuring=game_.options.open;
         const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,context_.window->GetWidth(),
                                                         context_.window->GetHeight()) : neon::SettingsHit{};
-        const auto target = configuring ? optionHit.target : neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
+        const auto target = configuring ? optionHit.target :
+            game_.onRadio() ? neon::radioAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight(),game_.radio.history) :
+            neon::menuAt(game_.screen, mouseX, mouseY, context_.window->GetWidth(),
                                          context_.window->GetHeight(), game_.practice,quickDrill,
                                          std::clamp(takeCount-firstTake,0,5),firstTake>0,firstTake+5<takeCount);
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
@@ -198,6 +203,7 @@ private:
         else if (!actions_.IsDown(input, Pause) && !actions_.IsDown(input, Launch) &&
                  !actions_.IsDown(input, AdvanceDialogue) && !actions_.IsDown(input, Practice) && !actions_.IsDown(input,Extra) &&
                  !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
+                 !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) &&
                  !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto screenAtInput = game_.screen;
@@ -216,7 +222,24 @@ private:
         }
         const bool backOnPad = focused && menuArmed_ && input.IsButtonPressed(Pad::Back);
         const bool back = clicked == neon::MenuCommand::ReturnToTitle || backOnPad || escape;
-        if (configuring) {
+        if(!game_.onRadio() || !focused || hover!=neon::MenuCommand::HoldSkip || !input.IsKeyDown(Key::LButton))
+            pointerSkipping_=false;
+        if(!game_.onRadio() || !focused || !actions_.IsDown(input,SkipRadio)) keySkipping_=false;
+        if (game_.onRadio()) {
+            using Command=neon::MenuCommand;
+            if(clicked==Command::HoldSkip) pointerSkipping_=true;
+            if(pressed(SkipRadio)) keySkipping_=true;
+            pending_.radio.skipHeld=focused && menuArmed_ && (pointerSkipping_ || keySkipping_);
+            pending_.radio.history|=pressed(History) || clicked==Command::History;
+            pending_.menu.back|=back || (focused && menuArmed_ && input.IsButtonPressed(Pad::B));
+            if(game_.radio.history) {
+                const int step=int(pressed(Down)||pressed(Right)||clicked==Command::NewerLine)-
+                    int(pressed(Up)||pressed(Left)||clicked==Command::OlderLine);
+                if(step) pending_.radio.step=step;
+            }
+            changedMenu=clicked!=Command::None || pending_.radio.history || pending_.radio.skipHeld ||
+                        pending_.radio.step || pending_.menu.back;
+        } else if (configuring) {
             if (clicked==neon::MenuCommand::CloseOptions || back || pressed(Options) || pressed(Launch) ||
                 (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) pending_.menu.back=true;
             else if (clicked!=neon::MenuCommand::None && optionHit.row) {
@@ -321,6 +344,7 @@ private:
         } else if (!focused) {
             pending_.advance = pending_.start = pending_.bomb = false;
             pending_.menu = {};
+            pending_.radio = {};
             if (game_.screen == Screen::Playing) pending_.pause = true;
         }
 
@@ -350,6 +374,7 @@ private:
                 game_.journal.size()!=knownTechniques) saveRecord();
             pending_.bomb = pending_.start = pending_.pause = pending_.advance = false;
             pending_.menu = {};
+            pending_.radio = {.skipHeld=game_.onRadio() && pending_.radio.skipHeld};
             for (const auto& event : game_.events) {
                 m_scene.GetEventBus().Publish(event);
                 if (event.kind == neon::EventKind::Victory || event.kind == neon::EventKind::GameOver)

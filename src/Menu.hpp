@@ -11,7 +11,8 @@ enum class MenuCommand {
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
     TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining,
-    SettingFirst, SettingLast = SettingFirst + SettingCount - 1
+    SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
+    History, HoldSkip, OlderLine, NewerLine
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -161,6 +162,52 @@ inline MenuViewport pauseViewport(int width, int height) {
     auto view = practiceViewport(width, height);
     if (view.compact) view.x -= 320.f * view.scale;
     return view;
+}
+
+struct RadioLayout {
+    MenuViewport view;
+    float width,margin,pad,bottom;
+    bool shortLabels;
+    MenuButton history,skip,panel,older,newer,close;
+};
+
+inline RadioLayout radioLayout(int width,int height) {
+    const bool narrow=width<1.55f*height;
+    auto view=menuViewport(width,height);
+    if(narrow) {
+        const float scale=std::min(height/720.f,width/360.f);
+        view={scale,0.f,(height-720.f*scale)*.5f,true};
+    }
+    const float w=narrow?width/view.scale:1280.f;
+    const float margin=narrow?std::clamp(w*.035f,10.f,38.f):56.f;
+    const float pad=narrow?std::clamp(w*.036f,14.f,28.f):32.f;
+    const float bottom=narrow?704.f:688.f;
+    const bool shortLabels=w<700.f;
+    const float x=margin+pad;
+    const float panelWidth=std::min(1040.f,w-2*margin);
+    const float left=(w-panelWidth)*.5f;
+    const float button=shortLabels?std::min(106.f,(panelWidth-2*pad-20.f)/3.f):146.f;
+    const MenuButton history{x,bottom-48,shortLabels?78.f:127.f,38};
+    return {view,w,margin,pad,bottom,shortLabels,history,
+            {x+history.width+(shortLabels?7.f:14.f),bottom-48,shortLabels?(w<440?125.f:161.f):202.f,38},
+            {left,54,panelWidth,612},
+            {left+pad,601,button,42},{left+pad+button+9,601,button,42},
+            {left+panelWidth-pad-button,601,button,42}};
+}
+
+inline MenuCommand radioAt(int px,int py,int width,int height,bool inHistory) {
+    if(width<=0 || height<=0) return MenuCommand::None;
+    const auto boxes=radioLayout(width,height);
+    const float x=(px-boxes.view.x)/boxes.view.scale,y=(py-boxes.view.y)/boxes.view.scale;
+    if(inHistory) {
+        if(boxes.older.contains(x,y)) return MenuCommand::OlderLine;
+        if(boxes.newer.contains(x,y)) return MenuCommand::NewerLine;
+        if(boxes.close.contains(x,y)) return MenuCommand::History;
+    } else {
+        if(boxes.history.contains(x,y)) return MenuCommand::History;
+        if(boxes.skip.contains(x,y)) return MenuCommand::HoldSkip;
+    }
+    return MenuCommand::None;
 }
 
 inline constexpr MenuButton settingRow(Setting setting, bool compact) {

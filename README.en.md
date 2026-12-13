@@ -165,6 +165,9 @@ You can keep the hitbox visible at all times, dim the city behind the bullets, a
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
 | Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
+| Read the current conversation | L or click 「通信履歴」, then Up / Down | Y, then D-pad up / down |
+| Skip this conversation | Hold E or the on-screen skip button | Hold X |
+| Return to the pilot roster from the prologue | Esc | B / Back |
 | Move | Arrow keys / WASD | Left stick / D-pad |
 | Shoot | Hold Z / Space | Hold A |
 | Slow movement and show hitbox | Hold Shift | Hold LB |
