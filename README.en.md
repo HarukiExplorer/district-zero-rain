@@ -32,6 +32,14 @@ Choose **EXTRA** on the title screen to fly this standalone post-campaign stage 
 
 When you meet Astrolabe, read the scales on both sides. The first volley crosses the marked height, then the joints along the line open fire. Against Orrery, follow the light from each mirror to the next joint. Slip past the first volley and watch which joint lights up before you turn.
 
+### Express 90
+
+Race the Viaduct train for 90 seconds. Push into the formation for a gold ticket or wait for a gap and catch it lower down. Fifteen tickets descend along three routes, changing every 30 seconds from a straight drop to a crossing and then an S-bend.
+
+Gold is worth 1,200 points, cyan 700 and white 350. Consecutive catches multiply the fare up to 4×. Missing one or taking a hit resets the multiplier. You can always finish the run, but a hit briefly disables collection. Each clean 30-second leg adds 6,000 points. Each pilot keeps a separate best run.
+
+Press **R / L3** on the title screen and pick a pilot. Difficulty is fixed at Hard. At the results, **Enter / A** retries immediately and **T / Y** takes you back to the pilot roster.
+
 ## Flying Through the Rain
 
 Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
@@ -205,6 +213,7 @@ This works in the campaign, Extra and Stage Practice. You can also check the rep
 | Switch Japanese / English | L or click the language on the title or setup screen | Press the right stick (R3) |
 | Open Flight School | H on the title screen | LB on the title screen |
 | Launch Extra | E on the title screen or click EXTRA | X on the title screen |
+| Launch Express 90 | R on the title screen | Press the left stick (L3) on the title screen |
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
 | Start Test Flight / return to pilot selection | H on the pilot screen / Esc in flight | LB / Back |
