@@ -4,6 +4,7 @@ $input v_worldPos, v_normal, v_texcoord0
 SAMPLER2D(s_albedo, 0);
 SAMPLER2D(s_metallicRoughness, 2);
 SAMPLER2D(s_emissiveMap, 3);
+SAMPLER2D(s_aoMap, 4);
 uniform vec4 u_user0[9];
 
 float strip(float coordinate, float span, float thickness)
@@ -43,7 +44,18 @@ vec3 fixtureLight(float finish, vec3 world, vec3 normal, vec2 p, float time, flo
         metal+=cast*exposure*(0.07+0.73*sheen*sheen);
         metal=mix(metal,vec3(0.015,0.017,0.026),0.84*detail*joint);
         metal+=vec3(0.21,0.23,0.28)*rim*detail*(0.24+sheen)*sky;
-        return metal;
+        // Give the seams a lit shoulder, and let a soft band of skylight
+        // cross the dish as each real petal turns towards the sky.
+        float lip=1.0-smoothstep(.08,.32+span.y,abs(p.y-1.1));
+        metal+=cast*detail*(.12*lip+.05*rim);
+        // Keep the damp mottling stationary on the instrument, even while
+        // flying through the wrap point or seeing it reflected in the street.
+        vec2 metalUv=1.0-abs(fract((world.xz+world.y*vec2(.38,-.72))*.0105)*2.0-1.0);
+        vec3 skyMap=texture2D(s_emissiveMap,metalUv).rgb;
+        float radial=1.0-.39*exp(-.16*p.x);
+        float rimLight=strip(p.x,13.0,.018);
+        metal=metal*(.53+.34*sky)+skyMap*(.21+.24*sheen);
+        return (metal+cast*.11*rimLight)*radial;
     }
     if (finish<11.5) {
         float reflected=gateRipple(world,time);
@@ -80,6 +92,47 @@ vec4 streetLayer(vec3 light, float reach, float fog, vec3 projected)
     return result;
 }
 
+// The three-by-two atlas is mapped once per broad roof, in the mesh's own
+// UVs. Each rail deck spans three supports. A mirrored repeat keeps the
+// derivatives continuous in magnitude across the joints, including in the
+// reflected pass. Inset the UVs before sampling the baked mip chain.
+vec3 roofPaint(vec2 local,float lot,float panel,vec3 reflection,vec3 palette,vec3 undercoat,vec3 normal)
+{
+    float district=clamp(u_user0[8].x-1.0,0.0,5.0);
+    vec2 cell=vec2(mod(district,3.0),floor(district/3.0));
+    vec2 uv=local/128.0;
+    vec2 span=fwidth(uv);
+    float pitch=max(span.x,span.y);
+    float clarity=1.0-smoothstep(.045,.15,pitch);
+    vec2 edge=min(uv,1.0-uv);
+    float rim=min(edge.x,edge.y);
+    float trim=1.0-smoothstep(.004,.016+pitch*.6,rim);
+    if(panel>14.5) {
+        // Pitched nave glazing runs along the long axis. Relay monitor
+        // roofs only expose a narrow strip of the cable trunking.
+        if(district>3.5) uv=vec2(uv.y,uv.x);
+        else if(district>1.5) uv.y=.22-.2*uv.y;
+        else uv.y=.92-.53*uv.y;
+    } else if(panel>13.5) {
+        uv.y=abs(fract(uv.y*1.5)*2.0-1.0);
+    } else {
+        uv.x=mix(uv.x,1.0-uv.x,mod(lot,2.0));
+        uv.y=1.0-uv.y;
+    }
+    vec2 coord=(cell+mix(vec2(.021,.021),vec2(.979,.979),uv))/vec2(3.0,2.0);
+    vec3 paint=texture2D(s_aoMap,coord).rgb;
+    float bright=dot(paint,vec3(.22,.64,.14));
+    float film=smoothstep(.024,.16,bright);
+    vec3 wet=paint*(1.14+.55*film)+reflection*(.035+.12*film)+vec3(.004,.008,.012);
+    if(panel>14.5) {
+        float key=dot(normal,vec3(-.63,.82,.56));
+        wet*=.53+.88*max(0.0,key);
+        if(district>3.5) wet+=vec3(.38,.058,.019)*max(0.0,paint.r-paint.g);
+    }
+    wet+=mix(vec3(.18,.31,.36),palette,.33)*(.062*trim+.03*film);
+    return mix(undercoat,wet,clarity*.91);
+}
+
 void main()
 {
     if (dot(v_normal,u_user0[4].xyz-v_worldPos) <= 0.0) discard;
@@ -98,6 +151,9 @@ void main()
     // Keep murals fixed to their lot when the circular street crosses zero.
     // The material seam lies at the boundary between two plots of land.
     world.z=mod(world.z+399.0,u_user0[2].y)-399.0;
+    float roofType=finish;
+    bool paintedRoof=roofType>12.5 && roofType<15.5;
+    if (roofType>12.5) finish=2.0;
     if (finish>6.5) {
         vec3 fixture=fixtureLight(finish,world,normal,p,u_user0[1].x,u_user0[4].w);
         gl_FragColor=streetLayer(fixture,reach,fog,v_worldPos);
@@ -149,7 +205,18 @@ void main()
         base*=1.0-0.47*recess*detail;
         base+=sky*lip*detail*(0.11+0.14*wet);
         base+=(sky*0.085+reflection*0.18)*film*(0.52+0.48*detail);
-        if (finish>2.5 && finish<3.5)
+        if(roofType>15.5) {
+            // Folded zinc plates surround a recessed central inspection cap.
+            vec2 uv=p/128.0;
+            float band=1.0-smoothstep(.02,.08,abs(uv.y-.17));
+            float seam=1.0-smoothstep(.01,.14,uv.x);
+            vec3 glaze=vec3(.031,.083,.092)*(.26+.69*max(0.0,facing));
+            vec3 zinc=(glaze+reflection*.14+vec3(.062,.043,.019)*band)*(.95-.48*seam);
+            base=mix(base,zinc,.70);
+            base*=1.0-.41*smoothstep(.73,.99,uv.y);
+        } else if(paintedRoof && u_user0[8].z>1.5)
+            base=roofPaint(p,id,roofType,reflection,palette,base,normal);
+        else if (finish>2.5 && finish<3.5)
             base+=vec3(0.12,0.088,0.048)*strip(p.x+6.0,38.0,0.022)*step(0.34,fract(p.y/32.0));
     } else if (finish<0.5) {
         float nightWindow=smoothstep(0.66,0.90,seed);

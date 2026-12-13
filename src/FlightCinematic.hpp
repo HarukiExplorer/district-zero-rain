@@ -127,7 +127,18 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector,int sec
         face({r,y,b},{l,y,b},{l,t,b},{r,t,b},{0,0,1},w,h);
         face({r,y,f},{r,y,b},{r,t,b},{r,t,f},{1,0,0},d,h);
         face({l,y,b},{l,y,f},{l,t,f},{l,t,b},{-1,0,0},d,h);
-        face({l,t,f},{r,t,f},{r,t,b},{l,t,b},{0,1,0},w,d);
+        // Only broad, flat faces get a complete piece of roof artwork. Keep
+        // trim and service boxes at their real material scale. The viaduct
+        // repeats the same track section once per support interval.
+        const bool track=sector==2 && finish==3 && w==38.f && d==YardRowSpacing;
+        const bool facePlate=(w>=32.f && d>=32.f) || (sector==5 && w>=20.f && d>=26.f);
+        const bool roof=sector!=2 && facePlate && t>12.f &&
+                        (finish<4 || (sector==ExtraSector && finish==5));
+        if(track || roof) {
+            material=track?TrackSurface:PaintedRoof;
+            face({l,t,f},{r,t,f},{r,t,b},{l,t,b},{0,1,0},128.f,128.f);
+            material=finish;
+        } else face({l,t,f},{r,t,f},{r,t,b},{l,t,b},{0,1,0},w,d);
     };
     constexpr float curbHeight=2.2f;
     const auto foundation = [&](float x,float z,float width,float depth) {
@@ -475,7 +486,11 @@ inline Tsukino::GraphicsCommon::MeshData districtArchitecture(int sector,int sec
                     const float3 da=horizontal*std::cos(a)+slope*std::sin(a);
                     const float3 db=horizontal*std::cos(b)+slope*std::sin(b);
                     const float3 inner=pivot-normal*5.f;
-                    surface(Reflector,inner+da*4.f,pivot+da*24.f,pivot+db*24.f,inner+db*4.f,normal,14,23);
+                    // A five-unit sag over a twenty-unit radius. Use the
+                    // slope of this petal, not a common flat disk normal.
+                    const auto tangent=hlslpp::normalize(da+db);
+                    const auto shade=hlslpp::normalize(normal-tangent*(.25f/std::cos(turn/24.f)));
+                    surface(Reflector,inner+da*4.f,pivot+da*24.f,pivot+db*24.f,inner+db*4.f,shade,20,9);
                     if(rib%4==0) beam(2,pivot+da*23.f,pivot+normal*14.f,1.2f);
                 }
                 beam(GuideLamp,pivot+normal*12.f,pivot+normal*16.f,2.f);
