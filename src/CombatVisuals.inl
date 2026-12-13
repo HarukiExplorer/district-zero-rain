@@ -46,6 +46,64 @@ void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) 
     }
 }
 
+void Presentation::Impl::interceptMark(float x,float y,int points,float space,float height,float opacity) {
+    const bool early=points==400;
+    const int accent=early ? Gold : Teal;
+    for(float side:{-1.f,1.f}) for(int i=0;i<(early?2:1);++i) {
+        const float outer=x+side*(space+i*height*1.25f);
+        const float inner=outer-side*height*.74f;
+        for(float half:{-1.f,1.f}) {
+            line(inner,y+half*height,outer,y,3.2f,Ink,.75f*opacity);
+            line(inner,y+half*height,outer,y,1.6f,accent,opacity);
+        }
+    }
+}
+
+void Presentation::Impl::breakDrone(const FlightEffect& e,int sector,float glow) {
+    constexpr float bodyTime=.42f;
+    if(e.age>=bodyTime) return;
+    const auto& craft=*e.droneBreak;
+    const int trim=e.value==400 ? Gold : e.value==200 ? Teal :
+                   (craft.midboss ? midbossFor(sector).accent : bossFor(sector).accent);
+    const float u=e.age/bodyTime;
+    const float fade=1.f-ease((u-.23f)/.77f);
+    const float shock=1.f-ease(u/.39f);
+    const float heat=1.f-ease(u/.76f);
+    const float cast=1.f-std::exp(-4.1f*u);
+    const float span=craft.span;
+    // The drifting metal follows the old bearing. The hot seam and score
+    // wings stay at the intercept so they never look like another sortie.
+    const float x=e.position.x,y=e.position.y;
+    const float speed=std::hypot(craft.velocity.x,craft.velocity.y);
+    const float drag=-std::expm1(-13.f*e.age)/13.f*std::min(1.f,320.f/std::max(speed,1.f));
+    const float cx=x+craft.velocity.x*drag,cy=y+craft.velocity.y*drag+span*.41f*u*u;
+    const float a=craft.heading;
+    const float dx=std::cos(a),dy=std::sin(a);
+    shape(art::Vapour,cx,cy,span*(.44f+cast),span*.85f,Ink,.68f*fade,a);
+    Image piece=droneArt(sector,craft.midboss);
+    const auto sheet=piece.area;
+    const int width=sheet.right-sheet.left,half=width/2;
+    for(float side:{-1.f,1.f}) {
+        // At zero separation both halves reconstruct the intact atlas cell.
+        piece.area.left=side<0.f ? sheet.left : sheet.left+half;
+        piece.area.right=side<0.f ? sheet.left+half : sheet.right;
+        const float s=side*span*(.25f+.32f*cast);
+        const float px=cx+dx*s,py=cy+dy*s+.09f*span*cast*side;
+        const float roll=a+side*(cast*.77f+u*2.4f);
+        const float pitch=.18f+.82f*std::abs(std::cos(u*(5.8f+.64f*side)));
+        const float scale=span*(1.f-.70f*ease(u));
+        image(piece,px,py,scale*.5f*pitch,scale,art::mixRgb(0xffffff,0x39445a,ease(2.f*u)),fade,roll);
+        shape(art::Vapour,px-side*dx*5.f,py-side*dy*5.f,span*.38f,span*.25f,trim,.84f*heat,roll);
+        // A pair of fading shear lines replaces the radial burst in the shot layer.
+        const float reach=span*(.09f+.46f*cast)*side;
+        line(x+dy*reach*.30f,y-dx*reach*.30f,x+dy*reach,y-dx*reach,2.f,trim,heat);
+    }
+    shape(art::Halo,x,y,span*1.38f,span*.94f,trim,.82f*heat*glow,a);
+    shape(art::Halo,x,y,span*.92f,span*.29f,Paper,shock*glow,a);
+    shape(art::Needle,x,y,span*.94f*shock,3.f,Paper,shock,a);
+    if(e.value>0) interceptMark(x,y,e.value,span*(.33f+.39f*cast),5.5f,ease(u/.16f)*fade);
+}
+
 void Presentation::Impl::breakHull(const FlightEffect& e) {
     const auto& loss=*e.hullBreak;
     const auto [sprite,fallback,span,angle]=formationArt(e.target,loss.age,loss.variant);

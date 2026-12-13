@@ -260,7 +260,10 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
-    case EventKind::Destroy: return {Shatter, Destroy, .86f, .11f};
+    case EventKind::Destroy:
+        // Catching a drone in flight closes its circuit in two audible beats.
+        if(event.droneBreak && event.value==400) return {RelayCutoff, Destroy, .67f, .11f};
+        return {Shatter, Destroy, .86f, .11f};
     case EventKind::LinkStep:
         if (event.value == 3 || event.value == 6 || event.value == 9)
             return {EchoLink1 + Clip(event.value / 3 - 1), Destroy, .58f, .16f};
@@ -429,6 +432,11 @@ struct Sound::Impl {
         }
         consider(volley);
         consider(contact);
+        // Layer the metal only in a spare voice. The warning, graze and
+        // enemy volley channels keep their place in a busy interception.
+        if(first.clip==RelayCutoff && first.priority==Priority::Destroy && second.clip==ClipCount &&
+           clips[Shatter] && cooldowns[Shatter]==0.f)
+            consider({Shatter,Priority::Destroy,.56f,.11f});
         quietTime = std::max(quietTime, first.quietTime);
         for (const auto& effect : {first, second}) {
             if (effect.clip == ClipCount) continue;
