@@ -74,7 +74,7 @@ Shoot down a drone to stop its next volley. Watch out for rounds already in flig
 
 Watch for one, two, then three white notches beside an opening. Remember where each appeared. After the third mark goes dark, there is a short pause before the shots arrive in the same order. Line up with the first opening, then move as each volley passes.
 
-Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The campaign guardians have 30 techniques, the midbosses have 15, and Extra adds another 15. Each new bar starts full, with a more intense ordinary pattern.
+Watch the centre mark on each midboss and guardian HP bar. At half health, ordinary rounds clear and the technique's name flashes across the field. As the lettering fades, you can already see where the first strike will land. The campaign has 23 guardian bars and 15 midboss bars. Extra adds another 15, each with its own technique. Each new bar starts full, with a more intense ordinary pattern.
 
 | Pilot | What to watch for |
 | --- | --- |
@@ -140,6 +140,8 @@ Advance the last line and your interceptor accelerates to close the gap. The str
 When an arrow reaches the end of its warning line, the volley fires. In the Spire Network, detached drones can aim at you from either side. Shoot one down to silence that position until a replacement arrives.
 
 After a district boss falls, your fighter climbs out of sight and the score for that district appears. Confirm to enter the next district with your lives and weapon power intact. You receive one more bomb, up to eight. Take control as your fighter finishes its approach from below.
+
+At the score screen after districts 1–4, choose **中断して戻る** (Q / Back) to save your flight and return to the title. Choose **本編 → 続きから** to enter the next district with the same pilot and difficulty. Resuming uses up the single save. You can practise, play Extra or start a new campaign without losing it unless you confirm an overwrite.
 
 In 「ステージ練習」 (Stage Practice), choose the approach (「道中から」), midboss (「中ボス」) or guardian (「ボス」) in any of the five districts or Extra. Pick a health bar to practice from there to the end of that fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
 

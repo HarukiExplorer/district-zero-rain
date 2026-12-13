@@ -670,7 +670,7 @@ void Game::finishIntermission(bool saved) {
     if(!saved) {
         intermission.write=Intermission::Write::None;
         intermission.failed=true;
-        if(intermission.prompt==Intermission::Prompt::Replace) intermission.second=true;
+        intermission.second=intermission.prompt==Intermission::Prompt::Replace;
         events.push_back({EventKind::MenuBack});
         return;
     }

@@ -17,6 +17,22 @@ inline void check() {
         record.write(text);
         return FlightRecord::read(text);
     };
+    for(const auto [w,h]:std::array{std::pair{1280,720},std::pair{540,720},std::pair{2560,1080}}) {
+        const auto layout=intermissionLayout(w,h);
+        const auto centre=[&](MenuButton b) {
+            return std::pair{int(layout.view.x+layout.view.scale*(b.x+b.width*.5f)),
+                             int(layout.view.y+layout.view.scale*(b.y+b.height*.5f))};
+        };
+        for(const auto& [button,command]:std::array{std::pair{layout.primary,MenuCommand::RestPrimary},
+            std::pair{layout.secondary,MenuCommand::RestSecondary},std::pair{layout.back,MenuCommand::RestBack}}) {
+            const auto [x,y]=centre(button);
+            expect(intermissionAt(x,y,w,h)==command,"Intermission controls do not match the drawn choices");
+        }
+        const auto [x,y]=centre(sectorSuspendButton(layout.view.compact));
+        expect(menuAt(Screen::SectorClear,x,y,w,h)==MenuCommand::None &&
+               menuAt(Screen::SectorClear,x,y,w,h,false,false,0,false,false,false,false,false,true)==MenuCommand::SuspendFlight,
+               "Suspending must require the visible control");
+    }
     Game g(55123);
     for(int sector=1;sector<=FinalSector;++sector) {
         g.screen=Screen::SectorClear;
@@ -98,10 +114,12 @@ inline void check() {
     resumed.pilot=Pilot::Nagi;
     resumed.difficulty=Difficulty::Easy;
     resumed.update(step,enter);
+    resumed.update(step,Input{.menu={.direction=1}});
     resumed.update(step,primary);
     expect(resumed.intermission.pending() && !resumed.slotForSave(),"Resume didn't stage consumption");
     resumed.finishIntermission(false);
-    expect(resumed.intermission.visible() && resumed.intermission.failed && resumed.slotForSave()==original,
+    expect(resumed.intermission.visible() && resumed.intermission.failed && !resumed.intermission.second &&
+           resumed.slotForSave()==original,
            "Failed resume consumed saved progress");
     resumed.update(step,enter);
     stage.capture(resumed,false,7,6);

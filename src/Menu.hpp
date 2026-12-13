@@ -14,7 +14,8 @@ enum class MenuCommand {
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
-    OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview
+    OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
+    SuspendFlight, RestPrimary, RestSecondary, RestBack
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -86,6 +87,10 @@ inline constexpr MenuButton RestartPracticeButton{495,595,304,38};
 inline constexpr MenuButton PauseTechniqueButton{495,640,264,38};
 inline constexpr MenuButton sectorContinueButton(bool compact) {
     return {(compact ? 320.f : 640.f) - 141.f, 432.f, 282.f, 52.f};
+}
+
+inline constexpr MenuButton sectorSuspendButton(bool compact) {
+    return {(compact ? 320.f : 640.f) - 141.f, 496.f, 282.f, 46.f};
 }
 
 inline constexpr int techniqueRowFor(MenuCommand command) {
@@ -176,6 +181,27 @@ inline MenuViewport pauseViewport(int width, int height) {
 
 inline constexpr MenuButton PauseReviewButton{468,304,175,39};
 inline constexpr MenuButton ResultReviewButton{350,652,260,45};
+
+struct IntermissionLayout {
+    MenuViewport view;
+    MenuButton primary,secondary,back;
+};
+
+inline IntermissionLayout intermissionLayout(int width,int height) {
+    const auto view=practiceViewport(width,height);
+    const float x=view.compact?50.f:84.f;
+    return {view,{x,511,263,60},{x+277,511,263,60},{x,613,164,44}};
+}
+
+inline MenuCommand intermissionAt(int px,int py,int width,int height) {
+    if(width<=0 || height<=0) return MenuCommand::None;
+    const auto area=intermissionLayout(width,height);
+    const float x=(px-area.view.x)/area.view.scale,y=(py-area.view.y)/area.view.scale;
+    if(area.primary.contains(x,y)) return MenuCommand::RestPrimary;
+    if(area.secondary.contains(x,y)) return MenuCommand::RestSecondary;
+    if(area.back.contains(x,y)) return MenuCommand::RestBack;
+    return MenuCommand::None;
+}
 
 struct ReviewLayout {
     MenuViewport view;
@@ -297,7 +323,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height) {
 
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
-                          bool selectBar=false,bool canRestart=false,bool canReview=false) {
+                          bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
@@ -361,6 +387,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         break;
     case Screen::SectorClear:
         if (sectorContinueButton(view.compact).contains(x, y)) return MenuCommand::Launch;
+        if (canSuspend && sectorSuspendButton(view.compact).contains(x,y)) return MenuCommand::SuspendFlight;
         break;
     case Screen::PracticeClear:
     case Screen::GameOver:
