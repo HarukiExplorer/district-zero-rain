@@ -4282,6 +4282,9 @@ void Presentation::Impl::interceptor(const Game& g) {
     const float squeeze=deck.squeeze(bank);
     const float topDown=1.f-ease(camera.blend/.36f);
     if(topDown>0.f) {
+        // Keep the silhouette intact against bright roofs and the pilot's
+        // own muzzle bloom. This falls behind both the craft and live fire.
+        shape(art::Halo,pos.x,pos.y,80.f,78.f,Ink,.85f*topDown);
         const float gain=topDown*alpha*power*(.55f+.36f*thrust+.32f*boost);
         exhaustWake(g.pilot,nozzle,gain,InterceptorWake::Lifetime*power);
     }
@@ -4349,12 +4352,58 @@ void Presentation::Impl::interceptor(const Game& g) {
     } else if(g.finale<=0.f && g.departure<=0.f && g.arrival<=0.f && camera.blend<=0.f) {
         shieldClock(pos,27.f,player.invulnerable,1.f);
     }
-    if(player.focused) {
-        shape(art::Ring,pos.x,pos.y,38,38,Teal,.64f);
-        for(int i=0;i<4;++i) {
-            const float a=t*.85f+i*Pi*.5f;
-            line(pos.x+18*std::cos(a),pos.y+18*std::sin(a),
-                 pos.x+23*std::cos(a),pos.y+23*std::sin(a),1.2f,Ice);
+    if(!spatial && camera.blend<=0.f && !g.bossIntro.active() && g.finale<=0.f &&
+       g.departure<=0.f && g.arrival<=0.f && player.deathbombTime<=0.f) {
+        // Cruise lights follow the banking hull. Leave the centre free of
+        // indicators until focus (or the always-on core) is requested.
+        if(!player.focused) {
+            for(float side:{-1.f,1.f}) {
+                const Vec2 nose=port(4.7f*side,-14.4f), flank=port(11.5f*side*squeeze,-4.f);
+                const Vec2 fin=port(13.5f*side*squeeze,1.4f);
+                line(nose.x,nose.y,flank.x,flank.y,4.3f,Ink,.9f);
+                line(flank.x,flank.y,fin.x,fin.y,4.3f,Ink,.86f);
+                line(nose.x,nose.y,flank.x,flank.y,2.65f,Teal,.98f);
+                line(flank.x,flank.y,fin.x,fin.y,2.25f,Paper,.94f);
+            }
+        } else {
+            // The outside of this ring is the graze circle. The white core
+            // and enemy rounds are still drawn on top of every instrument.
+            constexpr float d=PlayerGrazeRadius*2.f*(art::Cell-2)/(art::Cell*art::GrazeRadius);
+            shape(art::GrazeLens,pos.x,pos.y,d,d,0xffffff);
+            const auto step=player.grazeStep();
+            const float rail=PlayerGrazeRadius+3.2f;
+            // Keep both ends inside the playfield at the 11-unit side
+            // limits. Cross-fade to the underside near the top, preserving
+            // the left-to-right reading order in either position.
+            const float turn=.87f*(ease((35.f-pos.x)/24.f)-ease((35.f-g.fieldWidth+pos.x)/24.f));
+            const float above=ease((pos.y-24.f)/11.f);
+            const auto dial=[&](float direction,float strength) {
+                if(strength<=0.f) return;
+                const float bearing=(-Pi*.5f+turn)*direction;
+                if(player.wingsReady) {
+                    // The two bars drain from their outer edges as the chain expires.
+                    const float part=std::clamp(player.chainTime/GrazeWindow,0.f,1.f);
+                    for(float side:{-1.f,1.f}) {
+                        const float start=bearing+side*.083f;
+                        arc(pos.x,pos.y,rail,rail,start,side*1.20f,4.2f,Ink,.93f*strength);
+                        arc(pos.x,pos.y,rail,rail,start,side*1.20f*part,2.6f,0xabfff4,strength);
+                    }
+                } else {
+                    // One mark per close pass until the next milestone.
+                    const float stride=2.12f/step.total;
+                    for(int i=0;i<step.total;++i) {
+                        const float a=bearing+direction*((i+.5f)*stride-1.06f);
+                        const float x=pos.x+rail*std::cos(a), y=pos.y+rail*std::sin(a);
+                        const bool lit=i<step.filled;
+                        const float w=rail*stride;
+                        const auto dash=step.total>4?art::Needle:art::WingMark;
+                        shape(dash,x,y,w+2.1f,6.5f,Ink,.93f*strength,a+Pi*.5f);
+                        shape(dash,x,y,w-.8f,lit?4.2f:2.6f,lit?Paper:Ice,(lit?1.f:.49f)*strength,a+Pi*.5f);
+                    }
+                }
+            };
+            dial(1.f,above);
+            dial(-1.f,1.f-above);
         }
     }
     if(spatial) projectShipEffects(marks,pos,40.f);

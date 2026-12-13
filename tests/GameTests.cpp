@@ -112,6 +112,10 @@ void checkShieldGlass() {
         const int y=(int(tile)/art::Columns)*art::Cell+art::Cell/2+dy;
         return pixels.at((y*art::Columns*art::Cell+x)*4+3);
     };
+    const int graze=int(art::GrazeRadius*art::Cell*.5f);
+    require(alpha(art::GrazeLens,0,0)==0 && alpha(art::GrazeLens,graze-2,0)>220 &&
+            alpha(art::GrazeLens,graze+5,0)==0 && alpha(art::WingMark,0,0)>220,
+            "Focus meter lost its graze band or obstructed the hit dot");
     const int edge=int(art::ShieldRadius*art::Cell*.5f);
     require(alpha(art::ShieldGlass,0,0)==0 && alpha(art::ShieldGlass,edge,0)>180 &&
             alpha(art::ShieldGlass,0,edge)==0, "Shield obscured the hub or lost its six seams");

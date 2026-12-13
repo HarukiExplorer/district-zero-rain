@@ -19,7 +19,7 @@ constexpr int FirstDistrictPalette = CrossfirePalette + 1;
 constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket, Vapour, Jet,
-            ShieldGlass, ShieldLip, FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
+            ShieldGlass, ShieldLip, GrazeLens, WingMark, FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
 // Each round owns five filtered patches in a 96 x 50 strip. One clear texel
@@ -44,6 +44,7 @@ constexpr Patch patch(Tile id,float diameter) {
 }
 constexpr float RimRadius = .94f;
 constexpr float ShieldRadius = .884f;
+constexpr float GrazeRadius = .75f;
 static_assert(Cell==2*lenses[0].side);
 struct Point { float x, y; };
 
@@ -369,6 +370,24 @@ inline std::vector<std::uint8_t> pixels() {
             float alpha = 1.f;
             unsigned rgb = 0xffffff;
             switch (tile) {
+            case GrazeLens: {
+                // About one field unit of feathering. Keep the centre
+                // open so players see their craft as well as the hit dot.
+                const float distance=r-GrazeRadius;
+                const float rim=std::clamp(1.f-std::abs(distance+.042f)*10.f,0.f,1.f);
+                const float light=std::clamp(.5f-y*.58f,0.f,1.f);
+                const auto sea=mixRgb(0x17cccb,0xa7ffeb,light);
+                rgb=mixRgb(0x041425,sea,std::clamp((rim-.33f)*2.7f,0.f,1.f));
+                alpha=std::clamp((.134f-std::abs(distance+.042f))*19.f,0.f,.95f);
+                break;
+            }
+            case WingMark: {
+                // The tips curl around the outer edge of the focus ring.
+                const float dx=std::abs(x);
+                alpha=std::min(std::clamp((1.f-dx)*6.f,0.f,1.f),
+                               std::clamp((.72f-std::abs(y+.20f-.48f*x*x))*3.f,0.f,1.f));
+                break;
+            }
             case ShieldGlass:
             case ShieldLip: {
                 // The annulus is sampled once at startup. Keep the hub and

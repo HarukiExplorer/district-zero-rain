@@ -283,6 +283,10 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {Clip(EchoLink1+(event.value==2?1:0)), Notice, .58f, .18f};
     case EventKind::PhaseDecoded: return {Decoded, Notice, .86f, .20f};
     case EventKind::TechniqueShift: return {ArmorSeam, Notice, .70f, .10f};
+    case EventKind::WingArmed:
+        // Up to ten the scoring tier already sounds on this frame.
+        if(event.value>10) return {Slipstream4, Notice, .78f, .30f, .12f};
+        return {};
     case EventKind::GrazeTier:
         return {Clip(Slipstream2 + std::clamp(event.value, 2, 4) - 2), Notice, .96f, .30f, .15f};
     case EventKind::CurtainWarning: return {CurtainCoils, Warning, .92f, .42f, .28f};
@@ -348,7 +352,8 @@ struct Sound::Impl {
     std::array<bool, music::TrackCount> musicQueued{};
     std::array<float, ClipCount> cooldowns{};
     float musicVolume{.86f};
-    float quietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
+    float quietTime{}, grazeQuietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
+    bool ducking() const { return quietTime>0.f || grazeQuietTime>0.f; }
     float engineLevel{}, wakeLevel{}, previousDepth{}, returnSpeed{};
     float sirenGain{};
     int musicLevel{10}, effectsLevel{10};
@@ -372,7 +377,10 @@ struct Sound::Impl {
         if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[MenuStep] &&
             mixer->IsPlaying(*clips[MenuStep]))
             mixer->Stop(*clips[MenuStep]);
-        const auto bus = effect.priority < Priority::Notice ? WeaponBus : EffectsBus;
+        // The wing answer has already passed the foreground gate. Keep
+        // it at its normal level when the main guns duck behind a charge.
+        const auto bus = effect.priority < Priority::Notice && effect.priority != Priority::Wing
+                       ? WeaponBus : EffectsBus;
         mixer->Play(*clips[clip], false, gain * effect.volume, bus);
         if (clip == DawnSiren) sirenGain = gain * effect.volume;
         cooldowns[effect.cooldownKey()] = effect.cooldown;
@@ -390,6 +398,7 @@ struct Sound::Impl {
             mixer->SetVolume(*clips[DawnSiren], sirenGain);
         }
         quietTime = std::max(0.f, quietTime - dt);
+        grazeQuietTime = std::max(0.f, grazeQuietTime - dt);
         enemyVolleyCooldown = std::max(0.f, enemyVolleyCooldown - dt);
         for (float& cooldown : cooldowns) cooldown = std::max(0.f, cooldown - dt);
         if (muted || effectsLevel == 0) return;
@@ -447,16 +456,22 @@ struct Sound::Impl {
         if(first.clip==RelayCutoff && first.priority==Priority::Destroy && second.clip==ClipCount &&
            clips[Shatter] && cooldowns[Shatter]==0.f)
             consider({Shatter,Priority::Destroy,.56f,.11f});
-        quietTime = std::max(quietTime, first.quietTime);
+        // A pilot can answer the charge as early as the next tick. Let
+        // that response through the graze cue at its regular level,
+        // while warnings, damage and other foreground holds still win.
+        const bool grazeCue=first.clip>=Slipstream2 && first.clip<=Slipstream4;
+        auto& hold=grazeCue?grazeQuietTime:quietTime;
+        hold=std::max(hold,first.quietTime);
         for (const auto& effect : {first, second}) {
             if (effect.clip == ClipCount) continue;
             const bool detail = effect.priority < Priority::Notice;
-            if (detail && quietTime > 0.f) continue;
+            const bool wing=effect.priority==Priority::Wing;
+            if(detail && (quietTime>0.f || (!wing && grazeQuietTime>0.f))) continue;
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
             const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
             const bool rescueLayer = effect.clip == PressureReversal && first.clip == bombLaunch(game.pilot);
             const bool phaseChord = effect.clip == Decoded && (first.clip == Redline || first.clip == ReactorTrip);
-            if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer && !phaseChord) continue;
+            if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer && !phaseChord && !(wing && grazeCue)) continue;
             const bool backgroundHit = effect.priority == Priority::Contact && first.priority >= Priority::EnemyVolley;
             play(effect, finalImpact ? .72f : backgroundHit ? .62f : 1.f);
         }
@@ -599,9 +614,9 @@ void Sound::update(const Game& game, float deltaTime) {
     if (game.screen == Screen::Paused) target = .24f;
     else if (game.screen == Screen::Dialogue || game.screen == Screen::Prologue) target = .42f;
     else if (game.screen == Screen::PracticeClear) target = .68f;
-    else if (game.screen == Screen::Playing) target = impl_->quietTime > 0.f ? .54f : .72f;
+    else if (game.screen == Screen::Playing) target = impl_->ducking() ? .54f : .72f;
     const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -8.f * dt, 1.15f * dt);
-    const float weaponTarget = impl_->quietTime > 0.f ? .26f : .78f;
+    const float weaponTarget = impl_->ducking() ? .26f : .78f;
     const float weaponGain = impl_->weaponVolume + std::clamp(weaponTarget - impl_->weaponVolume, -18.f * dt, 3.5f * dt);
     if (gain != impl_->musicVolume || weaponGain != impl_->weaponVolume) {
         impl_->musicVolume = gain;
