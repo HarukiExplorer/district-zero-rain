@@ -4983,8 +4983,9 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     const bool drillAction=g.drillIndex>=0 || (g.practice && g.canRevisitHit());
     const float h=drillAction?510.f:g.canRestartPractice()?464.f:420.f;
     rect(x,y,w,h,Navy,.98f); stroke(x,y,w,h,Ice,.45f);
-    rect(x,y,63,3,Teal);
-    code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
+    rect(x,y,63,3,g.pausedByDisconnect?Gold:Teal);
+    if(g.pausedByDisconnect) text("ゲームパッドの接続が切れました",640,233,17,Gold,Type::Japanese,.5f);
+    else code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
     text("一時停止",640,299,49,Paper,Type::Display,.5f);
     if(g.canReview()) reviewButton(g);
     else text(g.training.active()?"飛行訓練":g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
