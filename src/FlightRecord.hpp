@@ -19,7 +19,7 @@ struct FlightRecord {
     std::array<int, allDifficulties.size()> bestScores{};
     int extraBest{};
     bool muted{};
-    int musicLevel{10}, effectsLevel{10};
+    FlightSettings settings{};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     TechniqueJournal journal;
@@ -49,14 +49,16 @@ struct FlightRecord {
         }
         journal=game.journal;
         muted = silence;
-        musicLevel = std::clamp(music, 0, 10);
-        effectsLevel = std::clamp(effects, 0, 10);
+        settings = game.settings;
+        settings.set(Setting::Music,music);
+        settings.set(Setting::Effects,effects);
     }
 
     void restoreSelections(Game& game) const {
         game.pilot = pilot;
         game.difficulty = difficulty;
         game.journal = journal;
+        game.settings = settings;
     }
 
     static FlightRecord read(std::istream& file) {
@@ -69,8 +71,8 @@ struct FlightRecord {
         result.bestScores[difficultyIndex(Difficulty::Normal)] = scoreValue(score);
         result.muted = silence == 1;
         if (!(file >> music >> effects)) return result;
-        result.musicLevel = static_cast<int>(std::clamp(music, 0ll, 10ll));
-        result.effectsLevel = static_cast<int>(std::clamp(effects, 0ll, 10ll));
+        result.settings.set(Setting::Music,static_cast<int>(std::clamp(music, 0ll, 10ll)));
+        result.settings.set(Setting::Effects,static_cast<int>(std::clamp(effects, 0ll, 10ll)));
         if (!(file >> selection)) return result;
         if (selection >= 0 && selection < static_cast<long long>(pilots.size()))
             result.pilot = static_cast<Pilot>(selection);
@@ -127,13 +129,28 @@ struct FlightRecord {
             if(t.valid()) recordTechnique(result.journal,t);
         }
         if(file>>format>>score && format=="extra-best-v1") result.extraBest=scoreValue(score);
+        while (std::getline(file,line)) {
+            std::istringstream row(line);
+            if (!(row>>format) || format!="controls-v1") continue;
+            auto candidate=result.settings;
+            bool valid=true;
+            for (const auto key : ControlKeys) {
+                int value{};
+                if (!(row>>value) || value<0 || value>FlightSettings::Limits[static_cast<int>(key)]) {
+                    valid=false;
+                    break;
+                }
+                candidate.set(key,value);
+            }
+            if (valid) result.settings=candidate;
+        }
         return result;
     }
 
     void write(std::ostream& file) const {
         // Older builds still see their Normal record, pilot and volume settings on the first line.
-        file << bestFor(Difficulty::Normal) << ' ' << static_cast<int>(muted) << ' ' << musicLevel << ' '
-             << effectsLevel << ' ' << static_cast<int>(pilot) << '\n';
+        file << bestFor(Difficulty::Normal) << ' ' << static_cast<int>(muted) << ' ' << settings.music() << ' '
+             << settings.effects() << ' ' << static_cast<int>(pilot) << '\n';
         file << "difficulties-v1 " << difficultyIndex(difficulty);
         for (const int score : bestScores) file << ' ' << score;
         file << '\n';
@@ -146,7 +163,14 @@ struct FlightRecord {
                 <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<' '<<int(t.liveAmmunition)<<' '
                 <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<' '<<int(t.sealStroke)<<'\n';
         file<<"extra-best-v1 "<<extraBest<<'\n';
+        file<<"controls-v1";
+        for (const auto key : ControlKeys) file<<' '<<settings.get(key);
+        file<<'\n';
     }
+
+private:
+    static constexpr std::array ControlKeys{Setting::AutoShot, Setting::Core, Setting::Shade,
+                                             Setting::Glow, Setting::Shake, Setting::Rumble};
 };
 
 } // namespace neon

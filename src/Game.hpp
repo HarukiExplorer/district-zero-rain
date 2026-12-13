@@ -3,6 +3,7 @@
 #include "UltimateCrossfire.hpp"
 #include "ObservatoryNormal.hpp"
 #include "PhaseSeal.hpp"
+#include "FlightSettings.hpp"
 #include "CathedralPress.hpp"
 #include "DistrictBattery.hpp"
 #include "InstrumentSet.hpp"
@@ -202,6 +203,9 @@ struct MenuInput {
     std::optional<Difficulty> difficulty{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
+    bool options{};
+    int horizontal{};
+    std::optional<Setting> setting{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.
@@ -399,6 +403,8 @@ public:
     float transitThrust() const;
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
+    FlightSettings settings{};
+    SettingsMenu options{};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     bool practice{};

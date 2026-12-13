@@ -565,7 +565,9 @@ void Game::resetFlight() {
     auto savedJournal = std::move(journal);
     const auto bags=routeBags_;
     const auto random=routeRandom_;
+    const auto preferences=settings;
     *this = Game{};
+    settings=preferences;
     routeBags_=bags;
     routeRandom_=random;
     journal = std::move(savedJournal);
@@ -740,6 +742,20 @@ void Game::update(float dt, const Input& input) {
     startHeld_ = input.start;
     advanceHeld_ = input.advance;
     bombHeld_ = input.bomb;
+    if (options.open) {
+        if (input.menu.back || input.menu.options || input.pause || launchPressed) {
+            options.open = false;
+            events.push_back({EventKind::MenuBack});
+        } else if (options.step(settings,input.menu.direction,input.menu.horizontal,input.menu.setting)) {
+            events.push_back({EventKind::MenuMove});
+        }
+        return;
+    }
+    if (input.menu.options && (screen == Screen::Title || screen == Screen::Paused)) {
+        options.open = true;
+        events.push_back({EventKind::MenuConfirm});
+        return;
+    }
     if (screen == Screen::SectorClear) {
         if (launchPressed) {
             events.push_back({EventKind::MenuConfirm});
@@ -1082,7 +1098,7 @@ void Game::advance(float dt, const Input& input) {
         if (player.link.remaining <= .00001f) player.link.clear();
     }
     player.focused = input.focus;
-    player.firing = input.fire && finale == 0.f;
+    player.firing = settings.firing(input.fire) && finale == 0.f;
     const float length = std::max(1.0f, std::hypot(input.moveX, input.moveY));
     const float travel = dt * (input.focus ? PlayerFocusSpeed : PlayerCruiseSpeed);
     const Vec2 playerStart = player.pos;

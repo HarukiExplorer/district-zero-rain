@@ -477,7 +477,10 @@ struct Presentation::Impl {
         shape(art::Solid,(x+xx)*.5f,(y+yy)*.5f,std::hypot(dx,dy),width,tint,alpha,std::atan2(dy,dx));
     }
     void stroke(float x,float y,float w,float h,int tint,float a=1) {
-        rect(x,y,w,1,tint,a); rect(x,y+h-1,w,1,tint,a); rect(x,y,1,h,tint,a); rect(x+w-1,y,1,h,tint,a);
+        // Keep the four edges present when a narrow viewport scales a key below one pixel.
+        const float edge=std::min({w,h,std::max(1.f,1.02f/zoom)});
+        rect(x,y,w,edge,tint,a); rect(x,y+h-edge,w,edge,tint,a);
+        rect(x,y,edge,h,tint,a); rect(x+w-edge,y,edge,h,tint,a);
     }
     void text(std::string_view value,float x,float baseline,float size,int ink=Paper,Type face=Type::Japanese,
               float align=0,float opacity=1) {
@@ -550,6 +553,7 @@ struct Presentation::Impl {
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
     void title(int best,Difficulty difficulty,bool muted);
+    void settingsPanel(const Game& game,bool muted);
     void difficultySelect(const Game& game,int best);
     void pilotSelect(const Game& game,float dt);
     void firingLane(bool focused,const MenuButton& bounds);
@@ -691,6 +695,12 @@ void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
     text("電子雨",58,389,view.compact?108.f:131.f,Paper,Type::Display);
     rect(70,415,4,24,Red);
     code("D I S T R I C T   Z E R O   R A I N",86,435,18,Paper);
+    const auto& options=OptionsButton;
+    const bool optionHot=hover==MenuCommand::OpenOptions;
+    rect(options.x,options.y,options.width,options.height,optionHot?0x213e44:Ink,optionHot?.93f:.68f);
+    stroke(options.x,options.y,options.width,options.height,optionHot?Teal:Ice,optionHot?.88f:.24f);
+    key(options.x+19,options.y+10,59,"O / RB");
+    text("設定",options.x+94,options.y+29,19,optionHot?Teal:Ice);
     constexpr float inset=19.f, keyGap=16.f;
     constexpr float launchKeyWidth=70.f, practiceKeyWidth=45.f;
     const auto& launch=LaunchButton;
@@ -722,6 +732,8 @@ void Presentation::Impl::title(int best,Difficulty difficulty,bool muted) {
     code("BEST  /  "+std::string(difficultyName(difficulty))+"   "+digits(best,8),69,693,14,Ice);
     text("F11  全画面     M  音声 "+std::string(muted?"OFF":"ON")+"     ESC  終了",width-70,693,14,Paper,Type::Japanese,1);
 }
+
+#include "SettingsPanel.inl"
 
 void Presentation::Impl::difficultySelect(const Game& g,int best) {
     const int winW=context->window->GetWidth(),winH=context->window->GetHeight();
@@ -3856,7 +3868,8 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     };
     if (bomb) {
         const auto ink=color(pilotInfo(bomb->pilot).accent,1);
-        values[36]=ink.x; values[37]=ink.y; values[38]=ink.z;
+        const float glow=g.settings.glow();
+        values[36]=ink.x*glow; values[37]=ink.y*glow; values[38]=ink.z*glow;
         values[39]=std::max(0.f,1.f-bomb->age/.20f);
         values[47]=BombGuardRadius/FieldHeight; // w of the first strike's width/radius/intensity vector
         for(int i=0;i<bomb->count;++i) {
@@ -3901,6 +3914,12 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             light[7]=WaveSpeed/FieldHeight;
             break;
         }
+    }
+    if (g.settings.glow()<1.f) {
+        // No wide reflected pulse in the low-glare mode. Geometry, telegraphs
+        // and collision feedback are drawn in later passes.
+        if (g.settings.get(Setting::Glow)==0) values[RainWreckOffset+3]=0.f;
+        else for (int i=4;i<=6;++i) values[RainWreckOffset+i]*=g.settings.glow();
     }
     if (atYard) {
         camera.pack(values.data()+16);
@@ -4218,7 +4237,17 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float originalX=originX, originalY=originY, originalZoom=zoom;
     const float windowWidth=static_cast<float>(context->window->GetWidth());
     const float windowHeight=static_cast<float>(context->window->GetHeight());
-    const auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
+    auto view=flightLayout(context->window->GetWidth(),context->window->GetHeight());
+    const bool preview=g.options.open && g.screen==Screen::Paused;
+    if(preview) {
+        // The settings panel owns the left side. Show the complete frozen
+        // field beside it so changing contrast never hides the player's core.
+        const float edge=originX+SettingsEdge*zoom;
+        const float scale=std::min((windowWidth-edge-54.f*zoom)/FieldWidth,windowHeight*.90f/FieldHeight);
+        const float w=FieldWidth*scale, h=FieldHeight*scale;
+        view.field={std::floor((edge+windowWidth-w)*.5f),std::floor((windowHeight-h)*.5f),w,h};
+        view.sidePanels=true;
+    }
     const bool returning=g.bossIntro.active();
     const bool filming=returning || (g.screen==Screen::Dialogue && !g.epilogue);
     camera.blend=0;
@@ -4227,7 +4256,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const auto& frame=filming?camera.frame:view.field;
     const float glass=ease((.96f-camera.blend)/.96f);
     const float visibility=instruments*(returning ? ease((g.bossIntro.progress()-.42f)/.25f)*ease((glass-.16f)/.83f) : 1.f);
-    if (camera.blend>0) {
+    if (preview) {
+        originX=originY=0; zoom=1;
+        rect(0,0,windowWidth,windowHeight,Ink);
+        stroke(frame.x-2,frame.y-2,frame.width+4,frame.height+4,Teal,.53f);
+    } else if (camera.blend>0) {
         originX=originY=0; zoom=1;
         rect(0,0,windowWidth,windowHeight,Ink);
     } else {
@@ -4281,6 +4314,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+32,filmWidth,64,Ink,.65f-.35f*camera.blend);
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
+    if (!filming && g.settings.shade()>0.f) rect(0,0,width,FieldHeight,Ink,g.settings.shade());
     // Shake the world, not the instruments: HUD, radio and captions stay still.
     const float tremor=g.screen==Screen::Paused || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
     float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
@@ -4296,7 +4330,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         shakeX=zoom*side*(2.4f*recoil(age,14.f)-4.4f*recoil(age-BossRuptureTime,10.f));
         shakeY=zoom*(2.2f*recoil(age,14.f)+(sector==FinalSector?7.6f:5.2f)*recoil(age-BossCoreBurstTime,8.f));
     }
-    originX+=shakeX; originY+=shakeY;
+    originX+=shakeX*g.settings.shake(); originY+=shakeY*g.settings.shake();
     launch(g);
     syncLamp(g);
 
@@ -4317,7 +4351,9 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     flightSpray(g);
     // Falling hardware belongs below live targets, firing guides and drops.
     if(!filming) for(const auto& effect:effects) if(effect.hullBreak) breakHull(effect);
+    const auto lightStart=quads.size();
     for(const auto& bomb:g.bombsInFlight) pilotBomb(bomb);
+    fadeSpritesFrom(lightStart,g.settings.glow());
     const int shotInk=pilotInfo(g.pilot).accent;
     for(const auto& shot:g.shots) playerShot(shot,shotInk);
     for(const auto& e:g.enemies) {
@@ -4443,8 +4479,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         fadeSpritesFrom(entranceStart,arrival);
     }
     wreck(g);
+    const auto burstStart=quads.size();
     if(!filming) for(const auto& e:effects) if(e.type==EventKind::BossPhase)
         phaseBurst(e,phaseInk(e.target,sector));
+    fadeSpritesFrom(burstStart,g.settings.glow());
     if (!filming && g.screen!=Screen::Dialogue)
         for (const auto& item:g.pickups) pickupBadge(item);
     const auto& p=g.player;
@@ -4576,7 +4614,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     if(!filming) withdrawnRounds();
     enemyBullets(g);
-    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0)) {
+    if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore())) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
         const float diameter=PlayerHitRadius*2;
         const bool urgent=p.deathbombTime>0;
@@ -4718,7 +4756,12 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     rect(x,y,63,3,Teal);
     code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
     text("一時停止",640,299,49,Paper,Type::Display,.5f);
-    text(g.practice?"ステージ練習":"作戦飛行",640,331,17,Ice,Type::Japanese,.5f);
+    text(g.practice?"ステージ練習":g.extra?"Extra":"作戦飛行",492,330,17,Ice);
+    const auto& opt=PauseOptionsButton;
+    const bool optionsHot=hover==MenuCommand::OpenOptions;
+    if(optionsHot) rect(opt.x,opt.y,opt.width,opt.height,Teal,.16f);
+    key(opt.x+8,opt.y+9,64,"O / RB");
+    text("設定",opt.x+87,opt.y+26,17,optionsHot?Teal:Ice);
     rect(463,355,354,1,Ice,.31f);
     const auto action=[&](MenuButton button,MenuCommand command,std::string_view shortcut,std::string_view label) {
         const bool hot=hover==command;
@@ -4994,7 +5037,11 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     const bool leavingStation=((dialogueScene==PrologueScene && game.sector==1) ||
         (dialogueScene==ExtraPrologueScene && game.extra)) && game.elapsed<takeoffDissolve &&
         (game.screen==Screen::Playing || game.screen==Screen::Paused);
-    if(game.screen==Screen::Title) {
+    if(game.options.open) {
+        if(game.screen==Screen::Paused && !game.bossIntro.active() && !practiceViewport(w,h).compact)
+            field(game,best,0.f);
+        settingsPanel(game,muted);
+    } else if(game.screen==Screen::Title) {
         title(best,game.difficulty,muted);
     } else if(game.screen==Screen::DifficultySelect) {
         difficultySelect(game,best);

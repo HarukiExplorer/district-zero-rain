@@ -137,6 +137,18 @@ inline void checkMenuGeometry() {
                 throw std::runtime_error("The compact playfield was cropped, overlapped by its HUD, or unnecessarily small");
         }
         const auto base = menuViewport(w, h);
+        const auto config = practiceViewport(w,h);
+        for (int i=0; i<SettingCount; ++i) {
+            const auto id=static_cast<Setting>(i);
+            const auto row=settingRow(id,config.compact);
+            for (int step : {-1,0,1}) {
+                const int px=std::lround(config.x+(row.x+row.width-128+step*101)*config.scale);
+                const int py=std::lround(config.y+(row.y+24)*config.scale);
+                const auto target=settingsAt(px,py,w,h);
+                if(target.row!=id || target.step!=step || target.target!=settingCommand(id))
+                    throw std::runtime_error("Preference arrows lost their targets after resizing");
+            }
+        }
         const auto select = practiceViewport(w, h);
         const auto pause = pauseViewport(w, h);
         const auto hit = [=](Screen screen, const MenuViewport& view, const MenuButton& button, bool practice = false) {
@@ -148,6 +160,8 @@ inline void checkMenuGeometry() {
         if (hit(Screen::SectorClear, select, sectorContinueButton(select.compact)) != Command::Launch)
             throw std::runtime_error("District clear confirmation is unreachable at this window size");
         if (hit(Screen::Title, select, LaunchButton) != Command::Launch ||
+            hit(Screen::Title, select, OptionsButton) != Command::OpenOptions ||
+            hit(Screen::Paused, pauseViewport(w,h), PauseOptionsButton) != Command::OpenOptions ||
             hit(Screen::Title, select, PracticeButton) != Command::OpenPractice ||
             hit(Screen::Title, select, ExtraButton) != Command::OpenExtra ||
             hit(Screen::Title, select, {69,599,509,2}) != Command::None ||

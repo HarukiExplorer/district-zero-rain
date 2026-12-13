@@ -10,7 +10,8 @@ enum class MenuCommand {
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
-    TechniquePrevious, TechniqueNext, OpenExtra
+    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions,
+    SettingFirst, SettingLast = SettingFirst + SettingCount - 1
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -62,6 +63,8 @@ struct MenuButton {
 inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
 inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
 inline constexpr MenuButton ExtraButton{LaunchButton.x,605,PracticeButton.x+PracticeButton.width-LaunchButton.x,45};
+inline constexpr MenuButton OptionsButton{PracticeButton.x,481,PracticeButton.width,43};
+inline constexpr MenuButton PauseOptionsButton{651,304,155,39};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
 inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
@@ -159,6 +162,43 @@ inline MenuViewport pauseViewport(int width, int height) {
     return view;
 }
 
+inline constexpr MenuButton settingRow(Setting setting, bool compact) {
+    return {compact?26.f:68.f, 126.f+54.f*static_cast<int>(setting),compact?588.f:564.f,48.f};
+}
+
+inline constexpr MenuButton settingsBackButton(bool compact) {
+    return {compact?26.f:68.f,620.f,177.f,55.f};
+}
+inline constexpr float SettingsEdge = settingRow(Setting::Music,false).x + settingRow(Setting::Music,false).width + 24.f;
+
+inline constexpr MenuCommand settingCommand(Setting row) {
+    return static_cast<MenuCommand>(static_cast<int>(MenuCommand::SettingFirst)+static_cast<int>(row));
+}
+
+struct SettingsHit {
+    MenuCommand target{};
+    std::optional<Setting> row{};
+    int step{};
+};
+
+inline SettingsHit settingsAt(int px, int py, int width, int height) {
+    if (width<=0 || height<=0) return {};
+    const auto view=practiceViewport(width,height);
+    const float x=(px-view.x)/view.scale, y=(py-view.y)/view.scale;
+    if (settingsBackButton(view.compact).contains(x,y)) return {MenuCommand::CloseOptions};
+    for (int i=0;i<SettingCount;++i) {
+        const auto row=static_cast<Setting>(i);
+        const auto bounds=settingRow(row,view.compact);
+        if (!bounds.contains(x,y)) continue;
+        const float distance=bounds.x+bounds.width-x;
+        // The two arrows occupy the outer ends of the value column. A click
+        // on the label just places keyboard focus, without changing volume.
+        const int step=distance<=54.f ? 1 : distance>=202.f && distance<=256.f ? -1 : 0;
+        return {settingCommand(row),row,step};
+    }
+    return {};
+}
+
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool practice = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
@@ -170,6 +210,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     const float y = (py - view.y) / view.scale;
     switch (screen) {
     case Screen::Title:
+        if (OptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
         if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
         if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
         if (ExtraButton.contains(x, y)) return MenuCommand::OpenExtra;
@@ -206,6 +247,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(PracticeBackButton.contains(x,y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::Paused:
+        if (PauseOptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
         if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ResumeButton.contains(x, y)) return MenuCommand::Resume;
         if (PauseReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
