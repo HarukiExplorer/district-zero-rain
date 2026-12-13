@@ -55,9 +55,32 @@ inline void check() {
                             "Practice spawned the wrong encounter, bar or HP");
                 };
                 ready();
+                const auto approach=g.enemies.front().pos;
+                require(g.bossIntro.active() && approach.y>=-80.f && approach.y<0.f &&
+                        g.bossIntro.cameraBlend()==0.f && g.bossIntro.bossVisibility()>.99f,
+                        "Rehearsal did not begin at the edge of the field");
                 g.update(dt,pause);
                 g.update(dt,{.menu={.restartPractice=true}});
                 ready();
+                require(g.enemies.front().pos.x==approach.x && g.enemies.front().pos.y==approach.y,
+                        "The retry did not repeat the same approach");
+                int ticks=0;
+                while(g.bossIntro.active() && ticks<40) {
+                    const auto previous=g.enemies.front().pos;
+                    g.update(dt,{.fire=true});
+                    const auto current=g.enemies.front().pos;
+                    require(current.y>=previous.y && current.y-previous.y<24.f &&
+                            current.x==previous.x && g.shots.empty() && g.bullets.empty(),
+                            "A ship jumped or fired during the approach");
+                    ++ticks;
+                }
+                require(!g.bossIntro.active() && ticks>=24 && ticks<=27 &&
+                        g.phaseBreak>.68f && g.phaseBreak<=PracticeGuard &&
+                        g.player.invulnerable==g.phaseBreak,"The rehearsal lost its control or shield window");
+                const auto last=g.enemies.front().pos;
+                g.update(dt,{.fire=true});
+                require(!g.shots.empty() && std::abs(last.x-g.enemies.front().pos.x)<3.f,
+                        "First controllable practice tick lost the shot or teleported the emitter");
                 for(int f=0;f<660 && g.bullets.empty();++f) g.update(dt,{});
                 require(!g.bullets.empty(),"The chosen bar has no ordinary barrage");
                 auto& enemy=g.enemies.front();

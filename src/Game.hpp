@@ -66,6 +66,8 @@ inline constexpr float ViaductRelightTime = 1.38f; // First bank of carriage lig
 // Score for bringing down a district guardian on the way to the cathedral.
 inline constexpr int districtClearBonus(int sector) { return 1200 * sector; }
 inline constexpr float BossIntroDuration = 1.30f; // From closing the radio to restoring control.
+inline constexpr float PracticeApproach = .42f; // Begin as the enemy enters the overhead frame.
+inline constexpr float PracticeGuard = .90f;    // Keep time for the first shot to reach the shield.
 
 class BossIntro {
 public:
