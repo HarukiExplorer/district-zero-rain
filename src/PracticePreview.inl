@@ -114,7 +114,7 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     shape(art::FadeY,x+w*.5f,y+h-59,w,118,Ink,.92f,Pi);
     stroke(x,y,w,h,Ice,.46f);
     code(preview==ExtraSector?"EXTRA":"SECTOR   "+digits(preview,2),x+24,y+33,16,accent);
-    text(area.name,x+22,y+h-29,38,Paper,Type::Display);
+    text(area.name.in(language),x+22,y+h-29,38,Paper,Type::Display);
     rect(x,y+h-3,w,3,accent);
     if(plan.direct()) {
         text(std::string(target.name)+"  /  "+std::string(target.pilotName),x+24,y+h+49,25,Paper);

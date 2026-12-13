@@ -33,7 +33,7 @@ void Presentation::Impl::intermissionPanel(const Game& g) {
     text(replace?"中断データを上書きしますか？":"中断した飛行",x-2,164,replace?33.f:40.f,Paper,Type::Display);
     code("NEXT   /   "+digits(stored.nextSector,2)+"   "+std::string(difficultyName(stored.difficulty)),
          x,221,17,accent);
-    text(district.name,x-3,288,49,Paper,Type::Display);
+    text(district.name.in(language),x-3,288,49,Paper,Type::Display);
     if(view.compact) {
         pilotPortrait(stored.pilot,x+388,195,152,99);
         stroke(x+388,195,152,99,Ice,.56f);
@@ -52,7 +52,7 @@ void Presentation::Impl::intermissionPanel(const Game& g) {
     rect(x,410,540,1,Ice,.34f);
     if(replace) {
         std::string update="新しい中断地点　";
-        update+=districts[g.sector].name;
+        update+=districts[g.sector].name.in(language);
         update+="  /  ";
         update+=pilotInfo(g.pilot).name;
         update+="  /  ";

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CampaignDialogue.hpp"
 #include "FlightRecord.hpp"
 #include "Menu.hpp"
 #include "MessageRows.hpp"
@@ -15,7 +16,63 @@ inline void require(bool ok,const char* what) {
     if(!ok) throw std::runtime_error(what);
 }
 
+inline void storyChecks() {
+    using enum Language;
+    const auto translated=[](std::string_view s) {
+        return !s.empty() && s.find_first_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")!=s.npos;
+    };
+    const auto compare=[&](const DialogueLine& original,const DialogueLine& en) {
+        require(original.speaker==en.speaker && original.soundsFloodSiren==en.soundsFloodSiren &&
+                translated(en.text) && translated(speakerName(en.speaker,English)) && original.text!=en.text,
+                "Radio lost a speaker, line or siren in translation");
+        const int n=characterCount(en.text);
+        const float duration=revealSeconds(en.text,English);
+        require(duration>0 && revealedCharacters(en.text,0,English)==0 &&
+                revealedCharacters(en.text,duration-.001f,English)==n-1 &&
+                revealedCharacters(en.text,duration,English)==n,
+                "English reveal disagrees with the first confirm press");
+    };
+    for(StoryState story : {StoryState{},StoryState{true,false},StoryState{false,true},StoryState{true,true}}) {
+        for(auto pilot : {Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
+            for(int scene=ExtraPrologueScene;scene<=ExtraEpilogueScene;++scene) {
+                if(!scene) continue;
+                const auto lines=dialogueFor(scene,story);
+                require(!lines.empty(),"No lines for a story scene");
+                for(int i=0;i<int(lines.size());++i) {
+                    compare(pilotDialogueLine(scene,story,pilot,i),pilotDialogueLine(scene,story,pilot,i,English));
+                }
+            }
+            for(int i=0;i<int(std::size(dialogue::bossLines));++i)
+                compare(bossLineFor(i,story,pilot),bossLineFor(i,story,pilot,English));
+        }
+        for(const auto& ending : {endingFor(story,English),observatoryDawn})
+            require(translated(ending.title) && translated(ending.first) && translated(ending.second),
+                    "Incomplete ending");
+    }
+    for(const auto& report : dialogue::reports) {
+        compare(report.afterMidboss,report.afterMidboss.in(English));
+        for(const auto& reply : report.afterBoss)
+            require(translated(reply.in(English).name) && translated(reply.in(English).text),
+                    "Incomplete radio exchange in the flight report");
+    }
+    for(const auto lang : {Japanese,English}) {
+        Game game;
+        game.settings.language=lang;
+        game.screen=Screen::Prologue;
+        Input read{};
+        read.advance=true;
+        const auto message=pilotDialogueLine(game.scene(),{},game.pilot,0,lang).text;
+        game.update(.016f,read);
+        require(!game.dialogueLine && game.dialogueAge==revealSeconds(message,lang),
+                "First press skipped the prologue");
+        game.update(.016f,{});
+        game.update(.016f,read);
+        require(game.dialogueLine==1 && !game.dialogueAge,"Second press failed to turn the page");
+    }
+}
+
 inline void check() {
+    storyChecks();
     using enum Language;
     const auto rows=[](Language language,std::string_view words,int width) {
         std::vector<std::string> lines;

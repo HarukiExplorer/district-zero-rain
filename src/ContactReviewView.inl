@@ -122,7 +122,7 @@ void Presentation::Impl::contactReview(const Game& g) {
     if(!small) {
         code("F L I G H T   R E C O R D E R",123,77,15,Teal);
         text("接触リプレイ",x,141,35,Paper,Type::Display);
-        text(districts[sector-1].name,x,180,19,Ice);
+        text(districts[sector-1].name.in(language),x,180,19,Ice);
         code(g.extra?"EXTRA":difficultyName(g.difficulty),end,180,18,pilot.accent,1);
         pilotPortrait(g.pilot,x,203,track.width,105,.92f);
         shape(art::FadeX,x+130,255.5f,260,105,Ink,.93f);
