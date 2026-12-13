@@ -227,7 +227,7 @@ void Presentation::Impl::wreck(const Game& g) {
         Enemy pose{};
         pose.kind=EnemyKind::Boss; pose.pos=centre; pose.age=hit.hullAge; pose.tideValve=hit.valve; pose.flightBank=hit.bank;
         const auto first=quads.size();
-        enemyCraft(pose,g.sector,(guardian.phases-1)*3/guardian.phases,recoil);
+        enemyCraft(pose,g.sector,(guardian.phases-1)*3/guardian.phases,recoil,g.settings.glow());
         fadeSpritesFrom(first,live);
     }
     if(sentinel && live<1.f && t<1.72f) {

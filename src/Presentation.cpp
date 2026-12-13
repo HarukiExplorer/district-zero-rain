@@ -666,7 +666,8 @@ struct Presentation::Impl {
                          float opacity,float size,bool fromBay);
     void deployedDrone(int sector,bool midboss,Vec2 launchHull,Vec2 muzzle,Vec2 bearing,int slot,
                        float travel,float charge,float flash,float opacity,float size=26.f,int launchSide=0);
-    void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil);
+    void guardianHull(const Enemy& enemy,int sector,float bank,float recoil,int accent,float glow);
+    void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil,float glow);
     void guardianGlass(const Enemy& hull,float left,float glow);
     void shotImpact(const FlightEffect& e,int ink,float glow);
     struct FormationArt { Art sprite; art::Tile fallback; float span, bank; };
@@ -2410,8 +2411,9 @@ void Presentation::Impl::drawDroneCourse(int sector,bool midboss,const DroneCour
 }
 
 #include "CombatVisuals.inl"
+#include "GuardianHullVisuals.inl"
 
-void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float recoil) {
+void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float recoil,float glow) {
     const float x=e.pos.x,y=e.pos.y;
     const bool midboss=e.kind==EnemyKind::Midboss;
     if(midboss || e.kind==EnemyKind::Boss) {
@@ -2421,25 +2423,12 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         const float engineTime=e.age+cinematicRainTime;
         const float peel=midboss && e.retreat?ease(e.leaving/.55f):0.f;
         const float bank=e.flightBank+.025f*std::sin(engineTime*1.1f)+(sector%2?-.40f:.40f)*peel;
-        const float hullW=midboss?110.f:sentinel?163.f:143.f+sector*5.f;
-        const float hullH=sentinel?115.f:hullW;
         if (sentinel) {
             const float orbitWidth=87.f+phase*9.f;
             arc(x,y-23,orbitWidth,12,0,2*Pi,2.6f,Vermilion,.24f);
             arc(x,y-23,orbitWidth,12,Pi*.95f,Pi*1.12f,1.1f,0xff9b78,.72f);
         }
-        shape(art::Halo,x,y,midboss?102.f:178.f,midboss?74.f:108.f,accent,.25f);
-        for(int side:{-1,1}) {
-            const float px=x+side*(midboss?24.f:49.f);
-            shape(art::Needle,px,y-20,midboss?6.f:9.f,midboss?27.f:39.f,accent,.32f+.14f*wave(engineTime*18));
-            shape(art::Needle,px,y-13,midboss?2.2f:3.3f,midboss?15.f:21.f,Paper,.69f);
-        }
-        const Image hull=bossArtwork(e.kind,sector);
-        const int sw=hull.area.right-hull.area.left,sh=hull.area.bottom-hull.area.top;
-        const float scale=std::min(hullW/sw,hullH/sh);
-        image(hull,x+2,y+6,sw*scale,sh*scale,Ink,.43f,bank);
-        image(hull,x,y-3.8f*recoil,sw*scale,sh*scale*(1.f-.026f*recoil),0xffffff,1,bank);
-        shape(art::Halo,x,y,21,21,accent,.41f+.30f*wave(engineTime*6));
+        guardianHull(e,sector,bank,recoil,accent,glow);
         for (int slot=0;slot<static_cast<int>(e.funnels.size());++slot) {
             const auto& f=e.funnels[slot];
             const int light=slot==1 ? 0x89e6f0 : 0xe8a0f7;
@@ -2507,11 +2496,6 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
                           open?copper:accent,feeding?.55f+.45f*wave(engineTime*(5.f+7.f*pressure)):.42f);
                 }
             }
-        }
-        if(e.flash>0) {
-            const float f=std::min(1.f,e.flash/.075f);
-            shape(art::Needle,x,y,39,2,Paper,.82f*f);
-            shape(art::Halo,x,y,28,28,Paper,.7f*f);
         }
         return;
     }
@@ -4828,7 +4812,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const bool armed=counterpart && !e.retreat && e.hp>0 && !filming && g.phaseBreak==0.f;
         const float discharge=armed && fired.attack.pattern!=AttackPattern::None
             ? ease(1.f-(g.elapsed-fired.firedAt)/.23f) : 0.f;
-        enemyCraft(e,sector,phase,discharge);
+        enemyCraft(e,sector,phase,discharge,g.settings.glow());
         if(counterpart && e.hp>0 && !e.retreat && g.phaseBreak>0.f && (!filming || returning)) {
             const auto shield=quads.size();
             guardianGlass(e,g.phaseBreak,g.settings.glow());
