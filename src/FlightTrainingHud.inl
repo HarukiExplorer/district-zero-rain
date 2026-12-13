@@ -213,7 +213,10 @@ void Presentation::Impl::testFlightGuide(const Game& g) {
         rect(x-2,0,4,11,Paper,(.34f+.66f*u)*bank);
         line(x-5,16,x,21,1.6f,ink,bank);
         line(x,21,x+5,16,1.6f,ink,bank);
-        shape(art::Halo,x,8,38+16*light,48+30*light,ink,(.18f+.22f*u+.45f*light)*bank*g.settings.glow());
+        // The light belongs to one port. Do not wash the cyan graze lane red.
+        const float flare=2.f*(TestFlight::Spacing-safe);
+        shape(art::Halo,x,8,flare*(.82f+.18f*light),44+23*light,ink,
+              (.18f+.22f*u+.45f*light)*bank*g.settings.glow());
         for(int i=0;i<TestFlight::Pairs;++i)
             rect(x+side*(14.f+8.f*i)-2,2,4,10,i<test.released?Muted:ink,bank*(i<test.released?.5f:.95f));
         const float a=x+side*36;
