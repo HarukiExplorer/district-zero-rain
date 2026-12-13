@@ -54,6 +54,8 @@ You launch with three lives and three bombs. Earn an extra life every 50,000 poi
 
 Blue diamond chips are worth 200 points each. Relays and Wardens drop a green P core, and every eighth one also drops a gold B case. Midbosses drop one of each. A B case restores one bomb, or awards 600 points if you already have eight.
 
+**Wing volleys** reward close passes. Reach 3, 6 or 10 grazes while focused and your wings light up white. After 10, every ten more grazes can light them again. Fire at normal speed to release two crossing shots with Nagi, four rounds between the spokes of Kohaku’s fan, or two homing needles from Shion’s outer rails. You can hold one volley until the chain breaks.
+
 **Graze collection** starts at three grazes. Hold focus and blue lights will appear at your wingtips. You can now draw in score chips from farther away. At ten grazes you can reach every chip on screen. Each chip keeps the multiplier it had when it started moving toward you, even if you let go of focus.
 
 Against a midboss or guardian, keep the chain going and use focused shots to bring the current health bar to half. Each cancelling bullet in range scores 10 points times your multiplier, up to the nearest 12 bullets.
