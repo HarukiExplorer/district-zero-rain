@@ -573,7 +573,10 @@ void Game::resetFlight() {
     const auto random=routeRandom_;
     const auto preferences=settings;
     const auto slot=intermission.slot;
+    auto book=bests;
+    if(!practice) book.credit(difficulty,extra,player.score);
     *this = Game{};
+    bests=book;
     intermission.slot=slot;
     settings=preferences;
     routeBags_=bags;
@@ -636,6 +639,7 @@ void Game::startRun(int number, bool isPractice, PracticePlan plan) {
         player.power=2;
     }
     practice = isPractice;
+    report.previousBest=bests.bestFor(difficulty,extra);
     practiceSector = number;
     practicePlan=isPractice ? plan : PracticePlan{};
     practicePlan.select(practicePlan.start,number);
@@ -663,7 +667,7 @@ std::optional<SuspendedFlight> Game::slotForSave() const {
         .signals=int(story.carriageVoice)+2*int(story.gateLink),
         .attempted=phaseSeal.attempted,.taken=phaseSeal.taken,.newDecodes=phaseSeal.newDecodes,
         .decoded=phaseSeal.decoded.to_ullong(),.elapsed=elapsed,.shield=player.invulnerable,
-        .routes=routeRandom_,.bags=routeBags_
+        .routes=routeRandom_,.bags=routeBags_,.report=report
     };
 }
 
@@ -687,6 +691,8 @@ void Game::finishIntermission(bool saved) {
     resetFlight();
     pilot=state.pilot;
     difficulty=state.difficulty;
+    report=state.report;
+    report.resume(state.score,bests.bestFor(difficulty));
     player.score=state.score;
     player.lives=state.lives;
     player.bombs=state.bombs; // enterSector grants the next bomb exactly once.
@@ -1228,7 +1234,10 @@ void Game::advanceTransit(float dt) {
     player.pos.y = std::lerp(departureStartY_, -105.f, travel * travel);
     if (departure == 0.f) {
         if (practice) finishPractice();
-        else screen = Screen::SectorClear;
+        else {
+            if(!extra) report.complete(bests,difficulty,sector,sectorScore());
+            screen = Screen::SectorClear;
+        }
     }
 }
 

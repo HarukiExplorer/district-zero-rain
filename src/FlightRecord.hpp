@@ -41,11 +41,13 @@ inline void write(std::ostream& file,const SuspendedFlight& stop) {
        <<stop.elapsed<<' '<<stop.shield<<' '<<stop.routes;
     for(const auto& bag:stop.bags)
         out<<' '<<bag.next<<' '<<bag.cards[0]<<' '<<bag.cards[1]<<' '<<bag.cards[2];
+    out<<' '<<stop.report.previousBest;
+    for(const auto& d:stop.report.districts) out<<' '<<d.points<<' '<<d.previous;
     const auto payload=out.str();
-    file<<"intermission-v1 "<<checkWord(payload)<<' '<<payload<<'\n';
+    file<<"intermission-v2 "<<checkWord(payload)<<' '<<payload<<'\n';
 }
 
-inline std::optional<SuspendedFlight> read(std::istream& row) {
+inline std::optional<SuspendedFlight> read(std::istream& row,bool report) {
     std::uint32_t checksum{};
     std::string payload;
     if(!(row>>checksum) || !std::getline(row>>std::ws,payload) || checkWord(payload)!=checksum) return {};
@@ -78,14 +80,23 @@ inline std::optional<SuspendedFlight> read(std::istream& row) {
         std::sort(ordered.begin(),ordered.end());
         if(ordered!=std::array{1,2,3}) return {};
     }
+    if(report) {
+        if(!(in>>s.report.previousBest) || s.report.previousBest < -1) return {};
+        long long sum=0;
+        for(int i=0;i<FinalSector;++i) {
+            auto& d=s.report.districts[i];
+            if(!(in>>d.points>>d.previous) || d.points<0 || d.previous<0 ||
+               (i+1>=s.nextSector && (d.points || d.previous))) return {};
+            sum+=d.points;
+        }
+        if(sum>s.score) return {};
+    }
     if(!(in>>std::ws).eof()) return {};
     return s;
 }
 } // namespace flight_save
 
-struct FlightRecord {
-    std::array<int, allDifficulties.size()> bestScores{};
-    int extraBest{};
+struct FlightRecord : FlightBests {
     bool muted{};
     FlightSettings settings{};
     Pilot pilot{Pilot::Nagi};
@@ -96,10 +107,8 @@ struct FlightRecord {
 
     bool operator==(const FlightRecord&) const = default;
 
-    int bestFor(Difficulty level) const { return bestScores[difficultyIndex(level)]; }
-
     int displayedBest(const Game& game) const {
-        const int best = game.extra ? extraBest : bestFor(game.difficulty);
+        const int best = bestFor(game.difficulty,game.extra);
         switch (game.screen) {
         case Screen::Playing:
         case Screen::Paused:
@@ -112,8 +121,13 @@ struct FlightRecord {
     }
 
     void capture(const Game& game, bool silence, int music, int effects) {
-        if(game.extra) extraBest=displayedBest(game);
-        else bestScores[difficultyIndex(game.difficulty)]=displayedBest(game);
+        credit(game.difficulty,game.extra,displayedBest(game));
+        if(!game.practice && !game.extra) {
+            for(int i=1;i<=FinalSector;++i) {
+                auto& best=district(game.difficulty,i);
+                best=std::max(best,game.report.districts[i-1].points);
+            }
+        }
         if (game.drillIndex<0) {
             difficulty = game.campaignDifficulty();
             pilot = game.pilot;
@@ -128,6 +142,7 @@ struct FlightRecord {
     }
 
     void restoreSelections(Game& game) const {
+        game.bests=*this;
         game.pilot = pilot;
         game.difficulty = difficulty;
         game.journal = journal;
@@ -207,8 +222,17 @@ struct FlightRecord {
         while (std::getline(file,line)) {
             std::istringstream row(line);
             if(!(row>>format)) continue;
-            if(format=="intermission-v1") {
-                if(auto s=flight_save::read(row)) result.suspended=std::move(s);
+            if(format=="district-score-v1") {
+                int level{},sector{},points{};
+                if(row>>level>>sector>>points && level>=0 && level<int(allDifficulties.size()) &&
+                   sector>=1 && sector<=FinalSector && points>0) {
+                    auto& best=result.district(allDifficulties[level],sector);
+                    best=std::max(best,points);
+                }
+                continue;
+            }
+            if(format=="intermission-v1" || format=="intermission-v2") {
+                if(auto s=flight_save::read(row,format=="intermission-v2")) result.suspended=std::move(s);
                 continue;
             }
             if(format=="encounter-v1") {
@@ -281,6 +305,10 @@ struct FlightRecord {
                 <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<' '<<int(t.sealStroke)<<'\n';
         file<<"extra-best-v1 "<<extraBest<<'\n';
         if(suspended) flight_save::write(file,*suspended);
+        for(auto rank:allDifficulties) for(int i=0;i<FinalSector;++i) {
+            const int pts=districtScores[difficultyIndex(rank)][i];
+            if(pts>0) file<<"district-score-v1 "<<difficultyIndex(rank)<<' '<<i+1<<' '<<pts<<'\n';
+        }
         file<<"controls-v1";
         for (const auto key : ControlKeys) file<<' '<<settings.get(key);
         file<<' '<<settings.get(Setting::Reentry);

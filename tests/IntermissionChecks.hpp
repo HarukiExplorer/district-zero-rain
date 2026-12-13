@@ -149,7 +149,7 @@ inline void check() {
     std::ostringstream exported;
     stage.write(exported);
     auto bytes=exported.str();
-    bytes[bytes.find("intermission-v1 ")+16]='x';
+    bytes[bytes.find("intermission-v2 ")+16]='x';
     std::istringstream bad(bytes);
     const auto recovered=FlightRecord::read(bad);
     stage.suspended.reset();

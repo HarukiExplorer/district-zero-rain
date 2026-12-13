@@ -32,6 +32,7 @@
 #include "IntermissionChecks.hpp"
 #include "RescueChecks.hpp"
 #include "PracticeReturnChecks.hpp"
+#include "FlightReportChecks.hpp"
 #include "DistrictBosses.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
@@ -2292,6 +2293,7 @@ int main() {
         checkDeathbomb();
         rescue_tests::check();
         practice_return_tests::check();
+        flight_report_tests::check();
         checkPilotBombs();
         checkInterceptorWake();
         checkShotImpact();

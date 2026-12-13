@@ -5,6 +5,7 @@
 #include "PhaseSeal.hpp"
 #include "RainCollection.hpp"
 #include "FlightSettings.hpp"
+#include "FlightReport.hpp"
 #include "FlightTraining.hpp"
 #include "RadioPlayback.hpp"
 #include "PracticePlan.hpp"
@@ -425,6 +426,7 @@ struct SuspendedFlight {
     float elapsed{},shield{};
     std::minstd_rand routes{};
     std::array<RouteBag,ExtraSector> bags{};
+    FlightReport report{};
     bool operator==(const SuspendedFlight&) const = default;
 };
 
@@ -455,6 +457,8 @@ public:
     float fieldWidth{FieldWidth};
     Screen screen{Screen::Title};
     FlightSettings settings{};
+    FlightBests bests{};
+    FlightReport report{};
     ContactReview review{};
     Intermission intermission{};
     bool canSuspend() const { return screen==Screen::SectorClear && !practice && !extra && sector<FinalSector; }
