@@ -43,11 +43,14 @@ inline void write(std::ostream& file,const SuspendedFlight& stop) {
         out<<' '<<bag.next<<' '<<bag.cards[0]<<' '<<bag.cards[1]<<' '<<bag.cards[2];
     out<<' '<<stop.report.previousBest;
     for(const auto& d:stop.report.districts) out<<' '<<d.points<<' '<<d.previous;
+    // Keep v2 saves for ranked runs. An older build must never read a
+    // continued run as an eligible one after a downgrade.
+    if(stop.report.restarts) out<<' '<<stop.report.restarts;
     const auto payload=out.str();
-    file<<"intermission-v2 "<<checkWord(payload)<<' '<<payload<<'\n';
+    file<<(stop.report.restarts?"intermission-v3 ":"intermission-v2 ")<<checkWord(payload)<<' '<<payload<<'\n';
 }
 
-inline std::optional<SuspendedFlight> read(std::istream& row,bool report) {
+inline std::optional<SuspendedFlight> read(std::istream& row,bool report,bool continued=false) {
     std::uint32_t checksum{};
     std::string payload;
     if(!(row>>checksum) || !std::getline(row>>std::ws,payload) || checkWord(payload)!=checksum) return {};
@@ -91,6 +94,7 @@ inline std::optional<SuspendedFlight> read(std::istream& row,bool report) {
         }
         if(sum>s.score) return {};
     }
+    if(continued && (!(in>>s.report.restarts) || s.report.restarts<1 || s.report.restarts>9999)) return {};
     if(!(in>>std::ws).eof()) return {};
     return s;
 }
@@ -122,7 +126,7 @@ struct FlightRecord : FlightBests {
 
     void capture(const Game& game, bool silence, int music, int effects) {
         credit(game.difficulty,game.extra,displayedBest(game));
-        if(!game.practice && !game.extra) {
+        if(game.ranked() && !game.extra) {
             for(int i=1;i<=FinalSector;++i) {
                 auto& best=district(game.difficulty,i);
                 best=std::max(best,game.report.districts[i-1].points);
@@ -273,8 +277,9 @@ struct FlightRecord : FlightBests {
                 }
                 continue;
             }
-            if(format=="intermission-v1" || format=="intermission-v2") {
-                if(auto s=flight_save::read(row,format=="intermission-v2")) result.suspended=std::move(s);
+            if(format=="intermission-v1" || format=="intermission-v2" || format=="intermission-v3") {
+                if(auto s=flight_save::read(row,format!="intermission-v1",format=="intermission-v3"))
+                    result.suspended=std::move(s);
                 continue;
             }
             if(format=="encounter-v1") {

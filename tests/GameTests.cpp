@@ -1,6 +1,7 @@
 #include "Game.hpp"
 #include "ExtraFlightChecks.hpp"
 #include "ExpressChecks.hpp"
+#include "DistrictContinueChecks.hpp"
 #include "ArcadeChecks.hpp"
 #include "CampaignDialogue.hpp"
 #include "BossPatternTests.hpp"
@@ -2445,6 +2446,7 @@ int main() {
         checkDistrictBulletShells();
         neon::extraFlightChecks::check();
         neon::expressChecks::check();
+        neon::districtContinueChecks::check();
         checkMusicTransitions();
         checkMenuGeometry();
         neon::language_tests::check();

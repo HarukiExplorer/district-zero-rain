@@ -38,6 +38,7 @@ struct FlightReport {
     // The cumulative high score can advance on disk mid-flight. Keep the
     // original comparison until this specific run has ended.
     int previousBest{-1};
+    int restarts{}; // Zero is the only score-eligible campaign.
     std::array<DistrictResult,FinalSector> districts{};
     bool operator==(const FlightReport&) const = default;
 
@@ -45,7 +46,7 @@ struct FlightReport {
         if(sector<1 || sector>FinalSector) return;
         auto& best=book.district(rank,sector);
         districts[sector-1]={score,best};
-        best=std::max(best,score);
+        if(!restarts) best=std::max(best,score);
     }
 
     void resume(int bankedScore,int currentBest) {
