@@ -24,6 +24,7 @@ struct DistrictBattery {
     std::array<Vec2,2> lastPorts{}, lastBearings{};
     std::array<int,2> carrierHp{};
     std::array<float,2> carrierFlash{};
+    std::array<DroneStep,2> steps{};
 
     static int responses(int rank,int volley) {
         switch(rank) {
@@ -42,6 +43,7 @@ struct DistrictBattery {
     void launch(Vec2 hull,Vec2 pilot) {
         launchHull=hull;
         carrierFlash.fill(0.f);
+        steps={};
         flightAge=0.f;
         stationed=false;
         flank=0.f;

@@ -144,92 +144,33 @@ void Game::moveInstruments(Enemy& e,float dt) {
     }
 }
 
-void Game::damageInstrument(InstrumentSet& set,int beat,int slot,int damage) {
+void Game::damageInstrument(InstrumentSet& set,int beat,int slot,int damage,const ShotContact* hit) {
     auto& c=set.banks[beat][slot];
     if(!c.visible || !c.hp) return;
     const bool announce=c.flash<=0.f;
     if(announce) c.flash=DroneImpactTime;
     if(c.armoured) {
-        if(announce) events.push_back({.kind=EventKind::ShieldDeflect,.pos=c.centre,.impactTarget=EnemyKind::Relay});
+        if(announce) droneImpact(EventKind::ShieldDeflect,c.centre,hit);
         return;
     }
     c.hp=std::max(0,c.hp-damage);
     if(c.hp) {
-        if(announce) events.push_back({.kind=EventKind::ShotImpact,.pos=c.centre,.impactTarget=EnemyKind::Relay});
+        if(announce) droneImpact(EventKind::ShotImpact,c.centre,hit);
         return;
     }
     c.visible=false;
     const auto tag=set.tag(beat,slot);
     std::erase_if(bullets,[&](const EnemyBullet& round) {return round.instrumentTag==tag && round.holdTime>0.f;});
     set.protectSurvivor(beat,slot);
-    events.push_back({.kind=EventKind::Destroy,.pos=c.centre,.impactTarget=EnemyKind::Relay});
+    droneImpact(EventKind::Destroy,c.centre,hit);
 }
 
-void Game::damageBatteryCarrier(Enemy& e,int slot,int damage) {
+void Game::damageBatteryCarrier(Enemy& e,int slot,int damage,const ShotContact* hit) {
     auto& rack=e.battery;
-    const Vec2 at=rack.bodyCentre(slot);
+    const Vec2 at=hit ? rack.steps[slot].centre : rack.bodyCentre(slot);
     const int lost=rack.damageCarrier(slot,damage);
     if(rack.carrierFlash[slot]>0.f && rack.alive(slot)) return;
     rack.carrierFlash[slot]=DroneImpactTime;
     const auto kind=!lost ? EventKind::ShieldDeflect : rack.alive(slot) ? EventKind::ShotImpact : EventKind::Destroy;
-    events.push_back({.kind=kind,.pos=at,.impactTarget=EnemyKind::Relay});
-}
-
-bool Game::interceptDrone(Enemy& e,Vec2 start,Vec2 end) {
-    const Vec2 step{end.x-start.x,end.y-start.y};
-    const float length2=step.x*step.x+step.y*step.y;
-    // Compare the near skins, not their projected centres. A carrier still
-    // inside its bay cannot absorb a shot which already entered the boss.
-    const auto contact=[&](Vec2 p,float r) {
-        const Vec2 delta{start.x-p.x,start.y-p.y};
-        const float c=delta.x*delta.x+delta.y*delta.y-r*r;
-        if(c<=0.f) return 0.f;
-        if(length2<.00001f) return 2.f;
-        const float b=delta.x*step.x+delta.y*step.y, d=b*b-length2*c;
-        if(b>=0.f || d<0.f) return 2.f;
-        const float t=(-b-std::sqrt(d))/length2;
-        return t<=1.f ? t : 2.f;
-    };
-    float first=e.hp>0 && overlaps(end,e.pos,e.radius+3.f) ? contact(e.pos,e.radius+3.f) : 2.f;
-    const auto touches=[&](Vec2 centre,float radius) {
-        const float t=contact(centre,radius+3.f);
-        if(t>=first) return false;
-        first=t;
-        return true;
-    };
-    RelayFunnel* relay=nullptr;
-    InstrumentSet* target=nullptr;
-    int beat=-1,slot=-1;
-    for(auto& f:e.funnels) if(f.vulnerable() && touches(f.bodyCentre(),RelayFunnel::Radius+2.f)) relay=&f;
-    if(e.battery.deployed()) for(int i=0;i<e.battery.carriers();++i) {
-        if(e.battery.alive(i) && touches(e.battery.bodyCentre(i),e.battery.radius())) { relay=nullptr; slot=i; }
-    }
-    for(auto* wing:{&e.instruments,&e.releasedInstruments}) {
-        for(int b=0;b<int(wing->banks.size());++b) for(int i=0;i<3;++i) {
-            const auto& c=wing->banks[b][i];
-            if(c.visible && c.hp && touches(c.centre,c.radius)) { relay=nullptr; target=wing; beat=b; slot=i; }
-        }
-    }
-    // Only shots enter this path. Bombs can clear the wing without spending
-    // the bar's single interception opportunity.
-    bool deploying=false, destroyed=false;
-    if(target) {
-        const auto& carrier=target->banks[beat][slot];
-        deploying=carrier.travel<1.f;
-        damageInstrument(*target,beat,slot,1);
-        destroyed=carrier.hp==0;
-    } else if(relay) {
-        deploying=relay->mode==FunnelMode::Launching;
-        damageFunnel(*relay,1);
-        destroyed=relay->hp==0;
-    } else if(slot>=0) {
-        deploying=!e.battery.hasFiredFromFormation() && e.battery.carrierTravel()<1.f;
-        damageBatteryCarrier(e,slot,1);
-        destroyed=!e.battery.alive(slot);
-    } else return false;
-    if(destroyed && !phaseSeal.interception && drillIndex<0) {
-        phaseSeal.interception=deploying ? 400 : 200;
-        awardScore(phaseSeal.interception);
-    }
-    return true;
+    droneImpact(kind,at,hit);
 }

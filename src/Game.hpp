@@ -301,6 +301,7 @@ struct RelayFunnel {
     int hp{}, maxHp{}, rays{},pulses{};
     float timer{}, duration{}, flash{}, heading{}, hitFlash{};
     std::uint32_t trace{};
+    DroneStep step{};
     bool exposed() const { return mode==FunnelMode::Patrolling || mode==FunnelMode::Charging; }
     bool vulnerable() const { return mode!=FunnelMode::Docked && mode!=FunnelMode::Rebuilding && hp>0; }
     Vec2 bodyCentre() const { return DroneFlightPose{{},pos,heading}.bodyCentre(31.f); }
@@ -347,7 +348,7 @@ struct Enemy {
     SignaturePlan partingScore{};
     float partingWait{};
     int partingStep{}, partingRetries{};
-    Vec2 flightVelocity{}; // Last movement of a formation craft, in field units per second.
+    Vec2 flightVelocity{}; // Last movement of this hull, in field units per second.
 };
 
 struct EnemyBullet {
@@ -596,7 +597,10 @@ private:
     void updateTidePrimer(float previous, float dt);
     void moveEnemies(float dt,float pilotVelocityY);
     void moveFunnels(Enemy& guardian, float dt);
-    void damageFunnel(RelayFunnel& funnel, int damage);
+    struct ShotContact;
+    void applyShot(const ShotContact& hit);
+    void droneImpact(EventKind kind,Vec2 centre,const ShotContact* hit);
+    void damageFunnel(RelayFunnel& funnel,int damage,const ShotContact* hit=nullptr);
     AttackTell planVolley(const Enemy& enemy, float duration);
     AttackTell planTechnique(const Enemy& enemy, int phase, float duration) const;
     void fireVolley(Enemy& enemy);
@@ -604,9 +608,8 @@ private:
     void commissionInstruments(Enemy& enemy);
     void moveInstruments(Enemy& enemy,float dt);
     void recallInstruments(Enemy& enemy);
-    void damageInstrument(InstrumentSet& set,int beat,int slot,int damage);
-    void damageBatteryCarrier(Enemy& enemy,int slot,int damage);
-    bool interceptDrone(Enemy& enemy,Vec2 start,Vec2 end);
+    void damageInstrument(InstrumentSet& set,int beat,int slot,int damage,const ShotContact* hit=nullptr);
+    void damageBatteryCarrier(Enemy& enemy,int slot,int damage,const ShotContact* hit=nullptr);
     void recordFiringTake(BossSignature kind);
     void cueCounter(Enemy& enemy,const SignaturePlan& plan,int beat,float duration);
     void updateCounter(Enemy& enemy,float dt);
