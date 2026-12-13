@@ -44,11 +44,22 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_BUILD_TYPE STREQUAL "Releas
     # MacBundle.cmake puts the runtime forms directly in Contents/Resources.
     set(game_assets "")
 endif()
+set(desktop_badge "${CMAKE_CURRENT_SOURCE_DIR}/branding/DistrictZeroRain")
 tsukino_add_app(DistrictZeroRain
+    ICON "${desktop_badge}.ico"
     SOURCES src/main.cpp src/Game.cpp src/Presentation.cpp src/Sound.cpp
     BUNDLE_ID "io.github.harukiexplorer.district-zero-rain"
     ASSET_DIRS ${game_assets}
 )
+if(WIN32)
+    # Tsukino uses this resource for both the window and the executable.
+    set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/DistrictZeroRain_icon.rc"
+        APPEND PROPERTY OBJECT_DEPENDS "${desktop_badge}.ico")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    target_sources(DistrictZeroRain PRIVATE "${desktop_badge}.icns")
+    set_source_files_properties("${desktop_badge}.icns" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(DistrictZeroRain PROPERTIES MACOSX_BUNDLE_ICON_FILE "DistrictZeroRain.icns")
+endif()
 tsukino_add_shaders(DistrictZeroRain "${CMAKE_CURRENT_SOURCE_DIR}/Assets/Shaders")
 target_compile_definitions(DistrictZeroRain PRIVATE
     "$<$<CONFIG:Debug>:DISTRICT_ZERO_AUDIO_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio\">"

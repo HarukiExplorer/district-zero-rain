@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -9,8 +10,18 @@ from collections import Counter
 from pathlib import Path
 
 
+def verify_icon(app, root):
+    with (app / "Contents/Info.plist").open("rb") as stream:
+        badge = plistlib.load(stream).get("CFBundleIconFile")
+    if badge != "DistrictZeroRain.icns":
+        raise ValueError("Missing game icon in Info.plist")
+    if (app / "Contents/Resources" / badge).read_bytes() != (root / "branding" / badge).read_bytes():
+        raise ValueError("The app icon differs from the game artwork")
+
+
 def verify_bundle(app, effects):
     root = Path(__file__).resolve().parents[1]
+    verify_icon(app, root)
     resources = app / "Contents/Resources"
     executable = app / "Contents/MacOS/DistrictZeroRain"
     dependencies = subprocess.check_output(["otool", "-L", executable], text=True)
