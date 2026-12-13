@@ -1804,6 +1804,10 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::Start:
     case EventKind::PracticeReturn:
     case EventKind::SectorChange:
+        if(e.kind!=EventKind::PracticeReturn) {
+            seenBossPhase=0;
+            bossClock=0.f;
+        }
         effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=wingFlare=0; shake=shakePower=0;
         damageTrace={};
         seenRounds.clear(); withdrawn.clear();
@@ -4634,7 +4638,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     }
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+32,filmWidth,64,Ink,.65f-.35f*camera.blend);
     shape(art::FadeY,filmLeft+filmWidth*.5f,filmTop+filmHeight-21,filmWidth,42,Ink,.38f,Pi);
-    if (!filming && g.settings.shade()>0.f) rect(0,0,width,FieldHeight,Ink,g.settings.shade());
+    // Ease the readability layer with the lens instead of darkening the
+    // pavement in a single frame when control passes back to the player.
+    if(visibility>0.f && g.settings.shade()>0.f)
+        rect(filmLeft,filmTop,filmWidth,filmHeight,Ink,g.settings.shade()*visibility);
     // Shake the world, not the instruments: HUD, radio and captions stay still.
     const float tremor=g.screen==Screen::Paused || g.reentryLeft>0.f || filming?0.f:shakePower*std::min(1.f,shake/.3f)*zoom;
     float shakeX=tremor*std::sin(clock*71.f)*std::cos(clock*23.f);
@@ -4704,8 +4711,11 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         const float discharge=armed && fired.attack.pattern!=AttackPattern::None
             ? ease(1.f-(g.elapsed-fired.firedAt)/.23f) : 0.f;
         enemyCraft(e,sector,phase,discharge);
-        if(counterpart && e.hp>0 && !e.retreat && !filming && g.phaseBreak>0.f)
+        if(counterpart && e.hp>0 && !e.retreat && g.phaseBreak>0.f && (!filming || returning)) {
+            const auto shield=quads.size();
             guardianGlass(e,g.phaseBreak,g.settings.glow());
+            if(returning) fadeSpritesFrom(shield,ease((g.bossIntro.progress()-.75f)/.22f));
+        }
         if(counterpart && e.hp>0 && !filming) for(const auto& drone:e.returningDrones) {
             const bool mid=e.kind==EnemyKind::Midboss;
             const auto approach=droneRecovery(drone.from,drone.bearing,e.pos,mid,drone.slot,drone.launchSide);
@@ -5216,9 +5226,12 @@ void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
 }
 
 void Presentation::Impl::bossWarning(const Game& g) {
-    const float span=g.sector==FinalSector?2.4f:1.65f;
-    if(g.bossPhase!=1 || g.finale>0 || bossClock>=span) return;
-    const float a=ease(bossClock/.18f)*ease((span-bossClock)/.35f);
+    const float span=g.practice && g.practicePlan.direct() ? PracticeApproach+PracticeGuard-.15f :
+                     g.sector==FinalSector ? 2.4f : 1.65f;
+    // The visual timer can lag a fixed-step catch-up. The shield is the
+    // last word on when the playfield must be free for the firing guides.
+    if(g.bossPhase!=1 || g.finale>0 || g.phaseBreak<=0.f || bossClock>=span) return;
+    const float a=ease(bossClock/.18f)*ease((span-bossClock)/.35f)*ease(g.phaseBreak/.25f);
     if(a<=0) return;
     const float width=g.fieldWidth, middle=width*.5f, y=FieldHeight*.42f;
     const auto& guardian=bossFor(g.sector);

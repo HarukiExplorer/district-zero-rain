@@ -641,6 +641,19 @@ void Game::startRun(int number, bool isPractice, PracticePlan plan) {
         player.power=extra?4:intercept?2:3;
         beginBossDialogue();
         launchBoss();
+        // Skip the empty sky in a direct rehearsal. The end of this pass
+        // still has the normal approach curve, boost and first live tick.
+        bossIntro.update(BossIntroDuration-PracticeApproach,false);
+        auto& enemy=enemies.front();
+        enemy.pos.y=bossIntro.bossY();
+        if(!intercept) {
+            // Take out only the idle part of the initial shield. Keep the
+            // guardian's horizontal position when the first volley starts.
+            bossDriftPhase_=(phaseBreak-PracticeGuard)*guardianDriftRate(fieldWidth);
+            enemy.pos.x=fieldWidth*(.5f+.12f*std::sin(bossDriftPhase_));
+            phaseBreak=PracticeGuard;
+        }
+        player.invulnerable=phaseBreak;
     }
     events.push_back({practice ? EventKind::SectorChange : EventKind::Start, player.pos});
 }
