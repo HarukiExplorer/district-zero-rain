@@ -324,6 +324,7 @@ struct Enemy {
     SignaturePlan partingScore{};
     float partingWait{};
     int partingStep{}, partingRetries{};
+    Vec2 flightVelocity{}; // Last movement of a formation craft, in field units per second.
 };
 
 struct EnemyBullet {
@@ -365,6 +366,11 @@ struct Pickup {
     bool attracted{};
     PickupKind kind{PickupKind::Power};
 };
+struct HullBreak {
+    Vec2 velocity;
+    float age;
+    int variant;
+};
 struct Event {
     EventKind kind{};
     Vec2 pos{};
@@ -375,6 +381,7 @@ struct Event {
     BossSignature signature{};
     int beat{};
     int bossPhase{};
+    std::optional<HullBreak> hullBreak{}; // Drones also emit Destroy, but have no formation hull.
 };
 
 class Game {
