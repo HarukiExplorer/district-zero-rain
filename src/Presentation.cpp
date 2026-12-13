@@ -200,6 +200,7 @@ struct Presentation::Impl {
     Tsukino::EngineIntegration::EngineContext* context{};
     RenderResources* resources{};
     TextureHandle atlas;
+    bool artworkFailed{};
     std::shared_ptr<Tsukino::Renderer::PipelineState> rainPipeline;
     Tsukino::Renderer::BufferHandle rainConstants;
     Tsukino::Renderer::MeshBuffer* rainQuad{};
@@ -317,14 +318,17 @@ struct Presentation::Impl {
                 context->assetManager->RegisterAsset(handle,asset);
             }
         } else {
-            handle=context->assetManager->Load(assetRoot/(stem+".png"));
+            // Absolute game keys would put the importer's KTX beside the PNG,
+            // where the next launch would mistake it for a packaged asset.
+            handle=context->assetManager->Load(Tsukino::Core::Path(stem+".png"));
         }
         auto texture=std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
         if(texture && texture->width && texture->height) {
             artImages[id]={resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
-        } else {
-            Tsukino::Core::Log::Error("Unable to load game artwork: "+stem);
+            if(artImages[id].texture.IsValid()) return;
         }
+        artworkFailed=true;
+        Tsukino::Core::Log::Error("Unable to load game artwork: "+stem);
     }
 
     void init(Tsukino::ECS::Scene& scene) {
@@ -5037,6 +5041,15 @@ Presentation::~Presentation() = default;
 void Presentation::initialize(Tsukino::ECS::Scene& scene) {
     impl_=std::make_unique<Impl>();
     impl_->init(scene);
+}
+bool Presentation::graphicsReady() const {
+    // The normal renderer can fall back to its sprite atlas. A launch check
+    // must also cover the real textures requested by the frames just drawn.
+    return impl_ && !impl_->artworkFailed && impl_->atlas.IsValid() &&
+        impl_->rainPipeline && impl_->rainQuad && impl_->rainConstants.IsValid() &&
+        impl_->stationPipeline && impl_->stationConstants.IsValid() &&
+        impl_->facadeDepthPipeline && impl_->facadePipeline && impl_->facadeConstants.IsValid() &&
+        impl_->airframePipeline && impl_->airframeMesh.gpu && impl_->airframeConstants.IsValid();
 }
 void Presentation::onEvent(const Event& event) { if(impl_) impl_->event(event); }
 void Presentation::setHover(MenuCommand command) { if(impl_) impl_->hover=command; }

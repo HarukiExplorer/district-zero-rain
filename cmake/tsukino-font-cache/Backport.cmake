@@ -14,5 +14,10 @@ function(district_replace_engine_source module relative_path)
 endfunction()
 
 district_replace_engine_source(Tsukino.Core "IO/FileSystem.cpp")
+# The desktop Debug build reads raw artwork and the shaders compiled in Assets/.
+# Resolve these from the same tree even when launched directly from bin/Debug.
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/FileSystem.cpp"
+    TARGET_DIRECTORY Tsukino.Core APPEND PROPERTY COMPILE_DEFINITIONS
+    "$<$<CONFIG:Debug>:DISTRICT_ZERO_SOURCE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}\">")
 district_replace_engine_source(Tsukino.Engine "Asset/Font/DynamicFontImporter.cpp")
 district_replace_engine_source(Tsukino.Engine "Asset/Font/DynamicFontLoader.cpp")

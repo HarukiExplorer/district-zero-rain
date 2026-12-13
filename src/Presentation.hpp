@@ -17,6 +17,7 @@ public:
     Presentation& operator=(const Presentation&) = delete;
 
     void initialize(Tsukino::ECS::Scene& scene);
+    bool graphicsReady() const;
     void onEvent(const Event& event);
     void setHover(MenuCommand command);
     void setLevels(int music, int effects);
