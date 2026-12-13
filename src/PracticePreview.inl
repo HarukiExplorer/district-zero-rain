@@ -1,7 +1,7 @@
 void Presentation::Impl::practicePortrait(const Game& g,bool cleared) {
     auto figure=artwork(standingFor(g.pilot));
     if(!figure.texture.IsValid()) return;
-    const auto& pilot=pilotInfo(g.pilot);
+    const auto& pilot=pilotInfo(g.pilot,language);
     const float x=928.f,y=302.f;
     const bool complete=cleared && g.phaseSeal.taken>0 && g.phaseSeal.taken==g.phaseSeal.attempted;
     const int ink=!cleared?Red:complete?Gold:pilot.accent;
@@ -33,7 +33,7 @@ void Presentation::Impl::practicePortrait(const Game& g,bool cleared) {
     if(complete) {
         const bool partial=g.practicePlan.firstBar>1;
         code(partial?"NO MISS / NO BOMB":"ALL SEALS",1190,626,17,ink,1);
-        text(partial?"無傷で突破":"全バー解読",1190,661,25,Paper,Type::Japanese,1);
+        text(partial?tr("無傷で突破","Untouched"):tr("全バー解読","All seals"),1190,661,25,Paper,Type::Japanese,1);
     }
 }
 
@@ -43,8 +43,8 @@ void Presentation::Impl::barRecord(const Game& g,int district,int bar,float righ
     const bool gold=grade==BarGrade::InFlight;
     const bool blue=grade==BarGrade::Rehearsed;
     const int ink=gold?Gold:blue?ArcBlue:grade==BarGrade::Cleared?Paper:Ice;
-    const std::string_view label=gold?(district==ExtraSector?"実戦で解読":"本編で解読"):
-                                 blue?"練習で解読":grade==BarGrade::Cleared?"突破済み":"未突破";
+    const std::string_view label=gold?(district==ExtraSector?tr("実戦で解読","Extra"):tr("本編で解読","Campaign")):
+                                 blue?tr("練習で解読","Practice"):grade==BarGrade::Cleared?tr("突破済み","Clear"):tr("未突破","Uncleared");
     const float x=right-194;
     rect(x,y-19,194,38,Ink,.91f);
     if(showRank) code(district==ExtraSector?"EXTRA":difficultyName(g.difficulty),x+11,y+6,15,Ice);
@@ -54,7 +54,7 @@ void Presentation::Impl::barRecord(const Game& g,int district,int bar,float righ
         line(x+83,y,x+87,y+4,1.8f,Paper);
         line(x+87,y+4,x+94,y-5,1.8f,Paper);
     }
-    text(label,right-11,y+6,15,ink,Type::Japanese,1);
+    fitted(label,right-11,y+6,82,15,ink,Type::Japanese,1);
 }
 
 void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
@@ -117,8 +117,8 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     text(area.name.in(language),x+22,y+h-29,38,Paper,Type::Display);
     rect(x,y+h-3,w,3,accent);
     if(plan.direct()) {
-        text(std::string(target.name)+"  /  "+std::string(target.pilotName),x+24,y+h+49,25,Paper);
-        code(target.callsign,x+w-24,y+h+47,17,accent,1);
+        fitted(std::string(target.hull(language))+"  /  "+std::string(target.pilot(language)),x+24,y+h+49,w-240,25,Paper);
+        code(english() ? (mid?"MIDBOSS":"BOSS") : target.callsign,x+w-24,y+h+47,17,accent,1);
         const auto& marks=g.encounters.marks(preview,g.difficulty,mid);
         const float pitch=(w-44)/target.phases;
         for(int i=1;i<=target.phases;++i) {
@@ -134,20 +134,20 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
                 line(center,y+h+98,center+6,y+h+90,1.6f,Ice);
             }
         }
-        text("残り "+digits(target.phases-first+1)+" 本",x+24,y+h+132,17,Ice);
-        text("解読  "+digits(marks.decodedCount())+" / "+digits(target.phases),x+191,y+h+132,17,ArcBlue);
+        text(tr("残り ","Bars left ")+digits(target.phases-first+1)+tr(" 本",""),x+24,y+h+132,17,Ice);
+        text(tr("解読  ","Seals  ")+digits(marks.decodedCount())+" / "+digits(target.phases),x+191,y+h+132,17,ArcBlue);
         code("POWER   "+digits(preview==ExtraSector?4:mid?2:3)+" / 4",x+w-24,y+h+132,16,Teal,1);
     } else {
         const auto& firstContact=midbossFor(preview);
         code("MIDBOSS",x+24,y+h+43,15,firstContact.accent);
         code("BOSS",x+320,y+h+43,15,target.accent);
-        text(std::string(firstContact.name)+"  /  "+std::string(firstContact.pilotName),x+24,y+h+91,23,Paper);
-        text(std::string(target.name)+"  /  "+std::string(target.pilotName),x+320,y+h+91,23,Paper);
+        fitted(std::string(firstContact.hull(language))+"  /  "+std::string(firstContact.pilot(language)),x+24,y+h+91,272,23,Paper);
+        fitted(std::string(target.hull(language))+"  /  "+std::string(target.pilot(language)),x+320,y+h+91,w-332,23,Paper);
         for(int slot=0;slot<2;++slot) {
             const int count=g.encounters.marks(preview,g.difficulty,!slot).decodedCount();
             const int phases=slot?target.phases:firstContact.phases;
             const float left=x+24+slot*296;
-            text("解読  "+digits(count)+" / "+digits(phases),left,y+h+131,16,count?ArcBlue:Ice);
+            text(tr("解読  ","Seals  ")+digits(count)+" / "+digits(phases),left,y+h+131,16,count?ArcBlue:Ice);
             code(preview==ExtraSector?"EXTRA":difficultyName(g.difficulty),left+238,y+h+131,14,Ice,1);
         }
         rect(x+292,y+h+32,1,102,Ice,.36f);

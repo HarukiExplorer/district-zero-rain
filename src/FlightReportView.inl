@@ -27,7 +27,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const bool victory=g.screen==Screen::Victory;
     const float x=compact?44.f:74.f;
     const float panel=compact?552.f:536.f;
-    const auto& pilot=pilotInfo(g.pilot);
+    const auto& pilot=pilotInfo(g.pilot,language);
     const int accent=!victory?Red:g.extra?Gold:g.story.gateLink?(g.story.carriageVoice?Teal:ArcBlue):
                                 g.story.carriageVoice?Gold:Ice;
     const auto& district=districts[std::clamp(g.sector,1,ExtraSector)-1];
@@ -118,7 +118,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
             const int tint=visible?districts[i].accent:Muted;
             const auto delta=row.points-row.previous;
             code(digits(i+1,2),left,baseline,14,tint);
-            text(districts[i].name.in(language),left+37,baseline,compact?16.f:18.f,visible?Paper:Muted);
+            fitted(districts[i].name.in(language),left+37,baseline,scoreEnd-left-147,compact?16.f:18.f,visible?Paper:Muted);
             if(!visible) {
                 code("--",scoreEnd,baseline,16,Muted,1);
                 continue;
@@ -155,5 +155,5 @@ void Presentation::Impl::modal(const Game& g,int best) {
     text(tr("ESC  タイトルへ","ESC  Title"),ResultReturnButton.x+7,ResultReturnButton.y+27,16,
          hover==MenuCommand::ReturnToTitle?Teal:Ice);
     if(g.canReview()) reviewButton(g);
-    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,std::string(g.journal[g.hitTechnique].name())+"を練習");
+    if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.journal[g.hitTechnique]));
 }

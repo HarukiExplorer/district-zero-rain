@@ -1,8 +1,17 @@
 namespace {
-constexpr std::array<std::string_view,5> lessonNames{"低速と受信","ショット","火力の強化","予兆の読み方","ボム"};
+constexpr std::array<Phrase,5> lessonNames{{
+    {"低速と受信","Focus & signal"},
+    {"ショット","Fire"},
+    {"火力の強化","Power up"},
+    {"予兆の読み方","Read the cues"},
+    {"ボム","Bomb"}
+}};
 struct LessonCaption { std::string_view prompt; std::string keys; std::string_view detail; };
 
 LessonCaption trainingCaption(const Game& game) {
+    const auto tr=[&](const char* ja,const char* en) {
+        return game.settings.language==Language::English ? en : ja;
+    };
     const auto& drill=game.training;
     const auto& map=game.settings.controls;
     using C=FlightControls;
@@ -11,46 +20,66 @@ LessonCaption trainingCaption(const Game& game) {
         const auto& range=game.testFlight;
         const bool automatic=game.settings.get(Setting::AutoShot);
         if(game.player.deathbombTime>0.f)
-            return {"今ならボムで復帰",map.hint(C::Bomb),"接触直後の金の目盛りが消えるまでに、ボムを押してみよう。"};
+            return {tr("今ならボムで復帰","Bomb to recover"),map.hint(C::Bomb),
+                    tr("接触直後の金の目盛りが消えるまでに、ボムを押してみよう。","Press Bomb before the gold arc disappears to survive a hit.")};
         if(range.salute>0.f)
-            return {"試験飛行クリア","ESC  /  BACK","このまま自由に飛べる。ほかの機体を試すときはパイロット選択に戻ろう。"};
+            return {tr("試験飛行クリア","Test complete"),"ESC  /  BACK",
+                    tr("このまま自由に飛べる。ほかの機体を試すときはパイロット選択に戻ろう。","Keep flying as long as you like. Return to pilot select to try another ship.")};
         if(game.player.wingsReady)
-            return {"低速を離して撃つ",automatic?"AUTO":map.hint(C::Shot,true),"翼の光が消える前に、低速を解除して通常射撃。翼から追加の一斉射撃が出る。"};
+            return {tr("低速を離して撃つ","Release focus & fire"),automatic?"AUTO":map.hint(C::Shot,true),
+                    tr("翼の光が消える前に、低速を解除して通常射撃。翼から追加の一斉射撃が出る。","Before the wing lights fade, release Focus and fire a normal shot for a bonus volley.")};
         if(!range.destroyed && !game.player.firing)
-            return {"正面の標的を撃つ",automatic?"AUTO":map.hint(C::Shot,true),"通常と低速で攻撃が変わる。標的は何度でも戻ってくる。"};
+            return {tr("正面の標的を撃つ","Fire at the target"),automatic?"AUTO":map.hint(C::Shot,true),
+                    tr("通常と低速で攻撃が変わる。標的は何度でも戻ってくる。","Compare normal and focused shots. Targets keep coming back.")};
         if(!range.volleys)
-            return {"水色の帯で低速を維持",map.hint(C::Focus),"帯の中央で左右の弾を続けてかすめよう。3発で翼が光る。"};
+            return {tr("水色の帯で低速を維持","Focus in the blue lane"),map.hint(C::Focus),
+                    tr("帯の中央で左右の弾を続けてかすめよう。3発で翼が光る。","Skim both streams in the middle of the lane. Three grazes light your wings.")};
         if(!range.bombs)
-            return {"専用ボムを試す",map.hint(C::Bomb),"左右の標的が戻ったら、ボムの広がりを見てみよう。3秒ごとに補充される。"};
-        return {"自由飛行",map.hint(C::Focus),"低速を押しながら弾をかすめ、離して撃つ。水色の帯が次の練習位置だ。"};
+            return {tr("専用ボムを試す","Test your bomb"),map.hint(C::Bomb),
+                    tr("左右の標的が戻ったら、ボムの広がりを見てみよう。3秒ごとに補充される。","Watch the blast as both targets return. Bombs refill every three seconds.")};
+        return {tr("自由飛行","Free flight"),map.hint(C::Focus),
+                tr("低速を押しながら弾をかすめ、離して撃つ。水色の帯が次の練習位置だ。","Graze in focus, then release it and fire. Follow the blue lane for another pass.")};
     }
     case Lesson::Receiver:
-        if(game.signal.confirmed>0) return {"受信完了","LINKED","その調子。次は標的の下に回り込もう。"};
-        if(game.signal.syncing) return {"そのまま低速を維持",map.hint(C::Focus),"内側の水色の輪が一周すると受信完了。"};
-        return {"白い輪で低速を維持",map.hint(C::Focus),"矢印キーか左スティックで白い輪へ。低速にすると自機の当たり判定が見える。"};
+        if(game.signal.confirmed>0) return {tr("受信完了","Signal received"),"LINKED",tr("その調子。次は標的の下に回り込もう。","Good. Now get below the target.")};
+        if(game.signal.syncing) return {tr("そのまま低速を維持","Stay in focus"),map.hint(C::Focus),
+                tr("内側の水色の輪が一周すると受信完了。","Keep the ship inside until the blue ring fills.")};
+        return {tr("白い輪で低速を維持","Focus in the ring"),map.hint(C::Focus),
+                tr("矢印キーか左スティックで白い輪へ。低速にすると自機の当たり判定が見える。","Move into the white ring and hold Focus to see your hitbox.")};
     case Lesson::Target:
         if(game.settings.get(Setting::AutoShot))
-            return {"標的の下から狙う","AUTO","自動で連射中。ショットボタンを押す間だけ射撃が止まる。"};
-        return {"標的の下から連射",map.hint(C::Shot,true),"ショットボタンを押し続けよう。低速に切り替えると正面を狙いやすい。"};
+            return {tr("標的の下から狙う","Aim from below"),"AUTO",tr("自動で連射中。ショットボタンを押す間だけ射撃が止まる。","Auto-fire is on. Hold Fire to pause it.")};
+        return {tr("標的の下から連射","Fire from below"),map.hint(C::Shot,true),
+                tr("ショットボタンを押し続けよう。低速に切り替えると正面を狙いやすい。","Hold Fire for a steady stream. Use Focus to tighten your aim.")};
     case Lesson::Pickup:
-        return {"緑のＰを回収",map.hint(C::Focus),"低速で近づくと引き寄せられる。両端の水色の印まで上がれば、遠くの分も回収。"};
+        return {tr("緑のＰを回収","Collect the green P"),map.hint(C::Focus),
+                tr("低速で近づくと引き寄せられる。両端の水色の印まで上がれば、遠くの分も回収。","Focus draws in nearby items. Reach the blue side marks to collect across the screen.")};
     case Lesson::Gate:
-        if(drill.retry>0) return {"同じ隙間でもう一度","RETRY","画面上端の二本の線に注目。弾の列が来る前に、隙間の真下へ移動しよう。"};
-        if(drill.crossed) return {"後ろの列も通す","HOLD","二列目が通りすぎるまで、左右に動きすぎないように。"};
-        return {drill.passed?"反対の隙間を通る":"上端の隙間に合わせる",drill.passed?"02 / 02":"01 / 02",
-            "上端に光る二本の印が弾の切れ目。印の間に入ったら、二列目も見送ろう。"};
+        if(drill.retry>0) return {tr("同じ隙間でもう一度","Try the same gap"),"RETRY",
+                tr("画面上端の二本の線に注目。弾の列が来る前に、隙間の真下へ移動しよう。","Find the two marks above. Move under the gap before the first row reaches you.")};
+        if(drill.crossed) return {tr("後ろの列も通す","Wait for row two"),"HOLD",
+                tr("二列目が通りすぎるまで、左右に動きすぎないように。","Hold your line until the second row passes.")};
+        return {drill.passed?tr("反対の隙間を通る","Take the other gap"):tr("上端の隙間に合わせる","Align with the gap"),drill.passed?"02 / 02":"01 / 02",
+            tr("上端に光る二本の印が弾の切れ目。印の間に入ったら、二列目も見送ろう。","The two marks above show the opening. Line up between them and let both rows pass.")};
     case Lesson::Bomb:
         if(game.player.deathbombTime>0.f)
-            return {"今、ボムで切り返す",map.hint(C::Bomb),"弾に触れた直後でも、金色の弧が消える前ならボムで助かる。"};
-        if(drill.saved) return {"喰らいボム成功","SAVED","接触した瞬間にボムで切り返した。本編では猶予が短くなる。"};
-        if(drill.usedBomb) return {"進路を確保","CLEAR","ボムで近くの弾を消すと、しばらく無敵になる。"};
-        if(drill.retry>0) return {"ボムでもう一度","RETRY","進路が塞がれたら、弾の列が近づいたところでボムを使おう。"};
+            return {tr("今、ボムで切り返す","Bomb to recover"),map.hint(C::Bomb),
+                    tr("弾に触れた直後でも、金色の弧が消える前ならボムで助かる。","Even after a hit, you can survive if you bomb before the gold arc fades.")};
+        if(drill.saved) return {tr("喰らいボム成功","Last-second save"),"SAVED",
+                tr("接触した瞬間にボムで切り返した。本編では猶予が短くなる。","Your bomb saved you after a hit. The campaign gives you less time.")};
+        if(drill.usedBomb) return {tr("進路を確保","Path clear"),"CLEAR",
+                tr("ボムで近くの弾を消すと、しばらく無敵になる。","Bombs clear nearby rounds and briefly protect your ship.")};
+        if(drill.retry>0) return {tr("ボムでもう一度","Try bombing again"),"RETRY",
+                tr("進路が塞がれたら、弾の列が近づいたところでボムを使おう。","When the path is blocked, let the front row close in before bombing.")};
         if(drill.bombLive()) {
             if(!game.bullets.empty() && game.bullets.front().pos.y<game.player.pos.y-238.f)
-                return {"弾を引きつける","WAIT","自機に近づくまで待とう。ボムはパイロットごとに攻撃範囲が違う。"};
-            return {"今、ボムで弾を消す",map.hint(C::Bomb),"ボムはパイロットごとに違う。いずれも自機の近くの弾を消せる。"};
+                return {tr("弾を引きつける","Let them close in"),"WAIT",
+                        tr("自機に近づくまで待とう。ボムはパイロットごとに攻撃範囲が違う。","Wait until the rounds are near. Each pilot's bomb has a different reach.")};
+            return {tr("今、ボムで弾を消す","Bomb now"),map.hint(C::Bomb),
+                    tr("ボムはパイロットごとに違う。いずれも自機の近くの弾を消せる。","Bombs vary by pilot. All of them clear shots around your ship.")};
         }
-        return {"次はボムで突破",map.hint(C::Bomb),"今度は隙間がない。弾の列が迫ってきたら、ボムを一度押そう。"};
+        return {tr("次はボムで突破","Get ready to bomb"),map.hint(C::Bomb),
+                tr("今度は隙間がない。弾の列が迫ってきたら、ボムを一度押そう。","There's no gap this time. Press Bomb once as the rows close in.")};
     default: return {};
     }
 }
@@ -61,7 +90,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     const auto caption=trainingCaption(g);
     const bool testing=drill.testing();
     const int step=int(drill.lesson)-int(Lesson::Receiver);
-    const auto& pilot=pilotInfo(g.pilot);
+    const auto& pilot=pilotInfo(g.pilot,language);
     const int accent=testing?(g.player.wingsReady?Gold:int(pilot.accent)):
                      drill.retry>0.f ? Red : drill.lesson==Lesson::Bomb ? Gold : Teal;
     if(!view.sidePanels) {
@@ -76,10 +105,10 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
             code("TEST FLIGHT   "+digits(done)+" / 3",9,18,13,accent);
             code("ESC / BACK",471,18,13,Ice,1);
         } else code("TRAINING    "+digits(step+1,2)+" / 05",9,18,12,accent);
-        text(caption.prompt,9,42,19,Paper);
-        if(step==0) text("矢印 / スティックで移動",471,18,13,Ice,Type::Japanese,1);
+        fitted(caption.prompt,9,42,263,19,Paper);
+        if(step==0) text(tr("矢印 / スティックで移動","Move with arrows / stick"),471,18,13,Ice,Type::Japanese,1);
         else if(drill.lesson==Lesson::Pickup)
-            text("左右の水色の印まで上がると一斉回収",471,18,13,Ice,Type::Japanese,1);
+            text(tr("左右の水色の印まで上がると一斉回収","Fly to the blue marks to collect all"),471,18,13,Ice,Type::Japanese,1);
         code(caption.keys,471,42,std::min(17.f,318.f/float(std::max<std::size_t>(1,caption.keys.size()))),accent,1);
         return;
     }
@@ -89,13 +118,13 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     originY=(view.left.height-720.f*zoom)*.5f;
     insignia(0,46,25,Red);
     code("D I S T R I C T   Z E R O",36,66,13,Ice);
-    text(testing?"試験飛行":"飛行訓練",0,138,42,Paper,Type::Display);
-    code(testing?"T E S T   F L I G H T":"F L I G H T   S C H O O L",2,168,12,accent);
+    fitted(testing?tr("試験飛行","Test flight"):tr("飛行訓練","Flight school"),0,138,264,42,Paper,Type::Display);
+    code(testing?tr("T E S T   F L I G H T","F R E E   R A N G E"):tr("F L I G H T   S C H O O L","B A S I C   F L I G H T"),2,168,12,accent);
     rect(2,190,261,1,Ice,.35f);
     if(testing) {
         const auto& test=g.testFlight;
         const std::array results{test.destroyed,test.volleys,test.bombs};
-        constexpr std::array labels{"標的撃破","追加射撃","ボム"};
+        const std::array labels{tr("標的撃破","Targets"),tr("追加射撃","Wing volleys"),tr("ボム","Bomb")};
         for(int i=0;i<3;++i) {
             const float y=234.f+58.f*i;
             const int tint=results[i]?Teal:Muted;
@@ -117,7 +146,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
         const int ink=current?accent:i<step?Teal:Muted;
         shape(current?art::Gem:art::Disc,9,y,current?14.f:6.f,current?16.f:6.f,ink);
         code(digits(i+1,2),30,y+5,14,ink);
-        text(lessonNames[i],67,y+7,20,current?Paper:Ice);
+        text(lessonNames[i].in(language),67,y+7,20,current?Paper:Ice);
         if(i<step) {
             line(238,y,243,y+5,2,Teal);
             line(243,y+5,254,y-6,2,Teal);
@@ -129,11 +158,11 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     code(pilot.callsign,14,538,14,pilot.accent);
     text(pilot.name,14,590,26,Paper,Type::Display);
     code(testing?"ESC  /  BACK":"ESC  /  START",1,669,14,Ice);
-    text(testing?"機体選択へ":"一時停止",263,670,16,Ice,Type::Japanese,1);
+    text(testing?tr("機体選択へ","Pilot select"):tr("一時停止","Pause"),263,670,16,Ice,Type::Japanese,1);
 
     originX=view.right.x+(view.right.width-264.f*zoom)*.5f;
     code(testing?std::string(pilot.callsign)+"  /  TEST":"T A S K    /    "+digits(step+1,2),0,67,14,accent);
-    text(caption.prompt,0,125,22,Paper);
+    fitted(caption.prompt,0,125,260,22,Paper);
     rect(0,148,264,43,Navy,.94f);
     rect(0,148,3,43,accent);
     code(caption.keys,132,176,19,accent,.5f);
@@ -161,7 +190,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
         rect(0,407,263*g.signal.progress,3,Teal);
     }
     rect(0,471,264,1,Ice,.3f);
-    constexpr std::array<std::string_view,4> controls{"移動","低速","ショット","ボム"};
+    const std::array<std::string_view,4> controls{tr("移動","Move"),tr("低速","Focus"),tr("ショット","Fire"),tr("ボム","Bomb")};
     const auto& bindings=g.settings.controls;
     using C=FlightControls;
     std::string movement;
@@ -250,22 +279,22 @@ void Presentation::Impl::trainingReport(const Game& g) {
     shape(art::FadeX,300,360,758,h/zoom,Ink,.96f);
     rain(left,top,w/zoom,h/zoom,view.compact?24:54,clock,.12f);
     insignia(72,68,30,Teal);
-    code("FLIGHT SCHOOL  /  "+std::string(pilotInfo(g.pilot).callsign),124,91,15,Ice);
-    text("訓練完了",71,204,64,Paper,Type::Display);
+    code("FLIGHT SCHOOL  /  "+std::string(pilotInfo(g.pilot,language).callsign),124,91,15,Ice);
+    fitted(tr("訓練完了","Training complete"),71,204,544,64,Paper,Type::Display);
     rect(74,236,457,1,Teal,.53f);
     for(int i=0;i<int(lessonNames.size());++i) {
         const float y=280+i*45.f;
         code(digits(i+1,2),75,y,16,Teal);
-        text(i==4 && g.training.saved?"ボム　／　喰らいボム成功":lessonNames[i],135,y,21,Paper);
+        text(i==4 && g.training.saved?tr("ボム　／　喰らいボム成功","Bomb  /  Last-second save"):lessonNames[i].in(language),135,y,21,Paper);
         line(508,y-8,514,y-2,2.4f,Teal);
         line(514,y-2,528,y-16,2.4f,Teal);
     }
-    text("準備は整った。七両目を迎えに行こう。",74,533,20,Ice);
+    text(tr("準備は整った。七両目を迎えに行こう。","Ready. Let's bring Car Seven home."),74,533,20,Ice);
     const auto& go=RetryButton;
     rect(go.x,go.y,go.width,go.height,hover==MenuCommand::Launch?0x214551:Navy,.96f);
     stroke(go.x,go.y,go.width,go.height,Teal,.87f);
     key(go.x+15,go.y+15,79,"ENTER / A");
-    text("本編へ",go.x+118,go.y+35,21,Paper);
+    text(tr("本編へ","Campaign"),go.x+118,go.y+35,21,Paper);
     const auto& back=ResultReturnButton;
-    text("Esc  タイトルへ",back.x+7,back.y+27,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    text(tr("Esc  タイトルへ","Esc  Title"),back.x+7,back.y+27,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
 }

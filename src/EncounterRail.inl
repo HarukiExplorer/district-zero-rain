@@ -9,7 +9,7 @@ void Presentation::Impl::encounterRail(const Game& g,const FlightLayout& view,co
     const auto& guardian=bossFor(sector);
     constexpr float label=55.f,left=112.f,track=286.f,midpoint=left+track*.5f;
     const auto nameplate=[&](const DistrictBoss& target,float alpha) {
-        const auto name=std::string(target.name)+"・"+std::string(target.pilotName);
+        const auto name=std::string(target.hull(language))+tr("・"," / ")+std::string(target.pilot(language));
         const float measured=japanese?float(japanese->MeasureString(name).x):0.f;
         const float size=std::min(14.f,32.f*98.f/std::max(1.f,measured));
         text(name,label,10.f+.34f*size,size,Paper,Type::Japanese,.5f,alpha);
@@ -21,7 +21,7 @@ void Presentation::Impl::encounterRail(const Game& g,const FlightLayout& view,co
         nameplate(contact,1.f);
         rect(left,9,378.f-left,1,contact.accent,.57f);
         if(g.drillResetIn>0.f)
-            text(g.player.lives<3?"再挑戦":g.player.bombs<3?"通過":"回避成功",473,15,14,g.player.lives<3?Red:Teal,Type::Japanese,1);
+            text(g.player.lives<3?tr("再挑戦","Retry"):g.player.bombs<3?tr("通過","Clear"):tr("回避成功","Perfect"),473,15,14,g.player.lives<3?Red:Teal,Type::Japanese,1);
         else code("P"+digits(take.phase)+"   LOOP",473,14,13,Teal,1);
         fadeSpritesFrom(start,visibility);
         return;
