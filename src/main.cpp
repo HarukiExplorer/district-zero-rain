@@ -221,7 +221,7 @@ private:
                                          {.express=game_.express.entered(),.toggleGhost=game_.canCompareLine(),
                                           .continueDistrict=game_.canContinueDistrict(),
                                           .tapeRows=neon::music::ListeningRoom::rows(game_.listening.tab()),
-                                          .cover=game_.listening.cover});
+                                          .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns()});
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -416,6 +416,9 @@ private:
             pending_.menu.studyTechnique=true;
             pending_.menu.techniqueRow=neon::techniqueRowFor(hover);
             changedMenu=true;
+        } else if(game_.canLearnReturns() && (pressed(Practice) || clicked==neon::MenuCommand::RelayCourse)) {
+            pending_.menu.relayCourse=true;
+            changedMenu=true;
         } else if(game_.canCompareLine() && (pressed(Practice) || clicked==neon::MenuCommand::ToggleGhost)) {
             pending_.menu.toggleGhost=true;
             changedMenu=true;
@@ -514,7 +517,7 @@ private:
             menuArmed_=false;
         }
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
-                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.openExpress || pending_.menu.training ||
+                                pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.openExpress || pending_.menu.training || pending_.menu.relayCourse ||
                                 pending_.menu.options || pending_.menu.back || pending_.menu.suspend ||
                                 pending_.menu.openMusic || pending_.menu.showCover || pending_.menu.changeRepeat ||
                                 pending_.menu.changeLanguage || !pointerActive_;

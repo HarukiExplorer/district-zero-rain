@@ -10,7 +10,7 @@ enum class MenuCommand {
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
-    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining, OpenTestFlight,
+    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining, OpenTestFlight, RelayCourse,
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
@@ -117,7 +117,7 @@ inline constexpr PatternStudyLayout patternStudyLayout(bool compact) {
             {cx-290,295,55,110},{cx+235,295,55,110}};
 }
 inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
-inline constexpr MenuButton ghostButton(bool compact) {
+inline constexpr MenuButton pilotOptionButton(bool compact) {
     return compact?MenuButton{306,79,179,37}:MenuButton{650,81,271,42};
 }
 inline constexpr MenuButton HitPracticeButton{350,587,260,51};
@@ -406,7 +406,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
 struct MenuActions {
     bool express{},toggleGhost{},continueDistrict{};
     int tapeRows{};
-    bool cover{};
+    bool cover{},relayCourse{};
 };
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
@@ -447,7 +447,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (difficultyBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::PilotSelect:
-        if(actions.toggleGhost && ghostButton(view.compact).contains(x,y)) return MenuCommand::ToggleGhost;
+        if(actions.relayCourse && pilotOptionButton(view.compact).contains(x,y)) return MenuCommand::RelayCourse;
+        if(actions.toggleGhost && pilotOptionButton(view.compact).contains(x,y)) return MenuCommand::ToggleGhost;
         for (std::size_t i = 0; i < pilots.size(); ++i) {
             const auto pilot = static_cast<Pilot>(i);
             if (pilotCard(pilot, view.compact).contains(x, y)) return pilotCommand(pilot);
@@ -511,6 +512,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(canReview && ResultReviewButton.contains(x,y)) return MenuCommand::OpenReview;
         if(screen==Screen::GameOver && actions.continueDistrict && districtRetryButton(view.compact).contains(x,y))
             return MenuCommand::ContinueDistrict;
+        if(screen==Screen::PracticeClear && actions.relayCourse && HitPracticeButton.contains(x,y))
+            return MenuCommand::RelayCourse;
         if(actions.express && HitPracticeButton.contains(x,y)) return MenuCommand::OpenExpress;
         if(techniqueAction && HitPracticeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (RetryButton.contains(x, y)) return MenuCommand::Launch;

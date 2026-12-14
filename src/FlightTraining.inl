@@ -24,6 +24,10 @@ void Game::advanceTraining(float dt,const Input& input) {
     // clock, story signals, timed exits or entries in the technique journal.
     auto& lesson=training;
     sectorTime=std::min(4.f,elapsed);
+    if(lesson.returning()) {
+        advanceRelayCourse(dt,input);
+        return;
+    }
     if(lesson.testing()) {
         advanceTestFlight(dt,input);
         return;

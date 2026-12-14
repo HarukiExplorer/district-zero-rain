@@ -644,6 +644,7 @@ struct Presentation::Impl {
     void trainingHud(const Game& game,const FlightLayout& view);
     void trainingReport(const Game& game);
     void testFlightGuide(const Game& game);
+    void relayCourseGuide(const Game& game);
     void curtainGuide(float x,float halfWidth,int rows,float width,int tint,float progress);
     void settingsPanel(const Game& game,bool muted);
     void bindingPanel(const Game& game,bool compact);
@@ -1071,15 +1072,16 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
         mission=tr("90秒特急","Express 90")+std::string("    /    BEST  ")+digits(g.bests.express.best(g.pilot).score(),8);
     fitted(mission,width-margin,55,compact?260.f:610.f,compact?16.f:20.f,Ice,Type::Japanese,1);
 
-    if(g.canCompareLine()) {
-        const auto b=ghostButton(compact);
-        const bool enabled=g.bests.express.showGhost;
-        const bool hot=hover==MenuCommand::ToggleGhost;
-        const int trim=enabled || hot?Teal:Ice;
+    if(g.canCompareLine() || g.canLearnReturns()) {
+        const auto b=pilotOptionButton(compact);
+        const bool school=g.canLearnReturns();
+        const bool enabled=school || g.bests.express.showGhost;
+        const bool hot=hover==(school?MenuCommand::RelayCourse:MenuCommand::ToggleGhost);
+        const int trim=school?Gold:enabled || hot?Teal:Ice;
         rect(b.x,b.y,b.width,b.height,hot?0x204450:Ink,.88f);
         stroke(b.x,b.y,b.width,b.height,trim,hot?.91f:.46f);
         key(b.x+8,b.y+(b.height-22.f)*.5f,53,"T / Y",trim);
-        fitted(enabled?tr("ゴースト  ON","Ghost  ON"):tr("ゴースト  OFF","Ghost  OFF"),
+        fitted(school?tr("反撃訓練","Relay drill"):enabled?tr("ゴースト  ON","Ghost  ON"):tr("ゴースト  OFF","Ghost  OFF"),
                b.x+70,b.y+b.height*.5f+6.f,b.width-79,compact?15.f:17.f,trim);
     }
 
@@ -1159,7 +1161,7 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     rect(go.x,go.y,go.width,go.height,hover==MenuCommand::Launch?0x314650:Navy,.97f);
     stroke(go.x,go.y,go.width,go.height,pilot.accent,.9f);
     rect(go.x,go.y,4,go.height,pilot.accent);
-    text(g.training.lesson==Lesson::ChoosePilot?tr("訓練開始","Train"):tr("出撃する","Launch"),go.x+19,go.y+37,24,Paper);
+    text(g.training.lesson==Lesson::ChoosePilot?tr("基礎訓練","Basics"):tr("出撃する","Launch"),go.x+19,go.y+37,24,Paper);
     code("ENTER / A",go.x+go.width-16,go.y+33,13,pilot.accent,1);
 }
 
@@ -5166,6 +5168,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     launch(g);
     syncLamp(g);
     if (g.training.testing()) testFlightGuide(g);
+    if (g.training.returning()) relayCourseGuide(g);
     if (g.training.barrier()) {
         const auto& lesson=g.training;
         const int ink=bulletInk(BulletKind::Diamond,sector);

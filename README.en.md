@@ -191,6 +191,8 @@ Each dodge without a hit or a bomb lights a diamond. Three in a row turn the dia
 
 New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
 
+**Relay drill** — Press **T / Y** on the Flight School pilot screen or after graduation. Hold Focus in the blue strip. Graze a round, then fire into the stream. When two paths cross, try taking down either side first.
+
 Open Settings from the title or pause screen, then choose **操作設定** (T / Y). Click a field or select it with the arrows or D-pad and confirm. Press the key or button you want. If another action uses it, the two trade places. Press Esc or the controller's Back button to cancel a pending assignment.
 
 If the controller you’re flying with disconnects during combat, the game pauses. Reconnecting it keeps the game paused until you press Start or Esc to resume.
