@@ -84,7 +84,7 @@ On the approach, destroy another enemy with your guns within 2.25 seconds to bui
 
 Look for the red shutter on a relay. Its wings and rounds carry matching bands. Shoot it down and only its own rounds disappear. Each of the three marks below the lens represents four rounds. All three light up at twelve.
 
-**Send the signal back.** Graze a banded round and gold arcs light up around its relay for two seconds. While the arcs last, fire a focused shot into a matching round to hit the relay from across the screen. Its shots stay dangerous until the relay falls. Finish it in time to earn quadruple points for the rounds you cancel, up to 480 points, and draw its supplies to your ship.
+**Send the signal back.** Graze a banded round and gold arcs light up around its relay for two seconds. Aim a focused shot at a round with gold marks on either side to hit the relay from across the screen. Its shots stay dangerous until the relay falls. Finish it in time to earn quadruple points for the rounds you cancel, up to 480 points, and draw its supplies to your ship.
 
 You fly through five districts, from the rainy Old Quarter to the Central Cathedral. On the elevated line, watch for formations closing in from both sides. At the Tide Gate, look for the paths that open between rows of bullets. When a trackside receiver lights up, hold focus inside its white ring for a moment to hear the caller. The voices Nagi picks up can change the conversations ahead and the morning that follows.
 

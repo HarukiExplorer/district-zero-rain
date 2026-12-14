@@ -406,6 +406,11 @@ struct Enemy {
     Vec2 flightVelocity{}; // Last movement of this hull, in field units per second.
     float flightBank{};     // Visual steering follows the last few movement ticks.
     RelayWindow relayWindow{};
+
+    bool canReceive(float width) const {
+        return relayId && hp>0 && relayWindow.lit() &&
+               pos.x>=0 && pos.x<=width && pos.y>=0 && pos.y<=FieldHeight;
+    }
 };
 
 struct EnemyBullet {
@@ -433,6 +438,9 @@ struct EnemyBullet {
     bool opticalEchoMuzzle{}; // The first ray of the delayed receiver voices that physical muzzle once.
     int stellarEmitter{-1};  // Only the first grain of a delayed stellar pulse voices its source.
     std::uint32_t trace{};
+    bool carriesReturn(float width) const {
+        return relayId && holdTime<=0.f && pos.x>=0 && pos.x<=width && pos.y>=0 && pos.y<=FieldHeight;
+    }
     // Relative to pos. Used by both shot interception and pilot contact.
     BarragePath motion() const {
         return {.velocity=velocity,.acceleration=acceleration,.curveTime=curveTime,

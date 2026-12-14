@@ -726,6 +726,7 @@ struct Presentation::Impl {
     void drawFormation(const FormationArt& craft,float x,float y,int ink=0xffffff,float alpha=1.f);
     void patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,int sector,float charge,float flash);
     void formationJets(const Enemy& enemy,const FormationArt& hull);
+    void relayStamp(std::uint32_t id,float x,float y,float scale,float bank,float alpha);
     void relayMeter(const Enemy& enemy,int contacts,float glow);
     void relayArc(const FlightEffect& e,float glow);
     void breakHull(const FlightEffect& e,int sector);
@@ -2720,18 +2721,13 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
     formationJets(e,hull);
     drawFormation(hull,x,y);
     if(relay) {
-        // Match the single cyan bar or the twin amber chevrons printed on this transmitter's salvo.
-        const int trim=art::relayTrim(e.relayId);
-        const bool twin=art::twinBand(e.relayId);
         const float charge=e.tell.pattern==AttackPattern::None ? 0.f : ease(e.tell.progress);
         shape(art::Halo,x,y,span*.56f,span*.56f,0xff3595,.35f+.37f*charge);
         shape(art::Halo,x,y,span*.26f,span*.23f,Paper,.18f+.63f*charge);
         for(int side:{-1,1}) {
             const float mast=x+side*25.f*std::cos(bank),h=y+side*25.f*std::sin(bank);
             shape(art::Needle,mast,h+1.f,16.f,12.f,Ink,.88f,bank);
-            if(twin) {
-                for(int rib:{-1,1}) shape(art::Chev,mast,h+rib*2.7f,12.f,6.f,trim,1.f,bank);
-            } else shape(art::Solid,mast,h+.75f,13.f,2.7f,trim,1.f,bank);
+            relayStamp(e.relayId,mast,h+1.f,10.f,bank,1.f);
         }
     }
     if(e.flash>0) {
@@ -4809,6 +4805,22 @@ void Presentation::Impl::enemyBullets(const Game& game) {
             continue;
         }
         if(b.concealUntilRelease && b.holdTime>0.f) continue;
+        // Only a grazed, on-screen hull can answer. The contacts sit
+        // behind every hostile core and contract while the link resets.
+        if(b.carriesReturn(game.fieldWidth)) {
+            for(const auto& e:game.enemies) {
+                if(e.relayId!=b.relayId) continue;
+                if(!e.canReceive(game.fieldWidth)) break;
+                const float strength=1.f-e.relayWindow.cooldown/RelayWindow::Interval;
+                const float size=1.5f+2.f*strength;
+                for(float sign:{-1.f,1.f}) {
+                    const float dx=b.pos.x+sign*(b.radius*1.66f+size*.5f);
+                    shape(art::Solid,dx,b.pos.y,size+1.5f,3.4f,Ink,.90f);
+                    shape(art::Solid,dx,b.pos.y,size,1.9f,Gold,1.f);
+                }
+                break;
+            }
+        }
         if(b.fieldRound) {
             hasCurtain=true;
             if(b.holdTime<=0.f) continue;
@@ -5263,7 +5275,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if(e.type==EventKind::RelaySpark) {
             // A round collapses into two cold contacts. No flying points resemble a new threat.
             const float distance=2.f+5.f*ease(u);
-            const bool twin=art::twinBand(e.relayId);
+            const bool twin=art::stamps[art::bandIndex(e.relayId)].count>1;
             const int trim=art::relayTrim(e.relayId);
             for(int side:{-1,1}) {
                 const float px=x+side*distance;
@@ -5280,14 +5292,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                 const float radius=47.f-26.f*ease(cut);
                 arc(x,y,radius,radius,start-.79f,1.58f,2.3f,Gold,opacity);
             }
-            const bool twin=art::twinBand(e.relayId);
-            const int trim=art::relayTrim(e.relayId);
-            for(int side:{-1,1}) {
-                const float px=x+side*d;
-                if(twin) {
-                    for(int rib:{-1,1}) shape(art::Chev,px,y+rib*2.7f,10.f,5.f,trim,opacity);
-                } else rect(px-4.f,y-1.f,8.f,2.f,trim,opacity);
-            }
+            for(int side:{-1,1}) relayStamp(e.relayId,x+side*d,y,8.3f,0,opacity);
         } else if(e.type==EventKind::LinkBridge) {
             const float d=5.f+7.f*ease(u);
             for(int side:{-1,1})

@@ -12,9 +12,38 @@
 
 namespace neon::art {
 
+// A pair of transmitters can outlive the next formation. Six distinct
+// stamps cover the five simultaneous banks in the mirror district. The
+// numerical address is still the sole authority for damage and recall.
+struct Stripe { float x,y,xx,yy; };
+struct Stamp { unsigned shell,trim; Stripe strokes[4]; int count; float radius; };
+constexpr Stamp stamps[]{
+    {0xd37ae8,0x91eeff,{{-.63f,-.34f,.63f,-.34f}},1,.14f},
+    {0xee745b,0xffed9c,{{-.61f,-.31f,0,-.48f},{0,-.48f,.61f,-.31f},
+                        {-.61f,.37f,0,.20f},{0,.20f,.61f,.37f}},4,.104f},
+    {0x5c94ef,0xffbee8,{{-.49f,.48f,.49f,-.48f}},1,.144f},
+    {0xf36a93,0xb2ffcd,{{-.33f,-.58f,-.33f,.58f},{.33f,-.58f,.33f,.58f}},2,.115f},
+    {0x42bdba,0xffd492,{{-.56f,-.25f,0,.34f},{0,.34f,.56f,-.25f}},2,.14f},
+    {0xf39140,0xe2ceff,{{-.47f,-.46f,.47f,.46f},{-.47f,.46f,.47f,-.46f}},2,.11f}
+};
+constexpr int RelayBands=static_cast<int>(std::size(stamps));
+constexpr int bandIndex(std::uint32_t id) { return id ? (id-1)%RelayBands : 0; }
+constexpr unsigned relayTrim(std::uint32_t id) { return stamps[bandIndex(id)].trim; }
+constexpr unsigned relayBody(std::uint32_t id) { return stamps[bandIndex(id)].shell; }
+inline bool printedBand(float x,float y,const Stamp& mark) {
+    for(int i=0;i<mark.count;++i) {
+        const auto [a,b,c,d]=mark.strokes[i];
+        const float dx=c-a,dy=d-b;
+        const float t=std::clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy),0.f,1.f);
+        const float rx=x-a-t*dx,ry=y-b-t*dy;
+        if(rx*rx+ry*ry<mark.radius*mark.radius) return true;
+    }
+    return false;
+}
+
 // One texture keeps the entire bullet field, rain and geometric HUD in a single batch.
 constexpr int SignaturePalettes = static_cast<int>(BossSignature::FirstLight) + 1;
-constexpr int CrossfirePalette = SignaturePalettes + 2; // Two relay bands follow the signature colours.
+constexpr int CrossfirePalette = SignaturePalettes + RelayBands;
 constexpr int FirstDistrictPalette = CrossfirePalette + 1;
 constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
@@ -48,9 +77,7 @@ constexpr float GrazeRadius = .75f;
 static_assert(Cell==2*lenses[0].side);
 struct Point { float x, y; };
 
-constexpr bool twinBand(std::uint32_t relayId) { return relayId != 0 && relayId % 2 == 0; }
-constexpr unsigned relayTrim(std::uint32_t relayId) { return twinBand(relayId) ? 0xffed9c : 0x91eeff; }
-constexpr unsigned relayBody(std::uint32_t relayId) { return twinBand(relayId) ? 0xee745b : 0xd37ae8; }
+
 constexpr unsigned relayRoundInk(BulletKind kind,std::uint32_t relayId) {
     // The orbital carrier and its interleaved response retain their hull's
     // register marks. A separate inner colour keeps two crossing contours legible.
@@ -65,7 +92,7 @@ constexpr Tile projectileTile(BulletKind kind, BossSignature signature, std::uin
                               int district=0) {
     int palette=static_cast<int>(signature);
     if(signature==BossSignature::None && district>=1 && district<=6) palette=FirstDistrictPalette+district-1;
-    if(relayId) palette=SignaturePalettes+int(twinBand(relayId));
+    if(relayId) palette=SignaturePalettes+bandIndex(relayId);
     if(crossfire) palette=CrossfirePalette;
     return static_cast<Tile>(FirstProjectile + static_cast<int>(kind)*ProjectilePalettes + palette);
 }
@@ -253,12 +280,8 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
             paint = 0xffedff;
         else if(signature>=BossSignature::Bobline && signature<=BossSignature::Mooring && std::abs(y-.39f)<.12f)
             paint = 0xfff1d3;
-        else if (relay) {
-            const float rib = y - .26f*ax;
-            const bool marked = twinBand(relay) ? std::abs(rib+.44f)<.105f || std::abs(rib-.24f)<.105f :
-                                                  std::abs(y+.36f)<.14f;
-            if(marked) paint = relayTrim(relay);
-        }
+        else if (relay && printedBand(x,y,stamps[relay-1]))
+            paint=relayTrim(relay);
     }
     return (paint << 8) | static_cast<unsigned>(alpha*255.f+.5f);
 }

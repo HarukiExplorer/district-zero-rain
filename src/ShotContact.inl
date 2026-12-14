@@ -46,9 +46,9 @@ struct Game::ShotContact {
     // marked rounds. Sweep them together so a fast curtain has no blind
     // frame. The round stays hostile. A nearer hull always blocks the link.
     void echo(Enemy& e,const std::vector<EnemyBullet>& bullets,float width) {
-        if(!e.relayWindow.ready() || e.hp<=0 || outside(e.pos,0.f,width)) return;
+        if(!e.relayWindow.ready() || !e.canReceive(width)) return;
         for(const auto& b:bullets) {
-            if(b.relayId!=e.relayId || b.holdTime>0.f || outside(b.pos,0.f,width)) continue;
+            if(b.relayId!=e.relayId || !b.carriesReturn(width)) continue;
             const Vec2 d=b.curveTime>0.f ? b.motion().pointAt(seconds)
                                          : Vec2{b.velocity.x*seconds,b.velocity.y*seconds};
             test({&e,Part::Echo},{b.pos.x+d.x,b.pos.y+d.y},b.radius,d);

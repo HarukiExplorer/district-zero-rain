@@ -69,6 +69,17 @@ void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) 
     }
 }
 
+// Print the same dies at full size on both wings and on the panels
+// that peel away when the bank is cut. All marks turn with the hull.
+void Presentation::Impl::relayStamp(std::uint32_t id,float x,float y,float scale,float bank,float alpha) {
+    const auto& mark=art::stamps[art::bandIndex(id)];
+    const float a=scale*std::cos(bank),b=scale*std::sin(bank);
+    for(int i=0;i<mark.count;++i) {
+        const auto [u,v,s,t]=mark.strokes[i];
+        line(x+a*u-b*v,y+b*u+a*v,x+a*s-b*t,y+b*s+a*t,2*scale*mark.radius,mark.trim,alpha);
+    }
+}
+
 // The three lower contacts each represent four cancellable rounds.
 // A separate pair of shutters counts down the graze, even if the last
 // addressed round has left the screen and only the supply is at stake.
