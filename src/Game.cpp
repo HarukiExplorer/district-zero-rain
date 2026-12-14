@@ -566,7 +566,10 @@ void Game::resetFlight() {
     const auto preferences=settings;
     const auto slot=intermission.slot;
     auto book=bests;
-    if(ranked()) book.credit(difficulty,extra,player.score);
+    if(const int earned=recordScore();earned>0) {
+        book.credit(difficulty,extra,earned);
+        book.creditPilot(pilot,difficulty,extra,{earned});
+    }
     *this = Game{};
     bests=book;
     intermission.slot=slot;
@@ -1425,6 +1428,7 @@ void Game::advanceTransit(float dt) {
         if (practice) finishPractice();
         else {
             if(!extra) report.complete(bests,difficulty,sector,sectorScore());
+            if(ranked()) bests.creditPilot(pilot,difficulty,extra,{player.score,extra?1:sector,phaseSeal.taken});
             screen = Screen::SectorClear;
         }
     }

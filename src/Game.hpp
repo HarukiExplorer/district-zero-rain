@@ -544,7 +544,14 @@ public:
     // Start the selected 1-based stage with a fresh ship and local practice score.
     void startPractice(int number);
     bool ranked() const { return !practice && !report.restarts; }
-    int recordScore() const { return ranked() ? player.score : 0; }
+    int recordScore() const {
+        switch(screen) {
+        case Screen::Playing: case Screen::Paused: case Screen::Dialogue:
+        case Screen::SectorClear: case Screen::Victory: case Screen::GameOver:
+            return ranked()?player.score:0;
+        default: return 0; // Selection screens can already show another pilot or rank.
+        }
+    }
     int sectorScore() const { return player.score - sectorStartScore_; }
     int scoreToNextExtend() const { return ExtendScoreInterval - player.score % ExtendScoreInterval; }
     float transitThrust() const;
