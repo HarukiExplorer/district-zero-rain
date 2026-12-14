@@ -122,8 +122,8 @@ inline void check() {
             rows(Japanese,"堤防駅。雨の朝",3)==Lines{"堤防駅。","雨の朝"},
             "A message broke a word, a UTF-8 character or Japanese punctuation");
     for(const int width:{432,540,921,922,1280,2048}) {
-        const auto v=practiceViewport(width,720);
         for(bool setting:{true,false}) {
+            const auto v=setting?practiceViewport(width,720):titleViewport(width,720);
             const auto b=setting?setupLanguageButton(v.compact):LanguageButton;
             const int x=int(v.x+(b.x+b.width*.5f)*v.scale),y=int(v.y+(b.y+b.height*.5f)*v.scale);
             const auto click=setting ? settingsAt(x,y,width,720).target : menuAt(Screen::Title,x,y,width,720);

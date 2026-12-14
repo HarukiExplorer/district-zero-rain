@@ -943,7 +943,12 @@ void Game::stepFrame(float dt, const Input& input) {
         events.push_back({EventKind::MenuConfirm});
         return;
     }
-    if(input.menu.changeLanguage && !options.bindings.visible() && (options.open || screen==Screen::Title)) {
+    if(screen==Screen::Title && !options.open && input.menu.titleFocus) titleAction=*input.menu.titleFocus;
+    const bool titleConfirm=screen==Screen::Title && !options.open && launchPressed && !input.menu.campaign &&
+        !input.menu.openExtra && !input.menu.openExpress && !input.menu.openPractice && !input.menu.training &&
+        !input.menu.openMusic && !input.menu.options;
+    if((input.menu.changeLanguage || (titleConfirm && titleAction==TitleAction::Language)) &&
+       !options.bindings.visible() && (options.open || screen==Screen::Title)) {
         settings.language=settings.language==Language::English ? Language::Japanese : Language::English;
         events.push_back({EventKind::MenuConfirm});
         return;
@@ -972,8 +977,6 @@ void Game::stepFrame(float dt, const Input& input) {
         events.push_back({EventKind::MenuConfirm});
         return;
     }
-    const bool titleConfirm=screen==Screen::Title && launchPressed && !input.menu.campaign &&
-        !input.menu.openExtra && !input.menu.openExpress && !input.menu.openPractice && !input.menu.training;
     if ((input.menu.options || (titleConfirm && titleAction==TitleAction::Settings)) &&
         (screen == Screen::Title || screen == Screen::Paused)) {
         options.open = true;
@@ -1204,7 +1207,11 @@ void Game::stepFrame(float dt, const Input& input) {
             if(express.selected()) {
                 resetFlight();
                 titleAction=TitleAction::Express;
-            } else if(extra || training.lesson==Lesson::ChoosePilot) resetFlight();
+            } else if(extra || training.lesson==Lesson::ChoosePilot) {
+                const auto returnTo=extra?TitleAction::Extra:TitleAction::Training;
+                resetFlight();
+                titleAction=returnTo;
+            }
             else if(practice && practiceSector==ExtraSector) screen=Screen::PracticeSelect;
             else screen = Screen::DifficultySelect;
             events.push_back({EventKind::MenuBack});

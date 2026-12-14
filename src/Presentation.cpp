@@ -638,7 +638,7 @@ struct Presentation::Impl {
         cmd.userConstantBuffer=constants;
         queue.Push(cmd);
     }
-    void canopy(const Game& game,float left,float top,float span,float height,bool compact);
+    void canopy(const Game& game,float left,float top,float span,float height);
     void title(const Game& game,int best,bool muted);
     void listeningRoom(const Game& game,bool muted);
     void trainingHud(const Game& game,const FlightLayout& view);
@@ -810,7 +810,7 @@ struct Presentation::Impl {
     void render(const Game& game,float dt,int best,bool muted);
 };
 
-void Presentation::Impl::canopy(const Game& g,float left,float top,float span,float height,bool compact) {
+void Presentation::Impl::canopy(const Game& g,float left,float top,float span,float height) {
     const float aspect=span/height;
     const float narrow=ease((16.f/9.f-aspect)/.52f);
     const float wide=ease((aspect-16.f/9.f)/.58f);
@@ -834,105 +834,128 @@ void Presentation::Impl::canopy(const Game& g,float left,float top,float span,fl
         rect(left,top,span,height,Ink);
         cover(Key,left,top,span,height,fx,fy,scale);
     }
-    if(focus>0.f) rect(left,top,span,height,Ink,focus*(compact?.42f:.12f));
+    if(focus>0.f) rect(left,top,span,height,Ink,focus*(.42f-.30f*posterSpread(span)));
 }
 
 void Presentation::Impl::title(const Game& g,int best,bool muted) {
     const int windowWidth=context->window->GetWidth(),windowHeight=context->window->GetHeight();
-    const auto view=practiceViewport(windowWidth,windowHeight);
+    const auto view=titleViewport(windowWidth,windowHeight);
     zoom=view.scale; originX=view.x; originY=view.y;
-    const float width=view.compact?640.f:1280.f;
-    // Keep the menu and its hit targets on the original canvas. The
-    // illustration extends to the window edges independently of that canvas.
+    const float width=std::min(1280.f,windowWidth/zoom);
     const float left=-originX/zoom,top=-originY/zoom;
     const float span=windowWidth/zoom,height=windowHeight/zoom;
-    canopy(g,left,top,span,height,view.compact);
-    const float veil=(view.compact?580.f:710.f)-left;
-    shape(art::FadeX,left+veil*.5f,360,veil,height,Ink,view.compact?.90f:.78f);
+    canopy(g,left,top,span,height);
+    const float narrow=1.f-ease((width-705.f)/357.f);
+    const float veil=710.f-130.f*narrow-left;
+    shape(art::FadeX,left+veil*.5f,360,veil,height,Ink,.78f+.12f*narrow);
     shape(art::FadeY,width*.5f,650-top*.5f,span,142-top,Ink,.85f,Pi);
-    rain(left,top,span,height,view.compact?44:72,clock,.16f);
-    insignia(66,42,32,Red);
-    code("DISTRICT ZERO  /  FLIGHT DIVISION",109,65,15,Paper);
-    rect(68,98,40,2,Red);
-    code("NEON DANMAKU",120,103,12,Ice);
-    languageButton(LanguageButton);
+    rain(left,top,span,height,44+int(28.f*posterSpread(span)),clock,.16f);
+    insignia(66,33,32,Red);
+    code("DISTRICT ZERO  /  FLIGHT DIVISION",109,56,15,Paper);
+    rect(68,85,40,2,Red);
+    code("NEON DANMAKU",120,90,12,Ice);
+    const float titleScale=std::lerp(.79f,1.f,ease((width-640.f)/400.f));
     const auto mark=[&](float dx,float dy,int ink,float strength) {
-        text("零番街の",63+dx,266+dy,view.compact?76.f:93.f,ink,Type::Display,0,strength);
-        text("電子雨",58+dx,389+dy,view.compact?108.f:131.f,ink,Type::Display,0,strength);
+        text("零番街の",63+dx,345.f-123.f*titleScale+dy,93*titleScale,ink,Type::Display,0,strength);
+        text("電子雨",58+dx,345.f+dy,131*titleScale,ink,Type::Display,0,strength);
     };
-    // At portrait widths the light edge of the cockpit strut crosses the type.
-    if(view.compact) mark(1.5f,2.5f,Ink,.88f);
+    if(narrow>0.f) mark(1.5f,2.5f,Ink,.88f*narrow);
     mark(0,0,Paper,1.f);
-    rect(70,415,4,24,Red);
-    code("D I S T R I C T   Z E R O   R A I N",86,435,18,Paper);
-    constexpr std::array activities{MenuCommand::OpenTraining, MenuCommand::OpenOptions, MenuCommand::Launch,
-                                    MenuCommand::OpenPractice, MenuCommand::OpenExtra, MenuCommand::OpenExpress, MenuCommand::OpenMusic};
-    const auto focused=activities[static_cast<int>(g.titleAction)];
-    const auto selected=hover==MenuCommand::None?focused:hover;
-    constexpr std::array titleButtons{TrainingButton,OptionsButton,LaunchButton,PracticeButton,ExtraButton,ExpressButton,MusicButton};
-    const auto& cursor=titleButtons[static_cast<int>(g.titleAction)];
-    const float centre=cursor.y+cursor.height*.5f;
-    const int cursorInk=focused==MenuCommand::Launch?Red:focused==MenuCommand::OpenExtra?Gold:Teal;
-    line(cursor.x-16,centre-6,cursor.x-10,centre,2.3f,cursorInk);
-    line(cursor.x-10,centre,cursor.x-16,centre+6,2.3f,cursorInk);
-    const auto utility=[&](MenuButton b,MenuCommand command,std::string_view hint,std::string_view label){
-        const bool active=selected==command;
-        rect(b.x,b.y,b.width,b.height,active?0x213e44:Ink,active?.96f:.83f);
-        stroke(b.x,b.y,b.width,b.height,active?Teal:Ice,active?.94f:.33f);
-        key(b.x+19,b.y+10,59,hint);
-        text(label,b.x+94,b.y+29,19,active?Teal:Paper);
+    rect(70,373,4,24,Red);
+    code("D I S T R I C T   Z E R O   R A I N",86,393,18,Paper);
+
+    using enum TitleAction;
+    const auto utilityGlyph=[&](TitleAction action,float x,float y,bool hot) {
+        const int ink=hot?Paper:Ice;
+        constexpr float pen=1.65f;
+        if(action==Music) {
+            stroke(x-10,y-7,20,14,ink,.96f);
+            rect(x-7,y-5,14,7,ink,.23f);
+            rect(x-4,y-2,8,1,ink,.64f);
+            for(int side:{-1,1}) {
+                const float cx=x+side*5.f;
+                shape(art::Ring,cx,y-1.5f,5,5,ink);
+                line(x+side*6,y+6,x+side*4.5f,y+3.8f,pen,ink);
+            }
+        } else if(action==Language) {
+            arc(x,y,8.5f,8.5f,0,2*Pi,1.45f,ink,1.f);
+            arc(x,y,3.3f,8.5f,0,2*Pi,1.25f,ink,1.f);
+            line(x-8,y,x+8,y,1.2f,ink);
+        } else if(action==Training) {
+            for(int side:{-1,1}) {
+                line(x+side*10,y-5,x,y+1,2,ink);
+                line(x+side*6,y+1,x,y+5,2,ink);
+            }
+            shape(art::Gem,x,y-4,4,5,ink);
+        } else if(action==Settings) {
+            for(int n:{-1,0,1}) {
+                const float row=y+6*n;
+                const float dx=n==0?4.f:-4.f;
+                line(x-9,row,x+9,row,1.3f,ink);
+                rect(x+dx-1.6f,row-2.15f,3.2f,4.3f,ink);
+            }
+        }
     };
-    const bool listening=selected==MenuCommand::OpenMusic;
-    const auto musicEntry=MusicButton;
-    rect(musicEntry.x,musicEntry.y,musicEntry.width,musicEntry.height,listening?0x173841:Ink,listening?.94f:.6f);
-    stroke(musicEntry.x,musicEntry.y,musicEntry.width,musicEntry.height,listening?Teal:Ice,listening?.9f:.26f);
-    key(musicEntry.x+10,musicEntry.y+8.5f,61,"Q / BACK",listening?Teal:Ice);
-    fitted(tr("音楽室","Music room"),musicEntry.x+118,musicEntry.y+25,83,16,listening?Teal:Paper,Type::Japanese,.5f);
-    utility(TrainingButton,MenuCommand::OpenTraining,"H / LB",tr("飛行訓練","Flight school"));
-    utility(OptionsButton,MenuCommand::OpenOptions,"O / RB",tr("設定","Settings"));
-    constexpr float inset=19.f, keyGap=16.f;
-    constexpr float launchKeyWidth=70.f, practiceKeyWidth=45.f;
-    const auto& launch=LaunchButton;
-    const bool hot=selected==MenuCommand::Launch;
-    rect(launch.x,launch.y,launch.width,launch.height,hot?0x562923:Ink,.90f);
-    stroke(launch.x,launch.y,launch.width,launch.height,Red,hot?1.f:.63f);
-    rect(launch.x,launch.y,4,launch.height,Red);
-    if(focused==MenuCommand::Launch) key(launch.x+inset,launch.y+17,launchKeyWidth,"ENTER / A",Paper);
-    else code(tr("STORY","MAIN"),launch.x+inset+launchKeyWidth*.5f,launch.y+33,14,Ice,.5f);
-    text(tr("本編","Story"),launch.x+inset+launchKeyWidth+keyGap,launch.y+37,23,Paper);
-    if(g.intermission.slot)
-        fitted(tr("中断あり","Saved"),launch.x+176,launch.y+34,58,15,Teal);
+    const std::array names{tr("本編","Story"),tr("ステージ練習","Practice"),"EXTRA",tr("90秒特急","Express 90"),
+                           tr("音楽室","Music room"),tr("ENGLISH","日本語"),tr("飛行訓練","Flight school"),tr("設定","Settings")};
+    constexpr std::array keys{"ENTER / A","T / Y","E / X","R / L3","Q / BACK","L / R3","H / LB","O / RB"};
     const float pulse=.5f+.5f*wave(clock*2.2f);
-    const float arrowTip=launch.x+launch.width-inset-2;
-    if(hot) {
-        line(arrowTip-8,launch.y+20,arrowTip,launch.y+28,2,Red,pulse);
-        line(arrowTip,launch.y+28,arrowTip-8,launch.y+36,2,Red,pulse);
+    // A thin parting line separates the four routes and the four
+    // services. Let the glass show through the lower rows.
+    rect(68,426,510,117,Ink,.74f+.13f*narrow);
+    rect(68,557,510,92,Ink,.58f+.21f*narrow);
+    rect(68,485,510,1,Ice,.21f);
+    rect(68,602,510,1,Ice,.15f);
+    rect(326,431,1,108,Ice,.19f);
+    rect(326,560,1,86,Ice,.15f);
+    for(const auto& item:titleEntries) {
+        const auto [action,command,b]=item;
+        const int i=static_cast<int>(action);
+        const bool hot=g.titleAction==action;
+        const bool trip=i<4;
+        const int ink=action==Campaign?Red:action==Extra?Gold:Teal;
+        const float h=b.y+b.height*.5f;
+        const float leftEdge=b.x+(trip?18.f:49.f),right=b.x+b.width-16;
+        if(hot) {
+            rect(b.x,b.y,b.width,b.height,Navy,.90f);
+            shape(art::FadeX,b.x+b.width*.5f,h,b.width,b.height,ink,.19f);
+            rect(b.x,b.y,4,b.height,ink);
+            rect(b.x+4,b.y,b.width-4,1.f,ink,.56f);
+            rect(b.x+4,b.y+b.height-1.25f,b.width-4,1.25f,ink,.52f);
+            const float tip=b.x-8.5f+2.f*pulse;
+            for(int j:{-1,1}) line(tip-6,h+j*6,tip,h,2.3f,ink);
+            shape(art::Halo,b.x,h,22,39,ink,.28f*pulse*g.settings.glow());
+            const float dx=b.x+9.f+(b.width-18.f)*std::fmod(clock*.43f,1.f);
+            shape(art::Halo,dx,b.y+b.height,46,4,ink,.58f*g.settings.glow());
+        }
+        const float keyWidth=action==Campaign?78.f:action==Music?68.f:action==Extra || action==Practice?49.f:58.f;
+        const float stop=right-keyWidth-12.f;
+        if(!trip) utilityGlyph(action,b.x+24.f,h,hot);
+        if(action==Extra) {
+            code("EXTRA",leftEdge,h+7,20,Gold);
+            fitted(tr("暁の観測環","Observatory"),leftEdge+65,h+6,stop-leftEdge-65,16,hot?Paper:Ice);
+        } else if(action==Campaign) {
+            const auto& slot=g.intermission.slot;
+            text(tr("本編","Story"),leftEdge,h+9,25,Paper);
+            const float from=leftEdge+(english()?75:64);
+            if(slot) fitted(tr("中断","Saved")+std::string("  ")+digits(slot->nextSector,2),from,h+6,stop-from,15,Teal);
+            else if(!english()) code("STORY",from,h+5,13,Ice);
+        } else {
+            fitted(names[i],leftEdge,h+(trip?7.f:6.f),stop-leftEdge,trip?20.f:18.f,hot||trip?Paper:0xd6e2e4);
+        }
+        if(hot) key(right-keyWidth,h-11.f,keyWidth,keys[i],Paper);
+        else if(action!=Campaign) code(keys[i],right,h+4.5f,13,Ice,1);
     }
-    const auto& practice=PracticeButton;
-    const bool practiceHot=selected==MenuCommand::OpenPractice;
-    rect(practice.x,practice.y,practice.width,practice.height,practiceHot?0x213e44:Ink,.89f);
-    stroke(practice.x,practice.y,practice.width,practice.height,Ice,practiceHot?.88f:.38f);
-    key(practice.x+inset,practice.y+17,practiceKeyWidth,"T / Y");
-    text(tr("ステージ練習","Practice"),practice.x+inset+practiceKeyWidth+keyGap,practice.y+36,19,practiceHot?Teal:Paper);
-    const bool extraHot=selected==MenuCommand::OpenExtra;
-    const auto& extra=ExtraButton;
-    rect(extra.x,extra.y,extra.width,extra.height,extraHot?0x44382e:Ink,.91f);
-    stroke(extra.x,extra.y,extra.width,extra.height,Gold,extraHot?.94f:.52f);
-    rect(extra.x,extra.y,3,extra.height,Gold);
-    key(extra.x+inset,extra.y+12,practiceKeyWidth,"E / X",Gold);
-    code("EXTRA",extra.x+inset+practiceKeyWidth+keyGap,extra.y+29,18,Paper);
-    fitted(tr("暁の観測環","Observatory"),extra.x+extra.width-inset,extra.y+29,108,16,extraHot?Gold:Ice,Type::Japanese,1);
-    const auto express=ExpressButton;
-    const bool fast=selected==MenuCommand::OpenExpress;
-    rect(express.x,express.y,express.width,express.height,fast?0x21464c:Ink,.91f);
-    stroke(express.x,express.y,express.width,express.height,Teal,fast?.97f:.53f);
-    rect(express.x,express.y,3,express.height,Teal);
-    key(express.x+inset,express.y+12,56,"R / L3",Teal);
-    fitted(tr("90秒特急","Express 90"),express.x+91,express.y+30,express.width-107,19,fast?Teal:Paper);
-    rect(68,662,width-136,1,Ice,.27f);
-    code("BEST  /  "+std::string(difficultyName(g.difficulty))+"   "+digits(best,8),69,693,14,Ice);
+    rect(68,662,width-136,1,Ice,.30f);
+    // Resolve the selected mode here, leaving the stored score untouched.
+    std::string record="BEST  /  "+std::string(difficultyName(g.difficulty))+"   "+digits(best,8);
+    if(g.titleAction==Extra) record="BEST  /  EXTRA   "+digits(g.bests.extraBest,8);
+    if(g.titleAction==Express) record="90s  /  "+std::string(pilotInfo(g.pilot).callsign)+"   "+
+                                    digits(g.bests.express.best(g.pilot).score(),8);
+    if(g.titleAction==Music) record="TRACKS   "+digits(g.listening.records.count(),2)+" / "+digits(music::TrackCount,2);
+    fitted(record,69,693,std::min(450.f,width-426.f),14,Ice,Type::Mono);
     fitted(tr("F11  全画面     M  音声 ","F11  Fullscreen     M  Sound ")+std::string(muted?"OFF":"ON")+
-           tr("     ESC  終了","     Esc  Quit"),width-70,693,view.compact?269.f:520.f,14,Paper,Type::Japanese,1);
+           tr("     ESC  終了","     Esc  Quit"),width-70,693,std::min(520.f,width-371.f),14,Paper,Type::Japanese,1);
 }
 
 #include "ListeningRoomView.inl"
@@ -945,17 +968,18 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
 
 void Presentation::Impl::difficultySelect(const Game& g,int best) {
     const int winW=context->window->GetWidth(),winH=context->window->GetHeight();
-    const auto view=practiceViewport(winW,winH);
+    const auto view=titleViewport(winW,winH);
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom;
     const float w=winW/zoom,h=winH/zoom;
-    const auto firstRow=difficultyRow(allDifficulties.front(),view.compact);
+    const DifficultyLayout layout(w);
+    const auto firstRow=layout.row(allDifficulties.front());
     const auto& selected=difficultyCaptions[difficultyIndex(g.difficulty)];
-    canopy(g,left,top,w,h,view.compact);
+    canopy(g,left,top,w,h);
     const float begin=std::min(left,firstRow.x-firstRow.width*.30f);
     const float end=firstRow.x+firstRow.width*1.26f;
     shape(art::FadeX,(begin+end)*.5f,360,end-begin,h,Ink,.92f);
-    rain(left,top,w,h,view.compact?44:72,clock,.16f);
+    rain(left,top,w,h,44+int(28.f*layout.spread),clock,.16f);
     insignia(firstRow.x,44,26,selected.accent);
     std::string mission=tr("本編","Campaign");
     if(g.practice) {
@@ -964,11 +988,11 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
         if(g.practicePlan.direct()) mission+="   P"+digits(g.practicePlan.firstBar);
     }
     text(mission,firstRow.x+39,65,18,Ice);
-    text(tr("難易度選択","Difficulty"),firstRow.x-2,135,view.compact?48.f:55.f,Paper,Type::Display);
+    text(tr("難易度選択","Difficulty"),firstRow.x-2,135,48.f+7.f*layout.spread,Paper,Type::Display);
 
     for(Difficulty level:allDifficulties) {
         const auto index=difficultyIndex(level);
-        const auto row=difficultyRow(level,view.compact);
+        const auto row=layout.row(level);
         const auto& caption=difficultyCaptions[index];
         const bool chosen=g.difficulty==level,hot=hover==difficultyCommand(level);
         rect(row.x,row.y,row.width,row.height,chosen?0x20343e:hot?Navy:Ink,.94f);
@@ -978,8 +1002,8 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
             const float height=5.f+3.f*float(i);
             rect(row.x+18+i*5.f,row.y+41-height,3,height,i<=index?caption.accent:Muted,i<=index?.95f:.27f);
         }
-        code(difficultyName(level),row.x+59,row.y+42,view.compact?26.f:29.f,chosen?Paper:Ice);
-        fitted(caption.hint.in(language),row.x+(view.compact?191.f:204.f),row.y+40,row.width-(view.compact?218.f:241.f),17.f,chosen?Paper:Ice);
+        code(difficultyName(level),row.x+59,row.y+42,26.f+3.f*layout.spread,chosen?Paper:Ice);
+        fitted(caption.hint.in(language),row.x+191.f+13.f*layout.spread,row.y+40,row.width-218.f-23.f*layout.spread,17.f,chosen?Paper:Ice);
         if(chosen) {
             const float x=row.x+row.width-27,y=row.y+33;
             line(x-5,y,x-1,y+4,2,caption.accent);
@@ -991,7 +1015,7 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
     code(digits(best,8),firstRow.x+270,576,18,Paper,1);
     if(g.practice && g.practicePlan.direct())
         barRecord(g,g.practiceSector,g.practicePlan.firstBar,firstRow.x+firstRow.width,570,false);
-    const auto back=difficultyBackButton(view.compact),next=difficultyNextButton(view.compact);
+    const auto back=layout.back(),next=layout.next();
     rect(back.x,back.y,back.width,back.height,Ink,.90f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.85f:.40f);
     text(tr("戻る","Back"),back.x+16,back.y+36,21,Paper);

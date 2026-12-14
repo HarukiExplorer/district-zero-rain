@@ -70,6 +70,7 @@ private:
     bool fullscreen_{};
     bool menuArmed_{true};
     bool pointerActive_{true};
+    bool titlePointerArmed_{};
     bool pointerSkipping_{}, keySkipping_{};
     neon::MenuHoverSound menuHoverSound_;
     int previousMouseX_{}, previousMouseY_{};
@@ -239,6 +240,12 @@ private:
                  !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) && !actions_.IsDown(input,ChangeLanguage) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
+        const bool atTitle=game_.screen==Screen::Title && focused && !configuring && !stopping;
+        // A parked pointer or the initial mouse sample must not steal
+        // focus from a returning pilot. Consume motion on the logic tick.
+        if(atTitle && ((titlePointerArmed_ && mouseMoved) || clicked!=neon::MenuCommand::None))
+            pending_.menu.titleFocus=neon::titleFocus(hover);
+        titlePointerArmed_=atTitle;
         const auto screenAtInput = game_.screen;
         const bool result = game_.screen == Screen::Victory || game_.screen == Screen::GameOver ||
                             game_.screen == Screen::PracticeClear;

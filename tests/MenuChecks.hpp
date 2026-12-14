@@ -113,6 +113,42 @@ inline void checkMenuGeometry() {
     using namespace neon;
     using Command = MenuCommand;
     static_assert(cyclePilot(Pilot::Nagi, -1) == Pilot::Shion && cyclePilot(Pilot::Shion, 1) == Pilot::Nagi);
+    for(const auto& entry:titleEntries) {
+        Game selection;
+        selection.update(1.f/60.f,Input{.menu={.titleFocus=titleFocus(entry.command)}});
+        if(selection.titleAction!=entry.action || !selection.events.empty())
+            throw std::runtime_error("Pointer focus fired an action or lost the selected strip");
+        const auto language=selection.settings.language;
+        selection.update(1.f/60.f,Input{.start=true});
+        const auto landed=[&] {
+            using A=TitleAction;
+            switch(entry.action) {
+            case A::Campaign: return selection.screen==Screen::DifficultySelect;
+            case A::Practice: return selection.screen==Screen::PracticeSelect;
+            case A::Music: return selection.screen==Screen::ListeningRoom;
+            case A::Extra: return selection.screen==Screen::PilotSelect && selection.extra;
+            case A::Express: return selection.screen==Screen::PilotSelect && selection.express.selected();
+            case A::Training: return selection.canLearnReturns();
+            case A::Settings: return selection.options.open;
+            case A::Language: return selection.settings.language!=language && selection.screen==Screen::Title;
+            }
+            return false;
+        };
+        if(!landed()) throw std::runtime_error("Confirm activated a different route from the highlighted strip");
+        if(selection.screen==Screen::PilotSelect) {
+            selection.update(1.f/60.f,Input{.menu={.back=true}});
+            if(selection.screen!=Screen::Title || selection.titleAction!=entry.action)
+                throw std::runtime_error("Backing out of the roster lost the selected route");
+        }
+    }
+    for(int w=641;w<=1280;++w) {
+        const auto previous=titleViewport(w-1,720),current=titleViewport(w,720);
+        const DifficultyLayout a((w-1)/previous.scale),b(w/current.scale);
+        if(std::abs(a.back().x-b.back().x)>.5f || std::abs(a.next().x-b.next().x)>.5f)
+            throw std::runtime_error("The difficulty selector jumped when resizing the cockpit");
+        if(current.scale!=previous.scale || current.x!=previous.x || current.y!=previous.y)
+            throw std::runtime_error("Title hit areas jumped when the window changed aspect");
+    }
     const std::array sizes{std::pair{1280,720}, std::pair{921,720}, std::pair{922,720},
                            std::pair{540,720}, std::pair{720,1280}, std::pair{1920,800},
                            std::pair{3440,1440}, std::pair{1024,768}, std::pair{1366,769}};
@@ -185,36 +221,36 @@ inline void checkMenuGeometry() {
         };
         if (hit(Screen::SectorClear, select, sectorContinueButton(select.compact)) != Command::Launch)
             throw std::runtime_error("District clear confirmation is unreachable at this window size");
-        if (hit(Screen::Title, select, LaunchButton) != Command::Launch ||
-            hit(Screen::Title, select, OptionsButton) != Command::OpenOptions ||
-            hit(Screen::Paused, pauseViewport(w,h), PauseOptionsButton) != Command::OpenOptions ||
-            hit(Screen::Title, select, PracticeButton) != Command::OpenPractice ||
-            hit(Screen::Title, select, ExtraButton) != Command::OpenExtra ||
-            hit(Screen::Title, select, {69,599,509,2}) != Command::None ||
-            hit(Screen::Title, select, TrainingButton) != Command::OpenTraining ||
-            hit(Screen::Title, select, {69, 528, 38, 7}) != Command::None)
-            throw std::runtime_error("Title activities share an input target");
-        const float launchRight = LaunchButton.x + LaunchButton.width;
-        const float practiceRight = PracticeButton.x + PracticeButton.width;
-        const int rowY = std::lround(select.y + (PracticeButton.y + PracticeButton.height * .5f) * select.scale);
-        const auto titleAtX = [&](float x) {
-            return menuAt(Screen::Title, std::lround(select.x + x * select.scale), rowY, w, h);
+        const auto poster=titleViewport(w,h);
+        if(hit(Screen::Paused,pause,PauseOptionsButton)!=Command::OpenOptions)
+            throw std::runtime_error("Pause options lost their hit target");
+        const auto titleAt=[&](float x,float y) {
+            return menuAt(Screen::Title,std::lround(poster.x+x*poster.scale),std::lround(poster.y+y*poster.scale),w,h);
         };
-        if (titleAtX(launchRight - 2) != Command::Launch ||
-            titleAtX((launchRight + PracticeButton.x) * .5f) != Command::None ||
-            titleAtX(PracticeButton.x + 2) != Command::OpenPractice ||
-            titleAtX(practiceRight - 2) != Command::OpenPractice ||
-            titleAtX(practiceRight + 2) != Command::None)
-            throw std::runtime_error("Title button padding and the gap do not match the click targets");
+        for(std::size_t i=0;i<titleEntries.size();++i) {
+            const auto& [action,command,b]=titleEntries[i];
+            if(i!=std::size_t(action) || titleFocus(command)!=action ||
+               hit(Screen::Title,poster,b)!=command ||
+               titleAt(b.x+2,b.y+2)!=command || titleAt(b.x+b.width-2,b.y+b.height-2)!=command)
+                throw std::runtime_error("Title strip, cursor and corners disagree");
+            if(titleAt(b.x+b.width+3,b.y+b.height*.5f)!=Command::None ||
+               titleAt(b.x+b.width*.5f,b.y+b.height+3)!=Command::None)
+                throw std::runtime_error("The gap between title controls should be inert");
+            if(navigateTitle(action,1,0)!=titleEntries[(i+2)%8].action ||
+               navigateTitle(action,-1,0)!=titleEntries[(i+6)%8].action ||
+               navigateTitle(action,0,i%2?-1:1)!=titleEntries[i^1].action)
+                throw std::runtime_error("Title navigation left the selected column or skipped a row");
+        }
+        const DifficultyLayout layout(w/poster.scale);
         for (Difficulty level : allDifficulties) {
-            const auto row = difficultyRow(level, select.compact);
+            const auto row = layout.row(level);
             const auto outside = MenuButton{row.x + 8, row.y + row.height + 2, row.width - 16, 6};
-            if (difficultyForCommand(hit(Screen::DifficultySelect, select, row)) != level ||
-                hit(Screen::DifficultySelect, select, outside) != Command::None)
+            if (difficultyForCommand(hit(Screen::DifficultySelect, poster, row)) != level ||
+                hit(Screen::DifficultySelect, poster, outside) != Command::None)
                 throw std::runtime_error("Difficulty rows do not match their click targets and gaps");
         }
-        if (hit(Screen::DifficultySelect, select, difficultyNextButton(select.compact)) != Command::Launch ||
-            hit(Screen::DifficultySelect, select, difficultyBackButton(select.compact)) != Command::ReturnToTitle ||
+        if (hit(Screen::DifficultySelect, poster, layout.next()) != Command::Launch ||
+            hit(Screen::DifficultySelect, poster, layout.back()) != Command::ReturnToTitle ||
             difficultyForCommand(Command::Launch) || difficultyForCommand(Command::ReturnToTitle))
             throw std::runtime_error("Changing difficulty and confirming it share an input target");
         for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
