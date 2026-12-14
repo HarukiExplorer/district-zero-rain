@@ -71,6 +71,48 @@ vec3 lastTrain(vec3 paint,vec2 p,float t,float illumination)
     return value;
 }
 
+// Rain passes behind the door jambs. Two drifting layers share the
+// angle of the painted streaks, but fall at different apparent speeds.
+float bayRain(vec2 p,float t,float period)
+{
+    float column=(p.x+0.143*p.y)/period;
+    float seed=paneSeed(floor(column)+period);
+    float x=(fract(column)-0.5)*period+(seed-0.5)*(period-2.5);
+    float y=fract((p.y-t*(328.0+198.0*seed))/(period*14.0)+seed*13.0);
+    float streak=(1.0-smoothstep(0.2,1.15,abs(x)))*smoothstep(0.15,0.29,y);
+    return streak*(1.0-smoothstep(0.31,0.33,y))*(0.5+0.5*seed);
+}
+
+vec3 launchBay(vec2 p,vec3 paint,float t,float glow,vec3 trim)
+{
+    if(p.x<592.0 && p.y<670.0) {
+        float lintel=max(35.0,p.x*0.463-49.0);
+        float west=130.0+max(0.0,p.y-458.0)*0.19;
+        float east=580.0-0.42*max(0.0,max(305.0-p.y,p.y-491.0));
+        float gate=min(min(p.x-west,east-p.x),min(p.y-lintel,669.0-0.063*p.x-p.y));
+        if(gate>0.0) {
+            float wind=bayRain(p,t,14.0)*0.23+bayRain(p,t*0.66,8.7)*0.12;
+            paint+=vec3(0.58,0.84,0.96)*smoothstep(0.0,12.0,gate)*wind;
+        }
+    }
+    // Light chases along the rows of taxi markers and their reflections.
+    // Follow depth in the artwork rather than a screen-space scroll.
+    if(p.y>572.0) {
+        float z=55.0/max(55.0,p.y-513.0);
+        float d=abs(fract(z*1.91-t*0.53)-0.5);
+        float front=1.0-smoothstep(0.02,0.19,d);
+        float cyan=smoothstep(0.034,0.23,min(paint.b,paint.g)-paint.r);
+        float lit=smoothstep(0.15,0.86,paint.g);
+        float k=smoothstep(572.0,633.0,p.y)*cyan*(0.38+0.62*front)*glow;
+        paint=mix(paint,trim*(0.26+0.94*lit),k*0.83);
+        paint+=trim*front*lit*k*0.24;
+    }
+    vec2 lamp=p.x<370.0?vec2(110.0,232.0):vec2(639.0,369.0);
+    paint+=vec3(0.26,0.107,0.027)*softSpot((p-lamp)/vec2(71.0,80.0))*
+           glow*(0.55+0.36*sin(t*3.7));
+    return paint;
+}
+
 void main()
 {
     vec2 uv=u_user0[1].xy+v_texcoord0*u_user0[1].zw;
@@ -78,6 +120,12 @@ void main()
     vec2 p=uv*sheet;
     float t=u_user0[2].x;
     float glow=u_user0[2].y;
+
+    if(u_user0[2].z>1.5) {
+        vec3 paint=texture2D(s_albedo,uv).rgb;
+        gl_FragColor=vec4(launchBay(p,paint,t,glow,u_user0[3].xyz),1.0);
+        return;
+    }
 
     // The carriage window ends behind the glove. A pair of station lamps
     // reflects in the wet pane, briefly catching the raised cassette.
