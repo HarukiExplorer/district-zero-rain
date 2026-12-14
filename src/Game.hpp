@@ -236,7 +236,7 @@ struct MenuInput {
     bool options{}, changeLanguage{};
     int horizontal{};
     std::optional<Setting> setting{};
-    bool training{}, campaign{};
+    bool training{}, campaign{}, relayCourse{};
     int practiceBarStep{};
     bool restartPractice{};
     bool review{}, toggleReview{};
@@ -590,6 +590,10 @@ public:
     float roadDuration() const { return extra ? ExtraSectorDuration : SectorDuration; }
     int practiceSector{1};
     PracticePlan practicePlan{};
+    bool canLearnReturns() const {
+        return (screen==Screen::PilotSelect && training.lesson==Lesson::ChoosePilot) ||
+               (screen==Screen::PracticeClear && training.lesson==Lesson::Complete);
+    }
     bool canCompareLine() const {
         if(screen==Screen::PilotSelect && express.selected()) return bests.express.best(pilot).line.complete();
         return screen==Screen::Paused && express.flying() && express.record.line.complete();
@@ -757,6 +761,8 @@ private:
     void fireCurtain(const AttackTell& attack);
     void advanceFlight(float dt,const Input& input);
     void startTraining();
+    void startRelayCourse();
+    void advanceRelayCourse(float dt,const Input& input);
     void startTestFlight();
     void leaveTestFlight();
     void advanceTestFlight(float dt,const Input& input);

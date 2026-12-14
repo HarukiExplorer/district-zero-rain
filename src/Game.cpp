@@ -1012,6 +1012,12 @@ void Game::stepFrame(float dt, const Input& input) {
         events.push_back({EventKind::MenuConfirm});
         return;
     }
+    if(input.menu.relayCourse && canLearnReturns() && !input.menu.back) {
+        startRelayCourse();
+        startHeld_=input.start;
+        bombHeld_=input.bomb;
+        return;
+    }
     if(screen==Screen::PracticeClear && express.entered() && input.menu.openExpress) {
         resetFlight();
         screen=Screen::PilotSelect;
@@ -1754,6 +1760,7 @@ void Game::tuneSignal(float dt) {
     }
 }
 
+#include "RelayCourse.inl"
 #include "FlightTraining.inl"
 #include "TestFlight.inl"
 #include "ExpressRun.inl"
@@ -3093,7 +3100,7 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
     }
     e.hp = 0;
     if (e.kind != EnemyKind::Midboss && e.kind != EnemyKind::Boss) {
-        events.push_back({.kind=EventKind::Destroy,.pos=e.pos,.impactTarget=e.kind,
+        events.push_back({.kind=EventKind::Destroy,.pos=e.pos,.impactTarget=e.kind,.relayId=e.relayId,
                           .hullBreak=HullBreak{e.flightVelocity,e.age,e.variant,e.flightBank}});
         if(training.testing()) {
             ++testFlight.destroyed;
@@ -3253,7 +3260,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
     if(bossDischarge.attack.optics.active())
         bossDischarge.opticalAge+=dt;
     const Vec2 travel{player.pos.x - playerStart.x, player.pos.y - playerStart.y};
-    const bool vulnerable=player.invulnerable==0.f && (!training.active() || training.barrier() || training.testing());
+    const bool vulnerable=player.invulnerable==0.f && (!training.active() || training.barrier() || training.testing() || training.returning());
     float fraction=1.f;
     const std::uint32_t* source=nullptr;
     const EnemyBullet* round=nullptr;
@@ -3386,7 +3393,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
 }
 
 void Game::awardScore(int points) {
-    if(training.testing()) return;
+    if(training.testing() || training.returning()) return;
     const int previousScore = player.score;
     player.score += std::min(points, std::numeric_limits<int>::max() - previousScore);
     const int crossed = player.score / ExtendScoreInterval - previousScore / ExtendScoreInterval;
@@ -3402,7 +3409,8 @@ void Game::hurtPlayer() {
     review.resolve(ContactResult::Miss);
     events.push_back({EventKind::PlayerHit, player.pos});
     bullets.clear();
-    if(training.testing()) {
+    if(training.testing() || training.returning()) {
+        if(training.returning()) training.retry=.9f;
         player.invulnerable=.9f;
         return;
     }
