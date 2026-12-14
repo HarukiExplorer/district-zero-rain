@@ -137,9 +137,6 @@ inline constexpr PatternStudyLayout patternStudyLayout(bool compact) {
             {cx-290,295,55,110},{cx+235,295,55,110}};
 }
 inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
-inline constexpr MenuButton pilotOptionButton(bool compact) {
-    return compact?MenuButton{306,79,179,37}:MenuButton{650,81,271,42};
-}
 inline constexpr MenuButton HitPracticeButton{350,587,260,51};
 inline constexpr MenuButton RestartPracticeButton{495,595,304,38};
 inline constexpr MenuButton PauseTechniqueButton{495,640,264,38};
@@ -197,22 +194,34 @@ inline constexpr std::optional<Difficulty> difficultyForCommand(MenuCommand comm
     return allDifficulties[static_cast<int>(command) - static_cast<int>(MenuCommand::DifficultyEasy)];
 }
 
-inline constexpr MenuButton pilotCard(Pilot pilot, bool compact) {
-    const int index = static_cast<int>(pilot);
-    return {compact ? 24.f + 202.f * index : 64.f + 392.f * index, 545.f, compact ? 188.f : 368.f, 54.f};
-}
-
-inline constexpr MenuButton pilotBackButton(bool compact) {
-    return {compact ? 24.f : 64.f, 622.f, compact ? 158.f : 180.f, 54.f};
-}
-
-inline constexpr MenuButton pilotLaunchButton(bool compact) {
-    return {compact ? 400.f : 956.f, 622.f, compact ? 216.f : 260.f, 54.f};
-}
-
-inline constexpr MenuButton pilotTestButton(bool compact) {
-    return {compact ? 198.f : 532.f, 622.f, compact ? 186.f : 216.f, 54.f};
-}
+// The roster grows from a narrow portrait window to a 16:9 hangar.
+// Clamping the canvas also keeps the same hit map on ultrawide monitors.
+struct HangarLayout {
+    float width, mix, margin;
+    explicit constexpr HangarLayout(float span)
+        : width(std::clamp(span,640.f,1280.f)),mix((width-640.f)/640.f),margin(24.f+40.f*mix) {}
+    constexpr float fit(float minimum,float maximum) const {
+        return minimum+(maximum-minimum)*mix;
+    }
+    constexpr MenuButton card(Pilot pilot) const {
+        const float gap=fit(14,24);
+        const float w=(width-2.f*(margin+gap))/3.f;
+        return {margin+(gap+w)*static_cast<int>(pilot),545.f,w,54.f};
+    }
+    constexpr MenuButton option() const {
+        return {fit(306,650),fit(79,81),fit(179,271),fit(37,42)};
+    }
+    constexpr MenuButton back() const {
+        return {margin,622.f,fit(158,180),54.f};
+    }
+    constexpr MenuButton launch() const {
+        const float w=fit(216,260);
+        return {width-margin-w,622.f,w,54.f};
+    }
+    constexpr MenuButton test() const {
+        return {fit(198,532),622.f,fit(186,216),54.f};
+    }
+};
 
 inline constexpr MenuCommand pilotCommand(Pilot pilot) {
     return static_cast<MenuCommand>(static_cast<int>(MenuCommand::PilotNagi) + static_cast<int>(pilot));
@@ -449,8 +458,9 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
                           bool studying=false,MenuActions actions={}) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::Title || screen == Screen::DifficultySelect) view=titleViewport(width,height);
-    else if (screen == Screen::ListeningRoom || screen == Screen::PilotSelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::Title || screen == Screen::DifficultySelect || screen == Screen::PilotSelect)
+        view=titleViewport(width,height);
+    else if (screen == Screen::ListeningRoom || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
         screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
@@ -477,17 +487,19 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (layout.back().contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
     }
-    case Screen::PilotSelect:
-        if(actions.relayCourse && pilotOptionButton(view.compact).contains(x,y)) return MenuCommand::RelayCourse;
-        if(actions.toggleGhost && pilotOptionButton(view.compact).contains(x,y)) return MenuCommand::ToggleGhost;
+    case Screen::PilotSelect: {
+        const HangarLayout layout(width/view.scale);
+        if(actions.relayCourse && layout.option().contains(x,y)) return MenuCommand::RelayCourse;
+        if(actions.toggleGhost && layout.option().contains(x,y)) return MenuCommand::ToggleGhost;
         for (std::size_t i = 0; i < pilots.size(); ++i) {
             const auto pilot = static_cast<Pilot>(i);
-            if (pilotCard(pilot, view.compact).contains(x, y)) return pilotCommand(pilot);
+            if (layout.card(pilot).contains(x, y)) return pilotCommand(pilot);
         }
-        if (pilotTestButton(view.compact).contains(x, y)) return MenuCommand::OpenTestFlight;
-        if (pilotLaunchButton(view.compact).contains(x, y)) return MenuCommand::Launch;
-        if (pilotBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
+        if (layout.test().contains(x, y)) return MenuCommand::OpenTestFlight;
+        if (layout.launch().contains(x, y)) return MenuCommand::Launch;
+        if (layout.back().contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
+    }
     case Screen::PracticeSelect:
         if (techniqueAction && JournalButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ApproachButton.contains(x, y)) return MenuCommand::PracticeApproach;

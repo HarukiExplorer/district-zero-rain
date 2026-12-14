@@ -12,14 +12,15 @@ inline void check() {
     const auto expect=[](bool ok,const char* reason) { if(!ok) throw std::runtime_error(reason); };
     constexpr float dt=1.f/60.f;
     constexpr Input confirm{.start=true},trial{.menu={.training=true}},back{.menu={.back=true}};
-    for(auto [w,h]:{std::pair{1280,720},std::pair{540,720},std::pair{1920,810}}) {
-        const auto view=practiceViewport(w,h);
-        const auto button=pilotTestButton(view.compact);
+    for(auto [w,h]:{std::pair{1280,720},std::pair{540,720},std::pair{899,720},std::pair{900,720},std::pair{1920,810}}) {
+        const auto view=titleViewport(w,h);
+        const HangarLayout hangar(w/view.scale);
+        const auto button=hangar.test();
         const int x=std::lround(view.x+(button.x+button.width*.5f)*view.scale);
         const int y=std::lround(view.y+(button.y+button.height*.5f)*view.scale);
         expect(menuAt(Screen::PilotSelect,x,y,w,h)==MenuCommand::OpenTestFlight &&
-               pilotBackButton(view.compact).x+pilotBackButton(view.compact).width+14<=button.x &&
-               button.x+button.width+14<=pilotLaunchButton(view.compact).x,
+               hangar.back().x+hangar.back().width+14<=button.x &&
+               button.x+button.width+14<=hangar.launch().x,
                "Flight test button overlaps another command");
     }
     for(Pilot pilot:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) for(bool automatic:{false,true}) {

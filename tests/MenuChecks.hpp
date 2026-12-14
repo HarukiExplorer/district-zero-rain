@@ -146,6 +146,14 @@ inline void checkMenuGeometry() {
         const DifficultyLayout a((w-1)/previous.scale),b(w/current.scale);
         if(std::abs(a.back().x-b.back().x)>.5f || std::abs(a.next().x-b.next().x)>.5f)
             throw std::runtime_error("The difficulty selector jumped when resizing the cockpit");
+        const HangarLayout small((w-1)/previous.scale),large(w/current.scale);
+        for(const auto p:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
+            const auto a=small.card(p),b=large.card(p);
+            if(std::abs(a.x-b.x)>1.f || std::abs(a.width-b.width)>1.f ||
+               menuAt(Screen::PilotSelect,int(b.x+2),int(b.y+2),w,720)!=pilotCommand(p) ||
+               menuAt(Screen::PilotSelect,int(b.x+b.width-2),int(b.y+b.height-2),w,720)!=pilotCommand(p))
+                throw std::runtime_error("Roster clipping or a moving click target while resizing");
+        }
         if(current.scale!=previous.scale || current.x!=previous.x || current.y!=previous.y)
             throw std::runtime_error("Title hit areas jumped when the window changed aspect");
     }
@@ -253,14 +261,15 @@ inline void checkMenuGeometry() {
             hit(Screen::DifficultySelect, poster, layout.back()) != Command::ReturnToTitle ||
             difficultyForCommand(Command::Launch) || difficultyForCommand(Command::ReturnToTitle))
             throw std::runtime_error("Changing difficulty and confirming it share an input target");
+        const HangarLayout hangar(w/poster.scale);
         for (auto pilot : {Pilot::Nagi, Pilot::Kohaku, Pilot::Shion}) {
-            const auto tab = pilotCard(pilot, select.compact);
-            if (pilotForCommand(hit(Screen::PilotSelect, select, tab)) != pilot)
+            const auto tab = hangar.card(pilot);
+            if (pilotForCommand(hit(Screen::PilotSelect, poster, tab)) != pilot)
                 throw std::runtime_error("Pilot tab selected a different pilot");
         }
-        if (hit(Screen::PilotSelect, select, pilotLaunchButton(select.compact)) != Command::Launch ||
-            hit(Screen::PilotSelect, select, pilotBackButton(select.compact)) != Command::ReturnToTitle ||
-            hit(Screen::PilotSelect, select, {270, 290, 30, 30}) != Command::None)
+        if (hit(Screen::PilotSelect, poster, hangar.launch()) != Command::Launch ||
+            hit(Screen::PilotSelect, poster, hangar.back()) != Command::ReturnToTitle ||
+            hit(Screen::PilotSelect, poster, {270, 290, 30, 30}) != Command::None)
             throw std::runtime_error("Pilot selection controls are misplaced");
         for (int i = 1; i <= ExtraSector; ++i) {
             if (practiceStageFor(hit(Screen::PracticeSelect, select, practiceRow(i))) != i)
