@@ -106,6 +106,145 @@ inline void checkBreaks() {
     }
 }
 
+inline void checkRelayWindow() {
+    Game base;
+    base.startPractice(3);
+    for(int f=0;f<450 && (base.enemies.size()!=2 || base.enemies[1].volley<1);++f) base.update(tick,{});
+    require(base.enemies.size()==2,"Expected the first pair of relays");
+    base.player.pos={240.f,540.f};
+    base.player.invulnerable=0.f;
+    base.bullets.clear();
+    base.pickups.clear();
+    base.shots.clear();
+    const auto id=base.enemies.front().relayId,other=base.enemies[1].relayId;
+    for(auto& e:base.enemies) {
+        e.hp=1;
+        e.tell={};
+        e.shotTimer=10.f;
+    }
+    const auto add=[](Game& game,std::uint32_t address,Vec2 p) {
+        auto& bullet=game.bullets.emplace_back();
+        bullet.relayId=address;bullet.pos=p;bullet.radius=3.f;
+    };
+    for(int n=0;n<14;++n) add(base,id,{float(67+12*n),222.f});
+    add(base,other,{36,329});
+    add(base,id,{32,-6});
+    add(base,id,{254.f,540.f});
+    base.update(tick,{});
+    require(base.relayContacts(id)==15 && base.relayContacts(other)==1 && base.relayContacts(0)==0,
+            "Relay meter counted hidden, unaddressed or foreign contacts");
+    require(base.enemies[0].relayWindow.lit() && !base.enemies[1].relayWindow.lit() &&
+            base.player.grazes==1,"A near pass must identify only the right relay");
+    const auto fire=[](Game& game,int i){
+        game.shots.push_back({game.enemies[i].pos});
+        const int old=game.player.score;
+        game.update(tick,{});
+        return game.player.score-old;
+    };
+    Game hit=base;
+    hit.pickups.push_back({{93,272}});
+    require(fire(hit,0)==420+480 && hit.relayContacts(id)==0 && hit.relayContacts(other)==1 &&
+            hit.pickups.size()==2 && !hit.pickups.front().attracted && hit.pickups.back().swept &&
+            hit.pickups.back().attracted,"Tuned cut should boost at most twelve and recall only its own drop");
+    require(std::count_if(hit.events.begin(),hit.events.end(),[=](const auto& e){
+        return e.kind==EventKind::RelayCut && e.relayId==id && e.value==15 && e.boostedCut;
+    })==1,"Cut receipt must carry the true count and its boost");
+    for(int f=0;f<60 && hit.player.power==1;++f) hit.update(tick,{});
+    require(hit.player.power==2,"Tuned drop never reached the pilot");
+    Game foreign=base;
+    require(fire(foreign,1)==430 && !foreign.pickups.back().attracted,
+            "A close pass paid the bonus on a neighbouring transmitter");
+    Game reset=base;
+    reset.update(tick,{.bomb=true});
+    for(const auto& e:reset.enemies) require(!e.relayWindow.lit(),"A bomb retained a tuned relay");
+    Game contact=base;
+    add(contact,other,contact.player.pos);
+    contact.update(tick,{});
+    require(contact.player.deathbombTime>0.f && !contact.enemies[0].relayWindow.lit(),
+            "The bonus survived contact");
+    Game paused=base;
+    paused.update(tick,{.pause=true});
+    for(int f=0;f<120;++f) paused.update(tick,{});
+    require(paused.enemies[0].relayWindow.left==base.enemies[0].relayWindow.left,
+            "Pause consumed a relay opportunity");
+    for(int f=0;f<115;++f) base.update(tick,{});
+    require(base.enemies[0].relayWindow.lit(),"The marked relay vanished early");
+    Game nearEnd=base;
+    add(nearEnd,id,{226,540});nearEnd.update(tick,{});
+    require(nearEnd.enemies[0].relayWindow.left==GrazeWindow,"Fresh relay pass did not renew the window");
+    for(int f=0;f<5;++f) base.update(tick,{});
+    require(!base.enemies[0].relayWindow.lit() && fire(base,0)==420+120 && !base.pickups.back().attracted,
+            "An expired pass or a previously grazed round retained the bonus");
+}
+
+inline void checkRelayReturn() {
+    Game base;
+    base.startPractice(2);
+    base.enemies.clear();
+    base.shots.clear();
+    base.bullets.clear();
+    auto& tx=base.enemies.emplace_back();
+    tx.kind=EnemyKind::Relay;
+    tx.hp=tx.maxHp=21;
+    tx.relayId=9;
+    tx.radius=21;
+    tx.age=2;
+    tx.origin={68,-30};
+    tx.pos={98,105};
+    tx.shotTimer=5;
+    tx.relayWindow.left=GrazeWindow;
+    auto& wire=base.bullets.emplace_back();
+    wire.pos={260,322};wire.radius=4;wire.relayId=9;
+    constexpr Input low{.focus=true};
+    const auto beam=[](Game& game){
+        game.shots.push_back({{260,331},{0,-1320}});
+    };
+    beam(base);
+    for(int blocked=0;blocked<6;++blocked) {
+        Game before=base;
+        if(blocked==0) before.enemies[0].relayWindow={};
+        if(blocked==1) before.bullets[0].relayId=6;
+        if(blocked==2) before.bullets[0].holdTime=.10f;
+        if(blocked==3) before.shots[0].fromWing=true;
+        if(blocked==4) before.bullets[0].pos.x=270;
+        before.update(tick,blocked==5 ? Input{} : low);
+        require(before.enemies[0].hp==21 && !events(before,EventKind::RelayReturn),
+                "An unmarked, off-axis, sleeping, cruise or wing shot became a return");
+    }
+    Game cross=base;
+    cross.bullets[0].pos.x=250.f;
+    cross.bullets[0].velocity.x=1200.f;
+    cross.update(tick,low);
+    require(cross.enemies[0].hp==21-RelayWindow::PulseDamage && events(cross,EventKind::RelayReturn)==1 &&
+            cross.shots.empty() && cross.bullets.size()==1 && cross.bullets[0].pos.x==270.f,
+            "Missed a swept crossing or made a hostile round safe on contact");
+    Game block=base;
+    auto& obstacle=block.enemies.emplace_back();
+    obstacle.pos={260,330};
+    obstacle.origin={260,330};
+    obstacle.hp=obstacle.maxHp=4;obstacle.radius=8;
+    block.update(tick,low);
+    require(block.enemies[0].hp==21 && block.enemies[1].hp==3 && !events(block,EventKind::RelayReturn),
+            "An intervening patrol must intercept the shot before the return");
+    Game pace=base;
+    beam(pace);
+    pace.update(tick,low);
+    require(events(pace,EventKind::RelayReturn)==1 && pace.shots.size()==1,"Twin shots bypassed the per-receiver cadence");
+    const auto it=std::find_if(pace.events.begin(),pace.events.end(),[](const auto& e){return e.kind==EventKind::RelayReturn;});
+    require(it->relayId==9 && it->pos.x==260.f && it->echoTarget.x==pace.enemies[0].pos.x,
+            "Return trace lost its actual hit or destination");
+    for(int f=1;f<=12;++f) {
+        beam(pace);pace.update(tick,low);
+        require(events(pace,EventKind::RelayReturn)==(f==12?1:0),"Return cadence differs from the advertised fifth-second");
+    }
+    Game finish=base;
+    finish.enemies[0].hp=RelayWindow::PulseDamage;
+    finish.update(tick,low);
+    require(finish.enemies.empty() && finish.bullets.empty() && events(finish,EventKind::RelayCut)==1 &&
+            finish.player.score==460 && finish.pickups.size()==1 && finish.pickups[0].attracted,
+            "The last pulse must cut the rest of the salvo exactly once and recall its supply");
+}
+
 inline void checkRelayCut() {
     Game base;
     base.setFieldWidth(480.f);
@@ -248,6 +387,8 @@ inline void check() {
     checkLink();
     checkBreaks();
     checkRelayCut();
+    checkRelayWindow();
+    checkRelayReturn();
     checkInterruptedWarnings();
 }
 }

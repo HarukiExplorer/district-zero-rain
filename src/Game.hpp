@@ -218,7 +218,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        GrazeTier, CriticalContact, Deathbomb, CurtainWarning, ShotImpact, PracticeClear, BossDown,
                        PowerCollected, PowerMaxBonus, BombStrike, MidbossDown, BossRupture, BossCoreBurst,
                        ShieldDeflect, MenuMove, MenuConfirm, MenuBack, SignatureWarning,
-                       LinkStep, LinkBridge, RelayCut, RelaySpark, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
+                       LinkStep, LinkBridge, RelayCut, RelaySpark, RelayReturn, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
                        StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill, TicketStamped, ExpressSplit, WingArmed };
@@ -348,6 +348,25 @@ struct RelayFunnel {
     }
 };
 
+// A near pass identifies one live transmitter for as long as a normal
+// graze would last. Only another close pass from the same unit renews it.
+struct RelayWindow {
+    static constexpr int MaxContacts=12;
+    static constexpr int Boost=4;
+    static constexpr int PulseDamage=4;
+    static constexpr float Interval=.2f;
+    float left{},cooldown{};
+    void step(float dt) {
+        left=std::max(0.f,left-dt);
+        cooldown=std::max(0.f,cooldown-dt);
+    }
+    bool lit() const { return left>.00001f; }
+    bool ready() const { return lit() && cooldown<=.00001f; }
+    static int cutScore(int contacts,bool lit) {
+        return 10*std::min(contacts,MaxContacts)*(lit?Boost:1);
+    }
+};
+
 struct Enemy {
     EnemyKind kind{};
     Vec2 pos{}, origin{};
@@ -386,6 +405,7 @@ struct Enemy {
     int partingStep{}, partingRetries{};
     Vec2 flightVelocity{}; // Last movement of this hull, in field units per second.
     float flightBank{};     // Visual steering follows the last few movement ticks.
+    RelayWindow relayWindow{};
 };
 
 struct EnemyBullet {
@@ -413,6 +433,11 @@ struct EnemyBullet {
     bool opticalEchoMuzzle{}; // The first ray of the delayed receiver voices that physical muzzle once.
     int stellarEmitter{-1};  // Only the first grain of a delayed stellar pulse voices its source.
     std::uint32_t trace{};
+    // Relative to pos. Used by both shot interception and pilot contact.
+    BarragePath motion() const {
+        return {.velocity=velocity,.acceleration=acceleration,.curveTime=curveTime,
+                .turnRate=turnRate,.turnAspect=turnAspect};
+    }
 };
 
 enum class ShotKind { Lance, Fan, Seeker };
@@ -462,6 +487,8 @@ struct Event {
     float impactAngle{}; // Contact normal at impact, or nearest approach for a graze.
     std::optional<DroneBreak> droneBreak{}; // Destroy.value carries just this interception's award.
     PatrolLamps patrol{};   // Only road patrols leave a coloured muzzle flash.
+    bool boostedCut{};      // Only the transmitter whose own shot was grazed.
+    Vec2 echoTarget{};      // Receiver at the instant a shot conducts back to it.
 };
 
 // A flight can be banked only between districts. The next district creates
@@ -626,6 +653,7 @@ public:
     std::vector<Pickup> pickups;
     RainCollection collection;
     std::vector<Event> events;
+    int relayContacts(std::uint32_t source) const;
 
 private:
     enum class MidbossState { Ahead, Clearing, Engaged, Cleared };
@@ -709,8 +737,8 @@ private:
     void fireCrossfire(const UltimateCrossfire& crossfire,BossSignature signature=BossSignature::None);
     void updateShots(float dt);
     void firePlayerVolley();
-    void dropPickup(Vec2 position, PickupKind kind);
-    void dropSupplyPair(Vec2 position);
+    void dropPickup(Vec2 position,PickupKind kind,bool sweep=false);
+    void dropSupplyPair(Vec2 position,bool sweep=false);
     void creditPickup(const Pickup& item);
     void closePickupField();
     void updatePickups(float dt);

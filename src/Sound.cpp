@@ -274,7 +274,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {};
     case EventKind::LinkBridge:
     case EventKind::RelaySpark: return {}; // The graze and cut already have a voice.
-    case EventKind::RelayCut: return {RelayCutoff, Notice, .80f, .11f};
+    case EventKind::RelayReturn: return {EchoLink1, Wing, .44f, .14f};
+    case EventKind::RelayCut: return {event.boostedCut?EchoLink3:RelayCutoff, Notice, .80f, .11f};
     case EventKind::TicketStamped:
         return {Clip(EchoLink1+std::clamp(event.value-1,0,2)), Notice, .72f, .12f};
     case EventKind::ExpressSplit: return {event.value==3?Decoded:CarriageReceiver, Radio, .78f, .24f, .20f};

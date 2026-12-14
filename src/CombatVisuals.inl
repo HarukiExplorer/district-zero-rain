@@ -69,6 +69,74 @@ void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) 
     }
 }
 
+// The three lower contacts each represent four cancellable rounds.
+// A separate pair of shutters counts down the graze, even if the last
+// addressed round has left the screen and only the supply is at stake.
+void Presentation::Impl::relayMeter(const Enemy& e,int contacts,float glow) {
+    const auto& pass=e.relayWindow;
+    if(!contacts && !pass.lit()) return;
+    const auto [x,y]=e.pos;
+    const int support=art::relayTrim(e.relayId);
+    const int ink=pass.lit()?Gold:support;
+    constexpr float span=1.32f;
+    constexpr int steps=3;
+    for(int i=0;i<steps;++i) {
+        const float start=Pi*.5f+(.5f*span)-span*i/steps;
+        const float amount=std::clamp(contacts*(float(steps)/RelayWindow::MaxContacts)-i,0.f,1.f);
+        arc(x,y,32,32,start,.054f-span/steps,4.1f,Ink,.89f);
+        arc(x,y,32,32,start,.054f-span/steps,1.85f,Ice,.36f);
+        if(amount>0.f) arc(x,y,32,32,start,(.054f-span/steps)*amount,2.4f,ink,1.f);
+    }
+    if(!pass.lit()) return;
+    const float t=pass.left/GrazeWindow,charge=1.f-ease((1.f-t)*6.f);
+    const float rim=32.f+7.f*charge;
+    for(int side:{-1,1}) {
+        const float start=side<0?Pi:0.f;
+        arc(x,y,rim,rim,start-side*.36f,-side*1.10f,4.6f,Ink,.92f);
+        arc(x,y,rim,rim,start-side*.36f,-side*1.10f*t,2.6f,Gold,1.f);
+        const float px=x+side*(rim+3.f);
+        for(int j:{-1,1}) {
+            line(px,y,px+side*5.f,y+5.f*j,3.6f,Ink,.8f);
+            line(px,y,px+side*5.f,y+5.f*j,1.8f,Gold,1.f);
+        }
+    }
+    shape(art::Halo,x,y,rim*1.95f,rim*1.8f,Gold,.5f*charge*glow);
+    shape(art::Ring,x,y,20,20,Gold,.94f);
+}
+
+// Both ends light on contact. The two fine traces braid towards the
+// receiver and collapse into its aperture over the following few frames.
+// These never replace the hostile core at the contact point.
+void Presentation::Impl::relayArc(const FlightEffect& e,float glow) {
+    const auto [x,y]=e.position;
+    const float dx=e.echoTarget.x-x,dy=e.echoTarget.y-y;
+    const float length=std::max(1.f,std::hypot(dx,dy));
+    const float u=e.age/e.duration;
+    const float fall=1.f-ease(u);
+    const float wavefront=1.f-(1.f-u)*(1.f-u);
+    const int ink=art::relayTrim(e.relayId);
+    const float scale=std::min(.056f,10.f/length)*fall;
+    const int steps=std::clamp(int(length/12.f),9,54);
+    Vec2 previous[2]={{x,y},{x,y}};
+    for(int i=1;i<=steps;++i) {
+        const float t=float(i)/steps;
+        const float spark=1.f-ease(std::abs(t-wavefront)*5.f);
+        const float curve=scale*std::sin(Pi*t)*std::sin(2.f*Pi*(t-u*.38f));
+        const float strength=(.54f+.46f*spark)*fall;
+        for(int j=0;j<2;++j) {
+            const float offset=(j ? -1.f : 1.f)*curve;
+            const float tx=x+t*dx+dy*offset,ty=y+t*dy-dx*offset;
+            const auto p=previous[j];
+            line(p.x,p.y,tx,ty,1.1f+1.3f*spark,j?ink:Paper,strength);
+            previous[j]={tx,ty};
+        }
+    }
+    const float r=11.f+15.f*u;
+    for(int s:{-1,1}) arc(x,y,r,r,s*Pi*.5f-.63f,1.26f,1.7f,ink,fall);
+    shape(art::Halo,e.echoTarget.x,e.echoTarget.y,68,40,Gold,fall*.78f*glow);
+    shape(art::Needle,e.echoTarget.x,e.echoTarget.y,43,2.6f,Paper,fall);
+}
+
 // A pair of small indicators closes on the painted hull. Only the real
 // ports light up on the last beat. All of this stays below the live rounds.
 void Presentation::Impl::patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,
