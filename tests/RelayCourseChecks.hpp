@@ -12,10 +12,10 @@ inline void checkRelayCourse() {
     constexpr float tick=1.f/60.f;
     const Input school{.menu={.training=true}},learn{.menu={.relayCourse=true}};
     const auto expect=[](bool ok,const char* why){ if(!ok) throw std::runtime_error(why); };
-    for(int width:{540,1280}) {
-        const auto view=practiceViewport(width,720);
+    for(int width:{540,899,900,1200,1280,1712}) {
         for(auto screen:{Screen::PilotSelect,Screen::PracticeClear}) {
-            const auto b=screen==Screen::PilotSelect?pilotOptionButton(view.compact):HitPracticeButton;
+            const auto view=screen==Screen::PilotSelect?titleViewport(width,720):practiceViewport(width,720);
+            const auto b=screen==Screen::PilotSelect?HangarLayout(width/view.scale).option():HitPracticeButton;
             const auto click=[&](bool active){
                 return menuAt(screen,int(view.x+(b.x+b.width/2)*view.scale),int(view.y+(b.y+b.height/2)*view.scale),
                               width,720,false,false,0,false,false,false,false,false,false,false,{.relayCourse=active});

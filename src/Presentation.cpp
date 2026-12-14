@@ -232,7 +232,7 @@ struct Presentation::Impl {
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
-        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, YardPavement,
+        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
@@ -249,7 +249,7 @@ struct Presentation::Impl {
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
     std::array<bool,ExtraSector> sceneryRequested{}, texturesRequested{};
-    std::array<bool,TapeSleeve-KohakuPortrait+1> artRequested{};
+    std::array<bool,FlightHangar-KohakuPortrait+1> artRequested{};
     Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
@@ -265,6 +265,7 @@ struct Presentation::Impl {
     static constexpr float WithdrawnPop=.26f;
     static constexpr float WaveSpeed=2100.f;
     PilotPreview pilotPreview;
+    float seatAge{};
     TechniquePreview techniquePreview;
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     Screen renderedScreen{Screen::Title};
@@ -467,15 +468,15 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=TapeSleeve) {
+        if (id>=KohakuPortrait && id<=FlightHangar) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
                 "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","boss-drone-airframes","levee-station",
                 "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
                 "observatory-airframes","observatory-approach","horizon-observatory",
-                "interceptor-kite","interceptor-echo","listening-room"};
-            static_assert(names.size()==TapeSleeve-KohakuPortrait+1);
+                "interceptor-kite","interceptor-echo","listening-room","flight-hangar"};
+            static_assert(names.size()==FlightHangar-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -1032,60 +1033,127 @@ void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
     const auto& demo=pilotPreview.flight(focused);
     const auto& pilot=pilotInfo(demo.pilot,language);
     const auto [x,y,w,h]=bounds;
-    const bool compact=w<240.f;
-    const float pad=compact?12.f:20.f;
-    rect(x,y,w,h,Ink,.94f);
+    const float expand=std::clamp((w-214.f)/138.f,0.f,1.f);
+    const float pad=12.f+8.f*expand;
+    rect(x,y,w,h,Ink,.93f);
+    // Tint the glass itself. A low-alpha white halo on a dark 8-bit
+    // surface would give the two instruments conspicuous contour bands.
+    rect(x,y+40,w,h-106,focused?0x13222e:0x12202a,.62f);
     rect(x,y,w,2,pilot.accent,focused?.95f:.48f);
-    text(focused?tr("低速移動時","Focus"):tr("通常移動時","Normal"),x+pad,y+32,compact?19.f:22.f,Paper);
+    text(focused?tr("低速移動時","Focus"):tr("通常移動時","Normal"),x+pad,y+32,19.f+3.f*expand,Paper);
     if(!focused && pilotPreview.showingWings()) {
-        const float tag=compact?63.f:82.f;
+        const float tag=63.f+19.f*expand;
         rect(x+w-pad-tag,y+10,tag,27,pilot.accent,.17f);
-        text(tr("追加射撃","Bonus"),x+w-pad-tag*.5f,y+29,compact?14.f:17.f,pilot.accent,Type::Japanese,.5f);
+        text(tr("追加射撃","Bonus"),x+w-pad-tag*.5f,y+29,14.f+3.f*expand,pilot.accent,Type::Japanese,.5f);
     }
 
-    const float scale=std::min((w-2*pad)/PilotPreview::Width,(h-119.f)/PilotPreview::Height);
-    const float laneX=x+(w-PilotPreview::Width*scale)*.5f, laneY=y+44;
+    // Centre the live camera on the actual shooting range. With no
+    // targets in the upper 75 units we can show much larger, true arcs.
+    constexpr float top=58.f;
+    const float scale=std::min((w-2*pad)/PilotPreview::Width,(h-111.f)/(PilotPreview::Height-top));
+    const float laneX=x+(w-PilotPreview::Width*scale)*.5f,laneY=y+41-top*scale;
+    const float band=(w-2*pad)/(2*scale),cx=PilotPreview::Width*.5f;
     const float oldX=originX,oldY=originY,oldZoom=zoom;
     originX+=laneX*zoom; originY+=laneY*zoom; zoom*=scale;
-    for (int i=1;i<5;++i)
-        line(10,i*61, PilotPreview::Width-10,i*61,1.4f,Ice,.10f);
+    // A one-unit rule is less than a pixel once the range is scaled.
+    // Blend adjacent physical rows at the moving grid's subpixel phase.
+    const float pixel=1.f/zoom;
+    for(int i=-2;i<=2;++i)
+        line(cx+67.f*i,top+4,cx+67.f*i,PilotPreview::Height-4,pixel,pilot.accent,i==0?.085f:.034f);
+    for(int i=0;i<5;++i) {
+        const float yy=top+std::fmod(demo.elapsed*27.f+i*50.f,250.f);
+        const float k=ease((yy-top)/28.f)*ease((PilotPreview::Height-yy)/40.f);
+        const float scan=originY+zoom*yy;
+        const float weight=scan-std::floor(scan);
+        for(int row=0;row<2;++row) {
+            const float y0=yy+pixel*(row-weight);
+            const float opacity=k*(row?weight:1.f-weight);
+            rect(cx-band,y0,2*band,pixel,pilot.accent,.055f*opacity);
+            for(float side:{-1.f,1.f})
+                rect(cx+side*(band-5.f)-5.f,y0,10,pixel,pilot.accent,.45f*opacity);
+        }
+    }
     for (const auto& target:demo.enemies) {
         const float tx=target.pos.x,ty=target.pos.y;
-        const bool hit=target.flash>0;
-        fitArt(ScoutArt,art::Scout,tx,ty,36,36,.9f);
-        shape(art::Ring,tx,ty,42,42,hit?pilot.accent:Ice,hit?.85f:.34f);
+        const float hit=ease(target.flash/.07f);
+        shape(art::Halo,tx,ty,63,63,pilot.accent,.10f+.38f*hit);
+        fitArt(LancerArt,art::Lancer,tx,ty,39,39,.94f);
+        shape(art::Ring,tx,ty,46,46,pilot.accent,.25f+.6f*hit);
+        for(float side:{-1.f,1.f}) {
+            line(tx+side*16,ty,tx+side*28,ty,2,Ice,.58f);
+            line(tx,ty+side*16,tx,ty+side*28,2,Ice,.58f);
+        }
+        if(hit>0) {
+            const float size=45+30*(1.f-hit);
+            shape(art::Ring,tx,ty,size,size,Paper,.68f*hit);
+            shape(art::Disc,tx,ty,10,10,Paper,.85f*hit);
+        }
     }
     pilotPreview.forEachTrail(focused,[&](Vec2 pos,float opacity) {
-        if (pos.y>7 && pos.y<PilotPreview::Height && pos.x>3 && pos.x<PilotPreview::Width-3)
-            shape(art::Disc,pos.x,pos.y,3.8f,3.8f,pilot.accent,opacity*.48f);
+        if (pos.y>top+3 && pos.y<PilotPreview::Height && std::abs(pos.x-cx)<band-3)
+            shape(art::Disc,pos.x,pos.y,4.4f,4.4f,pilot.accent,opacity*.74f);
     });
     for (const auto& shot:demo.shots)
-        if (shot.pos.y>12 && shot.pos.x>5 && shot.pos.x<PilotPreview::Width-5)
+        if (shot.pos.y>top+13 && std::abs(shot.pos.x-cx)<band-9)
             playerShot(shot,pilot.accent);
     const auto ship=demo.player.pos;
+    shape(art::Halo,ship.x,ship.y,70,52,pilot.accent,.19f);
     fighter(demo.pilot,ship.x,ship.y);
     if (focused) shape(art::Ring,ship.x,ship.y,26,26,pilot.accent,.78f);
     originX=oldX; originY=oldY; zoom=oldZoom;
     rect(x+pad,y+h-66,w-2*pad,1,Ice,.22f);
-    const float font=compact?16.f:18.f;
-    wrapped(focused?pilot.focusedFire:pilot.normalFire,x+pad,y+h-40,w-2*pad,font,font+4,1,Ice);
+    const float font=15.f+3.f*expand;
+    const auto& caption=focused?pilot.focusedFire:pilot.normalFire;
+    const float start=x+pad,room=w-2*pad;
+    const float advance=typeWidth(caption.lead,font)+(english()?typeWidth(" ",font):0.f);
+    if(advance+typeWidth(caption.tail,font)<=room) {
+        text(caption.lead,start,y+h-27,font,Ice);
+        text(caption.tail,start+advance,y+h-27,font,Ice);
+    } else {
+        fitted(caption.lead,start,y+h-38,room,font,Ice);
+        fitted(caption.tail,start,y+h-38+font+4,room,font,Ice);
+    }
 }
 
 void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     const int winW=context->window->GetWidth(), winH=context->window->GetHeight();
-    const auto view=practiceViewport(winW,winH);
+    const auto view=titleViewport(winW,winH);
     zoom=view.scale; originX=view.x; originY=view.y;
-    const bool compact=view.compact;
-    const float width=compact?640.f:1280.f, margin=compact?24.f:64.f;
     const float left=-originX/zoom,top=-originY/zoom;
     const float fillW=winW/zoom,fillH=winH/zoom;
+    const HangarLayout layout(fillW);
+    const float width=layout.width,margin=layout.margin;
     const auto& pilot=pilotInfo(g.pilot,language);
-    rect(left,top,fillW,fillH,Ink);
-    cover(Bridge,left,top,fillW,fillH,.5f,.54f,1.05f,.56f);
-    rect(left,top,fillW,fillH,Ink,.43f);
-    shape(art::FadeX,width*.72f,360,width*.87f,fillH,Ink,.88f,Pi);
+    if(pilotPreview.flight(false).pilot!=g.pilot || reportAge==0.f) seatAge=0.f;
+    seatAge=std::min(.5f,seatAge+dt);
+    const float arrive=ease(seatAge/.29f);
+    pilotPreview.update(g.pilot,dt);
+
+    // Keep the open doorway behind the standing pilot as the window changes.
+    const auto bay=artwork(FlightHangar);
+    const float portraitX=layout.fit(103,251),detailX=layout.fit(193,464);
+    const float push=1.f+.027f*(1.f-ease(reportAge/.56f));
+    const float sw=float(bay.area.right),sh=float(bay.area.bottom);
+    if(bay.texture.IsValid() && canopyPipeline && rainConstants.IsValid() && rainQuad) {
+        const float scale=std::max(fillW/sw,fillH/sh)*push;
+        const float rx=fillW/(sw*scale),ry=fillH/(sh*scale);
+        const float dx=std::clamp(.203f-(portraitX-left)/(sw*scale),0.f,std::max(0.f,1.f-rx));
+        const auto trim=color(pilot.accent,1.f);
+        const std::array<float,RainConstants> values{
+            -1.f,1.f,2.f,-2.f,dx,.40f*(1.f-ry),rx,ry,
+            clock,g.settings.glow(),2.f,0.f,float(trim.x),float(trim.y),float(trim.z)
+        };
+        drawIllustration(bay,canopyPipeline.get(),rainConstants,values);
+    } else cover(bay.texture.IsValid()?FlightHangar:Bridge,left,top,fillW,fillH,.23f,.4f,push);
+
+    rect(left,top,fillW,fillH,Ink,.14f);
+    const float edge=detailX-layout.fit(44,96);
+    shape(art::FadeX,edge,360,2.f*(detailX-edge),fillH,Ink,.75f,Pi);
+    rect(detailX,top,fillW+left-detailX,fillH,Ink,.75f);
+    shape(art::FadeY,width*.5f,top+(116-top)*.5f,fillW,116-top,Ink,.93f);
+    shape(art::FadeY,width*.5f,626-top*.5f,fillW,188-top,Ink,.90f,Pi);
     rect(margin,72,width-2*margin,1,Ice,.31f);
-    text(tr("パイロット選択","Pilot select"),margin,58,compact?30.f:37.f,Paper,Type::Display);
+    text(tr("パイロット選択","Pilot select"),margin,58,layout.fit(30,37),Paper,Type::Display);
     const auto& district=districts[g.extra?ExtraSector-1:g.practice?std::clamp(g.practiceSector,1,ExtraSector)-1:0];
     std::string mission=g.extra?"EXTRA  /  ":g.practice?(g.practicePlan.interceptor()?tr("中ボス練習  /  ","Midboss  /  "):
                         g.practicePlan.direct()?tr("ボス練習  /  ","Boss  /  "):tr("ステージ練習  /  ","Practice  /  ")):tr("本編  /  ","Campaign  /  ");
@@ -1094,10 +1162,10 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     if(g.training.lesson==Lesson::ChoosePilot) mission=tr("飛行訓練","Flight school");
     if(g.express.selected())
         mission=tr("90秒特急","Express 90")+std::string("    /    BEST  ")+digits(g.bests.express.best(g.pilot).score(),8);
-    fitted(mission,width-margin,55,compact?260.f:610.f,compact?16.f:20.f,Ice,Type::Japanese,1);
+    fitted(mission,width-margin,55,layout.fit(260,610),layout.fit(16,20),Ice,Type::Japanese,1);
 
     if(g.canCompareLine() || g.canLearnReturns()) {
-        const auto b=pilotOptionButton(compact);
+        const auto b=layout.option();
         const bool school=g.canLearnReturns();
         const bool enabled=school || g.bests.express.showGhost;
         const bool hot=hover==(school?MenuCommand::RelayCourse:MenuCommand::ToggleGhost);
@@ -1106,81 +1174,101 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
         stroke(b.x,b.y,b.width,b.height,trim,hot?.91f:.46f);
         key(b.x+8,b.y+(b.height-22.f)*.5f,53,"T / Y",trim);
         fitted(school?tr("反撃訓練","Relay drill"):enabled?tr("ゴースト  ON","Ghost  ON"):tr("ゴースト  OFF","Ghost  OFF"),
-               b.x+70,b.y+b.height*.5f+6.f,b.width-79,compact?15.f:17.f,trim);
+               b.x+70,b.y+b.height*.5f+6.f,b.width-79,layout.fit(15,17),trim);
     }
 
-    const float detailX=compact?193.f:464.f;
-    const float portraitX=compact?103.f:254.f;
     auto figure=artwork(standingFor(g.pilot));
     if (figure.texture.IsValid()) {
-        const float artScale=(compact?557.f:710.f)/figure.area.bottom;
-        const float portraitHeight=pilotCard(g.pilot,compact).y-86.f;
+        const float artScale=layout.fit(566,771)/figure.area.bottom;
+        const float portraitHeight=layout.card(g.pilot).y-86.f;
         figure.area.bottom=std::min(figure.area.bottom,static_cast<int>(portraitHeight/artScale));
         const float h=figure.area.bottom*artScale;
-        image(figure,portraitX,86+h*.5f,figure.area.right*artScale,h,0xffffff,1,0,g.pilot==Pilot::Nagi);
+        const float x=portraitX-layout.fit(7,14)*(1.f-arrive);
+        const float y=86+h*.5f;
+        shape(art::Halo,x,y,h*1.08f,h*1.15f,pilot.accent,.14f+.12f*(1.f-arrive));
+        image(figure,x-3,y,figure.area.right*artScale,h,Ink,.61f,0,g.pilot==Pilot::Nagi);
+        image(figure,x,y,figure.area.right*artScale,h,0xffffff,.75f+.25f*arrive,0,g.pilot==Pilot::Nagi);
     }
-    code(pilot.callsign,detailX,112,compact?14.f:17.f,pilot.accent);
-    const float nameSize=compact?47.f:62.f;
-    const float nameWidth=std::min(compact?171.f:306.f,typeWidth(pilot.name,nameSize,Type::Display));
-    fitted(pilot.name,detailX-2,compact?163.f:175.f,nameWidth,nameSize,Paper,Type::Display);
-    const float weaponX=detailX+nameWidth+(compact?16.f:20.f);
-    text(pilot.weapon,weaponX,compact?159.f:169.f,compact?19.f:24.f,pilot.accent);
+    code(pilot.callsign,detailX,112,layout.fit(14,17),pilot.accent);
+    const float nameSize=layout.fit(47,62);
+    const float nameWidth=std::min(layout.fit(171,306),typeWidth(pilot.name,nameSize,Type::Display));
+    fitted(pilot.name,detailX-2,layout.fit(163,175),nameWidth,nameSize,Paper,Type::Display);
+    const float weaponX=detailX+nameWidth+layout.fit(16,20);
+
 
     // Match the craft on the roster to both live firing lanes.
-    const float cx=width-margin-(compact?41.f:78.f),cy=compact?125.f:142.f;
-    const float size=compact?70.f:123.f;
-    shape(art::Halo,cx,cy,size*1.9f,size*1.22f,pilot.accent,.22f);
+    const float cx=width-margin-layout.fit(41,78),cy=layout.fit(125,142);
+    const float size=layout.fit(70,123);
+    fitted(pilot.weapon,weaponX,layout.fit(159,169),cx-size*.63f-weaponX,layout.fit(19,24),pilot.accent);
+    const float light=.5f+.5f*wave(clock*2.4f);
+    shape(art::Halo,cx,cy,size*1.7f,size*1.48f,pilot.accent,(.14f+.20f*(1.f-arrive))*light);
+    shape(art::Ring,cx,cy,size*.97f,size*.97f,pilot.accent,.18f);
+    for(int i=0;i<24;++i) {
+        const float a=Pi*i/12.f+clock*.15f;
+        const float dx=std::cos(a)*size,dy=std::sin(a)*size;
+        const float end=i%6==0?.48f:.455f;
+        line(cx+dx*.42f,cy+dy*.42f,cx+dx*end,cy+dy*end,i%6==0?2:1,pilot.accent,.60f);
+    }
     for(int side:{-1,1}) {
         const float x=cx+side*size*.52f;
         line(x,cy-size*.24f,x,cy+size*.24f,1.f,pilot.accent,.45f);
         line(x,cy-size*.24f,x-side*6.f,cy-size*.24f,1.f,pilot.accent,.9f);
         line(x,cy+size*.24f,x-side*6.f,cy+size*.24f,1.f,pilot.accent,.9f);
     }
-    fighter(g.pilot,cx+1,cy+4,size/45.f,.80f,0,1,Ink);
-    fighter(g.pilot,cx,cy,size/45.f);
-    pilotPreview.update(g.pilot,dt);
-    const float gap=compact?8.f:14.f, laneW=(width-margin-detailX-gap)*.5f;
+    const float rise=(1.f-arrive)*size*.057f;
+    const float bank=(1.f-arrive)*.11f;
+    fighter(g.pilot,cx+1,cy+4+rise,size/45.f,.80f,bank,1,Ink);
+    fighter(g.pilot,cx,cy+rise,size/45.f,1.f,bank);
+    const float gap=layout.fit(8,14), laneW=(width-margin-detailX-gap)*.5f;
     const char* extra=g.pilot==Pilot::Nagi?tr("交差弾を2発","2 cross shots"):g.pilot==Pilot::Kohaku?tr("扇の間に4発","4 fan shots"):tr("誘導弾を2発","2 seekers");
-    const std::string guide=compact?tr("低速で3連グレイズ → 通常射撃で","3 focus grazes → fire normally for "):tr("低速で敵弾を3回続けてかすめ、通常射撃に戻すと","Graze 3 in a row in focus, then fire normally for ");
+    const std::string guide=width<891.f?tr("低速で3連グレイズ → 通常射撃で","3 focus grazes → fire normally for "):tr("低速で敵弾を3回続けてかすめ、通常射撃に戻すと","Graze 3 in a row in focus, then fire normally for ");
     if(g.express.selected()) {
-        ticket(detailX+15,compact?184.f:196.f,.77f,3);
+        ticket(detailX+15,layout.fit(184,196),.77f,3);
         fitted(tr("切符は早く取るほど高得点。連続回収で最大4倍。","Grab tickets early. Chain pickups for up to 4x."),
-               detailX+41,compact?189.f:202.f,width-margin-detailX-41,compact?15.f:18.f,Gold);
-    } else fitted(guide+extra,detailX,compact?189.f:202.f,width-margin-detailX,compact?15.f:17.f,pilotPreview.showingWings()?pilot.accent:Ice);
-    const float lanesY=compact?201.f:215.f;
+               detailX+41,layout.fit(189,202),width-margin-detailX-41,layout.fit(15,18),Gold);
+    } else fitted(guide+extra,detailX,layout.fit(189,202),width-margin-detailX,layout.fit(15,17),pilotPreview.showingWings()?pilot.accent:Ice);
+    const float lanesY=layout.fit(201,215);
     firingLane(false,{detailX,lanesY,laneW,468.f-lanesY});
     firingLane(true,{detailX+laneW+gap,lanesY,laneW,468.f-lanesY});
     const float bombWidth=width-margin-detailX;
     rect(detailX,477,bombWidth,56,Ink,.93f);
     rect(detailX,477,3,56,pilot.accent,.92f);
-    code("BOMB",detailX+16,compact?499.f:510.f,compact?12.f:15.f,pilot.accent);
-    fitted(pilot.bombName,detailX+(compact?62.f:82.f),compact?500.f:512.f,compact?315.f:120.f,compact?18.f:22.f,Paper);
-    fitted(pilot.bombAction,detailX+(compact?16.f:218.f),compact?523.f:511.f,bombWidth-(compact?32.f:234.f),compact?15.f:18.f,Ice);
+    const bool stacked=bombWidth<607.f;
+    const float bombText=detailX+layout.fit(62,82);
+    code("BOMB",detailX+16,stacked?499.f:510.f,layout.fit(12,15),pilot.accent);
+    fitted(pilot.bombName,bombText,stacked?500.f:512.f,stacked?315.f:134.f,layout.fit(18,22),Paper);
+    const float actionX=stacked?detailX+16.f:bombText+148.f;
+    fitted(pilot.bombAction,actionX,stacked?523.f:511.f,width-margin-actionX-16.f,layout.fit(15,18),Ice);
 
     for (std::size_t i=0;i<pilots.size();++i) {
         const auto choice=static_cast<Pilot>(i);
         const auto& member=pilotInfo(choice,language);
-        const auto tab=pilotCard(choice,compact);
+        const auto tab=layout.card(choice);
         const bool selected=g.pilot==choice, hot=hover==pilotCommand(choice);
         rect(tab.x,tab.y,tab.width,tab.height,selected?0x243643:hot?Navy:Ink,.96f);
-        pilotPortrait(choice,tab.x+2,tab.y+2,compact?47.f:61.f,tab.height-4,selected?1.f:.69f);
-        const float tx=tab.x+(compact?59.f:80.f);
-        code(member.callsign,tx,tab.y+17,compact?10.f:12.f,selected?member.accent:Ice);
-        fitted(member.name,tx,tab.y+43,tab.x+tab.width-tx-8,compact?21.f:24.f,selected?Paper:Ice);
+        pilotPortrait(choice,tab.x+2,tab.y+2,layout.fit(47,61),tab.height-4,selected?1.f:.69f);
+        const float tx=tab.x+layout.fit(59,80);
+        code(member.callsign,tx,tab.y+17,layout.fit(10,12),selected?member.accent:Ice);
+        const float craft=tab.x+tab.width-layout.fit(25,36);
+        const float labelRoom=craft-tx-layout.fit(23,31);
+        fitted(member.name,tx,tab.y+43,labelRoom,layout.fit(21,24),selected?Paper:Ice);
+        if(labelRoom>143.f)
+            fitted(member.weapon,craft-31,tab.y+34,labelRoom-84.f,16,selected?member.accent:Ice,Type::Japanese,1);
+        fighter(choice,craft,tab.y+tab.height*.5f,layout.fit(.73f,.93f),selected?1.f:hot?.88f:.62f);
         stroke(tab.x,tab.y,tab.width,tab.height,selected?member.accent:Ice,selected?.9f:hot?.66f:.23f);
         if (selected) rect(tab.x,tab.y+tab.height-3,tab.width,3,member.accent);
     }
-    const auto back=pilotBackButton(compact), go=pilotLaunchButton(compact);
+    const auto back=layout.back(), go=layout.launch();
     rect(back.x,back.y,back.width,back.height,Ink,.90f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.9f:.34f);
     text(tr("戻る","Back"),back.x+18,back.y+36,21,Paper);
     code("ESC / B",back.x+back.width-13,back.y+33,13,Muted,1);
-    text(tr("← →   選択","← →   Select"),compact?257.f:374.f,55,compact?13.f:16.f,Ice);
-    const auto test=pilotTestButton(compact);
+    text(tr("← →   選択","← →   Select"),layout.fit(257,374),55,layout.fit(13,16),Ice);
+    const auto test=layout.test();
     const bool trying=hover==MenuCommand::OpenTestFlight;
     rect(test.x,test.y,test.width,test.height,trying?0x214551:Navy,.94f);
     stroke(test.x,test.y,test.width,test.height,pilot.accent,trying?.98f:.48f);
-    fitted(tr("試験飛行","Test flight"),test.x+16,test.y+36,test.width-91.f,compact?19.f:21.f,Paper);
+    fitted(tr("試験飛行","Test flight"),test.x+16,test.y+36,test.width-91.f,layout.fit(19,21),Paper);
     code("H / LB",test.x+test.width-15,test.y+33,14,pilot.accent,1);
     rect(go.x,go.y,go.width,go.height,hover==MenuCommand::Launch?0x314650:Navy,.97f);
     stroke(go.x,go.y,go.width,go.height,pilot.accent,.9f);
