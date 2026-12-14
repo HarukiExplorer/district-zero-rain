@@ -146,6 +146,8 @@ struct FlightEffect {
     float contactAngle{};
     std::optional<DroneBreak> droneBreak;
     PatrolLamps patrol;
+    bool boostedCut{};
+    Vec2 echoTarget{};
 };
 
 enum class Crew { Nagi, Kai, Mio, Sakaki };
@@ -367,7 +369,7 @@ struct Presentation::Impl {
         display = systemFont(*resources,"yumindb.ttf");
         mono = systemFont(*resources,"consola.ttf");
         constexpr std::array paths{
-            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","relay",
+            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","district-relays",
             "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing",
             "distant-skyline","flyby-facade","district-roofs"
         };
@@ -719,11 +721,15 @@ struct Presentation::Impl {
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil,float glow);
     void guardianGlass(const Enemy& hull,float left,float glow);
     void shotImpact(const FlightEffect& e,int ink,float glow);
-    struct FormationArt { Art sprite; art::Tile fallback; float span, bank; };
-    static FormationArt formationArt(EnemyKind kind,float bank);
+    struct FormationArt { Image cell; float span, bank; };
+    FormationArt formationArt(EnemyKind kind,float bank,int sector) const;
+    void drawFormation(const FormationArt& craft,float x,float y,int ink=0xffffff,float alpha=1.f);
     void patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,int sector,float charge,float flash);
     void formationJets(const Enemy& enemy,const FormationArt& hull);
-    void breakHull(const FlightEffect& e);
+    void relayStamp(std::uint32_t id,float x,float y,float scale,float bank,float alpha);
+    void relayMeter(const Enemy& enemy,int contacts,float glow);
+    void relayArc(const FlightEffect& e,float glow);
+    void breakHull(const FlightEffect& e,int sector);
     void phaseBurst(const FlightEffect& e,int accent);
     static int phaseInk(EnemyKind target,int sector) {
         return target==EnemyKind::Midboss ? midbossFor(sector).accent :
@@ -1776,8 +1782,11 @@ void Presentation::Impl::linkGauge(const Game& game,float x,float baseline,float
     code(digits(link.count,2),countX,baseline,compact?15.f:22.f,link.count?Paper:Muted,1);
     if(receipt) {
         const float opacity=ease((cut->duration-cut->age)/.19f);
-        text("CUT "+digits(cut->value),x+width-(compact?0.f:33.f),baseline,
-             compact?9.f:11.f,art::relayTrim(cut->relayId),Type::Mono,1.f,opacity);
+        const auto award=digits(RelayWindow::cutScore(cut->value,cut->boostedCut));
+        const auto cue=cut->boostedCut ? (compact?"CUT+":"CUT x4  +")+award : "CUT "+digits(cut->value);
+        const float room=compact ? width-46.f : width-(width<184.f ? 78.f : 138.f);
+        fitted(cue,x+width-(compact?0.f:33.f),baseline,std::max(room,37.f),
+               compact?9.f:12.f,cut->boostedCut?Gold:art::relayTrim(cut->relayId),Type::Mono,1.f,opacity);
     }
     const float y=baseline+(compact?4.f:8.f);
     rect(x,y,width,2,Ice,.17f);
@@ -2119,6 +2128,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::LinkBridge: duration=.22f; break;
     case EventKind::RelayCut: duration=1.06f; break;
     case EventKind::RelaySpark: duration=.30f; break;
+    case EventKind::RelayReturn: duration=.155f; break;
     case EventKind::PhaseDecoded: duration=1.42f; break;
     case EventKind::TechniqueShift: duration=.64f; withdrawRounds(e.pos,true); break;
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
@@ -2143,7 +2153,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::MidbossDown: duration=.60f; kick(.23f,3.5f); withdrawRounds(e.pos,false); break;
     default: return;
     }
-    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak,e.impactAngle,e.droneBreak,e.patrol});
+    effects.push_back({e.kind,e.pos,0,duration,++seed,e.value,e.relayId,e.bossPhase,e.impactTarget,e.hullBreak,e.impactAngle,e.droneBreak,e.patrol,e.boostedCut,e.echoTarget});
 }
 
 void Presentation::Impl::arc(float x,float y,float rx,float ry,float start,float sweep,float thickness,int tint,float opacity) {
@@ -2424,7 +2434,8 @@ Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
     Image hull=artwork(midboss?MidbossAirframes:DistrictWardens);
     if (!hull.texture.IsValid()) {
         constexpr std::array<Art,FinalSector> fallback{ScoutArt,LancerArt,RelayArt,Sentinel,RelayArt};
-        Image spare=artImages[fallback[cell]];
+        const auto kind=fallback[cell];
+        Image spare=kind==RelayArt ? formationArt(EnemyKind::Relay,0,sector).cell : artImages[kind];
         return spare.texture.IsValid()?spare:tile(art::Crown);
     }
     const int columns=midboss?3:2;
@@ -2705,23 +2716,18 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         return;
     }
     const bool relay=e.kind==EnemyKind::Relay;
-    const auto hull=formationArt(e.kind,e.flightBank);
-    const auto [portrait,fallback,span,bank]=hull;
+    const auto hull=formationArt(e.kind,e.flightBank,sector);
+    const float span=hull.span,bank=hull.bank;
     formationJets(e,hull);
-    fitArt(portrait,fallback,x,y,span,span,1,bank);
+    drawFormation(hull,x,y);
     if(relay) {
-        // Match the single cyan bar or the twin amber chevrons printed on this transmitter's salvo.
-        const int trim=art::relayTrim(e.relayId);
-        const bool twin=art::twinBand(e.relayId);
         const float charge=e.tell.pattern==AttackPattern::None ? 0.f : ease(e.tell.progress);
         shape(art::Halo,x,y,span*.56f,span*.56f,0xff3595,.35f+.37f*charge);
         shape(art::Halo,x,y,span*.26f,span*.23f,Paper,.18f+.63f*charge);
         for(int side:{-1,1}) {
             const float mast=x+side*25.f*std::cos(bank),h=y+side*25.f*std::sin(bank);
             shape(art::Needle,mast,h+1.f,16.f,12.f,Ink,.88f,bank);
-            if(twin) {
-                for(int rib:{-1,1}) shape(art::Chev,mast,h+rib*2.7f,12.f,6.f,trim,1.f,bank);
-            } else shape(art::Solid,mast,h+.75f,13.f,2.7f,trim,1.f,bank);
+            relayStamp(e.relayId,mast,h+1.f,10.f,bank,1.f);
         }
     }
     if(e.flash>0) {
@@ -2733,10 +2739,10 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
 
 void Presentation::Impl::wardenCraft(const Enemy& e,int sector) {
     const float x=e.pos.x,y=e.pos.y;
-    const auto hull=formationArt(e.kind,e.flightBank);
-    const auto [portrait,fallback,span,bank]=hull;
+    const auto hull=formationArt(e.kind,e.flightBank,sector);
+    const float bank=hull.bank;
     formationJets(e,hull);
-    fitArt(portrait,fallback,x,y,span,span,1.f,bank);
+    drawFormation(hull,x,y);
     if(e.tell.pattern!=AttackPattern::None) {
         // The two wing capacitors feed the centre rail. They are not the
         // launch sites, so the glints move inboard and die at the real rail.
@@ -4799,6 +4805,22 @@ void Presentation::Impl::enemyBullets(const Game& game) {
             continue;
         }
         if(b.concealUntilRelease && b.holdTime>0.f) continue;
+        // Only a grazed, on-screen hull can answer. The contacts sit
+        // behind every hostile core and contract while the link resets.
+        if(b.carriesReturn(game.fieldWidth)) {
+            for(const auto& e:game.enemies) {
+                if(e.relayId!=b.relayId) continue;
+                if(!e.canReceive(game.fieldWidth)) break;
+                const float strength=1.f-e.relayWindow.cooldown/RelayWindow::Interval;
+                const float size=1.5f+2.f*strength;
+                for(float sign:{-1.f,1.f}) {
+                    const float dx=b.pos.x+sign*(b.radius*1.66f+size*.5f);
+                    shape(art::Solid,dx,b.pos.y,size+1.5f,3.4f,Ink,.90f);
+                    shape(art::Solid,dx,b.pos.y,size,1.9f,Gold,1.f);
+                }
+                break;
+            }
+        }
         if(b.fieldRound) {
             hasCurtain=true;
             if(b.holdTime<=0.f) continue;
@@ -4916,6 +4938,7 @@ void Presentation::Impl::enemyFormation(const Game& g,bool filming,bool returnin
         const float discharge=armed && fired.attack.pattern!=AttackPattern::None
             ? ease(1.f-(g.elapsed-fired.firedAt)/.23f) : 0.f;
         enemyCraft(e,sector,phase,discharge,glow);
+        if(e.relayId && !filming && e.hp>0) relayMeter(e,g.relayContacts(e.relayId),glow);
         if(counterpart && e.hp>0 && !e.retreat && g.phaseBreak>0.f && (!filming || returning)) {
             const auto shield=quads.size();
             guardianGlass(e,g.phaseBreak,glow);
@@ -5168,7 +5191,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     flightSpray(g);
     // Falling hardware belongs below live targets, firing guides and drops.
     if(!filming) for(const auto& effect:effects) {
-        if(effect.hullBreak) breakHull(effect);
+        if(effect.type==EventKind::RelayReturn) relayArc(effect,g.settings.glow());
+        if(effect.hullBreak) breakHull(effect,sector);
         if(effect.droneBreak) breakDrone(effect,sector,g.settings.glow());
     }
     const auto lightStart=quads.size();
@@ -5251,7 +5275,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if(e.type==EventKind::RelaySpark) {
             // A round collapses into two cold contacts. No flying points resemble a new threat.
             const float distance=2.f+5.f*ease(u);
-            const bool twin=art::twinBand(e.relayId);
+            const bool twin=art::stamps[art::bandIndex(e.relayId)].count>1;
             const int trim=art::relayTrim(e.relayId);
             for(int side:{-1,1}) {
                 const float px=x+side*distance;
@@ -5263,14 +5287,12 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             if(e.age>=.42f) continue;
             const float cut=e.age/.42f, opacity=1.f-cut;
             const float d=13.f+14.f*ease(cut);
-            const bool twin=art::twinBand(e.relayId);
-            const int trim=art::relayTrim(e.relayId);
-            for(int side:{-1,1}) {
-                const float px=x+side*d;
-                if(twin) {
-                    for(int rib:{-1,1}) shape(art::Chev,px,y+rib*2.7f,10.f,5.f,trim,opacity);
-                } else rect(px-4.f,y-1.f,8.f,2.f,trim,opacity);
+            if(e.boostedCut) for(int side:{-1,1}) {
+                const float start=side>0?0.f:Pi;
+                const float radius=47.f-26.f*ease(cut);
+                arc(x,y,radius,radius,start-.79f,1.58f,2.3f,Gold,opacity);
             }
+            for(int side:{-1,1}) relayStamp(e.relayId,x+side*d,y,8.3f,0,opacity);
         } else if(e.type==EventKind::LinkBridge) {
             const float d=5.f+7.f*ease(u);
             for(int side:{-1,1})
@@ -5304,9 +5326,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
             // space around the collision core stays readable in long chains.
             const float nx=std::cos(e.contactAngle),ny=std::sin(e.contactAngle);
             const float offset=1.f+ease(u)*6.f, run=4.f+ease(u)*12.f;
+            const int contactInk=e.relayId?art::relayTrim(e.relayId):Gold;
             for(int side:{-1,1}) {
                 const float sx=x+nx*offset-ny*side*run, sy=y+ny*offset+nx*side*run;
-                line(sx,sy,sx+ny*side*8*fade-nx*3.f,sy-nx*side*8*fade-ny*3.f,1.5f,Gold,fade);
+                line(sx,sy,sx+ny*side*8*fade-nx*3.f,sy-nx*side*8*fade-ny*3.f,1.5f,contactInk,fade);
             }
         } else if(e.type==EventKind::TechniqueShift) {
             // The two locks open at the hull; the pilot can still see every live projectile below it.

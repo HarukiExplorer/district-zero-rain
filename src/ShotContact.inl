@@ -1,7 +1,7 @@
 // One search per player shot. No damage or scoring until every potentially
 // overlapping surface has been considered. Time is a fraction of this tick.
 struct Game::ShotContact {
-    enum class Part { Valve, Hull, Relay, Battery, Instrument };
+    enum class Part { Valve, Hull, Relay, Battery, Instrument, Echo };
     struct Surface {
         Enemy* owner{};
         Part part{Part::Hull};
@@ -40,6 +40,19 @@ struct Game::ShotContact {
         movement=travel;
         time=t;
         normal={p.x+d.x*t,p.y+d.y*t};
+    }
+
+    // A focused shot can address a tuned transmitter through one of its
+    // marked rounds. Sweep them together so a fast curtain has no blind
+    // frame. The round stays hostile. A nearer hull always blocks the link.
+    void echo(Enemy& e,const std::vector<EnemyBullet>& bullets,float width) {
+        if(!e.relayWindow.ready() || !e.canReceive(width)) return;
+        for(const auto& b:bullets) {
+            if(b.relayId!=e.relayId || !b.carriesReturn(width)) continue;
+            const Vec2 d=b.curveTime>0.f ? b.motion().pointAt(seconds)
+                                         : Vec2{b.velocity.x*seconds,b.velocity.y*seconds};
+            test({&e,Part::Echo},{b.pos.x+d.x,b.pos.y+d.y},b.radius,d);
+        }
     }
 
     // Expensive curved courses are sampled once per tick, independent of
@@ -124,6 +137,14 @@ void Game::applyShot(const ShotContact& hit) {
                               .pos=hit.point(),.impactTarget=e.kind,.impactAngle=hit.angle()});
         }
         e.impactSent=true;
+        return;
+    }
+    case Part::Echo: {
+        e.relayWindow.cooldown=RelayWindow::Interval;
+        const Vec2 point=hit.point();
+        events.push_back({.kind=EventKind::RelayReturn,.pos=point,.impactTarget=e.kind,
+                          .relayId=e.relayId,.echoTarget=e.pos});
+        damageEnemy(e,RelayWindow::PulseDamage,DamageSource::Shot,e.pos);
         return;
     }
     case Part::Valve: {

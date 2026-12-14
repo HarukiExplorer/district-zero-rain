@@ -16,18 +16,41 @@ void Presentation::Impl::exhaustWake(Pilot pilot,int nozzle,float gain,float lif
 }
 
 // Keep the breakup pose and the live hull on exactly the same sprite and pivot.
-Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank) {
-    if(kind==EnemyKind::Warden) return {BlockadeWarden,art::Lancer,67.f,bank};
-    if(kind==EnemyKind::Scout) return {ScoutArt,art::Scout,43.f,bank};
-    if(kind==EnemyKind::Relay) return {RelayArt,art::Relay,63.f,bank};
-    return {LancerArt,art::Lancer,53.f,bank};
+Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank,int sector) const {
+    const auto craft=[&](Art id,art::Tile fallback,float span) {
+        const auto& sheet=artImages[id];
+        return FormationArt{sheet.texture.IsValid()?sheet:tile(fallback),span,bank};
+    };
+    if(kind==EnemyKind::Warden) return craft(BlockadeWarden,art::Lancer,67.f);
+    if(kind==EnemyKind::Scout) return craft(ScoutArt,art::Scout,43.f);
+    if(kind!=EnemyKind::Relay) return craft(LancerArt,art::Lancer,53.f);
+
+    auto cell=artImages[RelayArt];
+    if(!cell.texture.IsValid()) return {tile(art::Relay),61.f,bank};
+    // These pivots are the centres of the six painted shutters. Keeping
+    // each crop square makes the silhouette turn about the true emitter.
+    struct RelayLens { int x,y,radius; };
+    constexpr std::array<RelayLens,ExtraSector> lenses{{
+        {272,240,237}, {769,241,230}, {1257,249,243},
+        {272,728,234}, {769,727,250}, {1258,726,234}
+    }};
+    const auto [x,y,r]=lenses[sector-1];
+    cell.area={x-r,y-r,x+r,y+r};
+    return {cell,61.f,bank};
+}
+
+void Presentation::Impl::drawFormation(const FormationArt& craft,float x,float y,int ink,float alpha) {
+    const auto& rect=craft.cell.area;
+    const int w=rect.right-rect.left,h=rect.bottom-rect.top;
+    const float scale=craft.span/std::max(w,h);
+    image(craft.cell,x,y,scale*w,scale*h,ink,alpha,craft.bank);
 }
 
 void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) {
-    const auto [sprite,fallback,span,angle]=hull;
+    const float span=hull.span,angle=hull.bank;
     const float x=e.pos.x,y=e.pos.y;
     shape(art::Halo,x+2.f,y+span*.17f,span*1.33f,span*1.15f,Ink,.48f);
-    fitArt(sprite,fallback,x+2.f,y+span*.12f,span,span,.45f,angle,1,Ink);
+    drawFormation(hull,x+2.f,y+span*.12f,Ink,.45f);
     if(e.kind==EnemyKind::Relay) return; // This craft has a single recessed hub.
     // Anchor the plume to the two painted engine bells in the banked sprite.
     const bool scout=e.kind==EnemyKind::Scout, heavy=e.kind==EnemyKind::Warden;
@@ -44,6 +67,85 @@ void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) 
         shape(art::Jet,px+len*.36f*sn,py-len*.36f*cs,scout?7.f:5.3f,len,ink,.87f,angle+Pi);
         shape(art::Jet,px+len*.13f*sn,py-len*.13f*cs,3.6f,len*.44f,Ice,.96f,angle+Pi);
     }
+}
+
+// Print the same dies at full size on both wings and on the panels
+// that peel away when the bank is cut. All marks turn with the hull.
+void Presentation::Impl::relayStamp(std::uint32_t id,float x,float y,float scale,float bank,float alpha) {
+    const auto& mark=art::stamps[art::bandIndex(id)];
+    const float a=scale*std::cos(bank),b=scale*std::sin(bank);
+    for(int i=0;i<mark.count;++i) {
+        const auto [u,v,s,t]=mark.strokes[i];
+        line(x+a*u-b*v,y+b*u+a*v,x+a*s-b*t,y+b*s+a*t,2*scale*mark.radius,mark.trim,alpha);
+    }
+}
+
+// The three lower contacts each represent four cancellable rounds.
+// A separate pair of shutters counts down the graze, even if the last
+// addressed round has left the screen and only the supply is at stake.
+void Presentation::Impl::relayMeter(const Enemy& e,int contacts,float glow) {
+    const auto& pass=e.relayWindow;
+    if(!contacts && !pass.lit()) return;
+    const auto [x,y]=e.pos;
+    const int support=art::relayTrim(e.relayId);
+    const int ink=pass.lit()?Gold:support;
+    constexpr float span=1.32f;
+    constexpr int steps=3;
+    for(int i=0;i<steps;++i) {
+        const float start=Pi*.5f+(.5f*span)-span*i/steps;
+        const float amount=std::clamp(contacts*(float(steps)/RelayWindow::MaxContacts)-i,0.f,1.f);
+        arc(x,y,32,32,start,.054f-span/steps,4.1f,Ink,.89f);
+        arc(x,y,32,32,start,.054f-span/steps,1.85f,Ice,.36f);
+        if(amount>0.f) arc(x,y,32,32,start,(.054f-span/steps)*amount,2.4f,ink,1.f);
+    }
+    if(!pass.lit()) return;
+    const float t=pass.left/GrazeWindow,charge=1.f-ease((1.f-t)*6.f);
+    const float rim=32.f+7.f*charge;
+    for(int side:{-1,1}) {
+        const float start=side<0?Pi:0.f;
+        arc(x,y,rim,rim,start-side*.36f,-side*1.10f,4.6f,Ink,.92f);
+        arc(x,y,rim,rim,start-side*.36f,-side*1.10f*t,2.6f,Gold,1.f);
+        const float px=x+side*(rim+3.f);
+        for(int j:{-1,1}) {
+            line(px,y,px+side*5.f,y+5.f*j,3.6f,Ink,.8f);
+            line(px,y,px+side*5.f,y+5.f*j,1.8f,Gold,1.f);
+        }
+    }
+    shape(art::Halo,x,y,rim*1.95f,rim*1.8f,Gold,.5f*charge*glow);
+    shape(art::Ring,x,y,20,20,Gold,.94f);
+}
+
+// Both ends light on contact. The two fine traces braid towards the
+// receiver and collapse into its aperture over the following few frames.
+// These never replace the hostile core at the contact point.
+void Presentation::Impl::relayArc(const FlightEffect& e,float glow) {
+    const auto [x,y]=e.position;
+    const float dx=e.echoTarget.x-x,dy=e.echoTarget.y-y;
+    const float length=std::max(1.f,std::hypot(dx,dy));
+    const float u=e.age/e.duration;
+    const float fall=1.f-ease(u);
+    const float wavefront=1.f-(1.f-u)*(1.f-u);
+    const int ink=art::relayTrim(e.relayId);
+    const float scale=std::min(.056f,10.f/length)*fall;
+    const int steps=std::clamp(int(length/12.f),9,54);
+    Vec2 previous[2]={{x,y},{x,y}};
+    for(int i=1;i<=steps;++i) {
+        const float t=float(i)/steps;
+        const float spark=1.f-ease(std::abs(t-wavefront)*5.f);
+        const float curve=scale*std::sin(Pi*t)*std::sin(2.f*Pi*(t-u*.38f));
+        const float strength=(.54f+.46f*spark)*fall;
+        for(int j=0;j<2;++j) {
+            const float offset=(j ? -1.f : 1.f)*curve;
+            const float tx=x+t*dx+dy*offset,ty=y+t*dy-dx*offset;
+            const auto p=previous[j];
+            line(p.x,p.y,tx,ty,1.1f+1.3f*spark,j?ink:Paper,strength);
+            previous[j]={tx,ty};
+        }
+    }
+    const float r=11.f+15.f*u;
+    for(int s:{-1,1}) arc(x,y,r,r,s*Pi*.5f-.63f,1.26f,1.7f,ink,fall);
+    shape(art::Halo,e.echoTarget.x,e.echoTarget.y,68,40,Gold,fall*.78f*glow);
+    shape(art::Needle,e.echoTarget.x,e.echoTarget.y,43,2.6f,Paper,fall);
 }
 
 // A pair of small indicators closes on the painted hull. Only the real
@@ -150,9 +252,9 @@ void Presentation::Impl::breakDrone(const FlightEffect& e,int sector,float glow)
     if(e.value>0) interceptMark(x,y,e.value,span*(.33f+.39f*cast),5.5f,ease(u/.16f)*fade);
 }
 
-void Presentation::Impl::breakHull(const FlightEffect& e) {
+void Presentation::Impl::breakHull(const FlightEffect& e,int sector) {
     const auto& loss=*e.hullBreak;
-    const auto [sprite,fallback,span,angle]=formationArt(e.target,loss.bank);
+    const auto [cell,span,angle]=formationArt(e.target,loss.bank,sector);
     const float u=e.age/e.duration;
     const float fade=1.f-ease((u-.24f)/.76f);
     const float drag=-std::expm1(-5.f*e.age)/5.f;
@@ -167,8 +269,7 @@ void Presentation::Impl::breakHull(const FlightEffect& e) {
 
     // The two outboard sections retain the hull's momentum. Each tumbles
     // about its own centre, rapidly recedes and darkens before it disappears.
-    Image wing=artImages[sprite];
-    if(!wing.texture.IsValid()) wing=tile(fallback);
+    Image wing=cell;
     const auto sheet=wing.area;
     const int w=sheet.right-sheet.left,h=sheet.bottom-sheet.top;
     const float scale=span/std::max(w,h);

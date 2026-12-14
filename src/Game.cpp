@@ -1599,18 +1599,18 @@ void Game::firePlayerVolley() {
     events.push_back({EventKind::PlayerShot, player.pos});
 }
 
-void Game::dropPickup(Vec2 position, PickupKind kind) {
+void Game::dropPickup(Vec2 position,PickupKind kind,bool sweep) {
     if (position.y < 0.f || position.y > FieldHeight) return;
     position.x = clampPlayerX(position.x, fieldWidth);
-    pickups.push_back({.pos=position, .kind=kind});
+    pickups.push_back({.pos=position,.attracted=sweep,.kind=kind,.swept=sweep});
 }
 
-void Game::dropSupplyPair(Vec2 position) {
+void Game::dropSupplyPair(Vec2 position,bool sweep) {
     const float edge = clampPlayerX(0.f, fieldWidth);
     const float spread = std::min(15.f, fieldWidth * .5f - edge);
     const float left = std::clamp(position.x - spread, edge, fieldWidth - edge - 2.f * spread);
-    dropPickup({left, position.y}, PickupKind::Power);
-    dropPickup({left + 2.f * spread, position.y}, PickupKind::Bomb);
+    dropPickup({left, position.y}, PickupKind::Power,sweep);
+    dropPickup({left + 2.f * spread, position.y}, PickupKind::Bomb,sweep);
 }
 
 void Game::creditPickup(const Pickup& item) {
@@ -1825,16 +1825,19 @@ void Game::spawnFormation() {
         return;
     }
     if (sector == 1) {
-        // V formations alternate with solo enemies so the player can learn each attack in isolation.
-        switch (wave % 4) {
+        // Let the first ring reach the pilot before the intercept calls
+        // the patrol home. Trade slots with the pair, not an extra wave.
+        const int slot=wave==1 ? 3 : wave==3 ? 1 : wave%4;
+        switch (slot) {
         case 0: wedge(240.0f, wave == 0 ? 3 : 5); break;
         case 1: spawn(EnemyKind::Lancer, 145.0f, -24.0f, 0); spawn(EnemyKind::Lancer, 335.0f, -65.0f, 1); break;
         case 2: wedge(175.0f, 4); break;
-        case 3: spawn(EnemyKind::Relay, 275.0f, -27.0f, 0); break;
+        case 3: spawn(EnemyKind::Relay, 275.0f, -27.0f, 0,wave==1); break;
         }
     } else if (sector == 2) {
-        // Flanking wings approach from alternate sides, followed by a relay under escort.
-        switch (wave % 3) {
+        // The first escort comes before the lancer screen for the same reason.
+        const int slot=wave==1 ? 2 : wave==2 ? 1 : wave%3;
+        switch (slot) {
         case 0:
             for (int i = 0; i < 5; ++i)
                 spawn(EnemyKind::Scout, 240.0f + side * (25.0f + 32.0f * i), -22.0f - i * 24.0f, i);
@@ -1846,7 +1849,7 @@ void Game::spawnFormation() {
             spawn(EnemyKind::Lancer, 380.0f, -32.0f, 2);
             break;
         case 2:
-            spawn(EnemyKind::Relay, 240.0f, -25.0f, 0);
+            spawn(EnemyKind::Relay, 240.0f, -25.0f, 0,wave==1);
             spawn(EnemyKind::Scout, 145.0f, -52.0f, 1);
             spawn(EnemyKind::Scout, 335.0f, -52.0f, 2);
             break;
@@ -2030,6 +2033,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
         std::erase_if(e.returningDrones,[](const auto& flight){return flight.age>=flight.duration || !flight.hp;});
         const bool awaitingLock=drillIndex>=0 && e.volley==practiceJournal()[drillIndex].volley && e.tell.pattern==AttackPattern::None;
         if (!awaitingLock) e.age += dt;
+        if(e.relayId) e.relayWindow.step(dt);
         e.flash = std::max(0.0f, e.flash - dt);
         if (e.tideValve.remaining>0.f) {
             const bool wasOpen=e.tideValve.open();
@@ -2925,15 +2929,23 @@ bool Game::hasPhaseShield(const Enemy& e) const {
     return phaseBreak > 0.f && (e.kind == EnemyKind::Boss || e.kind == EnemyKind::Midboss);
 }
 
+int Game::relayContacts(std::uint32_t source) const {
+    if(!source) return 0;
+    return static_cast<int>(std::count_if(bullets.begin(),bullets.end(),[&](const auto& b) {
+        return b.relayId==source && !outside(b.pos,0.f,fieldWidth);
+    }));
+}
+
 void Game::cutRelay(const Enemy& relay) {
     if (relay.relayId == 0) return;
     const auto visible = [&](const EnemyBullet& bullet) {
         return bullet.relayId == relay.relayId && !outside(bullet.pos, 0.f, fieldWidth);
     };
-    const int contacts = static_cast<int>(std::count_if(bullets.begin(), bullets.end(), visible));
+    const int contacts=relayContacts(relay.relayId);
     if (contacts > 0) {
-        awardScore(10 * std::min(contacts, 12));
-        events.push_back({.kind=EventKind::RelayCut, .pos=relay.pos, .value=contacts, .relayId=relay.relayId});
+        awardScore(RelayWindow::cutScore(contacts,relay.relayWindow.lit()));
+        events.push_back({.kind=EventKind::RelayCut,.pos=relay.pos,.value=contacts,.relayId=relay.relayId,
+                          .boostedCut=relay.relayWindow.lit()});
     }
     // Space the sparks across the entire volley even on a screen-wide curtain.
     const int samples = std::min(contacts, 10);
@@ -3095,10 +3107,13 @@ void Game::damageEnemy(Enemy& e, int damage, DamageSource source, Vec2 contact) 
         }
     }
     if (e.kind == EnemyKind::Relay || e.kind == EnemyKind::Warden) {
+        // A tuned kill calls home only this supply. Do not move existing
+        // drops or change the armour count, even if the last round just left.
+        const bool sweep=e.relayId && source==DamageSource::Shot && e.relayWindow.lit();
         if (!training.active() && --armoredKillsUntilBomb_ == 0) {
-            dropSupplyPair(e.pos);
+            dropSupplyPair(e.pos,sweep);
             armoredKillsUntilBomb_ = ArmoredKillsPerBomb;
-        } else dropPickup(e.pos, PickupKind::Power);
+        } else dropPickup(e.pos,PickupKind::Power,sweep);
     } else if (e.kind == EnemyKind::Scout || e.kind == EnemyKind::Lancer) {
         if (--killsUntilPower_ == 0) {
             dropPickup(e.pos, PickupKind::Power);
@@ -3149,7 +3164,11 @@ void Game::updateShots(float dt) {
         shot.pos.x += shot.velocity.x * dt;
         shot.pos.y += shot.velocity.y * dt;
         ShotContact hit{start,shot.pos,dt};
-        for(auto& enemy:enemies) hit.scan(enemy);
+        for(auto& enemy:enemies) {
+            hit.scan(enemy);
+            if(player.focused && !shot.fromWing && enemy.relayId)
+                hit.echo(enemy,bullets,fieldWidth);
+        }
         if(!hit.target.owner) return outside(shot.pos,16.f,fieldWidth);
         if(!outside(hit.point(),16.f,fieldWidth)) applyShot(hit);
         return true;
@@ -3282,8 +3301,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         }
         b.travel = {b.velocity.x * moving, b.velocity.y * moving};
         if (b.curveTime > 0.f) {
-            const BarragePath path{.velocity=b.velocity, .acceleration=b.acceleration, .curveTime=b.curveTime,
-                                   .turnRate=b.turnRate, .turnAspect=b.turnAspect};
+            const auto path=b.motion();
             b.travel = path.pointAt(moving);
             b.velocity = path.velocityAt(moving);
             b.curveTime = std::max(0.f, b.curveTime - moving);
@@ -3309,6 +3327,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
         phaseSeal.eligible = false;
         player.link.clear();
         player.resetGrazeChain();
+        for(auto& e:enemies) e.relayWindow={};
         if (player.bombs > 0) {
             player.deathbombTime = rescueWindow();
             events.push_back({EventKind::CriticalContact, player.pos});
@@ -3321,6 +3340,12 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             if(b.grazed || !ThreatPath(b).touches(player.pos,travel,PlayerGrazeRadius,nullptr,&pass)) continue;
             const Vec2 point{b.pos.x-pass.back*b.travel.x,b.pos.y-pass.back*b.travel.y};
             b.grazed = true;
+            if(b.relayId) {
+                for(auto& e:enemies) if(e.relayId==b.relayId && e.hp>0) {
+                    e.relayWindow.left=GrazeWindow;
+                    break;
+                }
+            }
             const auto previous=player.grazeStep();
             ++player.grazes;
             ++player.grazeChain;
@@ -3334,7 +3359,7 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
                 events.push_back({EventKind::WingArmed,player.pos,player.grazeChain});
             }
             awardScore(50 * multiplier);
-            events.push_back({.kind=EventKind::Graze,.pos=point,.impactAngle=std::atan2(pass.normal.y,pass.normal.x)});
+            events.push_back({.kind=EventKind::Graze,.pos=point,.relayId=b.relayId,.impactAngle=std::atan2(pass.normal.y,pass.normal.x)});
             if (player.link.bridge()) events.push_back({EventKind::LinkBridge, point});
             if (multiplier > previous.multiplier) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
         }
@@ -3407,6 +3432,7 @@ void Game::useBomb() {
     phaseSeal.eligible = false;
     --player.bombs;
     player.link.clear();
+    for(auto& e:enemies) e.relayWindow={};
     const bool lastChance = player.deathbombTime > 0.0f;
     if(lastChance) {
         review.resolve(ContactResult::Saved,player.deathbombTime);

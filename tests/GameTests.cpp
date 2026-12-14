@@ -146,7 +146,17 @@ void checkDistrictBulletShells() {
             }
         }
     }
-    for(unsigned relayId:{1u,2u}) {
+    static_assert(art::RelayBands>=5);
+    for(unsigned relayId=1;relayId<=art::RelayBands;++relayId) {
+        const auto& mark=art::stamps[art::bandIndex(relayId)];
+        for(unsigned n=1;n<relayId;++n) {
+            const auto& other=art::stamps[art::bandIndex(n)];
+            int differences=0;
+            for(int y=-6;y<=6;++y) for(int x=-6;x<=6;++x)
+                differences+=art::printedBand(x*.1f,y*.1f,mark)!=art::printedBand(x*.1f,y*.1f,other);
+            require(differences>=12 && mark.shell!=other.shell && mark.trim!=other.trim,
+                    "Simultaneous transmitters need distinct dies even without their colour");
+        }
         const auto carrier=art::projectileTile(BulletKind::Orb,BossSignature::None,relayId);
         const auto response=art::projectileTile(BulletKind::Diamond,BossSignature::None,relayId);
         require(art::projectileTileInk(carrier)==art::relayBody(relayId) &&
