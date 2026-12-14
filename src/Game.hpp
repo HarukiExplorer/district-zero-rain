@@ -237,6 +237,7 @@ struct MenuInput {
     int horizontal{};
     std::optional<Setting> setting{};
     bool training{}, campaign{}, relayCourse{};
+    std::optional<TitleAction> titleFocus{};
     int practiceBarStep{};
     bool restartPractice{};
     bool review{}, toggleReview{};

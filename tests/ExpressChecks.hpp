@@ -19,8 +19,8 @@ inline void check() {
     confirm.start=pause.pause=back.menu.back=express.menu.openExpress=true;
     restart.menu.restartPractice=test.menu.training=true;
     for(int width:{540,922,1280,2560}) {
-        const auto v=practiceViewport(width,720);
         const auto click=[&](Screen page,MenuButton b) {
+            const auto v=page==Screen::Title?titleViewport(width,720):practiceViewport(width,720);
             return menuAt(page,int(v.x+(b.x+b.width*.5f)*v.scale),int(v.y+(b.y+b.height*.5f)*v.scale),
                           width,720,true,false,0,false,false,false,true,true,false,false,{.express=true});
         };

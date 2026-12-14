@@ -17,8 +17,9 @@ inline void check() {
         const auto view=practiceViewport(width,720);
         const TapeLayout layout{view.compact};
         const auto hit=[&](Screen screen,MenuButton b,int rows=7,bool cover=false) {
-            const int x=int(view.x+view.scale*(b.x+b.width*.5f));
-            const int y=int(view.y+view.scale*(b.y+b.height*.5f));
+            const auto canvas=screen==Screen::Title?titleViewport(width,720):view;
+            const int x=int(canvas.x+canvas.scale*(b.x+b.width*.5f));
+            const int y=int(canvas.y+canvas.scale*(b.y+b.height*.5f));
             return menuAt(screen,x,y,width,720,false,false,0,false,false,false,false,false,false,false,
                           {.tapeRows=rows,.cover=cover});
         };

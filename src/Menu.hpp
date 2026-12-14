@@ -67,7 +67,6 @@ struct MenuButton {
     }
 };
 
-inline constexpr MenuButton MusicButton{411,86,167,39};
 struct TapeLayout {
     bool compact;
     constexpr float left() const { return compact?40.f:64.f; }
@@ -86,13 +85,34 @@ struct TapeLayout {
 };
 inline constexpr MenuCommand musicTab(int i) { return MenuCommand(int(MenuCommand::TapeTab)+i); }
 inline constexpr MenuCommand musicRow(int i) { return MenuCommand(int(MenuCommand::TapeRow)+i); }
-inline constexpr MenuButton LanguageButton{411, 37, 167, 39};
-inline constexpr MenuButton LaunchButton{69, 540, 274, 57};
-inline constexpr MenuButton PracticeButton{LaunchButton.x + LaunchButton.width + 19, LaunchButton.y, 216, LaunchButton.height};
-inline constexpr MenuButton ExtraButton{LaunchButton.x,605,LaunchButton.width,45};
-inline constexpr MenuButton ExpressButton{PracticeButton.x,605,PracticeButton.width,45};
-inline constexpr MenuButton OptionsButton{PracticeButton.x,481,PracticeButton.width,43};
-inline constexpr MenuButton TrainingButton{LaunchButton.x,OptionsButton.y,LaunchButton.width,OptionsButton.height};
+inline constexpr MenuButton LaunchButton{68,426,253,56};
+inline constexpr MenuButton PracticeButton{331,426,247,56};
+inline constexpr MenuButton ExtraButton{68,489,253,54};
+inline constexpr MenuButton ExpressButton{331,489,247,54};
+inline constexpr MenuButton MusicButton{68,557,253,43};
+inline constexpr MenuButton LanguageButton{331,557,247,43};
+inline constexpr MenuButton TrainingButton{68,606,253,43};
+inline constexpr MenuButton OptionsButton{331,606,247,43};
+
+struct TitleEntry {
+    TitleAction action;
+    MenuCommand command;
+    MenuButton bounds;
+};
+inline constexpr std::array titleEntries{
+    TitleEntry{TitleAction::Campaign,MenuCommand::Launch,LaunchButton},
+    TitleEntry{TitleAction::Practice,MenuCommand::OpenPractice,PracticeButton},
+    TitleEntry{TitleAction::Extra,MenuCommand::OpenExtra,ExtraButton},
+    TitleEntry{TitleAction::Express,MenuCommand::OpenExpress,ExpressButton},
+    TitleEntry{TitleAction::Music,MenuCommand::OpenMusic,MusicButton},
+    TitleEntry{TitleAction::Language,MenuCommand::ChangeLanguage,LanguageButton},
+    TitleEntry{TitleAction::Training,MenuCommand::OpenTraining,TrainingButton},
+    TitleEntry{TitleAction::Settings,MenuCommand::OpenOptions,OptionsButton}
+};
+constexpr std::optional<TitleAction> titleFocus(MenuCommand command) {
+    for(const auto& entry:titleEntries) if(entry.command==command) return entry.action;
+    return {};
+}
 inline constexpr MenuButton PauseOptionsButton{651,304,155,39};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
@@ -148,17 +168,25 @@ inline constexpr MenuButton journalRow(int sector) {
     return {74, 190.f + 68.f * (sector - 1), 455, 52};
 }
 
-inline constexpr MenuButton difficultyRow(Difficulty level, bool compact) {
-    return {compact ? 27.f : 70.f, 167.f + 78.f * float(difficultyIndex(level)), compact ? 586.f : 623.f, 66.f};
+inline constexpr float posterSpread(float width) {
+    const float t=std::clamp((width-760.f)/440.f,0.f,1.f);
+    return t*t*(3.f-2.f*t);
 }
 
-inline constexpr MenuButton difficultyBackButton(bool compact) {
-    return {compact ? 27.f : 70.f, 604.f, 161.f, 55.f};
-}
-
-inline constexpr MenuButton difficultyNextButton(bool compact) {
-    return {compact ? 326.f : 407.f, 604.f, 287.f, 55.f};
-}
+struct DifficultyLayout {
+    float spread;
+    explicit constexpr DifficultyLayout(float width) : spread(posterSpread(width)) {}
+    constexpr MenuButton row(Difficulty level) const {
+        return {27.f+43.f*spread,167.f+78.f*difficultyIndex(level),586.f+37.f*spread,66.f};
+    }
+    constexpr MenuButton back() const {
+        return {row(Difficulty::Easy).x,604.f,161.f,55.f};
+    }
+    constexpr MenuButton next() const {
+        const auto first=row(Difficulty::Easy);
+        return {first.x+first.width-287.f,604.f,287.f,55.f};
+    }
+};
 
 inline constexpr MenuCommand difficultyCommand(Difficulty level) {
     return static_cast<MenuCommand>(static_cast<int>(MenuCommand::DifficultyEasy) + difficultyIndex(level));
@@ -209,6 +237,13 @@ inline MenuViewport menuViewport(int width, int height, bool compact = false) {
     const float canvasWidth = compact ? 640.f : 1280.f;
     const float scale = std::min(width / canvasWidth, height / 720.f);
     return {scale, (width - canvasWidth * scale) * .5f, (height - 720.f * scale) * .5f, compact};
+}
+
+// The title fills the space available between the 640-unit poster and
+// the 1280-unit desktop layout. No jump in type or hit areas at 5:4.
+inline MenuViewport titleViewport(int w,int h) {
+    const float scale=std::min(w/640.f,h/720.f);
+    return {scale,std::max(0.f,(w-1280.f*scale)*.5f),(h-720.f*scale)*.5f,w<1.25f*h};
 }
 
 inline MenuViewport practiceViewport(int width, int height) {
@@ -414,7 +449,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
                           bool studying=false,MenuActions actions={}) {
     if (width <= 0 || height <= 0) return MenuCommand::None;
     auto view = menuViewport(width, height);
-    if (screen == Screen::ListeningRoom || screen == Screen::Title || screen == Screen::PilotSelect || screen == Screen::DifficultySelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
+    if (screen == Screen::Title || screen == Screen::DifficultySelect) view=titleViewport(width,height);
+    else if (screen == Screen::ListeningRoom || screen == Screen::PilotSelect || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
         screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
@@ -431,21 +467,16 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         break;
     }
     case Screen::Title:
-        if (MusicButton.contains(x,y)) return MenuCommand::OpenMusic;
-        if (LanguageButton.contains(x,y)) return MenuCommand::ChangeLanguage;
-        if (OptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
-        if (TrainingButton.contains(x,y)) return MenuCommand::OpenTraining;
-        if (LaunchButton.contains(x, y)) return MenuCommand::Launch;
-        if (PracticeButton.contains(x, y)) return MenuCommand::OpenPractice;
-        if (ExtraButton.contains(x, y)) return MenuCommand::OpenExtra;
-        if (ExpressButton.contains(x,y)) return MenuCommand::OpenExpress;
+        for(const auto& entry:titleEntries) if(entry.bounds.contains(x,y)) return entry.command;
         break;
-    case Screen::DifficultySelect:
+    case Screen::DifficultySelect: {
+        const DifficultyLayout layout(width/view.scale);
         for (Difficulty level : allDifficulties)
-            if (difficultyRow(level, view.compact).contains(x, y)) return difficultyCommand(level);
-        if (difficultyNextButton(view.compact).contains(x, y)) return MenuCommand::Launch;
-        if (difficultyBackButton(view.compact).contains(x, y)) return MenuCommand::ReturnToTitle;
+            if (layout.row(level).contains(x, y)) return difficultyCommand(level);
+        if (layout.next().contains(x, y)) return MenuCommand::Launch;
+        if (layout.back().contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
+    }
     case Screen::PilotSelect:
         if(actions.relayCourse && pilotOptionButton(view.compact).contains(x,y)) return MenuCommand::RelayCourse;
         if(actions.toggleGhost && pilotOptionButton(view.compact).contains(x,y)) return MenuCommand::ToggleGhost;
