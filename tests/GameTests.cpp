@@ -31,6 +31,7 @@
 #include "FlightPacingChecks.hpp"
 #include "DistrictStreetChecks.hpp"
 #include "FlightTrainingChecks.hpp"
+#include "RelayCourseChecks.hpp"
 #include "TestFlightChecks.hpp"
 #include "RadioChecks.hpp"
 #include "ReentryChecks.hpp"
@@ -2504,6 +2505,7 @@ int main() {
         checkMenuGeometry();
         neon::language_tests::check();
         checkFlightTraining();
+        checkRelayCourse();
         test_flight_checks::check();
         flight_pacing_tests::check();
         district_street_tests::check();
