@@ -39,15 +39,19 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
+#include <future>
+#include <initializer_list>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace neon {
@@ -333,11 +337,12 @@ struct Presentation::Impl {
 
     #include "FlightArtwork.inl"
 
-
     void init(Tsukino::ECS::Scene& scene) {
         context = &Tsukino::EngineIntegration::GetEngineContext(scene);
         resources = &context->renderer->GetResources();
         context->renderer->SetClearColor(.002f,.004f,.007f,1.f);
+        prefetchEnabled=Tsukino::IO::FileSystem::Exists(Tsukino::IO::FileSystem::GetAssetRootPath()/"Assets/Art/keyart.ktx");
+        requestArtwork(Key);
         auto pixels = art::pixels();
         atlas = resources->CreateTexture(art::Width, art::Height,
             Tsukino::GraphicsCommon::TextureFormat::RGBA8_sRGB, pixels.data(), art::Width*4);
@@ -5884,6 +5889,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if(game.screen!=Screen::Dialogue && game.screen!=Screen::Prologue && !game.bossIntro.active() && !leavingStation)
         dialogueScene=0;
     flush();
+    if(dt<=.05f) prepareArtwork(game);
 }
 
 Presentation::Presentation() = default;

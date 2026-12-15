@@ -83,12 +83,51 @@ static constexpr auto artFiles=[] {
 }();
 static_assert(std::all_of(artFiles.begin(),artFiles.end(),[](const char* name){return name!=nullptr;}));
 
-void loadArtwork(Art id,const char* name,const Tsukino::Core::Path& assetRoot) {
-    const std::string stem=std::string("Assets/Art/")+name;
+// Keep exactly one KTX decode in flight. Tsukino's loader only reads
+// the cooked file here. Registration, texture creation and PNG fallback
+// must stay on the render thread. The task owns its path, never the scene.
+using Painting=Tsukino::Core::Ref<Tsukino::Asset::IAsset>;
+std::future<Painting> reading;
+Art readingId{ArtCount};
+bool prefetchEnabled{};
+std::array<bool,ArtCount> previewed{};
+
+static std::string paintingPath(Art id) {
+    return std::string("Assets/Art/")+artFiles[id];
+}
+
+bool requestArtwork(Art id) {
+    if(!prefetchEnabled || artRequested[id] || previewed[id] || reading.valid()) return false;
+    previewed[id]=true;
+    const auto path=Tsukino::IO::FileSystem::GetAssetRootPath()/(paintingPath(id)+".ktx");
+    if(!Tsukino::IO::FileSystem::Exists(path)) return false;
+    try {
+        reading=std::async(std::launch::async,[path] { return Tsukino::Asset::TextureLoader{}.Load(path); });
+        readingId=id;
+        return true;
+    } catch(const std::system_error&) {
+        prefetchEnabled=false; // Keep the direct request path on constrained hosts.
+        return false;
+    }
+}
+
+Painting preparedArtwork(Art id) {
+    if(!reading.valid() || id!=readingId) return {};
+    readingId=ArtCount;
+    try { return reading.get(); }
+    catch(const std::exception&) {
+        prefetchEnabled=false;
+        return {};
+    }
+}
+
+void loadArtwork(Art id,Painting asset) {
+    const auto& assetRoot=Tsukino::IO::FileSystem::GetAssetRootPath();
+    const auto stem=paintingPath(id);
     const std::string cooked=stem+".ktx";
     Tsukino::Asset::AssetHandle handle;
-    if(Tsukino::IO::FileSystem::Exists(assetRoot/cooked)) {
-        auto asset=Tsukino::Asset::TextureLoader{}.Load(assetRoot/cooked);
+    if(asset || Tsukino::IO::FileSystem::Exists(assetRoot/cooked)) {
+        if(!asset) asset=Tsukino::Asset::TextureLoader{}.Load(assetRoot/cooked);
         if(asset) {
             handle=Tsukino::Asset::AssetHandleGenerator::GenerateFromKey(cooked);
             asset->SetHandle(handle);
@@ -100,6 +139,7 @@ void loadArtwork(Art id,const char* name,const Tsukino::Core::Path& assetRoot) {
         handle=context->assetManager->Load(Tsukino::Core::Path(stem+".png"));
     }
     auto texture=std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
+    artRequested[id]=true;
     if(texture && texture->width && texture->height) {
         // Direct PNG launches can have an older one-level local cache.
         // The packaged atlases already contain the filtered levels.
@@ -113,9 +153,96 @@ void loadArtwork(Art id,const char* name,const Tsukino::Core::Path& assetRoot) {
 }
 
 Image artwork(Art id) {
-    if(!artRequested[id]) {
-        artRequested[id]=true;
-        loadArtwork(id,artFiles[id],Tsukino::IO::FileSystem::GetAssetRootPath());
-    }
+    if(!artRequested[id]) loadArtwork(id,preparedArtwork(id));
     return artImages[id];
+}
+
+static Art encounterSheet(int d,bool mid) {
+    if(d==ExtraSector-1) return ObservatoryAirframes;
+    if(mid) return MidbossAirframes;
+    return d==FinalSector-1?Sentinel:DistrictWardens;
+}
+
+// Only request one painting at a time. Re-evaluate the likely destination
+// each frame, so rapid taps never queue six districts or block a new route.
+void prepareArtwork(const Game& g) {
+    if(!prefetchEnabled) return;
+    if(reading.valid()) {
+        if(reading.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+        const auto id=readingId;
+        if(auto asset=preparedArtwork(id)) loadArtwork(id,std::move(asset));
+    }
+    const auto stage=[&](std::initializer_list<Art> candidates) {
+        for(auto id:candidates) if(requestArtwork(id)) return true;
+        return false;
+    };
+    const auto hangar=[&] {
+        return stage({ConsoleWireless,KohakuPortrait,ShionPortrait,FlightHangar,standingFor(g.pilot),
+                      Ship,KiteHull,EchoHull,LancerArt});
+    };
+    const auto district=[&](int d) {
+        return stage({ConsoleColumns,backgrounds[d],scenery[d].floor,scenery[d].horizon,
+                      FacadeSheet,RoofSheet,YardPavement});
+    };
+    if(g.intermission.visible() || g.options.open) return;
+    const auto selected=std::clamp(g.practiceSector,1,ExtraSector)-1;
+    if(g.screen==Screen::Title) {
+        if(g.titleAction==TitleAction::Music && stage({TapeSleeve,ConsoleControls})) return;
+        if(g.titleAction==TitleAction::Settings && requestArtwork(ConsoleControls)) return;
+        if(g.titleAction==TitleAction::Practice && requestArtwork(backgrounds[selected])) return;
+        if(stage({ConsoleWireless,StationBadges,Ship,KiteHull,EchoHull}) || hangar()) return;
+        // Keyboard and pad shortcuts can bypass the highlighted lever.
+        stage({backgrounds[selected],ConsoleControls,TapeSleeve});
+        return;
+    }
+    if(g.screen==Screen::PracticeSelect) {
+        if(!g.practicePlan.direct() &&
+           stage({encounterSheet(selected,true),midbossPilots[selected]})) return;
+        if(selected+1<ExtraSector && requestArtwork(backgrounds[selected+1])) return;
+        hangar();
+        return;
+    }
+    if(g.screen==Screen::DifficultySelect || g.screen==Screen::PilotSelect || g.screen==Screen::Prologue) {
+        const int d=g.extra?ExtraSector-1:g.practice?selected:0;
+        if(hangar()) return;
+        if(g.screen==Screen::PilotSelect && stage({NagiStanding,KohakuStanding,ShionStanding})) return;
+        if(!g.practice && !g.express.selected() && !g.training.active() &&
+           stage({g.extra?ObservatoryHorizon:LeveeStation,ConsoleWireless})) return;
+        if(district(d)) return;
+        if(g.practice && g.practicePlan.direct()) {
+            stage({encounterSheet(d,g.practicePlan.interceptor()),BossDroneAirframes,StationSignals,StationBadges});
+        }
+        else stage({SeventhCar,EscortTrack,ScoutArt,RelayArt,BlockadeWarden});
+        return;
+    }
+    if(g.screen==Screen::SectorClear && !g.extra && g.sector>=1 && g.sector<FinalSector) {
+        district(g.sector);
+        return;
+    }
+    if(g.screen==Screen::PracticeClear) {
+        if(const auto stop=g.nextPractice()) {
+            const int d=stop->district-1;
+            if(district(d) || stop->start==PracticeStart::Road) return;
+            const bool mid=stop->start==PracticeStart::Midboss;
+            stage({encounterSheet(d,mid),mid?midbossPilots[d]:enemyPilots[d]});
+        }
+        return;
+    }
+    if(g.screen!=Screen::Playing && g.screen!=Screen::Dialogue) return;
+    if(g.review.open()) return;
+    if(g.practice && stage({NavigationBezel,FlightLogbook})) return;
+    if(g.training.active()) return;
+    const int d=std::clamp(g.sector,1,ExtraSector)-1;
+    if(g.express.entered()) {
+        if(stage({ScoutArt,LancerArt,RelayArt,BlockadeWarden,SeventhCar})) return;
+        if(d==0) district(1);
+    } else if(!g.midbossCleared() && !g.bossPhase && !g.midbossActive()) {
+        if(stage({ScoutArt,LancerArt,RelayArt})) return;
+        if(g.sectorTime>g.interceptionTime()-5.f)
+            stage({encounterSheet(d,true),midbossPilots[d],ConsoleWireless});
+    } else {
+        if(stage({BossDroneAirframes,StationSignals,ConsoleWireless})) return;
+        if(g.midbossCleared() || g.bossPhase)
+            stage({encounterSheet(d,false),enemyPilots[d]});
+    }
 }
