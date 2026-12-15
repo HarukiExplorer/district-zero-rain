@@ -604,7 +604,8 @@ struct Presentation::Impl {
     void expressTicket(const Game& g);
     void expressPanel(const Game& g,float x,float w);
     void expressResult(const Game& g);
-    void studyPilot(const TechniqueTake& take,float x,float y,float w);
+    void studyPilot(const TechniqueTake& take,float x,float y,float w,bool tab=false);
+    void opponentTabs(const Game& g,int count);
     void drillCard(const Game& g,float x,float w);
     void drillMarks(float x,float y,float radius,int count,float pulse=0.f);
     void patternSample(const Game& menu,const TechniqueTake& take,const MenuButton& bounds,float dt);
@@ -1321,8 +1322,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const int preview=hovered?hovered:sector;
     rect(left,top,w,h,Ink);
     const int count=g.techniqueCount(), page=g.techniqueCursor/5;
-    const int hotRow=techniqueRowFor(hover);
-    const int previewRow=hotRow>=0 && page*5+hotRow<count ? page*5+hotRow : g.techniqueCursor;
+    const int previewRow=g.techniqueCursor;
     if(g.screen==Screen::TechniqueSelect && count) {
         const auto& take=g.practiceJournal()[g.techniqueAt(previewRow)];
         cover(scenery[take.sector-1].horizon,left,top,w,h,.5f,.50f,1.03f,.75f);
@@ -1334,11 +1334,12 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         studyPattern(g,view.compact,dt);
         return;
     }
-    fitting(Fitting::Wing,110,54,81);
-    const bool observatory=g.screen==Screen::TechniqueSelect && g.observatoryPage;
-    code(observatory?"EXTRA":g.screen==Screen::TechniqueSelect?"PATTERN LOG":"TRAINING",166,59,15,Champagne);
     if(g.screen==Screen::TechniqueSelect) {
-        fitted(tr("弾幕練習","Pattern drills"),70,147,g.hasBothJournals()?286.f:455.f,52,Ivory,Type::Display);
+        const bool observatory=g.observatoryPage;
+        fitting(Fitting::Wing,112,53,79);
+        code(observatory?"EXTRA":"PATTERN LOG",166,34,13,Champagne);
+        fitted(tr("弾幕練習","Pattern drills"),164,77,g.hasBothJournals()?196.f:350.f,37,Ivory,Type::Display);
+        opponentTabs(g,count);
         if(g.hasBothJournals()) {
             const auto b=JournalVolumeButton;
             consoleSwitch(b,MenuCommand::OpenTechniques,observatory?tr("本編","Story"):"Extra",{"T","Y"},false,18);
@@ -1350,7 +1351,13 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
                 part+=part.empty()?tr("旧記録","Archive"):tr("  /  旧記録","  /  Archive");
             return part;
         };
-        for(int row=0;row<5 && page*5+row<count;++row) {
+        const int visible=std::clamp(count-page*5,0,5);
+        if(visible>0) {
+            const auto topRow=journalRow(1),lastRow=journalRow(visible);
+            consolePlate(Finish::Case,{topRow.x-15,topRow.y-12,topRow.width+30,
+                         lastRow.y+lastRow.height-topRow.y+24},1,0xffffff,11);
+        }
+        for(int row=0;row<visible;++row) {
             const int ordinal=page*5+row;
             const bool selected=ordinal==g.techniqueCursor,hot=techniqueRowFor(hover)==row;
             const auto& take=g.practiceJournal()[g.techniqueAt(ordinal)];
@@ -1360,10 +1367,10 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             const auto part=recordingPart(take);
             fitted(take.name(language),b.x+17,b.y+(part.empty()?32.f:25.f),b.width*.405f,22,Paper);
             if(!part.empty()) fitted(part,b.x+18,b.y+43,b.width*.405f,13,Ice);
-            if(take.perfectRun>0) drillMarks(b.x+b.width*.51f,b.y+26,4.6f,take.perfectRun);
+            drillMarks(b.x+b.width*.51f,b.y+26,4.6f,take.perfectRun);
             fitted(std::string(district.name.in(language))+(take.midboss()?tr("  中ボス P","  Mid P"):"  P")+digits(take.phase),b.x+b.width-14,b.y+21,b.width*.40f,15,Ice,Type::Japanese,1);
             text(std::string(take.rankName())+"  /  "+std::string(pilotInfo(take.pilot,language).name),
-                 b.x+b.width-14,b.y+42,14,district.accent,Type::Japanese,1);
+                 b.x+b.width-14,b.y+42,14,selected?Ivory:district.accent,Type::Japanese,1);
         }
         if(!view.compact && count>0) {
             const auto& take=g.practiceJournal()[g.techniqueAt(previewRow)];
@@ -1375,20 +1382,26 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             consolePlate(hover==command?Finish::Lacquer:Finish::Blue,b);
             text(label,b.x+b.width*.5f,b.y+b.height*.5f+6.f,18,hover==command?Ivory:Paper,Type::Japanese,.5f);
         };
-        if(page>0) pageButton(TechniquePreviousButton,MenuCommand::TechniquePrevious,tr("前へ","Prev"));
-        if((page+1)*5<count) pageButton(TechniqueNextButton,MenuCommand::TechniqueNext,tr("次へ","Next"));
-        code(digits(page+1)+" / "+digits((count+4)/5),302,560,18,Ice,.5f);
-        pageButton(PracticeBackButton,MenuCommand::ReturnToTitle,tr("地区選択へ","Districts"));
-        if(count) {
-            const auto& b=StudyButton;
-            consoleSwitch(b,MenuCommand::StudyTechnique,tr("半速で観察","Slow preview"),{"H","LB"},false,18);
+        if(count>5) {
+            if(page>0) pageButton(TechniquePreviousButton,MenuCommand::TechniquePrevious,tr("前へ","Prev"));
+            if((page+1)*5<count) pageButton(TechniqueNextButton,MenuCommand::TechniqueNext,tr("次へ","Next"));
+            consolePlate(Finish::Glass,{218,533,168,41},1,0xffffff,7);
+            code(digits(page+1,2)+"  /  "+digits((count+4)/5,2),302,560,18,Champagne,.5f);
         }
-        text(device==PromptDevice::Gamepad?tr("A  開始     Y  練習中にやり直す","A  Start     Y  Restart during drill"):
-             tr("Enter  開始     T  練習中にやり直す","Enter  Start     T  Restart during drill"),74,677,16,Ice);
-        drillMarks(97,697,5,TechniqueTake::CleanGoal);
-        fitted(tr("被弾・ボムなしで3回連続回避","Dodge 3 times in a row without hits or bombs"),135,702,395,14,Ice);
+        consoleSwitch(PracticeBackButton,MenuCommand::ReturnToTitle,tr("地区選択へ","Districts"),CancelKey,false,18);
+        if(count)
+            consoleSwitch(StudyButton,MenuCommand::StudyTechnique,tr("半速で観察","Slow preview"),{"H","LB"},false,18);
+        consolePlate(Finish::Glass,{74,654,455,60},1,0xffffff,7);
+        controlKey(87,661,61,ConfirmKey.label(device));
+        text(tr("開始","Start"),157,679,16,Ivory);
+        controlKey(221,661,42,KeyLegend{"T","Y"}.label(device));
+        fitted(tr("練習中にやり直す","Restart during drill"),271,679,234,16,Paper);
+        drillMarks(117,697,5,TechniqueTake::CleanGoal);
+        fitted(tr("被弾・ボムなしで3回連続回避","Dodge 3 times in a row without hits or bombs"),157,702,358,14,Ice);
         return;
     }
+    fitting(Fitting::Wing,110,54,81);
+    code("TRAINING",166,59,15,Champagne);
     text(tr("ステージ練習","Practice"),72,123,47,Ivory,Type::Display);
     consolePlate(Finish::Case,{55,136,493,322},1,0xffffff,13);
     if(g.practicePlan.direct()) barRecord(g,preview,preview==sector?g.practicePlan.firstBar:1,529,65,true);

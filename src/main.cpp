@@ -72,7 +72,7 @@ private:
     bool pointerActive_{true};
     bool titlePointerArmed_{};
     bool pointerSkipping_{}, keySkipping_{};
-    neon::MenuHoverSound menuHoverSound_;
+    neon::MenuDwell menuDwell_;
     neon::VolumeDrag fader_;
     neon::ReviewShuttle shuttle_;
     neon::MenuWheel wheel_;
@@ -234,7 +234,7 @@ private:
             .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0,
             .confirmingExit=leaving,.nextPractice=game_.nextPractice().has_value(),
             .studyCues=study?study->cueCount():0,.studySalvos=study?study->beats:0,
-            .studyPaused=game_.studyPaused};
+            .studyPaused=game_.studyPaused,.changeOpponent=techniqueSelect && !study && game_.canTurnOpponent()};
         const auto target = stopping ? neon::intermissionAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight()) :
             reviewing ? reviewHit.target : configuring ? optionHit.target :
             game_.onRadio() ? neon::radioAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight(),game_.radio.history) :
@@ -258,7 +258,7 @@ private:
                  !actions_.IsDown(input,Express) &&
                  !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
                  !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) && !actions_.IsDown(input,ChangeLanguage) &&
-                 ((game_.screen!=Screen::ListeningRoom && !study) ||
+                 ((game_.screen!=Screen::ListeningRoom && !techniqueSelect) ||
                   (!actions_.IsDown(input, PreviousTape) && !actions_.IsDown(input, NextTape))) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const bool holdingFader=configuring && focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
@@ -539,9 +539,15 @@ private:
                 pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::StudyPlay;
             } else if(techniqueSelect) {
                 pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::OpenTechniques;
-                pending_.menu.techniqueRow=neon::techniqueRowFor(clicked);
-                pending_.menu.techniquePage=int(pressed(Right) || clicked==neon::MenuCommand::TechniqueNext)-
-                                              int(pressed(Left) || clicked==neon::MenuCommand::TechniquePrevious);
+                using Command=neon::MenuCommand;
+                const int turn=int(pressed(NextTape) || clicked==Command::LaterOpponent)-
+                               int(pressed(PreviousTape) || clicked==Command::EarlierOpponent);
+                const int page=int(pressed(Right) || clicked==Command::TechniqueNext)-
+                               int(pressed(Left) || clicked==Command::TechniquePrevious);
+                if(turn && extras.changeOpponent) pending_.menu.techniqueTurn=turn;
+                if(page) pending_.menu.techniquePage=page;
+                if((turn || page || pending_.menu.techniques) && !mousePressed) pointerActive_=false;
+                if(const int row=neon::techniqueRowFor(clicked);row>=0) pending_.menu.techniqueRow=row;
             }
         } else if (game_.screen == Screen::Paused) {
             using Command = neon::MenuCommand;
@@ -660,6 +666,7 @@ private:
             accumulated_ -= Tick;
         }
         const bool sameMenu=screenAtInput==game_.screen && configuring==game_.options.open &&
+                            (!techniqueSelect || bool(study)==game_.studyingTechnique) &&
                             bindings.mode==game_.options.bindings.mode &&
                             reviewing==game_.review.open() && stopping==game_.intermission.visible() && leaving==game_.confirmingExit();
         const auto cursor=fader_.grabbed?neon::settingCommand(*fader_.grabbed):hover;
@@ -674,9 +681,13 @@ private:
                              !game_.review.open() && !game_.intermission.visible() && !game_.options.open;
         presentation_.setHover(pointerActive_ && sameMenu ? cursor : neon::MenuCommand::None,
                                showLever ? resultLever_.selection() : neon::MenuCommand::None);
-        if (menuHoverSound_.update(game_.screen, hover, focused && menuArmed_ && sameMenu,
-                                   mouseMoved, menuAction, dt))
+        const auto pointed=pointerActive_?hover:neon::MenuCommand::None;
+        if(menuDwell_.update(game_.screen,pointed,focused && menuArmed_ && sameMenu,mouseMoved,menuAction,dt)) {
+            // Let the card click into place before changing the loop. Crossing
+            // other cards on the way to the viewer must not wind a new one.
+            if(techniqueSelect && !game_.studyingTechnique) pending_.menu.techniqueHover=neon::techniqueRowFor(pointed);
             sound_.previewEffects(.55f);
+        }
         if (!suspended(*context_.window))
             presentation_.draw(game_, dt, record_.displayedBest(game_), sound_.muted());
     }

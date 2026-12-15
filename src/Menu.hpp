@@ -36,7 +36,8 @@ enum class MenuCommand {
     StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict,
     OpenMusic, CoverArt, RepeatMode, PreviousTape, NextTape, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
     FirstPracticeBar, LastPracticeBar=FirstPracticeBar+PracticeKeyCount-1,
-    StudyEarlier, StudyLater, FirstStudyMark, LastStudyMark=FirstStudyMark+15
+    StudyEarlier, StudyLater, FirstStudyMark, LastStudyMark=FirstStudyMark+15,
+    EarlierOpponent, LaterOpponent
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -49,7 +50,7 @@ inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
     }
 }
 
-class MenuHoverSound {
+class MenuDwell {
 public:
     bool update(Screen screen, MenuCommand target, bool focused, bool moved, bool activating, float dt) {
         if (!focused || screen_ != screen) {
@@ -103,7 +104,7 @@ public:
         const auto& m=input.menu;
         const bool occupied=input.pause || input.start || input.advance || input.radio.history ||
             input.radio.skipHeld || input.radio.step || m.back || m.direction || m.horizontal ||
-            m.showCover || m.tapeStep || m.changeRepeat || m.techniques || m.studyTechnique ||
+            m.showCover || m.tapeStep || m.changeRepeat || m.techniques || m.studyTechnique || m.techniqueTurn || m.techniquePage ||
             m.practiceBarStep || m.reviewFrame>=0 || m.toggleReview || m.openPractice || m.restartPractice;
         const auto now=enabled && !occupied?surface(game):Surface::None;
         if(now!=previous_ || (delta && rest_*delta<0.f)) rest_=0.f;
@@ -221,7 +222,9 @@ inline constexpr int practiceBarFor(MenuCommand command) {
     return int(command)-int(MenuCommand::FirstPracticeBar)+1;
 }
 inline constexpr MenuButton JournalButton{277,603,252,46};
-inline constexpr MenuButton JournalVolumeButton{374,102,155,45};
+inline constexpr MenuButton JournalVolumeButton{374,33,155,45};
+inline constexpr MenuButton EarlierOpponentButton{74,97,76,70},LaterOpponentButton{453,97,76,70};
+inline constexpr MenuButton OpponentPlate{158,94,287,76};
 inline constexpr MenuButton StudyButton{277,603,252,46}, InlinePattern{714,72,396,528};
 
 struct PatternStudyLayout {
@@ -734,7 +737,7 @@ struct MenuActions {
     int practiceBars{};
     bool confirmingExit{},nextPractice{};
     int studyCues{},studySalvos{};
-    bool studyPaused{};
+    bool studyPaused{},changeOpponent{};
 };
 // One layout for hit testing and directional focus. The wide action
 // above the grid spans both columns. Only add switches visible on paper.
@@ -902,6 +905,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             }
             return MenuCommand::None;
         }
+        if(actions.changeOpponent && EarlierOpponentButton.contains(x,y)) return MenuCommand::EarlierOpponent;
+        if(actions.changeOpponent && LaterOpponentButton.contains(x,y)) return MenuCommand::LaterOpponent;
         if(techniqueAction && JournalVolumeButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if(visibleRows && (StudyButton.contains(x,y) || (!view.compact && InlinePattern.contains(x,y))))
             return MenuCommand::StudyTechnique;

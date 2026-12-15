@@ -164,7 +164,7 @@ inline void checkMenuFeedback() {
     action(pause, EventKind::Pause);
     action(confirm, EventKind::Resume);
 
-    MenuHoverSound hover;
+    MenuDwell hover;
     using Command = MenuCommand;
     const auto expect = [&](bool expected, Screen screen, Command target, bool moved = false,
                             bool activating = false, bool focused = true) {
@@ -273,6 +273,20 @@ inline void checkMenuGeometry() {
     checkResultSelection();
     using namespace neon;
     using Command = MenuCommand;
+    for(int width:{540,720,1280,1920}) {
+        const auto view=practiceViewport(width,720);
+        const auto tab=[&](MenuButton b,bool several) {
+            return menuAt(Screen::TechniqueSelect,int(view.x+view.scale*(b.x+b.width*.5f)),
+                          int(view.y+view.scale*(b.y+b.height*.5f)),width,720,true,true,5,
+                          true,true,false,false,false,false,false,{.changeOpponent=several});
+        };
+        if(tab(EarlierOpponentButton,true)!=Command::EarlierOpponent ||
+           tab(LaterOpponentButton,true)!=Command::LaterOpponent ||
+           tab(EarlierOpponentButton,false)!=Command::None || tab(LaterOpponentButton,false)!=Command::None ||
+           tab(OpponentPlate,true)!=Command::None || tab(JournalVolumeButton,true)!=Command::OpenTechniques ||
+           tab(journalRow(1),true)!=Command::Technique1 || tab(StudyButton,true)!=Command::StudyTechnique)
+            throw std::runtime_error("Opponent switches overlap the volume, first entry or viewer");
+    }
     static_assert(cyclePilot(Pilot::Nagi, -1) == Pilot::Shion && cyclePilot(Pilot::Shion, 1) == Pilot::Nagi);
     for(const auto& entry:titleEntries) {
         Game selection;
