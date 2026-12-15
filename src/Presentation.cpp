@@ -234,7 +234,7 @@ struct Presentation::Impl {
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
         RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar,
         SidingClear, ViaductClear, ReceiverClear, BootsClear, GateClear, ChartClear,
-        ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, NavigationBezel, FlightLogbook, ConsoleHousing,
+        ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, NavigationBezel, FlightLogbook, StationSignals, ConsoleHousing,
         YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
@@ -482,7 +482,7 @@ struct Presentation::Impl {
                 "observatory-airframes","observatory-approach","horizon-observatory",
                 "interceptor-kite","interceptor-echo","listening-room","flight-hangar",
                 "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart",
-                "console-plates","console-instruments","console-columns","console-controls","console-wireless","station-badges","navigation-bezel","flight-logbook","console-housing"};
+                "console-plates","console-instruments","console-columns","console-controls","console-wireless","station-badges","navigation-bezel","flight-logbook","station-signals","console-housing"};
             static_assert(names.size()==ConsoleHousing-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
@@ -813,7 +813,6 @@ struct Presentation::Impl {
     void modal(const Game& game,int best);
     void districtCard(const Game& game);
     void bossWarning(const Game& game);
-    void warningBand(float width,float y,float halfHeight,float reveal,int accent,float alpha);
     void techniqueWarning(const Game& game,const Enemy& enemy);
     float bossCutIn(const Game& game,float x,float y,float width,bool inField=false);
     void wreck(const Game& game);
@@ -2129,15 +2128,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code("DIFFICULTY",left,478,12,Brass);
         code(g.extra?"EXTRA":difficultyName(g.difficulty),left+w,478,16,g.extra?Gold:difficultyCaptions[difficultyIndex(g.difficulty)].accent,1);
     }
-    constexpr float cardY=493.f,cardH=115.f;
-    consolePlate(Finish::Glass,{left,cardY,w,cardH},1,0xffffff,10);
-    const float pictureWidth=w*.54f;
-    const float pictureX=left+w-pictureWidth-8;
-    pilotPortrait(g.pilot,pictureX,cardY+8,pictureWidth,cardH-16);
-    shape(art::FadeX,pictureX+pictureWidth*.18f,cardY+cardH*.5f,pictureWidth*.36f,cardH-16,Ink,.98f);
-    code("PILOT "+digits(1+static_cast<int>(g.pilot),2),left+14,cardY+30,12,pilot.accent);
-    fitted(pilot.name,left+14,cardY+71,w*.50f,29,Ivory,Type::Display);
-    fitted(pilot.callsign,left+15,cardY+94,w*.46f,11,Ice,Type::Mono);
+    mountedPilot(g,left,w);
     brassRule(left+2,left+w-2,629);
     code(express?"GOLD":"FLIGHT TIME",left,661,13,Champagne);
     code(express?digits(g.express.result.gold,2):clockText(g.elapsed),left+w,663,23,Ivory,1);
@@ -5699,27 +5690,20 @@ void Presentation::Impl::districtCard(const Game& g) {
     const int sector=std::clamp(g.sector,1,ExtraSector);
     const auto& brief=districts[sector-1];
     const float width=g.fieldWidth, middle=width*.5f;
-    const float y=districtCardY(width);
-    shape(art::FadeX,middle-width*.25f,y-3,width*.5f,94,Ink,.69f*a,Pi);
-    shape(art::FadeX,middle+width*.25f,y-3,width*.5f,94,Ink,.69f*a);
-    const float reach=std::min(260.f,width*.42f)*(.35f+.65f*ease(t/.55f));
-    rect(middle-reach,y-50,reach*2,1,brief.accent,.85f*a);
-    rect(middle-reach*.6f,y+44,reach*1.2f,1,brief.accent,.55f*a);
-    text(g.extra?tr("EXTRA  /  DAWN OBSERVATORY","EXTRA  STAGE"):"STAGE  "+digits(sector,2)+"  /  "+digits(FinalSector,2),middle,y-26,13,brief.accent,Type::Mono,.5f,a);
-    const float typeSize=std::min(width<520?32.f:42.f,width*.14f);
-    text(brief.name.in(language),middle,y+20,typeSize,Paper,Type::Display,.5f,a);
-}
-
-void Presentation::Impl::warningBand(float width,float y,float halfHeight,float reveal,int accent,float alpha) {
-    const float half=width*.5f*reveal;
-    rect(width*.5f-half,y-halfHeight,half*2,halfHeight*2,Ink,.78f*alpha);
-    const float left=width*.5f-half, right=width*.5f+half;
-    const float slide=std::fmod(clock*70.f,22.f);
-    for(float x=slide-22.f;x<right-9.f;x+=22.f) {
-        if(x<left) continue;
-        line(x,y-halfHeight+7.f,x+8.f,y-halfHeight,3,accent,.74f*alpha);
-        line(x,y+halfHeight,x+8.f,y+halfHeight-7.f,3,accent,.74f*alpha);
-    }
+    const float open=ease(t/.46f);
+    const float y=districtCardY(width)-3.f-10.f*(1.f-open);
+    const float w=std::min(492.f,width-12.f),h=std::min(85.f,w*.2f);
+    const auto sign=stationSign(Board::Destination,middle,y,w,h,a);
+    const float badge=h*.735f;
+    const float start=middle-w*.5f+sign.inset;
+    stationBadge(sector,start+badge*.45f,y,badge,a,(open-1.f)*.27f);
+    const float faceX=start+badge+6.f;
+    const float faceW=2*(middle-start)-badge-9.f;
+    const float title=faceX+faceW*.5f;
+    fitted(g.extra?"EXTRA   STAGE":"STAGE   "+digits(sector,2)+"   /   "+digits(FinalSector,2),
+           title,y-h*.15f,faceW,13,brief.accent,Type::Mono,.5f,a);
+    const float size=std::min(h*.38f,faceW/std::max(.1f,typeWidth(brief.name.in(language),1.f,Type::Display)));
+    text(brief.name.in(language),title,y+h*.119f+size*.32f,size,Ivory,Type::Display,.5f,a);
 }
 
 void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
@@ -5730,19 +5714,45 @@ void Presentation::Impl::techniqueWarning(const Game& g,const Enemy& enemy) {
     const float age=tell.progress*tell.duration;
     const float left=tell.duration-age;
     const bool shortTitle=newMove || tell.signature.orderedPreviewCount()>0;
-    const float alpha=ease(age/.10f)*ease((left-.17f)/.16f)*(shortTitle?ease((.63f-age)/.17f):1.f);
+    const float y=tell.nameY();
+    // Do not sweep a sign across the fighter as the aim tracks. Reduce
+    // its opacity while the player crosses the fixed display band.
+    const float clear=ease((std::abs(g.player.pos.y-y)-42.f)/46.f);
+    const auto kind=tell.signature.kind;
+    const float light=ease(age/.10f)*(shortTitle?ease((AttackTell::ShortTitleTime-age)/.17f):1.f);
+    const float alpha=clear*light*ease((left-.17f)/.16f);
     if(alpha<=0.f) return;
     const bool interceptor=enemy.kind==EnemyKind::Midboss;
     const auto& contact=interceptor?midbossFor(g.sector):bossFor(g.sector);
     const auto name=training ? g.practiceJournal()[g.drillIndex].name(language) : newMove ? techniqueName(tell.signature.kind,tell.signature.beats,language) :
                     phaseTitle(g.sector,interceptor?g.midbossPhase:g.bossPhase,interceptor,language);
-    auto* face=display?display.get():japanese.get();
-    if(!face || name.empty()) return;
-    const float width=g.fieldWidth, y=FieldHeight*(tell.lowerCaption?.63f:.34f);
-    const float textWidth=std::max(1.f,float(face->MeasureString(name).x));
-    const float size=std::min(36.f, std::max(1.f,width-48.f)*32.f/textWidth);
-    warningBand(width,y,34.f,ease(age/.14f),contact.accent,alpha);
-    text(name,width*.5f,y+size*.34f,size,Paper,Type::Display,.5f,alpha);
+    if(name.empty()) return;
+    const float engraved=typeWidth(name,31,Type::Display);
+    float centre=g.fieldWidth*.5f;
+    float w=std::min(g.fieldWidth-10.f,std::clamp(engraved+194.f,332.f,470.f));
+    if(kind==BossSignature::RouteSwitch && tell.signature.revisedSteps) {
+        // The locked vertical track has bores 15 units either side of focus.
+        // Affix the enamel plate to the wider platform and leave its rails clear.
+        const float rail=tell.signature.focus.x;
+        w=std::min(w,std::max(rail,g.fieldWidth-rail)-27.f);
+        centre=rail>=g.fieldWidth*.5f?6.f+w*.5f:g.fieldWidth-6.f-w*.5f;
+    }
+    if(tell.besideRack()) {
+        // Allow half a caption's worth of lateral drift plus the outboard wing.
+        w=g.fieldWidth*(interceptor?.35f:.304f);
+        centre=tell.leftCaption?6.f+w*.5f:g.fieldWidth-6.f-w*.5f;
+    }
+    const float h=std::clamp(w*.196f,42.f,56.f);
+    const auto sign=stationSign(Board::Name,centre,y,w,h,alpha);
+    const float usable=w-sign.inset*2.f-10.f;
+    const float size=std::min(h*.555f,31.f*usable/std::max(1.f,engraved));
+    for(float direction:{-1.f,1.f}) {
+        const float lamp=std::min(14.f,sign.inset*.35f);
+        const float x=centre+direction*(w*.5f-sign.inset+lamp);
+        shape(art::Halo,x,y,3.9f*lamp,22,contact.accent,.52f*alpha*g.settings.glow());
+        shape(art::Needle,x,y,1.8f*lamp,2.4f,contact.accent,.94f*alpha);
+    }
+    text(name,centre,y+size*.34f,size,Ivory,Type::Display,.5f,alpha);
 }
 
 void Presentation::Impl::bossWarning(const Game& g) {
@@ -5755,11 +5765,19 @@ void Presentation::Impl::bossWarning(const Game& g) {
     if(a<=0) return;
     const float width=g.fieldWidth, middle=width*.5f, y=FieldHeight*.42f;
     const auto& guardian=bossFor(g.sector);
-    const int accent=g.sector==FinalSector?Red:guardian.accent;
-    warningBand(width,y,45.f,ease(bossClock/.32f),accent,a);
-    const float blink=.62f+.38f*wave(clock*14.f);
-    text("WARNING",middle,y+4,34,accent,Type::Mono,.5f,a*blink);
-    text(std::string(guardian.hull(language))+tr("  接近","  inbound"),middle,y+29,16,Paper,Type::Japanese,.5f,a);
+    const float w=std::min(width-18.f,468.f),h=std::min(94.f,w*.228f);
+    const auto sign=stationSign(Board::Stop,middle,y,w,h,a);
+    const float face=w-2*sign.inset;
+    const float swing=std::sin(2.f*Pi*bossClock);
+    for(float side:{-1.f,1.f}) {
+        const float lens=middle+side*(w*.5f-sign.lens);
+        const float light=(.45f+.4f*swing*side)*a*g.settings.glow();
+        shape(art::Halo,lens,y,h*1.52f,h*1.52f,0xff380d,.83f*light);
+        shape(art::Halo,lens,y,h*.54f,h*.54f,0xffaa44,.93f*light);
+        shape(art::Needle,lens,y,h*.86f,3,0xffcd80,.73f*light);
+    }
+    fitted("W A R N I N G",middle,y-2,face,26,Champagne,Type::Display,.5f,a);
+    fitted(std::string(guardian.hull(language))+tr("  接近","  inbound"),middle,y+21,face,16,Ivory,Type::Japanese,.5f,a);
 }
 
 float Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w,bool inField) {

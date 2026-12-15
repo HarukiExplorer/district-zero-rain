@@ -134,6 +134,36 @@ void receiverPlate(const RadioLayout& layout,float top) {
     }
 }
 
+// The regulator, stop signal and nameplate share one mipmapped sheet.
+// Slice only the unlettered enamel so the round Fresnel lenses stay round.
+enum class Board { Destination, Stop, Name };
+struct EnamelFace {
+    float inset{}, lens{};
+};
+EnamelFace stationSign(Board sign,float cx,float cy,float width,float height,float alpha) {
+    constexpr std::array<TexelRect,3> boards{{
+        {7,7,2164,265}, {12,277,2160,532}, {5,544,2167,722}
+    }};
+    const auto b=boards[int(sign)];
+    const int edge=sign==Board::Name?266:338;
+    const float edgeShare=sign==Board::Name && width<224.f?.14f:.237f;
+    const float unit=std::min(height/(b.bottom-b.top),edgeShare*width/edge);
+    const float cap=edge*unit;
+    const float x=cx-width*.5f;
+    auto sheet=artwork(StationSignals);
+    if(!sheet.texture.IsValid()) {
+        consolePlate(sign==Board::Stop?Finish::Lacquer:Finish::Blue,{x,cy-height*.5f,width,height},alpha);
+    } else {
+        const std::array<float,4> dest{x,x+cap,x+width-cap,x+width};
+        const std::array<int,4> cut{b.left,b.left+edge,b.right-edge,b.right};
+        for(int i=0;i<3;++i) {
+            const TexelRect slice{cut[i],b.top,cut[i+1],b.bottom};
+            image({sheet.texture,slice},(dest[i]+dest[i+1])*.5f,cy,dest[i+1]-dest[i],height,0xffffff,alpha);
+        }
+    }
+    return {cap,171.f*unit};
+}
+
 void pilotLamp(Fitting lamp,float x,float y,float size,float strength,float alpha=1.f) {
     fitting(lamp,x,y,size,alpha);
     if(lamp==Fitting::Off || strength<=0.f) return;

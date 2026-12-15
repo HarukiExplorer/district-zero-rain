@@ -196,7 +196,21 @@ struct AttackTell {
     PatrolSalvo patrol{};
     bool interceptionMount{};
     float engravingWidth{};
-    bool lowerCaption{}; // Choose the free band once, even for a warning that tracks the pilot.
+    // A nameplate latches once. It never follows a tracking reticle or
+    // chases a moving rack across the field.
+    static constexpr float MiddleName = FieldHeight*.52f, LowName = FieldHeight*.89f;
+    static constexpr float ShortTitleTime=.63f;
+    bool lowerCaption{}, leftCaption{};
+    void placeName(float pilotY,float hullX) {
+        lowerCaption=pilotY<(MiddleName+LowName)*.5f;
+        leftCaption=hullX>=signature.width*.5f;
+    }
+    bool besideRack() const {
+        // The observatory sends two wings through the middle display band.
+        return !lowerCaption && signature.orderedPreviewCount() &&
+               (signature.kind==BossSignature::Catalogue || signature.kind==BossSignature::Saros);
+    }
+    float nameY() const { return lowerCaption?LowName:besideRack()?FieldHeight*.121f:MiddleName; }
     BarragePath rayPath(Vec2 hull, bool echoBank, int ray) const;
     PatrolLamps patrolLamps() const;
     static constexpr float CurtainPitch = 20.f;
@@ -772,6 +786,7 @@ private:
     void recordFiringTake(BossSignature kind);
     void cueCounter(Enemy& enemy,const SignaturePlan& plan,int beat,float duration);
     void updateCounter(Enemy& enemy,float dt);
+    Vec2 guardianAt(const Enemy& enemy,float seconds) const;
     void lockEncounter(Enemy& enemy);
     void updateBattery(Enemy& enemy,float dt);
     void fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signature=BossSignature::None);

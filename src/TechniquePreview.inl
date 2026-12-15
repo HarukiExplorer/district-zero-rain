@@ -21,11 +21,14 @@ void Presentation::Impl::drillCard(const Game& g,float x,float w) {
     const auto& take=g.practiceJournal()[g.drillIndex];
     const auto& target=take.midboss()?midbossFor(take.sector):bossFor(take.sector);
     const int district=take.sector-1;
-    constexpr float top=222.f,h=110.f;
-    code("PATTERN",x,208,14,Teal);
-    code((take.midboss()?"MID  P":"BOSS  P")+digits(take.phase,2),x+w,208,14,target.accent,1);
-    rect(x,top,w,h,Ink,.94f);
-    cover(districtArt(district).horizon,x,top,w,h,.58f,.68f,1.32f,.57f);
+    consolePlate(Finish::Glass,{x,218,w,119},1.f,0xffffff,9);
+    const float inset=7.f;
+    const float width=w-2*inset;
+    const float port=x+inset;
+    constexpr float top=225.f,h=105.f;
+    code("PATTERN",x,206,13,Champagne);
+    code((take.midboss()?"MID  P":"BOSS  P")+digits(take.phase,2),x+w,206,14,target.accent,1);
+    cover(districtArt(district).horizon,port,top,width,h,.58f,.68f,1.32f,.57f);
     auto face=artwork(take.midboss()?midbossPilots[district]:enemyPilots[district]);
     if(face.texture.IsValid()) {
         // Crop shoulders and sky consistently at every panel width.
@@ -34,7 +37,7 @@ void Presentation::Impl::drillCard(const Game& g,float x,float w) {
         constexpr std::array midX{.49f,.44f,.53f,.54f,.48f,.50f};
         const float fraction=(district==5?(take.midboss()?.304f:.265f):.218f)*
                              (1.f+.16f*std::clamp((230.f-w)/60.f,0.f,1.f));
-        const float available=std::min(w*.56f,172.f);
+        const float available=std::min(width*.56f,172.f);
         const int sw=face.area.right;
         const int sh=std::max(1,int(face.area.bottom*fraction));
         const float scale=(h-5.f)/float(sh);
@@ -42,14 +45,13 @@ void Presentation::Impl::drillCard(const Game& g,float x,float w) {
         const int centre=int(sw*(take.midboss()?midX:headX)[district]);
         const int u=std::clamp(centre-pixels/2,0,sw-pixels);
         face.area={u,0,u+pixels,sh};
-        image(face,x+w-available*.5f,top+h*.5f+2.5f,pixels*scale,h-5.f);
+        image(face,port+width-available*.5f,top+h*.5f+2.5f,pixels*scale,h-5.f);
     }
-    shape(art::FadeX,x+w*.34f,top+h*.5f,w*.68f,h,Ink,.96f);
-    stroke(x,top,w,h,target.accent,.69f);
-    code(g.extra?"EXTRA":std::string(w<226.f?"D / ":"DISTRICT  /  ")+digits(take.sector,2),x+10,top+24,11,target.accent);
-    fitted(target.pilot(language),x+10,top+67,w*.46f,23,Paper,Type::Display);
-    fitted(target.hull(language),x+10,top+93,w*.46f,14,Ice);
-    fitted(take.name(language),x,366,w,23,Paper,Type::Display);
+    shape(art::FadeX,port+width*.34f,top+h*.5f,width*.68f,h,Ink,.96f);
+    code(g.extra?"EXTRA":std::string(width<212.f?"D / ":"DISTRICT  /  ")+digits(take.sector,2),port+7,top+23,11,target.accent);
+    fitted(target.pilot(language),port+7,top+63,width*.46f,22,Ivory,Type::Display);
+    fitted(target.hull(language),port+7,top+88,width*.46f,14,Ice);
+    fitted(take.name(language),x,367,w,22,Ivory,Type::Display);
     const float r=std::min(8.f,w/24.f);
     const float cx=x+w-4.4f*r;
     const float blink=g.drillStreak?std::sin(Pi*ease(1.f-g.drillResetIn/.85f)):0.f;
@@ -57,7 +59,7 @@ void Presentation::Impl::drillCard(const Game& g,float x,float w) {
     drillMarks(cx,398,r,g.drillStreak,blink);
     fitted(tr("最高記録","Best streak"),x,438,w-r*9.5f,16,g.drillRecord?Gold:Ice);
     drillMarks(cx,432,r,take.perfectRun,g.drillRecord?blink:0.f);
-    rect(x,454,w,1,Ice,.25f);
+    brassRule(x+2,x+w-2,454);
 }
 
 // Reuse the exact field geometry. Scissor the miniature before restoring

@@ -2241,7 +2241,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                 }
                 e.tell=next;
                 if(next.pattern==AttackPattern::Signature)
-                    e.tell.lowerCaption=player.pos.y<FieldHeight*.48f;
+                    e.tell.placeName(player.pos.y,guardianAt(e,AttackTell::ShortTitleTime*.5f).x);
                 // The formation leaves on the primary warning. It does not
                 // learn the player's position until each separate firing lock.
                 if(phase>0 && sector<=FinalSector && !e.techniqueActive && !e.battery.deployed() &&
@@ -2868,6 +2868,12 @@ void Game::updateBattery(Enemy& enemy,float dt) {
     rack.sighted=false;
 }
 
+Vec2 Game::guardianAt(const Enemy& enemy,float seconds) const {
+    if(enemy.kind==EnemyKind::Midboss) return interceptionPosition(enemy.age+seconds,sector,fieldWidth);
+    return {fieldWidth*(.5f+.12f*std::sin(bossDriftPhase_+seconds*guardianDriftRate(fieldWidth))),
+            std::min(BossHoverY,enemy.pos.y+BossEntrySpeed*seconds)};
+}
+
 void Game::lockEncounter(Enemy& enemy) {
     auto& tell=enemy.tell;
     if(tell.press.bar) {
@@ -2886,11 +2892,7 @@ void Game::lockEncounter(Enemy& enemy) {
     if(tell.pattern!=AttackPattern::Signature && tell.pattern!=AttackPattern::Curtain) {
         // The hull keeps flying, but its announced firing line stays put while the pilot moves.
         const float leftToFire=std::max(0.f,enemy.shotTimer);
-        if(enemy.kind==EnemyKind::Midboss)
-            tell.releaseHull=interceptionPosition(enemy.age+leftToFire,sector,fieldWidth);
-        else
-            tell.releaseHull=Vec2{fieldWidth*(.5f+.12f*std::sin(bossDriftPhase_+leftToFire*guardianDriftRate(fieldWidth))),
-                                  std::min(BossHoverY,enemy.pos.y+BossEntrySpeed*leftToFire)};
+        tell.releaseHull=guardianAt(enemy,leftToFire);
         tell.crossfire=normalCrossfire(difficulty,sector,enemy.kind==EnemyKind::Midboss,phaseOf(enemy.kind),
                                       enemy.volley,fieldWidth,player.pos);
         return;

@@ -142,101 +142,103 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
             code("TEST FLIGHT   "+digits(done)+" / 3",9,18,13,accent);
             code("ESC / BACK",471,18,13,Ice,1);
         } else code("TRAINING    "+digits(step+1,2)+" / 05",9,18,12,accent);
-        fitted(caption.prompt,9,42,263,19,Paper);
+        fitted(caption.prompt,9,42,260,19,Paper);
         if(!relay && step==0) text(tr("矢印 / スティックで移動","Move with arrows / stick"),471,18,13,Ice,Type::Japanese,1);
         else if(drill.lesson==Lesson::Pickup)
             text(tr("左右の水色の印まで上がると一斉回収","Fly to the blue marks to collect all"),471,18,13,Ice,Type::Japanese,1);
-        code(caption.keys,471,42,std::min(17.f,318.f/float(std::max<std::size_t>(1,caption.keys.size()))),accent,1);
+        consolePlate(Finish::Ceramic,{277,23,199,29},1,0xffffff,4);
+        fitted(caption.keys,376,43,176,16,Letterpress,Type::Mono,.5f);
         return;
     }
-    zoom=std::min(view.left.width/314.f,view.left.height/720.f);
-    if(zoom<=0) return;
-    originX=view.left.x+(view.left.width-264.f*zoom)*.5f;
-    originY=(view.left.height-720.f*zoom)*.5f;
-    insignia(0,46,25,Red);
-    code("D I S T R I C T   Z E R O",36,66,13,Ice);
-    fitted(relay?tr("反撃訓練","Relay drill"):testing?tr("試験飛行","Test flight"):tr("飛行訓練","Flight school"),0,138,264,42,Paper,Type::Display);
-    code(relay?"R E L A Y   /   R E T U R N":testing?tr("T E S T   F L I G H T","F R E E   R A N G E"):tr("F L I G H T   S C H O O L","B A S I C   F L I G H T"),2,168,12,accent);
-    rect(2,190,261,1,Ice,.35f);
+    zoom=view.left.height/720.f;
+    if(zoom<=0.f) return;
+    originX=originY=0;
+    const auto [left,right,w]=instrumentDesks(view.field.x/zoom,view.right.x/zoom,view.left.width/zoom);
+    const float mid=left+w*.5f,end=right+w;
+    const float glow=g.settings.glow();
+    const bool slim=w<211.f;
+    fitting(Fitting::Wing,mid,75,106);
+    fitted(relay?tr("反撃訓練","Relay drill"):testing?tr("試験飛行","Test flight"):tr("飛行訓練","Flight school"),
+           mid,128,w-4,35,Ivory,Type::Display,.5f);
+    const auto sign=relay?"R E L A Y   /   R E T U R N":testing?"F R E E   R A N G E":"F L I G H T   S C H O O L";
+    fitted(sign,mid,153,w-8,13,Champagne,Type::Display,.5f);
+    brassRule(left+2,left+w-2,174);
     if(testing) {
         const auto& test=g.testFlight;
         const std::array results{test.destroyed,test.volleys,test.bombs};
         const std::array stats{tr("標的撃破","Targets"),tr("追加射撃","Wing volleys"),tr("ボム","Bomb")};
         for(int i=0;i<3;++i) {
-            const float y=234.f+58.f*i;
-            const int tint=results[i]?Teal:Muted;
-            stroke(3,y-14,18,18,tint);
-            if(results[i]) {
-                line(6,y-7,11,y-1,2.f,tint);
-                line(11,y-1,20,y-13,2.f,tint);
-            }
-            text(stats[i],36,y+2,19,results[i]?Paper:Ice);
-            code(digits(results[i],2),262,y+2,23,tint,1);
+            const float y=220.f+57.f*i;
+            const bool done=results[i]>0;
+            pilotLamp(done?Fitting::Turquoise:Fitting::Off,left+12,y,21,glow);
+            fitted(stats[i],left+33,y+6,w-93,19,done?Ivory:Ice);
+            consolePlate(Finish::Glass,{left+w-53,y-18,53,36},1,0xffffff,6);
+            fitted(digits(results[i],2),left+w-26,y+7,36,20,done?Teal:Ice,Type::Mono,.5f);
         }
-        rect(2,389,261,1,Ice,.35f);
-        text(pilot.weapon,2,431,18,Paper);
-        text(pilot.bombName,2,465,18,accent);
-    } else for(int i=0;i<int(labels.size());++i) {
-        const float y=230.f+51.f*i;
-        const bool current=step==i;
-        if(i<4) rect(9,y+9,1,34,Ice,.23f);
-        const int ink=current?accent:i<step?Teal:Muted;
-        shape(current?art::Gem:art::Disc,9,y,current?14.f:6.f,current?16.f:6.f,ink);
-        code(digits(i+1,2),30,y+5,14,ink);
-        text(labels[i].in(language),67,y+7,20,current?Paper:Ice);
-        if(i<step) {
-            line(238,y,243,y+5,2,Teal);
-            line(243,y+5,254,y-6,2,Teal);
+        brassRule(left+2,left+w-2,381);
+        fitted(pilot.weapon,mid,422,w,19,Ivory,Type::Japanese,.5f);
+        fitted(pilot.bombName,mid,454,w,19,pilot.accent,Type::Japanese,.5f);
+    } else {
+        rect(left+11.f,221,2,217,Brass,.54f);
+        for(int i=0;i<int(labels.size());++i) {
+            const float y=221.f+54.f*i;
+            const bool current=step==i;
+            const float offset=slim?37.f:66.f;
+            if(current) consolePlate(Finish::Lacquer,{left+25,y-23,w-25,46},1.f,0xffffff,7.f);
+            pilotLamp(current?Fitting::Amber:i<step?Fitting::Turquoise:Fitting::Off,left+12,y,current?23.f:17.f,glow);
+            if(!slim) code(digits(i+1,2),left+38,y+5,14,i<=step?Champagne:Muted);
+            fitted(labels[i].in(language),left+offset,y+6,w-offset-12,19,current?Ivory:Ice);
         }
     }
-    pilotPortrait(g.pilot,1,507,262,112);
-    shape(art::FadeX,78,563,155,112,Ink,.93f);
-    stroke(1,507,262,112,pilot.accent,.72f);
-    code(pilot.callsign,14,538,14,pilot.accent);
-    text(pilot.name,14,590,26,Paper,Type::Display);
-    code(testing?"ESC  /  BACK":"ESC  /  START",1,669,14,Ice);
-    text(testing?tr("機体選択へ","Pilot select"):tr("一時停止","Pause"),263,670,16,Ice,Type::Japanese,1);
+    mountedPilot(g,left,w);
+    brassRule(left+2,left+w-2,629);
+    fitted(testing?"ESC / BACK":"ESC / START",left,660,w*.48f,14,Champagne,Type::Mono);
+    fitted(testing?tr("機体選択へ","Pilot select"):tr("一時停止","Pause"),left+w,662,w*.49f,17,Ice,Type::Japanese,1);
 
-    originX=view.right.x+(view.right.width-264.f*zoom)*.5f;
-    code(testing?std::string(pilot.callsign)+"  /  TEST":"T A S K    /    "+digits(step+1,2),0,67,14,accent);
-    fitted(caption.prompt,0,125,260,22,Paper);
-    rect(0,148,264,43,Navy,.94f);
-    rect(0,148,3,43,accent);
-    code(caption.keys,132,176,std::min(19.f,395.f/float(std::max<std::size_t>(1,caption.keys.size()))),accent,.5f);
-    wrapped(caption.detail,0,234,260,18,29,1,Ice);
+    const float cx=right+w*.5f;
+    pilotLamp(drill.retry>0.f?Fitting::Ruby:Fitting::Amber,right+12,68,22,glow);
+    fitted(testing?std::string(pilot.callsign)+"  /  TEST":"T A S K    /    "+digits(step+1,2)+"  /  05",
+           right+34,73,w-35,15,Champagne,Type::Mono);
+    fitted(caption.prompt,cx,125,w,22,Ivory,Type::Japanese,.5f);
+    consolePlate(Finish::Ceramic,{right,144,w,46},1,0xffffff,6);
+    fitted(caption.keys,cx,174,w-32,20,Letterpress,Type::Mono,.5f);
+    wrapped(caption.detail,right,226,w,slim?15.f:17.f,slim?20.f:25.f,1,Ice);
+    const auto indicator=[&](float row,std::string_view name,std::string_view value,float amount,int ink) {
+        fitted(name,right,row,w*.52f,14,Champagne,Type::Mono);
+        fitted(value,end,row,w*.45f,17,ink,Type::Mono,1.f);
+        if(amount<0.f) return;
+        consolePlate(Finish::Glass,{right,row+9,w,15},1,0xffffff,3);
+        rect(right+6,row+14,(w-12)*std::clamp(amount,0.f,1.f),5,ink);
+    };
     if(testing) {
         const auto& p=g.player;
-        code("GRAZE",0,354,14,Ice);
-        code(p.wingsReady?"READY":digits(p.grazeChain,2),263,354,19,p.wingsReady?Teal:accent,1);
-        rect(0,368,263,3,Muted,.34f);
-        rect(0,368,263*std::max(0.f,p.chainTime/GrazeWindow),3,p.wingsReady?Teal:accent);
-        code("BOMB",0,413,14,Ice);
-        code(p.bombs?"READY":"RELOAD",263,413,15,p.bombs?Teal:Muted,1);
-        rect(0,427,263,3,Muted,.34f);
-        rect(0,427,263*(1.f-g.testFlight.reload/TestFlight::Reload),3,Teal);
+        indicator(362,"GRAZE",p.wingsReady?"READY":digits(p.grazeChain,2),std::max(0.f,p.chainTime/GrazeWindow),p.wingsReady?Teal:accent);
+        indicator(422,"BOMB",p.bombs?"READY":"RELOAD",1.f-g.testFlight.reload/TestFlight::Reload,p.bombs?Teal:Ice);
     } else if(relay) {
-        float left=0.f;
-        for(const auto& e:g.enemies) left=std::max(left,e.relayWindow.left);
-        code("RETURN",0,369,14,Ice);
-        code(digits(drill.course.pulses,2),263,369,22,Gold,1);
-        rect(0,383,263,3,Muted,.34f);
-        rect(0,383,263*left/GrazeWindow,3,Gold);
-        code("CUT",0,424,14,Ice);
-        code(digits(drill.course.rounds,2),263,424,22,Teal,1);
-    } else if(drill.lesson==Lesson::Gate || drill.lesson==Lesson::Bomb) {
-        // Separate progress from arrival. The lamp runs out as the marked
-        // launch points at the top of the actual field discharge.
-        code(g.player.deathbombTime>0.f?"BOMB":drill.warning()?"CHARGE":drill.retry>0?"RESET":"LIVE",0,390,13,accent);
-        rect(0,407,263,3,Muted,.34f);
-        if(drill.warning()) rect(0,407,263*drill.progress(),3,accent);
-        else if(g.player.deathbombTime>0.f) rect(0,407,263*g.rescueRemaining(),3,Gold);
-    } else if(drill.lesson==Lesson::Receiver) {
-        code("SIGNAL",0,390,13,accent);
-        rect(0,407,263,3,Muted,.34f);
-        rect(0,407,263*g.signal.progress,3,Teal);
+        float window=0.f;
+        for(const auto& e:g.enemies) window=std::max(window,e.relayWindow.left);
+        indicator(367,"RETURN",digits(drill.course.pulses,2),window/GrazeWindow,Gold);
+        indicator(431,"CUT",digits(drill.course.rounds,2),-1.f,Teal);
+    } else {
+        const bool recovery=g.player.deathbombTime>0.f;
+        const bool radio=drill.lesson==Lesson::Receiver;
+        const bool supply=drill.lesson==Lesson::Pickup;
+        const bool shooting=drill.lesson==Lesson::Target;
+        const auto label=radio?"SIGNAL":supply?"POWER":shooting?"TARGET":recovery?"SAVE":
+                         drill.warning()?"CHARGE":drill.retry>0?"RESET":"LIVE";
+        const bool linked=g.signal.confirmed>0.f;
+        const float hull=shooting && !g.enemies.empty()?float(g.enemies.front().hp)/std::max(1,g.enemies.front().maxHp):0.f;
+        const float rate=radio?(linked?1.f:g.signal.progress):supply?float(g.player.power)/MaxPower:
+                         shooting?hull:recovery?g.rescueRemaining():drill.warning()?drill.progress():0.f;
+        pressureDial(right+45,395,87,rate,LacquerInk,true);
+        fitted(label,right+105,389,w-105,15,Champagne,Type::Mono);
+        if(supply) fitted(digits(g.player.power)+" / "+digits(MaxPower),right+105,420,w-105,19,PowerGreen,Type::Mono);
+        else if(!shooting && !radio && !recovery && !drill.warning()) {
+            pilotLamp(drill.retry>0?Fitting::Ruby:Fitting::Amber,right+116,411,21,glow);
+        } else fitted(digits(int(std::clamp(rate,0.f,1.f)*100.f))+"%",right+105,420,w-105,20,accent,Type::Mono);
     }
-    rect(0,471,264,1,Ice,.3f);
-    const std::array<std::string_view,4> controls{tr("移動","Move"),tr("低速","Focus"),tr("ショット","Fire"),tr("ボム","Bomb")};
+    brassRule(right+2,end-2,472);
+    const std::array<std::string_view,4> controls{tr("移動","Move"),tr("低速","Focus"),tr(slim?"射撃":"ショット","Fire"),tr("ボム","Bomb")};
     const auto& bindings=g.settings.controls;
     using C=FlightControls;
     std::string movement;
@@ -251,10 +253,16 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     const std::array<std::string,4> keys{movement,
         bindings.hint(C::Focus),bindings.hint(C::Shot),bindings.hint(C::Bomb)};
     for(int i=0;i<(relay?3:4);++i) {
-        const float y=512+42.f*i;
-        const int tint=(i==1 && g.player.focused) || (i==2 && g.player.firing) || (i==3 && (testing?g.player.bombs>0:drill.bombLive() && caption.keys!="WAIT")) ? accent : Ice;
-        text(controls[i],0,y,17,tint);
-        code(keys[i],264,y,std::min(16.f,278.f/float(keys[i].size())),tint,1);
+        const float y=509+46.f*i;
+        const bool ready=i==3 && (testing?g.player.bombs>0:drill.bombLive() && caption.keys!="WAIT");
+        // The movement lamp follows actual steering, including the
+        // analogue stick. The gold lamp marks bomb availability.
+        const bool down=(i==0 && std::abs(exhaustDrift.x)+std::abs(exhaustDrift.y)>.08f) ||
+                        (i==1 && g.player.focused) || (i==2 && g.player.firing);
+        const float key=std::min(w*.61f,146.f);
+        pilotLamp(ready?Fitting::Amber:down?Fitting::Turquoise:Fitting::Off,right+8,y-1,15,glow);
+        fitted(controls[i],right+22,y+5,w-key-27,16,down||ready?Ivory:Ice);
+        ivoryKey(end-key,y-13,key,keys[i],down || ready);
     }
 }
 
