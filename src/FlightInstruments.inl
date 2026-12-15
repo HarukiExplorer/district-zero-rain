@@ -134,6 +134,38 @@ void routeGauge(const Game& g,const RouteDial& dial,float left,float y,float wid
     fighter(g.pilot,pos,y,k,1.f,Pi*.5f);
 }
 
+void portraitRoute(const Game& g,const FlightRect& shelf) {
+    zoom=shelf.width/FieldWidth;
+    originX=shelf.x;
+    originY=shelf.y;
+    const float h=shelf.height/zoom, cy=h*.5f;
+    const bool shortRow=h<43.f;
+    consolePlate(Finish::Blue,{0,0,FieldWidth,h},1.f,0xffffff,shortRow?4.f:6.f);
+    const int d=std::clamp(g.sector,1,ExtraSector);
+    if(g.express.entered()) {
+        const auto& r=g.express;
+        fitted(tr("特急","Express"),14,cy+6,74,17,Champagne,Type::Display);
+        for(int n=0;n<15;++n) {
+            const float x=102+24.f*n+6*(n/5);
+            if(r.stamps[n]>0) ticket(x,cy,.63f,r.stamps[n]);
+            else if(r.stamps[n]<0) {
+                for(int s:{-1,1}) line(x-5,cy-5*s,x+5,cy+5*s,1.8f,Red);
+            } else pilotLamp(n==r.index()?Fitting::Amber:Fitting::Off,x,cy,16,g.settings.glow());
+        }
+        return;
+    }
+    stationBadge(d,29,cy,std::min(42.f,h-6.f));
+    fitted(districts[d-1].name.in(language),56,cy+6,152,18,Paper,Type::Display);
+    if(g.drillIndex>=0) {
+        // The rail below already punches the current streak.
+        const auto& take=g.practiceJournal()[g.drillIndex];
+        shape(art::Solid,218,cy,5,5,Brass,.93f,Pi*.25f);
+        fitted(take.name(language),464,cy+6,233,18,Champagne,Type::Display,1.f);
+    } else {
+        routeGauge(g,routeDial(g),219,cy,246);
+    }
+}
+
 void mountedPilot(const Game& g,float left,float w) {
     const auto& pilot=pilotInfo(g.pilot,language);
     constexpr float cardY=493.f,cardH=115.f;
@@ -164,28 +196,31 @@ void pressureDial(float cx,float cy,float size,float amount,int needle,bool live
 // new digit settle back against their stops, never delaying the readout.
 std::string counterFace;
 std::array<float,10> reelStrike{};
-void scoreCounter(float x,float y,float w,int points) {
+void scoreDrums(float x,float y,float w,float h,int points,float limit,float travel) {
     const auto cells=digits(points,8);
-    const float step=(w-25.f)/float(cells.size());
-    const float font=std::min(41.f,step*1.37f);
-    consolePlate(Finish::Glass,{x,y,w,57.f},1.f,0xffffff,9.f);
+    const float step=w/float(cells.size());
+    const float font=std::min(limit,step*1.37f);
     const auto common=std::min(cells.size(),counterFace.size());
     bool lit=false;
     for(std::size_t i=0;i<cells.size();++i) {
-        const float start=x+12.5f+step*i;
+        const float start=x+step*i;
         if(i) {
-            rect(start-1.f,y+9.f,1.f,38.f,Brass,.23f);
-            rect(start,y+9.f,1.f,38.f,Ink,.8f);
+            rect(start-1.f,y,1.f,h,Brass,.23f);
+            rect(start,y,1.f,h,Ink,.8f);
         }
         const auto reel=cells.size()-1-i;
         if(reel<common && cells[i]!=counterFace[counterFace.size()-1-reel]) reelStrike[reel]=clock;
         const float kick=ease(1.f-(clock-reelStrike[reel])/.12f);
-        if(kick>0.f) rect(start+1,y+9.f,step-2,38,Gold,.12f*kick);
+        if(kick>0.f) rect(start+1,y,step-2,h,Gold,.12f*kick);
         lit=lit || cells[i]!='0' || i+1==cells.size();
-        text(std::string_view(cells).substr(i,1),start+step*.5f,y+28.f+font*.36f+kick*2.25f,
+        text(std::string_view(cells).substr(i,1),start+step*.5f,y+h*.5f+font*.36f+kick*travel,
              font,lit?Ivory:0xb4956a,Type::Mono,.5f);
     }
     counterFace=cells;
+}
+void scoreCounter(float x,float y,float w,int points) {
+    consolePlate(Finish::Glass,{x,y,w,57.f},1.f,0xffffff,9.f);
+    scoreDrums(x+12.5f,y+9.f,w-25.f,38.f,points,41.f,2.25f);
 }
 
 void expressOffer(const ExpressRun& run,float x,float y,float width,bool compact) {

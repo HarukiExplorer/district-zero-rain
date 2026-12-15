@@ -333,17 +333,28 @@ inline void checkMenuGeometry() {
             throw std::runtime_error("Title hit areas jumped when the window changed aspect");
     }
     const std::array sizes{std::pair{1280,720}, std::pair{921,720}, std::pair{922,720},
-                           std::pair{540,720}, std::pair{720,1280}, std::pair{720,720}, std::pair{899,720}, std::pair{1920,800},
+                           std::pair{540,720}, std::pair{540,960}, std::pair{360,800}, std::pair{720,1280}, std::pair{720,720}, std::pair{899,720}, std::pair{1920,800},
                            std::pair{3440,1440}, std::pair{1024,768}, std::pair{1366,769}};
     for (const auto& [w, h] : sizes) {
         const auto flight = flightLayout(w, h);
         const auto field = flight.field;
         const auto rail=flight.encounterRail();
         const auto status=flight.compactStatus(true);
+        const auto shelf=flight.routeShelf(true);
+        if(flight.hasRouteShelf()) {
+            const auto road=flight.compactStatus(false);
+            if(road.y!=status.y || status.y<0.f || status.height!=road.height ||
+               std::abs(status.y+status.height-shelf.y)>.001f ||
+               std::abs(shelf.y+shelf.height-rail.y)>.001f ||
+               std::abs(shelf.y+flight.routeShelf(false).height-field.y)>.001f ||
+               shelf.height<32.f*flight.scale())
+                throw std::runtime_error("Portrait route displaced the pilot, score or health rail");
+        } else if(shelf.height!=0.f || (!flight.sidePanels && w*16<=h*9))
+            throw std::runtime_error("Portrait route did not follow available headroom");
         if(rail.y<-.001f || rail.x<field.x-.001f || rail.width>field.width+.001f ||
            rail.height<19.f*flight.scale() || std::abs(rail.y+rail.height-field.y)>.001f ||
            (!flight.sidePanels && (status.height<33.f*flight.scale() ||
-                                  std::abs(status.y+status.height-rail.y)>.001f ||
+                                  std::abs(status.y+status.height+shelf.height-rail.y)>.001f ||
                                   flight.compactStatus(false).height!=flight.topHud.height)))
             throw std::runtime_error("The encounter rail covered the playfield or pilot instruments");
         if (field.width <= 0 || field.height <= 0 || field.x < 0 || field.y < 0 ||
