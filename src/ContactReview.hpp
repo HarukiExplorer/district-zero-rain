@@ -78,7 +78,8 @@ public:
             const auto* mark=clip_[cursor_].find(source_);
             if(!mark) break;
             const Vec2 origin=viewCentre(width,height);
-            if(std::abs(mark->centre.x-origin.x)>HalfWidth || std::abs(mark->centre.y-origin.y)>HalfWidth) break;
+            const float inset=HalfWidth-mark->radius-1.f;
+            if(std::abs(mark->centre.x-origin.x)>inset || std::abs(mark->centre.y-origin.y)>inset) break;
             traceStart_=cursor_;
         }
         seek(0);

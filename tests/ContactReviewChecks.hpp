@@ -73,7 +73,7 @@ inline void check() {
         std::uint32_t shot{};
         for(int i=0;i<=10;++i) {
             reel.begin({240,480},i*step);
-            if(i!=4) reel.plot(shot,{240,i==6?365.f:410.f+float(i*7)},4.f,ContactKind::Orb,i==10);
+            if(i!=4) reel.plot(shot,{240,i==6?386.f:410.f+float(i*7)},4.f,ContactKind::Orb,i==10);
             reel.commit();
         }
         reel.resolve(ContactResult::Miss);

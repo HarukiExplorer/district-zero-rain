@@ -1,12 +1,8 @@
 void Presentation::Impl::reviewButton(const Game& g) {
     const bool paused=g.screen==Screen::Paused;
     const auto& b=paused?PauseReviewButton:ResultReviewButton;
-    const bool hot=hover==MenuCommand::OpenReview;
-    const int tint=g.review.outcome()==ContactResult::Saved ? Teal : Gold;
-    rect(b.x,b.y,b.width,b.height,hot?0x263847:Ink,.95f);
-    stroke(b.x,b.y,b.width,b.height,tint,hot?.95f:.44f);
-    key(b.x+9,b.y+(b.height-21)*.5f,62,"H / LB",tint);
-    text(paused?tr("接触を確認","Review"):tr("接触リプレイ","Hit replay"),b.x+84,b.y+b.height*.5f+7,paused?17.f:19.f,hot?tint:Paper);
+    consoleSwitch(b,MenuCommand::OpenReview,paused?tr("接触を確認","Review"):tr("接触リプレイ","Hit replay"),
+                  "H / LB",false,paused?17.f:19.f);
 }
 
 void Presentation::Impl::contactChart(const Game& g,const MenuButton& chart) {
@@ -21,10 +17,11 @@ void Presentation::Impl::contactChart(const Game& g,const MenuButton& chart) {
     const auto [cx,cy]=screen(frame.player);
     const FlightRect crop{originX+chart.x*zoom,originY+chart.y*zoom,chart.width*zoom,chart.height*zoom};
     flush();
-    rect(chart.x,chart.y,chart.width,chart.height,0x06101b);
+    rect(chart.x,chart.y,chart.width,chart.height,0x050e12);
     const auto edge=screen({0,0});
     const float w=g.fieldWidth*scale,h=FieldHeight*scale;
-    rect(edge.x,edge.y,w,h,0x10222c);
+    rect(edge.x,edge.y,w,h,0x0b252a);
+    shape(art::Halo,chart.x+chart.width*.5f,chart.y+chart.height*.5f,chart.width*1.75f,chart.height*1.75f,0x2f645d,.36f);
     for(float x=std::max(0.f,std::ceil(left/24.f)*24.f);x<left+2*half && x<g.fieldWidth;x+=24.f)
         rect(edge.x+x*scale,edge.y,1,h,Ice,.085f);
     for(float y=std::max(0.f,std::ceil(top/24.f)*24.f);y<top+2*half && y<FieldHeight;y+=24.f)
@@ -78,10 +75,15 @@ void Presentation::Impl::contactChart(const Game& g,const MenuButton& chart) {
         rect(chart.x+9,chart.y+9,3,29,ArcBlue);
         text(tr("無敵中","Invincible"),chart.x+26,chart.y+30,16,ArcBlue);
     }
-    stroke(chart.x,chart.y,chart.width,chart.height,Ice,.45f);
-    for(float x:{chart.x,chart.x+chart.width}) for(float y:{chart.y,chart.y+chart.height}) {
-        rect(x==chart.x?x:x-23,y,23,2,Teal);
-        rect(x,y==chart.y?y:y-23,2,23,Teal);
+    stroke(chart.x,chart.y,chart.width,chart.height,Brass,.79f);
+    // Engraving goes on the bezel, outside the recorded hit shapes.
+    for(int i=1;i<40;++i) {
+        const float px=chart.x+chart.width*i/40.f,py=chart.y+chart.height*i/40.f;
+        const float length=i%5?3.f:7.f;
+        rect(px,chart.y-length,1,length,Champagne,.68f);
+        rect(px,chart.y+chart.height,1,length,Champagne,.68f);
+        rect(chart.x-length,py,length,1,Champagne,.68f);
+        rect(chart.x+chart.width,py,length,1,Champagne,.68f);
     }
 }
 
@@ -100,17 +102,22 @@ void Presentation::Impl::contactReview(const Game& g) {
     const auto& pilot=pilotInfo(g.pilot,language);
     const auto sector=std::clamp(g.sector,1,ExtraSector);
     rect(-originX/zoom,-originY/zoom,width/zoom,height/zoom,Ink);
-    cover(backgrounds[sector-1],0,0,canvas,720,.5f,.55f,1.f,.14f);
-    rect(0,0,canvas,720,Ink,.61f);
+    const float left=-originX/zoom,top=-originY/zoom;
+    cover(backgrounds[sector-1],left,top,width/zoom,height/zoom,.5f,.55f,1.f,.39f);
+    rect(left,top,width/zoom,height/zoom,Ink,.44f);
+    if(!small) consolePlate(Finish::Case,{652,19,548,682},1,0xffffff,21);
+    else consolePlate(Finish::Glass,{5,7,canvas-10,710},1,0xffffff,10);
+    const auto& chart=area.chart;
+    consolePlate(Finish::Case,{chart.x-23,chart.y-23,chart.width+46,chart.height+46},1,0xffffff,14);
     const auto button=[&](MenuButton b,MenuCommand action,std::string_view label,bool enabled=true) {
         const bool hot=hover==action && enabled;
-        const int accent=action==MenuCommand::PlayReview?Teal:Ice;
-        rect(b.x,b.y,b.width,b.height,hot?0x24414a:Navy,.96f);
-        stroke(b.x,b.y,b.width,b.height,accent,hot?.95f:enabled?.49f:.17f);
-        fitted(label,b.x+b.width*.5f,b.y+b.height*.5f+6,b.width-14.f,small?17.f:16.f,
-             !enabled?Muted:hot?Paper:accent,Type::Japanese,.5f);
+        const bool main=action==MenuCommand::PlayReview && enabled;
+        consolePlate(main?Finish::Lacquer:hot?Finish::Ceramic:enabled?Finish::Blue:Finish::Glass,
+                     b,enabled?1.f:.82f,0xffffff,9);
+        fitted(label,b.x+b.width*.5f,b.y+b.height*.5f+6,b.width-24.f,small?18.f:17.f,
+               !enabled?Muted:hot && !main?Ink:Ivory,Type::Japanese,.5f);
     };
-    button(area.close,MenuCommand::CloseReview,tr("H / LB   戻る","H / LB   Back"));
+    consoleSwitch(area.close,MenuCommand::CloseReview,tr("戻る","Back"),"H / LB",false,17);
     const auto& track=area.track;
     const float x=track.x,end=x+track.width;
     const int ticks=static_cast<int>(std::round(1000.f*reel.timeLeft()));
@@ -120,10 +127,16 @@ void Presentation::Impl::contactReview(const Game& g) {
     const auto timing=saved?tr("喰らいボム　","Saved  ")+digits(used)+" / "+digits(allowed)+tr(" コマ"," f"):
         allowed?tr("被弾　ボム猶予 ","Bomb window  ")+digits(allowed)+tr(" コマ"," f"):std::string(tr("被弾　ボムなし","No bombs"));
     if(!small) {
-        code("F L I G H T   R E C O R D E R",123,77,15,Teal);
-        text(tr("接触リプレイ","Hit replay"),x,141,35,Paper,Type::Display);
-        text(districts[sector-1].name.in(language),x,180,19,Ice);
-        code(g.extra?"EXTRA":difficultyName(g.difficulty),end,180,18,pilot.accent,1);
+        fitting(Fitting::Spool,140,51,57,1.f,.115f*reel.index());
+        code("F L I G H T   R E C O R D E R",188,57,16,Champagne);
+        brassRule(474,580,51);
+        pilotLamp(!ticks?Fitting::Ruby:reel.playing()?Fitting::Amber:Fitting::Turquoise,602,51,22,g.settings.glow());
+        stationBadge(sector,x+30,80,62);
+        text(tr("接触リプレイ","Hit replay"),x+78,92,33,Ivory,Type::Display);
+        brassRule(x,end,128);
+        fitted(districts[sector-1].name.in(language),x,171,293,23,Ivory,Type::Display);
+        code(g.extra?"EXTRA":difficultyName(g.difficulty),end,171,18,pilot.accent,1);
+        consolePlate(Finish::Glass,{x-6,197,track.width+12,117},1,0xffffff,7);
         pilotPortrait(g.pilot,x,203,track.width,105,.92f);
         shape(art::FadeX,x+130,255.5f,260,105,Ink,.93f);
         code(pilot.callsign,x+20,240,14,pilot.accent);
@@ -132,28 +145,48 @@ void Presentation::Impl::contactReview(const Game& g) {
         text(tr("自機の判定","Hitbox"),x+28,355,18,Ice);
         shape(art::Disc,x+9,388,12,12,Red);
         text(cause,x+28,395,18,Paper);
-        code("1 / 4   S P E E D",end,355,14,Muted,1);
+        code("1 / 4   S P E E D",end,355,14,Ice,1);
         text(timing,end,395,16,saved?Teal:Gold,Type::Japanese,1);
-        rect(x,414,track.width,1,Ice,.24f);
+        brassRule(x,end,414);
         text(ticks?tr("接触まで","To impact"):tr("接触の瞬間","Impact"),x,451,16,Ice);
         code(clock,end,454,25,Paper,1);
-        code("REC   /   "+digits(reel.index()+1,2)+"   OF   "+digits(reel.lastIndex()+1,2),123,648,15,Muted);
+        code("REC    "+digits(reel.index()+1,2)+" / "+digits(reel.lastIndex()+1,2),123,671,17,Champagne);
     } else {
-        text(tr("接触リプレイ","Hit replay"),32,57,25,Paper,Type::Display);
+        fitting(Fitting::Spool,52,46,45,1.f,.115f*reel.index());
+        text(tr("接触リプレイ","Hit replay"),90,55,25,Ivory,Type::Display);
         code(clock,440,57,20,Ice,1);
-        shape(art::Disc,42,84,9,9,Teal);
-        text(tr("自機","You"),55,90,15,Ice);
-        shape(art::Disc,120,84,9,9,Red);
-        text(cause,134,90,15,Paper);
-        text(timing,472,90,14,saved?Teal:Gold,Type::Japanese,1);
-        code("1/4 SPEED",606,90,13,Muted,1);
+        shape(art::Disc,39,89,12,12,Teal);
+        text(tr("自機","You"),54,95,16,Ice);
+        shape(art::Disc,549,89,12,12,Red);
+        fitted(cause,562,95,59,16,Ivory);
+        fitted(timing,320,85,367,16,saved?Teal:Gold,Type::Japanese,.5f);
+        code("1/4",54,480,20,Ice,.5f);
+        code(digits(reel.index()+1,2),580,480,20,Champagne,.5f);
     }
     contactChart(g,area.chart);
+    const auto cue=[&](MenuButton b,MenuCommand target,int frame,std::string_view label,bool before) {
+        const bool here=frame==reel.index();
+        const float mid=b.x+b.width*.5f,cy=b.y+b.height*.5f;
+        const bool hot=hover==target;
+        const int ink=here?Ink:hot?Ivory:Champagne;
+        consolePlate(here?Finish::Ceramic:hot?Finish::Blue:Finish::Glass,b,1,0xffffff,7);
+        const float dx=small?mid:b.x+22,dy=small?cy-13:cy;
+        const float sign=before?-1.f:1.f;
+        line(dx,dy-7*sign,dx,dy+7*sign,2,ink);
+        for(float side:{-1.f,1.f}) line(dx,dy+7*sign,dx+side*6,dy+sign,2,ink);
+        fitted(label,small?mid:mid+11,cy+(small?21:6),b.width-(small?19:46),17,ink,Type::Japanese,.5f);
+    };
+    cue(area.trace,MenuCommand::TraceStart,reel.traceStart(),tr("追跡","Trace"),true);
+    cue(area.impact,MenuCommand::TraceImpact,reel.lastIndex(),tr("接触","Impact"),false);
     const float at=track.y+track.height*.5f;
     const float length=track.width-14.f;
     const float progress=reel.lastIndex()>0?float(reel.index())/reel.lastIndex():1.f;
-    rect(x+7,at-1,length,2,Ice,.3f);
+    consolePlate(Finish::Glass,{track.x-6,track.y,track.width+12,track.height},1,0xffffff,5);
+    rect(x+7,at-1,length,2,Ice,.36f);
     rect(x+7,at-1,length*progress,2,Teal);
+    const float approach=reel.lastIndex()>0?float(reel.traceStart())/reel.lastIndex():1.f;
+    rect(x+7+length*approach,at+9,length*(1.f-approach)+1,2,Champagne);
+    shape(art::Solid,x+7+length*approach,at+10,5,5,Champagne,1.f,.25f*Pi);
     for(int i=0;i<reel.lastIndex();++i) {
         if(!reel.frame(i).shield) continue;
         const float step=length/reel.lastIndex();
@@ -162,7 +195,8 @@ void Presentation::Impl::contactReview(const Game& g) {
     for(int i=0;i<reel.lastIndex();i+=6)
         rect(x+7+length*i/reel.lastIndex(),at-5,1,11,Ice,.7f);
     rect(end-9,at-9,3,18,Gold);
-    shape(art::Disc,x+7+progress*length,at,14,14,Paper);
+    fitting(Fitting::Knob,x+7+progress*length,at,20,1.f,Pi*(progress-.5f));
+    shape(art::Disc,x+7+progress*length,at,4,4,Ivory);
     button(area.previous,MenuCommand::StepBack,tr("←   1コマ","←   1 f"),reel.index()>0);
     button(area.play,MenuCommand::PlayReview,reel.playing()?tr("Enter / A  停止","Enter / A  Pause"):
            reel.index()==reel.lastIndex()?tr("Enter / A  再生","Enter / A  Play"):tr("Enter / A  続き","Enter / A  Resume"),reel.lastIndex()>0);
@@ -173,10 +207,8 @@ void Presentation::Impl::contactReview(const Game& g) {
         const bool hot=hover==MenuCommand::RetryContact;
         const int tenths=std::max(1,int(std::round(10.f*g.contactLead())));
         const auto offset=digits(tenths/10)+"."+digits(tenths%10);
-        rect(b.x,b.y,b.width,b.height,hot?0x24414a:Navy,.98f);
-        rect(b.x,b.y,3,b.height,Teal);
-        stroke(b.x,b.y,b.width,b.height,Teal,hot?.99f:.71f);
-        key(b.x+15,b.y+(b.height-22)*.5f,61,study?"T / Y":"R / X",Teal);
+        consolePlate(Finish::Blue,b,1,hot?0xffffff:0xd9d9d9,8);
+        ivoryKey(b.x+15,b.y+(b.height-25)*.5f,61,study?"T / Y":"R / X",hot);
         fitted((english() ? (study?"Practice from ":"Rewind to ")+offset+" s before impact" :
               "接触の "+offset+(study?" 秒前から練習する":" 秒前からやり直す")),
              b.x+97,b.y+b.height*.5f+7,b.width-145.f,19,hot?Teal:Paper);

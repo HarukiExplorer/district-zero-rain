@@ -46,12 +46,15 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Retry a district after defeat in districts 2–5 | R on the defeat screen | X |
 | Practice the last hit from a campaign or Extra run | T in the game over replay | Y |
 | Rewind in Stage Practice | R during contact replay | X during contact replay |
-| Step back or forward one frame | Left or Right, or click the timeline to jump | D-pad left or right |
+| Step back or forward one frame | Left, Right or the mouse wheel. Drag to scrub | D-pad left or right |
+| Jump to the final approach or the impact | Up / Down | D-pad up / down |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
 | Open Settings | O on the title or pause screen | RB |
 | Change flight controls | T within Settings | Y |
 | Choose a setting and change its value | Up/down to select, left/right to adjust | Same directions on the D-pad |
+
+When leaving a paused Campaign or Extra flight, **Cancel** keeps you on the pause screen. **Quit flight** ends the run. You cannot save midway through a district.
 
 Use the mouse wheel to browse districts, patterns and tracks, or to step through a hit replay or a paused pattern preview. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
 
@@ -195,7 +198,7 @@ Resuming in combat starts a three-beat countdown. Brackets draw your eye to your
 
 Blue arcs flank your fighter during invulnerability, including after a respawn or bomb. They drain in three steps over the final 0.9 seconds. When the last pair disappears, you can take damage again.
 
-**Contact replay** lets you see what clipped your fighter. After a hit or a last-second bomb, pause and choose 「接触を確認」 to review up to 0.9 seconds at quarter speed. Teal marks your hitbox. Red marks the bullet, hull or drone that touched it. Follow the gold trail to see where your paths crossed. A blue line above the timeline marks the time your fighter was invulnerable.
+**Contact replay** lets you see what clipped your fighter. After a hit or a last-second bomb, pause and choose **Review** to review up to 0.9 seconds at quarter speed. Teal marks your hitbox. Red marks the bullet, hull or drone that touched it. Follow the gold trail to see where your paths crossed. Blue above the timeline shows when you were invulnerable. Gold below it marks the last continuous approach of the object that hit you. Press Up to find the start of the gold line and Down to see the moment of contact.
 
 This works in the campaign, Extra and Stage Practice. You can also check the replay on the game over or practice results screen before you retry. The latest contact is kept until you start a fresh flight or enter the next district.
 
