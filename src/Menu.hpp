@@ -288,10 +288,10 @@ inline constexpr int techniqueRowFor(MenuCommand command) {
     return command>=MenuCommand::Technique1 && command<=MenuCommand::Technique5 ?
         static_cast<int>(command)-static_cast<int>(MenuCommand::Technique1) : -1;
 }
-inline constexpr MenuButton MusicDownButton{623,394,53,38};
-inline constexpr MenuButton MusicUpButton{770,394,53,38};
-inline constexpr MenuButton EffectsDownButton{623,440,53,38};
-inline constexpr MenuButton EffectsUpButton{770,440,53,38};
+inline constexpr MenuButton MusicDownButton{571,394,44,38};
+inline constexpr MenuButton MusicUpButton{779,394,44,38};
+inline constexpr MenuButton EffectsDownButton{571,440,44,38};
+inline constexpr MenuButton EffectsUpButton{779,440,44,38};
 
 inline constexpr MenuButton practiceRow(int sector) {
     return {74, 154.f + 49.f * (sector - 1), 455, 42};
@@ -452,9 +452,10 @@ inline constexpr MenuButton settingsGlass(bool compact) {
 }
 
 inline MenuViewport pauseViewport(int width, int height) {
-    auto view = practiceViewport(width, height);
-    if (view.compact) view.x -= 320.f * view.scale;
-    return view;
+    // The casting is always 478 wide. Centre it at x=640, reserving
+    // 31 units for its outer trim at the narrowest portrait width.
+    const float scale=std::min(width/540.f,height/720.f);
+    return {scale,width*.5f-640.f*scale,(height-720.f*scale)*.5f,width<1.25f*height};
 }
 
 inline constexpr MenuButton PauseReviewButton{457,195,184,45};
@@ -690,11 +691,15 @@ inline constexpr MenuCommand settingCommand(Setting row) {
 struct VolumeRail {
     float zero;
     static constexpr float Pitch=11.5f;
+    explicit constexpr VolumeRail(float start) : zero(start) {}
     explicit constexpr VolumeRail(MenuButton row) : zero(row.x+row.width-216.f) {}
     constexpr float at(int notch) const { return zero+Pitch*notch; }
-    constexpr bool contains(float x) const { return x>=zero-10.f && x<=at(10)+10.f; }
+    // The options arrows sit closer to the track than the separate pause keys.
+    constexpr bool contains(float x,float reach=10.f) const { return x>=zero-reach && x<=at(10)+reach; }
     int nearest(float x) const { return static_cast<int>(std::lround(std::clamp((x-zero)/Pitch,0.f,10.f))); }
 };
+inline constexpr VolumeRail PauseVolumeRail{
+    (MusicDownButton.x+MusicDownButton.width+MusicUpButton.x-10*VolumeRail::Pitch)*.5f};
 inline constexpr bool volumeRow(Setting id) { return id==Setting::Music || id==Setting::Effects; }
 inline constexpr float arrowInset(Setting id,int sign) {
     return sign>0?27.f:volumeRow(id)?249.f:229.f;
@@ -750,24 +755,38 @@ struct SettingsHit {
 
 struct VolumeDrag {
     std::optional<Setting> grabbed{};
-    bool dial{};
+    enum class Surface { Rail, Dial, Pause };
+    Surface surface{};
+    bool onPause() const { return surface==Surface::Pause; }
+    bool onDial() const { return surface==Surface::Dial; }
 
+    void startPause(MenuCommand press) {
+        for(auto row:{Setting::Music,Setting::Effects}) {
+            if(press!=settingCommand(row)) continue;
+            grabbed=row;
+            surface=Surface::Pause;
+        }
+    }
     void start(const SettingsHit& press) {
         if(press.row && volumeRow(*press.row) && press.notch) {
             grabbed=press.row;
-            dial=press.dial;
+            surface=press.dial?Surface::Dial:Surface::Rail;
         }
     }
     bool release(bool holding) {
         if(holding || !grabbed) return false;
         grabbed.reset();
-        dial=false;
+        surface=Surface::Rail;
         return true;
     }
     std::optional<int> position(int px,int py,int width,int height) const {
         if(!grabbed || width<=0 || height<=0) return {};
+        if(onPause()) {
+            const auto view=pauseViewport(width,height);
+            return PauseVolumeRail.nearest((px-view.x)/view.scale);
+        }
         const auto view=settingsViewport(width,height);
-        if(dial) return VolumeDial(view.compact,*grabbed).read((px-view.x)/view.scale,(py-view.y)/view.scale,true);
+        if(onDial()) return VolumeDial(view.compact,*grabbed).read((px-view.x)/view.scale,(py-view.y)/view.scale,true);
         const VolumeRail rail(settingRow(*grabbed,view.compact));
         return rail.nearest((px-view.x)/view.scale);
     }
@@ -1015,6 +1034,12 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ResumeButton.contains(x, y)) return MenuCommand::Resume;
         if (PauseReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
+        if(PauseVolumeRail.contains(x,14.5f)) {
+            for(auto id:{Setting::Music,Setting::Effects}) {
+                const auto b=id==Setting::Music?MusicDownButton:EffectsDownButton;
+                if(y>=b.y && y<b.y+b.height) return settingCommand(id);
+            }
+        }
         if (MusicDownButton.contains(x, y)) return MenuCommand::MusicDown;
         if (MusicUpButton.contains(x, y)) return MenuCommand::MusicUp;
         if (EffectsDownButton.contains(x, y)) return MenuCommand::EffectsDown;

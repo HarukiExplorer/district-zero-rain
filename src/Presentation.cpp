@@ -5640,9 +5640,12 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {
         const float y=down.y+.5f*down.height;
-        fitting(Fitting::Knob,475,y,36,1,(value-5.f)*.13f*Pi);
-        code(label,508,y+6,18,Paper);
-        text(shortcut,562,y+6,16,Champagne);
+        const auto row=less==MenuCommand::MusicDown?Setting::Music:Setting::Effects;
+        const bool held=hover==settingCommand(row);
+        code(label,480,y-2,17,Paper,.5f);
+        text(shortcut,480,y+16,14,Champagne,Type::Japanese,.5f);
+        consolePlate(Finish::Glass,{511,down.y,51,down.height},1,0xffffff,6);
+        code(digits(value),536,y+7,21,held?Teal:Ivory,.5f);
         const auto step=[&](MenuButton b,MenuCommand command,bool plus,bool enabled) {
             const bool hot=enabled && hover==command;
             consolePlate(hot?Finish::Ceramic:enabled?Finish::Blue:Finish::Glass,b,enabled?1.f:.65f,0xffffff,6);
@@ -5653,8 +5656,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
         };
         step(down,less,false,value>0);
         step(up,more,true,value<10);
-        consolePlate(Finish::Glass,{down.x+60,down.y,up.x-down.x-67,down.height},1,0xffffff,6);
-        code(digits(value),723,y+7,22,Ivory,.5f);
+        volumeFader(PauseVolumeRail,y,value,held);
     };
     stepper("BGM","← →",musicLevel,MusicDownButton,MusicUpButton,MenuCommand::MusicDown,MenuCommand::MusicUp);
     stepper("SE","↓ ↑",effectsLevel,EffectsDownButton,EffectsUpButton,MenuCommand::EffectsDown,MenuCommand::EffectsUp);

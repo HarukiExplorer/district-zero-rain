@@ -49,6 +49,19 @@ void fitting(Fitting id,float x,float y,float width,float alpha=1.f,float rotati
     image(sheet,x,y,width,width*aspect,tint,alpha,rotation);
 }
 
+// A single scale serves the mixing shelf and both pause controls.
+void volumeFader(VolumeRail rail,float mid,int value,bool lit) {
+    rect(rail.zero-1,mid,10*rail.Pitch+2,6,Ink);
+    rect(rail.zero,mid+1,value*rail.Pitch,3,Teal,.91f);
+    for(int n=0;n<=10;++n) {
+        const float height=n%5==0?7.f:4.f;
+        rect(rail.at(n)-.75f,mid-5-height,1.5f,height,n<=value?Ivory:Brass,.94f);
+    }
+    const float head=rail.at(value);
+    if(lit) shape(art::Halo,head,mid+3,48,35,Gold,.27f);
+    fitting(Fitting::Lever,head,mid+3,29);
+}
+
 // Each die sits slightly off the centre of its atlas cell.
 void stationBadge(int sector,float cx,float cy,float diameter,float alpha=1.f,float roll=0.f) {
     static constexpr std::array<TexelRect,6> faces{{
