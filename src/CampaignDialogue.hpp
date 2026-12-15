@@ -960,7 +960,7 @@ inline constexpr DistrictReport reports[] {
     {say(Migiwa,{"手が届いた！　長靴は、ここ。右と左。","Got you! Here are your boots. Left and right."}),
      {{"甲斐","夜勤班が乗った。堤防駅へ戻るぞ。","Kai","Night crew aboard. Back to Levee Station."},
       {"伊織","水位、白線。鉄道水門が下り始めた。","Iori","Water at white. Rail gate descending."},
-      {"巴","非常停止、押したよ。まだ一両くぐれる。","Tomoe","Emergency stop engaged. One car can squeeze through."}}},
+      {"巴","非常停止、押したよ。まだ一両くぐれる。","Tomoe","I hit the stop. One car can still fit!"}}},
     {say(Suzuri,{"巴、手動盤が開いた。原簿は私の手にある。","Panel open, Tomoe. The ledger’s safe."}),
      {{"甲斐","抜けた。最後尾も堤防側だ。","Kai","Clear. Tail past the levee."},
       {"凪","閉めて、巴さん。","Nagi","Close it, Tomoe."},

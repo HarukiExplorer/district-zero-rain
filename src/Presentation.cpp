@@ -231,7 +231,8 @@ struct Presentation::Impl {
         KohakuPortrait, ShionPortrait, KohakuStanding, ShionStanding, HoundPilot, RavenPilot, ReverbPilot,
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
-        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar, YardPavement,
+        RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar,
+        SidingClear, ViaductClear, ReceiverClear, BootsClear, GateClear, ChartClear, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
@@ -248,7 +249,7 @@ struct Presentation::Impl {
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
     std::array<bool,ExtraSector> sceneryRequested{}, texturesRequested{};
-    std::array<bool,FlightHangar-KohakuPortrait+1> artRequested{};
+    std::array<bool,ChartClear-KohakuPortrait+1> artRequested{};
     Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
@@ -467,15 +468,16 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=FlightHangar) {
+        if (id>=KohakuPortrait && id<=ChartClear) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
                 "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","boss-drone-airframes","levee-station",
                 "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
                 "observatory-airframes","observatory-approach","horizon-observatory",
-                "interceptor-kite","interceptor-echo","listening-room","flight-hangar"};
-            static_assert(names.size()==FlightHangar-KohakuPortrait+1);
+                "interceptor-kite","interceptor-echo","listening-room","flight-hangar",
+                "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart"};
+            static_assert(names.size()==ChartClear-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -1556,61 +1558,7 @@ void Presentation::Impl::practiceResult(const Game& g) {
     text(tr("Esc  面選択に戻る","Esc  Districts"),back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
 }
 
-void Presentation::Impl::sectorResult(const Game& g) {
-    const int w=context->window->GetWidth(), h=context->window->GetHeight();
-    const auto view=practiceViewport(w,h);
-    zoom=view.scale; originX=view.x; originY=view.y;
-    constexpr float cardWidth=528.f;
-    const float center=view.compact?320.f:640.f, left=center-cardWidth*.5f;
-    const auto& district=districts[g.sector-1];
-    static_assert(std::size(dialogue::reports)==ExtraSector);
-    rect(-originX/zoom,-originY/zoom,w/zoom,h/zoom,Ink,.64f);
-    const bool canSuspend=g.canSuspend();
-    const float cardHeight=canSuspend?(g.intermission.failed?520.f:489.f):431.f;
-    rect(left,77,cardWidth,cardHeight,Navy,.97f);
-    stroke(left,77,cardWidth,cardHeight,district.accent,.58f);
-    rect(left,77,62,3,district.accent);
-    code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",center,113,16,district.accent,.5f);
-    text(district.name.in(language),center,166,39,Paper,Type::Display,.5f);
-    rect(left+26,182,cardWidth-52,1,Ice,.30f);
-    float baseline=212.f;
-    for(const auto& call:dialogue::reports[g.sector-1].afterBoss) {
-        const auto reply=call.in(language);
-        const float body=english()?115.f:94.f;
-        fitted(reply.name,left+28,baseline,body-38.f,15,district.accent);
-        fitted(reply.text,left+body,baseline,cardWidth-body-26.f,17,Paper);
-        baseline+=27.f;
-    }
-    rect(left+26,285,cardWidth-52,1,Ice,.30f);
-    code("STAGE SCORE",center,315,14,Ice,.5f);
-    code(digits(g.sectorScore(),8),center,372,54,Paper,.5f);
-    const int previous=g.extra?std::max(0,g.report.previousBest):g.report.districts[g.sector-1].previous;
-    const int delta=g.sectorScore()-previous;
-    if(g.report.restarts) {
-        fitted(tr("再開後の参考スコア","Continued flight  /  unranked"),center,407,430,17,Ice,Type::Japanese,.5f);
-    } else if(previous>0) {
-        text(tr("前のベスト","Prior best"),left+44,407,15,Ice);
-        code(digits(previous,8),left+129,407,16,Paper);
-        const auto comparison=delta>0?"NEW BEST  "+scoreChange(delta):delta?"DIFF  "+scoreChange(delta):"TIE";
-        code(comparison,left+cardWidth-44,407,16,delta>0?Gold:Ice,1);
-        if(delta>0) recordFlare(left+cardWidth-218,416,174,g.settings.glow());
-    } else text(tr("初記録","First run"),center,406,17,Gold,Type::Japanese,.5f);
-    const auto button=sectorContinueButton(view.compact);
-    rect(button.x,button.y,button.width,button.height,hover==MenuCommand::Launch?0x234149:Ink);
-    stroke(button.x,button.y,button.width,button.height,district.accent,.86f);
-    key(button.x+14,button.y+15,65,"ENTER / A");
-    text(g.extra || g.sector==FinalSector?tr("通信を開く","Open radio"):tr("次の地区へ","Next district"),button.x+96,button.y+34,21,Paper);
-    if(canSuspend) {
-        const auto bank=sectorSuspendButton(view.compact);
-        const bool active=hover==MenuCommand::SuspendFlight;
-        rect(bank.x,bank.y,bank.width,bank.height,active?0x234149:Ink,.94f);
-        stroke(bank.x,bank.y,bank.width,bank.height,active?Teal:Ice,active?.95f:.4f);
-        key(bank.x+14,bank.y+12,65,"Q / BACK");
-        text(tr("中断して戻る","Save & quit"),bank.x+96,bank.y+30,19,active?Teal:Paper);
-        if(g.intermission.failed)
-            text(tr("保存できませんでした。空き容量や保存先をご確認ください。","Save failed. Check free space and write access."),center,572,16,Red,Type::Japanese,.5f);
-    }
-}
+#include "DistrictReportView.inl"
 
 void Presentation::Impl::dawnBackdrop(float opacity) {
     const auto first=quads.size();
@@ -5824,7 +5772,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if(w<=0 || h<=0) return;
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
-    reportAge=game.screen==renderedScreen?std::min(1.f,reportAge+dt):0.f;
+    reportAge=game.screen==renderedScreen?std::min(game.screen==Screen::SectorClear?10.f:1.f,reportAge+dt):0.f;
     if(game.screen==Screen::Title || game.screen==Screen::DifficultySelect) {
         const float target=game.screen==Screen::DifficultySelect?1.f:0.f;
         if(renderedScreen!=Screen::Title && renderedScreen!=Screen::DifficultySelect) canopyFocus=target;
@@ -5893,6 +5841,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         dialogueOpacity=game.epilogue ? ease(age/1.1f) : ease((age-.16f)/.46f);
         if(!game.epilogue && game.screen==Screen::Dialogue) field(game,best,1.f-ease(age/.22f));
         dialogue(game,dt,dialogueOpacity);
+    } else if(game.screen==Screen::SectorClear) {
+        if(reportAge<.46f) field(game,best);
+        sectorResult(game);
     } else if(game.screen==Screen::Victory || game.screen==Screen::GameOver) {
         modal(game,best);
     } else {
@@ -5902,7 +5853,6 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
             if(game.extra) observatoryBackdrop(fade,false);
             else prologueBackdrop(fade);
         }
-        if(game.screen==Screen::SectorClear) sectorResult(game);
         if(game.bossIntro.active() && dialogueScene==game.scene()) {
             const float outgoing=dialogueOpacity*(1.f-ease(game.bossIntro.progress()/RadioFadeEnd));
             if(outgoing>0.f) dialogue(game,0.f,outgoing);
