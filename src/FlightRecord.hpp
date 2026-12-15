@@ -118,12 +118,11 @@ struct FlightRecord : FlightBests {
     }
 
     void capture(const Game& game, bool silence, int music, int effects) {
-        credit(game.difficulty,game.extra,displayedBest(game));
+        game.bankFlight(*this);
         // A save may be a pause, district landing, defeat or a later exit
         // from the title. Only an active, ranked flight owns live points.
         for(std::size_t r=0;r<careers.size();++r)
             for(std::size_t p=0;p<pilots.size();++p) careers[r][p].include(game.bests.careers[r][p]);
-        creditPilot(game.pilot,game.difficulty,game.extra,{game.recordScore()});
         if(game.ranked() && !game.extra) {
             for(int i=1;i<=FinalSector;++i) {
                 auto& best=district(game.difficulty,i);

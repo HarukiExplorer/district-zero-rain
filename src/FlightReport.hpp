@@ -31,7 +31,7 @@ struct PilotRecord {
     bool complete(bool extra) const { return finished(extra) && seals==total(extra); }
     bool valid(bool extra) const {
         return score>0 && cleared>=0 && cleared<=length(extra) && seals>=0 &&
-               seals<=available(extra,cleared);
+               seals<=available(extra,std::min(cleared+1,length(extra)));
     }
     void include(const PilotRecord& other) {
         score=std::max(score,other.score);
@@ -46,6 +46,7 @@ struct FlightBests {
     std::array<int,allDifficulties.size()> bestScores{};
     int extraBest{};
     ExpressRecords express;
+    std::array<std::array<int,FinalSector>,allDifficulties.size()> districtScores{};
     std::array<std::array<PilotRecord,pilots.size()>,allDifficulties.size()+1> careers{};
     static constexpr std::size_t route(Difficulty level,bool extra) {
         return extra?allDifficulties.size():difficultyIndex(level);
@@ -56,7 +57,6 @@ struct FlightBests {
     void creditPilot(Pilot pilot,Difficulty level,bool extra,const PilotRecord& run) {
         if(run.valid(extra)) careers[route(level,extra)][static_cast<std::size_t>(pilot)].include(run);
     }
-    std::array<std::array<int,FinalSector>,allDifficulties.size()> districtScores{};
 
     bool operator==(const FlightBests&) const = default;
     int bestFor(Difficulty level,bool extra=false) const {

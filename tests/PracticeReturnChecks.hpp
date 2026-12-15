@@ -114,7 +114,7 @@ inline void check() {
         require(repeated && repeated->centre.x==hit.x && repeated->centre.y==hit.y,
                 "Rewinding changed which round hit the player");
     }
-    for(const bool extra:{true,false}) {
+    for(const bool extra:{false,true}) {
         Game live(99);
         live.screen=Screen::Playing;
         live.extra=extra;
@@ -136,7 +136,26 @@ inline void check() {
         const int earned=live.player.score;
         require(live.canStudyDefeat() && live.contactLead()>1.2f && live.recordScore()==earned,
                 "Final contact did not offer a separate rehearsal");
+        if(!extra) {
+            Game continued=live;
+            continued.report.restarts=1;
+            continued.bests.credit(continued.difficulty,false,3500);
+            continued.update(step,enter);
+            require(continued.practice && continued.bests.bestFor(continued.difficulty)==3500 &&
+                    !continued.bests.personal(continued.pilot,continued.difficulty,false).score,
+                    "Practising a continued loss promoted its unranked points to a high score");
+        }
+        // A last volley can be recorded after the snapshot we rewind to.
+        auto& archive=extra?live.observatoryJournal:live.journal;
+        archive.emplace_back();
+        const auto lastPage=archive.size();
+        live.listening.records.mask|=1u<<5;
         live.update(step,enter);
+        require((extra?live.observatoryJournal:live.journal).size()==lastPage &&
+                (live.listening.records.mask&(1u<<5)),
+                "Last-contact review erased newly heard music or a recorded move");
+        require(live.bests.personal(live.pilot,live.difficulty,extra).score==earned,
+                "Last-contact practice lost the pilot's ranked score");
         require(live.practice && live.practiceSector==live.sector && !live.practicePlan.direct() &&
                 !live.canStudyDefeat() && !live.review.open() && live.screen==Screen::Playing &&
                 live.reentryLeft>0.f && live.elapsed<when && live.recordScore()==0 &&

@@ -552,6 +552,7 @@ public:
         default: return 0; // Selection screens can already show another pilot or rank.
         }
     }
+    void bankFlight(FlightBests& book) const;
     int sectorScore() const { return player.score - sectorStartScore_; }
     int scoreToNextExtend() const { return ExtendScoreInterval - player.score % ExtendScoreInterval; }
     float transitThrust() const;
