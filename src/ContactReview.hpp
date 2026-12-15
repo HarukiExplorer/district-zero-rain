@@ -47,6 +47,7 @@ public:
     bool open() const { return open_; }
     bool playing() const { return playing_; }
     int index() const { return cursor_; }
+    int traceStart() const { return traceStart_; }
     int lastIndex() const { return static_cast<int>(clip_.size())-1; }
     ContactResult outcome() const { return outcome_; }
     int rescueFrames() const { return static_cast<int>(std::ceil(rescueWindow_*60.f)); }
@@ -67,9 +68,19 @@ public:
         return {axis(centre_.x,p.x,width),axis(centre_.y,p.y,height)};
     }
 
-    void show() {
+    void show(float width,float height) {
         if(!available()) return;
         open_=true;
+        // Mark the last uninterrupted approach on this chart. Earlier
+        // passes, unarmed shots and markers outside the pan are not visible.
+        traceStart_=lastIndex();
+        for(cursor_=lastIndex()-1;cursor_>=0;--cursor_) {
+            const auto* mark=clip_[cursor_].find(source_);
+            if(!mark) break;
+            const Vec2 origin=viewCentre(width,height);
+            if(std::abs(mark->centre.x-origin.x)>HalfWidth || std::abs(mark->centre.y-origin.y)>HalfWidth) break;
+            traceStart_=cursor_;
+        }
         seek(0);
         playing_=lastIndex()>0;
     }
@@ -145,7 +156,7 @@ public:
     }
 private:
     std::vector<ContactFrame> history_,clip_;
-    int count_{},next_{},cursor_{};
+    int count_{},next_{},cursor_{},traceStart_{};
     std::uint32_t serial_{},source_{},sourceId_{};
     Vec2 centre_{};
     float playhead_{},rescueWindow_{};

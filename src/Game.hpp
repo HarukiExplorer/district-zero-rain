@@ -635,6 +635,9 @@ public:
     bool drillRecord{};
     float reentryLeft{};
     bool pausedByDisconnect{};
+    enum class ExitPrompt { Closed, KeepFlying, Leave };
+    ExitPrompt exitPrompt{ExitPrompt::Closed};
+    bool confirmingExit() const { return exitPrompt!=ExitPrompt::Closed; }
     int reentryBeat() const {
         const float beat=settings.reentryDuration()/3.f;
         return reentryLeft<=0.f ? 0 : reentryLeft>beat*2.f+.00001f ? 3 : reentryLeft>beat+.00001f ? 2 : 1;

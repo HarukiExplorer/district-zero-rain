@@ -935,6 +935,26 @@ void Game::stepFrame(float dt, const Input& input) {
         chooseIntermission(input.menu,launchPressed);
         return;
     }
+    if (confirmingExit()) {
+        if (input.pause || input.menu.back) {
+            exitPrompt=ExitPrompt::Closed;
+            events.push_back({EventKind::MenuBack});
+        } else if (input.menu.secondChoice || launchPressed) {
+            const bool leave=input.menu.secondChoice.value_or(exitPrompt==ExitPrompt::Leave);
+            exitPrompt=ExitPrompt::Closed;
+            if(leave) {
+                const bool wasExtra=extra;
+                resetFlight();
+                if(wasExtra) titleAction=TitleAction::Extra;
+                startHeld_=input.start;
+            }
+            events.push_back({EventKind::MenuBack});
+        } else if (input.menu.horizontal || input.menu.direction) {
+            exitPrompt=exitPrompt==ExitPrompt::KeepFlying?ExitPrompt::Leave:ExitPrompt::KeepFlying;
+            events.push_back({EventKind::MenuMove});
+        }
+        return;
+    }
     if (review.open()) {
         if((input.menu.restartPractice && canRetryContact()) ||
            (input.menu.openPractice && canStudyDefeat())) {
@@ -947,6 +967,10 @@ void Game::stepFrame(float dt, const Input& input) {
         } else if (input.menu.reviewFrame>=0 || input.menu.horizontal!=0) {
             const int target=input.menu.reviewFrame>=0 ? input.menu.reviewFrame : review.index()+input.menu.horizontal;
             review.seek(target);
+        } else if (input.menu.direction) {
+            const int cue=input.menu.direction<0?review.traceStart():review.lastIndex();
+            if(review.playing() || cue!=review.index()) events.push_back({EventKind::MenuMove});
+            review.seek(cue);
         } else if (input.menu.toggleReview || launchPressed) {
             review.toggle();
             events.push_back({EventKind::MenuConfirm});
@@ -954,7 +978,7 @@ void Game::stepFrame(float dt, const Input& input) {
         return;
     }
     if (input.menu.review && canReview() && !options.open) {
-        review.show();
+        review.show(fieldWidth,FieldHeight);
         events.push_back({EventKind::MenuConfirm});
         return;
     }
@@ -1054,6 +1078,13 @@ void Game::stepFrame(float dt, const Input& input) {
     if (input.menu.back && training.testing() && (screen==Screen::Playing || screen==Screen::Paused)) {
         leaveTestFlight();
         startHeld_=input.start;
+        return;
+    }
+    // A run that began at the title can represent a long flight. Keep
+    // the one-press route back to the stage list for practice sessions.
+    if (input.menu.back && screen==Screen::Paused && !practice && !express.entered() && !training.active()) {
+        exitPrompt=ExitPrompt::KeepFlying;
+        events.push_back({EventKind::MenuConfirm});
         return;
     }
     if (input.menu.back && (screen == Screen::Paused || result)) {
