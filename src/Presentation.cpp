@@ -234,7 +234,7 @@ struct Presentation::Impl {
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
         RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar,
         SidingClear, ViaductClear, ReceiverClear, BootsClear, GateClear, ChartClear,
-        ConsolePlates, ConsoleInstruments, ConsoleHousing, YardPavement,
+        ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleHousing, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
@@ -481,7 +481,7 @@ struct Presentation::Impl {
                 "observatory-airframes","observatory-approach","horizon-observatory",
                 "interceptor-kite","interceptor-echo","listening-room","flight-hangar",
                 "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart",
-                "console-plates","console-instruments","console-housing"};
+                "console-plates","console-instruments","console-columns","console-housing"};
             static_assert(names.size()==ConsoleHousing-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
@@ -614,6 +614,7 @@ struct Presentation::Impl {
         line(x+14*s,y+23*s,x+25*s,y+5*s,3*s,ink);
     }
     #include "ConsoleHardware.inl"
+    #include "FlightInstruments.inl"
 
     void key(float x,float y,float width,std::string_view label,int tint=Ice) {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
@@ -823,7 +824,7 @@ struct Presentation::Impl {
     void bossWarning(const Game& game);
     void warningBand(float width,float y,float halfHeight,float reveal,int accent,float alpha);
     void techniqueWarning(const Game& game,const Enemy& enemy);
-    void bossCutIn(const Game& game,float x,float y,float width,bool inField=false);
+    float bossCutIn(const Game& game,float x,float y,float width,bool inField=false);
     void wreck(const Game& game);
     void rupturePlume(int sector,Vec2 port,int side,float age);
     void wreckBurst(int sector,Vec2 core,float age);
@@ -1789,14 +1790,17 @@ float Presentation::Impl::radio(const Game& g,float x,float top,float w,bool pan
     const float room=panel?1.f:std::lerp(.21f,1.f,ease((g.player.pos.y-top-h-9.f)/68.f));
     const float a=ease(onAir/.2f)*ease((outgoing-.28f)/.72f)*room;
     const float y=top+6.f*(1.f-ease(onAir/.28f));
-    rect(x,y,w,h,Ink,.85f*a);
-    rect(x,y,2.f,h,ink,.75f*a);
+    if(panel) consolePlate(Finish::Glass,{x,y,w,h},a,0xffffff,6);
+    else {
+        rect(x,y,w,h,Ink,.85f*a);
+        rect(x,y,2.f,h,ink,.75f*a);
+    }
     text("RADIO",x+12,y+19,12,ink,Type::Mono,0,a);
     for(int i=0;i<4;++i) {
         const float level=4.f+2.f*i;
         rect(x+57+4*i,y+19-level,2.f,level,ink,a*(.5f+.43f*wave(onAir*13.f-i*.8f)));
     }
-    fitted(brief.name.in(language),x+w-10,y+19,w-90.f,14.f,Ice,Type::Japanese,1,a);
+    if(w>=196.f || !english()) fitted(brief.name.in(language),x+w-10,y+20,w-90.f,14.f,Ice,Type::Japanese,1,a);
     rect(x+10,y+26,w-20,1,Ice,.22f*a);
     const auto transmission=[&](const Transmission& line,float lineY,float strength){
         const auto name=line.crew==Crew::Nagi && g.pilot!=Pilot::Nagi
@@ -1974,10 +1978,10 @@ void Presentation::Impl::cockpitSurround(const FlightLayout& view,float screenW,
     }
     const float strokeWidth=std::max(1.f,view.scale());
     stroke(view.field.x-strokeWidth,view.field.y-strokeWidth,view.field.width+2*strokeWidth,
-           view.field.height+2*strokeWidth,Ice,.62f);
+           view.field.height+2*strokeWidth,Brass,.78f);
     for(const float edge : {view.field.x-2*strokeWidth,view.field.x+view.field.width}) {
-        rect(edge,view.field.y-strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
-        rect(edge,view.field.y+view.field.height-27*strokeWidth,2*strokeWidth,28*strokeWidth,Teal);
+        rect(edge,view.field.y-strokeWidth,2*strokeWidth,28*strokeWidth,Champagne);
+        rect(edge,view.field.y+view.field.height-27*strokeWidth,2*strokeWidth,28*strokeWidth,Champagne);
     }
     if(!maskField) return;
     // During the shot the city extends behind the cockpit. Reveal the glass
@@ -2022,11 +2026,16 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         // columns in place as the boss arrives or retreats.
         const float first=encounter?12.f:18.f,second=encounter?28.f:42.f;
         const float face=encounter?29.f:40.f;
+        // Only split the reserved status strip. No glass or brackets overlap a projectile.
+        for(float divider:{175.f,242.f,342.f}) {
+            rect(divider,3.f,1.f,height-6.f,Brass,.38f);
+            shape(art::Solid,divider,height*.5f,3,3,Champagne,.83f,Pi*.25f);
+        }
         pilotPortrait(g.pilot,46-face,encounter?2.f:5.f,face,encounter?face:43.f,.93f);
         rect(46-face,encounter?30.f:46.f,13,2,pilot.accent);
         if(express) code(clockText(std::ceil(g.express.remaining())),55,first,16,g.express.remaining()<=10.f?Red:Gold);
         else if(extendFlash>0.f) code("1UP",55,first,13,Teal);
-        else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":g.report.restarts?"CNT ":"STG ")+digits(sector,2),55,first,12,Ice);
+        else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":g.report.restarts?"CNT ":"STG ")+digits(sector,2),55,first,12,Champagne);
         if(express) code("x"+digits(std::max(1,g.express.chain)),122,first,15,Teal);
         else if(g.extra) code(g.bossPhase?"ORRERY":g.midbossActive()?"ASTROLABE":"ORBIT",111,first,12,Gold);
         else code(difficultyName(g.difficulty),111,first,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
@@ -2058,7 +2067,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
             code(std::string(delta>=0?"+":"-")+digits(std::abs(delta)),248,second,14,delta==0?Ice:delta>0?Teal:Red);
         }
         else linkGauge(g,246,second,86,true);
-        code("GRAZE",352,first,12,Ice);
+        code("GRAZE",352,first,12,Champagne);
         code(digits(p.grazes),473,first+1,encounter?15.f:18.f,Paper,1);
         if(chipFlash>0.f)
             text("+"+digits(chipValue),352,second-1,12,ArcBlue,Type::Mono,0.f,ease(chipFlash/.22f));
@@ -2070,23 +2079,18 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     const auto firstInstrument=quads.size();
     zoom=screenH/720.f;
     const float panelWidth=view.left.width/zoom;
-    const float w=std::min(300.f,panelWidth*.80f);
-    const float pad=std::min(42.f,panelWidth*.10f);
-    const float left=(view.left.x+view.left.width)/zoom-pad-w;
-    const float right=view.right.x/zoom+pad, end=right+w;
-    const float titleSize=std::min(38.f,w/7.2f);
-
-    insignia(left,43,23,Red);
-    code("DISTRICT ZERO",left+32,59,14,Ice);
-    text("零番街の電子雨",left-2,124,titleSize,Paper,Type::Display);
-    code("DISTRICT ZERO RAIN",left,150,12,Muted);
-    rect(left,177,w,1,Ice,.31f);
+    const auto [left,right,w]=instrumentDesks((view.left.x+view.left.width)/zoom,view.right.x/zoom,panelWidth);
+    const float end=right+w,axis=left+w*.5f;
+    fitting(Fitting::Wing,axis,75,106);
+    fitted("零番街の電子雨",axis,128,w-4,34,Ivory,Type::Display,.5f);
+    fitted("D I S T R I C T   Z E R O   R A I N",axis,153,w-10,13,Champagne,Type::Display,.5f);
+    brassRule(left+2,left+w-2,174);
     if(express) expressPanel(g,left,w);
     else if(g.drillIndex>=0) drillCard(g,left,w);
     else {
-        code(g.practice?"PRACTICE":g.extra?"EXTRA":g.report.restarts?"CONTINUE":"FLIGHT ROUTE",left,208,14,Teal);
+        code(g.practice?"PRACTICE":g.extra?"EXTRA":g.report.restarts?"CONTINUE":"FLIGHT ROUTE",left,206,13,Champagne);
         code(g.extra?(w>=216.f?"DAWN OBSERVATORY":"OBSERVATORY"):digits(sector,2)+" / "+digits(FinalSector,2),
-             left+w,208,13,Ice,1);
+             left+w,206,13,Ice,1);
         constexpr std::array<std::string_view,FinalSector> routeNames{
             "OLD QUARTER","THE VIADUCT","SPIRE NETWORK","TIDEWORKS","CENTRAL CORE"
         };
@@ -2094,85 +2098,88 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         constexpr std::array<std::string_view,4> orbitCalls{"OUTER RING","ASTROLABE","INNER RING","ORRERY"};
         const int stops=g.extra?int(orbitNames.size()):FinalSector;
         const int current=g.extra?(g.bossPhase || g.finale>0.f?3:g.midbossCleared()?2:g.midbossActive()?1:0):sector-1;
+        rect(left+11,242,2,(stops-1)*47,Brass,.43f);
         for(int i=0;i<stops;++i) {
-            const float y=245.f+i*47.f;
+            const float y=242.f+i*47.f;
             const bool here=i==current;
-            const bool cleared=!g.practice && i<current;
-            if(i+1<stops) rect(left+5,y+6,1,35,Ice,.22f);
-            shape(here?art::Gem:art::Disc,left+5,y,here?12.f:6.f,here?14.f:6.f,
-                  here?Red:cleared?Teal:Muted,here||cleared?1.f:.44f);
-            if(here) shape(art::Disc,left+5,y,3,3,Paper);
-            code(digits(i+1,2),left+19,y+5,12,here?Red:Muted);
+            const bool cleared=i<current && (!g.practice || g.extra);
+            if(here) consolePlate(Finish::Lacquer,{left+25,y-22,w-25,44},1.f,0xffffff,6.f);
+            pilotLamp(here?Fitting::Amber:cleared?Fitting::Turquoise:Fitting::Off,
+                      left+12,y,here?22.f:16.f,g.settings.glow());
+            const bool small=w<190.f && english();
+            if(!small) code(digits(i+1,2),left+37,y+5,13,here?Champagne:Muted);
             const auto name=g.extra ? (english()?orbitCalls[i]:orbitNames[i]) : districts[i].name.in(language);
-            fitted(name,left+47,y+5,w-47.f,18,here?Paper:Muted);
-            if(!english()) code(g.extra?orbitCalls[i]:routeNames[i],left+48,y+20,10,here?Ice:Muted);
+            fitted(name,left+(small?36.f:60.f),y+(english()?6.f:1.f),w-(small?46.f:71.f),18,here?Ivory:Ice);
+            if(!english()) fitted(g.extra?orbitCalls[i]:routeNames[i],left+61,y+15,w-72,10,here?Champagne:Muted,Type::Mono);
         }
     }
-
     if(!express) {
-        code("DIFFICULTY",left,478,12,Muted);
+        code("DIFFICULTY",left,478,12,Brass);
         code(g.extra?"EXTRA":difficultyName(g.difficulty),left+w,478,16,g.extra?Gold:difficultyCaptions[difficultyIndex(g.difficulty)].accent,1);
     }
-    constexpr float cardY=493.f,cardH=102.f;
-    rect(left,cardY,w,cardH,Ink,.90f);
-    const float pictureWidth=w*.56f;
-    const float pictureX=left+w-pictureWidth;
-    pilotPortrait(g.pilot,pictureX,cardY,pictureWidth,cardH);
-    shape(art::FadeX,pictureX+pictureWidth*.18f,cardY+cardH*.5f,pictureWidth*.36f,cardH,Ink,.98f);
-    stroke(left,cardY,w,cardH,pilot.accent,.44f);
-    code("PILOT  /  "+digits(1+static_cast<int>(g.pilot),2),left+12,cardY+25,12,pilot.accent);
-    fitted(pilot.name,left+12,cardY+65,w*.55f,28,Paper,Type::Display);
-    code(pilot.callsign,left+13,cardY+86,11,Ice);
-    rect(left,638,w,1,Ice,.31f);
-    if(express) {
-        code("GOLD",left,669,13,Gold);
-        code(digits(g.express.result.gold,2),left+w,671,23,Paper,1);
-    } else {
-        code("FLIGHT TIME",left,669,13,Muted);
-        code(clockText(g.elapsed),left+w,671,23,Paper,1);
-    }
+    constexpr float cardY=493.f,cardH=115.f;
+    consolePlate(Finish::Glass,{left,cardY,w,cardH},1,0xffffff,10);
+    const float pictureWidth=w*.54f;
+    const float pictureX=left+w-pictureWidth-8;
+    pilotPortrait(g.pilot,pictureX,cardY+8,pictureWidth,cardH-16);
+    shape(art::FadeX,pictureX+pictureWidth*.18f,cardY+cardH*.5f,pictureWidth*.36f,cardH-16,Ink,.98f);
+    code("PILOT "+digits(1+static_cast<int>(g.pilot),2),left+14,cardY+30,12,pilot.accent);
+    fitted(pilot.name,left+14,cardY+71,w*.50f,29,Ivory,Type::Display);
+    fitted(pilot.callsign,left+15,cardY+94,w*.46f,11,Ice,Type::Mono);
+    brassRule(left+2,left+w-2,629);
+    code(express?"GOLD":"FLIGHT TIME",left,661,13,Champagne);
+    code(express?digits(g.express.result.gold,2):clockText(g.elapsed),left+w,663,23,Ivory,1);
 
-    code("S C O R E",right,58,16,Teal);
-    if(chipFlash>0.f && w>156.f)
-        text("+"+digits(chipValue),end,54.f+4.f*ease(chipFlash/.75f),17,ArcBlue,Type::Mono,1.f,ease(chipFlash/.24f));
-    code(digits(p.score,8),right-2,111,std::min(49.f,w/5.2f),Paper);
+    text("S C O R E",right,67,17,Champagne,Type::Display);
+    if(chipFlash>0.f)
+        text("+"+digits(chipValue),end,63.f+4.f*ease(chipFlash/.75f),17,ArcBlue,Type::Mono,1.f,ease(chipFlash/.24f));
+    scoreCounter(right,77,w,p.score);
     if(!g.practice || express) {
-        code("BEST",right,146,13,Muted);
-        code(digits(express?g.express.record.score():best,8),end,146,17,Ice,1);
+        code("BEST",right,162,13,Brass);
+        code(digits(express?g.express.record.score():best,8),end,162,18,Ice,1);
+    } else if(g.drillIndex<0) {
+        code("1UP",right,162,13,Brass);
+        code(p.lives>=MaxLives?"MAX":"+"+digits(g.scoreToNextExtend()),end,162,18,Ice,1);
+    } else {
+        code("PATTERN",right,162,13,Brass);
+        code("P"+digits(g.practiceJournal()[g.drillIndex].phase,2),end,162,18,Ice,1);
     }
-    if(showNextExtend) {
-        code("NEXT 1UP",right,166,12,Muted);
-        code("+"+digits(g.scoreToNextExtend()),end,166,15,Teal,1);
-    }
-    rect(right,176,w,1,Ice,.31f);
-    if(express) text(tr("被弾","Hits"),right,216,20,Paper);
-    else if(extendFlash>0.f) code("1UP",right,216,21,Teal);
-    else text(tr("残機","Lives"),right,216,20,Paper);
-    text(tr("ボム","Bombs"),right,267,20,Paper);
-    if(!english() && w>=236.f) {
-        code(express?"HITS":"HULL",right+50,215,11,Muted);
-        code("BOMB",right+50,266,11,Muted);
-    }
-    const float stockIconX=end-81.f;
-    if(express) code(digits(g.express.result.misses,2),end,216,23,g.express.recovery>0?Red:Paper,1);
-    else {
-        fighter(g.pilot,stockIconX,208,.53f);
-        code(digits(p.lives)+" / "+digits(MaxLives),end,216,23,lifeInk,1);
-    }
-    shape(art::Gem,stockIconX,259,15,20,p.bombs>0?pilot.accent:Muted);
-    if(p.bombs>0) shape(art::Gem,stockIconX,259,6,9,Paper);
-    code(digits(p.bombs)+" / "+digits(MaxBombs),end,267,23,p.deathbombTime>0?Gold:Paper,1);
-    if(p.deathbombTime>0)
-        rect(end-90,276,90*g.rescueRemaining(),2,Gold);
-    rect(right,296,w,1,Ice,.31f);
-    powerBadge(right+10,331,17.f,powerFlash/.50f);
-    code("POWER",right+31,337,17,PowerGreen);
-    code(digits(p.power)+" / "+digits(MaxPower),end,339,23,Paper,1);
-    powerGauge(right,356,w,6,p.power);
-    rect(right,393,w,1,Ice,.31f);
+    brassRule(right+2,end-2,181);
+    const auto stock=[&](float y,bool bomb) {
+        const bool hits=express && !bomb;
+        const auto label=bomb?tr("ボム","Bombs"):hits?tr("被弾","Hits"):tr("残機","Lives");
+        if(!hits && !bomb && extendFlash>0.f) code("1UP",right,y,21,Teal);
+        else text(label,right,y,19,Ivory,Type::Japanese);
+        if(hits) {
+            code(digits(g.express.result.misses,2),end,y,23,g.express.recovery>0?Red:Paper,1);
+            return;
+        }
+        const int count=bomb?p.bombs:p.lives,total=bomb?MaxBombs:MaxLives;
+        const float step=std::min(19.f,(w-140.f)/total);
+        if(step>=10.f) {
+            const float origin=end-64.f-total*step;
+            for(int i=0;i<total;++i)
+                pilotLamp(i>=count?Fitting::Off:bomb?Fitting::Amber:Fitting::Turquoise,
+                          origin+(i+.5f)*step,y-7,step-1.f,.36f*g.settings.glow());
+        } else {
+            if(!bomb) fighter(g.pilot,end-69,y-7,.49f);
+            else shape(art::Gem,end-69,y-7,14,18,count>0?Gold:Muted);
+        }
+        code(digits(count)+"/"+digits(total),end,y,23,bomb?(p.deathbombTime>0?Gold:Paper):lifeInk,1);
+    };
+    stock(218,false);
+    stock(267,true);
+    if(p.deathbombTime>0) rect(right,278,w*g.rescueRemaining(),3,Gold);
+    brassRule(right+2,end-2,293);
+    powerBadge(right+10,323,17.f,powerFlash/.50f);
+    code("POWER",right+29,329,16,PowerGreen);
+    code(digits(p.power)+"/"+digits(MaxPower),end,330,23,Ivory,1);
+    consolePlate(Finish::Glass,{right,342,w,22},1,0xffffff,5);
+    powerGauge(right+9,350,w-18,6,p.power);
+    brassRule(right+2,end-2,385);
     // Before the first enemy arrives the lower panel is free for the radio.
     // Keep stock, weapon level and score visible throughout the handover.
-    const float onAir=radio(g,right,410.f,w,true);
+    const float onAir=radio(g,right,399.f,w,true);
     if(onAir>=1.f) {
         fadeSpritesFrom(firstInstrument,instruments);
         return;
@@ -2224,7 +2231,12 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         rect(right,588,w,3,Ice,.25f);
         rect(right,588,w*std::clamp(float(warden->hp)/warden->maxHp,0.f,1.f),3,Red,.88f);
     } else {
-        bossCutIn(g,right,530,w);
+        const float signal=bossCutIn(g,right,530,w);
+        if(!express && signal<.48f) {
+            const auto firstDial=quads.size();
+            flightPressure(g,right,w);
+            fadeSpritesFrom(firstDial,ease(1.f-signal/.48f));
+        }
     }
     fadeSpritesFrom(lower,ease((.58f-onAir)/.58f));
     fadeSpritesFrom(firstInstrument,instruments);
@@ -2244,6 +2256,7 @@ void Presentation::Impl::event(const Event& e) {
         damageTrace={};
         seenRounds.clear(); withdrawn.clear();
         chipFlash=0; chipValue=0;
+        counterFace.clear(); reelStrike.fill(-1.f);
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::WingVolley: wingFlare=.18f; return;
@@ -5704,8 +5717,8 @@ void Presentation::Impl::bossWarning(const Game& g) {
     text(std::string(guardian.hull(language))+tr("  接近","  inbound"),middle,y+29,16,Paper,Type::Japanese,.5f,a);
 }
 
-void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w,bool inField) {
-    if(g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return;
+float Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w,bool inField) {
+    if(g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return 0.f;
     DialogueLine bark{};
     float elapsed=0.f, duration=3.6f;
     // The driver calls just after the flash. Keep the same transmission up as the ship climbs away.
@@ -5721,15 +5734,15 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w,bool in
     } else if(g.midbossActive() || g.sector!=FinalSector) {
         // A new story line may stay on a side panel. In portrait play it
         // must be gone with the shield, before the next fan lights up.
-        if(g.practice || g.finale>0.f || g.departure>0.f || (inField && g.phaseBreak<=0.f)) return;
+        if(g.practice || g.finale>0.f || g.departure>0.f || (inField && g.phaseBreak<=0.f)) return 0.f;
         const auto cue=watchCall(g.sector,g.midbossActive(),g.midbossActive()?g.midbossPhase:g.bossPhase,
                                  g.story,g.pilot,language);
-        if(!cue) return;
+        if(!cue) return 0.f;
         bark=*cue;
         elapsed=bossClock;
         duration=inField?BossPhaseBreak:3.25f;
     } else {
-        if(g.sector!=FinalSector || g.departure>0.f) return;
+        if(g.sector!=FinalSector || g.departure>0.f) return 0.f;
         const int total=bossFor(g.sector).phases;
         int index;
         if(g.finale>0) {
@@ -5740,24 +5753,25 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w,bool in
             if(g.bossPhase==1) index=0;
             else if(g.bossPhase==(total+1)/2) index=1;
             else if(g.bossPhase==total) index=2;
-            else return;
+            else return 0.f;
             elapsed=bossClock-(index==0?2.1f:.25f);
             if(inField && index!=0) {
-                if(g.phaseBreak<=0.f) return;
+                if(g.phaseBreak<=0.f) return 0.f;
                 duration=BossPhaseBreak-.25f;
             }
         }
         bark=bossLineFor(index,g.story,g.pilot,language);
     }
-    if(elapsed<0.f || elapsed>=duration) return;
+    if(elapsed<0.f || elapsed>=duration) return 0.f;
     const float a=ease(elapsed/.2f)*ease((duration-elapsed)/.35f);
     const float h=w<230?138.f:w<340?108.f:74.f;
-    if(w<132 || a<=0) return;
+    if(w<132 || a<=0) return 0.f;
     const auto reply=driverCalling?dialogue::reports[FinalSector-1].afterBoss[0].in(language):
         dialogue::RadioReply{speakerName(bark.speaker,language),bark.text};
     const int ink=driverCalling?Teal:speakerInk(bark.speaker);
-    rect(x,y,w,h,Ink,.88f*a);
-    rect(x+w-2,y,2,h,ink,a);
+    if(inField) rect(x,y,w,h,Ink,.88f*a);
+    else consolePlate(Finish::Glass,{x,y,w,h},a,0xffffff,6);
+    pilotLamp(Fitting::Amber,x+w-16,y+15,12,g.settings.glow(),a);
     text(reply.name,x+12,y+19,12,ink,Type::Japanese,0,a);
     // Reserve reading time even for a long English call in a 1.65s shield break.
     const float reading=revealSeconds(reply.text,language);
@@ -5767,6 +5781,7 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w,bool in
     while(size>12.f && wrapped(reply.text,0,0,w-(english()?28.f:42.f),size,size+4.f,0)>h-49.f)
         size-=1.f;
     wrapped(reply.text,x+12,y+42,w-(english()?28.f:42.f),size,size+4.f,a,Paper,firstCharacters(reply.text,shown).size());
+    return a;
 }
 
 #include "GuardianWreckVisuals.inl"

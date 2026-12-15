@@ -112,11 +112,13 @@ void Presentation::Impl::expressTicket(const Game& g) {
 
 void Presentation::Impl::expressPanel(const Game& g,float x,float w) {
     const auto& r=g.express;
-    code("EXPRESS  /  90",x,208,14,Teal);
+    code(w>=186.f?"EXPRESS  /  90":"EXPRESS",x,208,14,Champagne);
     code(digits(r.lap()+1,2)+" / 03",x+w,208,13,Ice,1);
     const float left=r.remaining();
     const int ink=left<=10?Red:left<=30?Gold:Paper;
-    code(clockText(std::ceil(left)),x-2,273,std::min(64.f,w*.25f),ink);
+    consolePlate(Finish::Glass,{x,217,w,67},1.f,0xffffff,8);
+    const float face=std::min(48.f,(w-22.f)*.31f);
+    code(clockText(std::ceil(left)),x+w*.5f,250+face*.35f,face,ink,.5f);
     for(int i=0;i<3;++i) {
         const float len=(w-12.f)/3.f;
         const float step=std::clamp((left-30.f*i)/30.f,0.f,1.f);
@@ -138,7 +140,7 @@ void Presentation::Impl::expressPanel(const Game& g,float x,float w) {
     code(digits(r.result.collected,2)+" / 15",x+w,421,19,Paper,1);
     fitted(tr("連続倍率","Ticket combo"),x,452,w*.68f,16,Ice);
     code("x"+digits(std::max(1,r.chain)),x+w,453,21,r.chain>=4?Gold:Teal,1);
-    rect(x,467,w,1,Ice,.31f);
+    brassRule(x+2,x+w-2,464,.52f);
     fitted(tr("高架環状線","The Viaduct"),x,483,w,14,Muted);
 }
 
