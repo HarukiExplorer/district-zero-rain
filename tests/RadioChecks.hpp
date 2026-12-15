@@ -41,6 +41,23 @@ inline void checkRadioPlayback() {
         g.update(tick,confirm);
         read(g);read(g);
         check(g.dialogueLine==2,"Normal dialogue control lost its reveal and advance rhythm");
+        MenuWheel wheel;
+        const auto roll=[&](float detents,bool focused=true) {
+            Input in;
+            const bool used=wheel.apply(g,in,detents,focused);
+            g.update(tick,in);
+            return used;
+        };
+        check(!roll(-2.f) && !roll(.5f) && !roll(.7f,false) && !roll(.55f) && roll(.45f) &&
+              g.radio.history && g.radio.cursor==2,"Opening history used an old partial scroll or turned the page");
+        const auto heldAt=g.dialogueAge;
+        check(roll(5) && g.radio.cursor==1 && roll(1) && g.radio.cursor==0 &&
+              roll(-1) && roll(-1) && roll(-1) && g.radio.cursor==2 && g.radio.history &&
+              g.dialogueLine==2 && g.dialogueAge==heldAt,"Wheel lost the live line or read ahead");
+        g.update(tick,log);
+        Input advance=next;
+        check(!wheel.apply(g,advance,1.f,true) && !advance.radio.history,
+              "A simultaneous wheel opened the radio over a click");
         for(int i=0;i<30;++i) g.update(tick,skip);
         g.update(tick,{.radio={.history=true,.skipHeld=true}});
         const float age=g.dialogueAge;

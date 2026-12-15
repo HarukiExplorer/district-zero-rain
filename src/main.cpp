@@ -74,6 +74,7 @@ private:
     bool pointerSkipping_{}, keySkipping_{};
     neon::MenuHoverSound menuHoverSound_;
     neon::VolumeDrag fader_;
+    neon::MenuWheel wheel_;
     int previousMouseX_{}, previousMouseY_{};
 
     void loadRecord() {
@@ -438,7 +439,7 @@ private:
             }
         } else if(techniqueSelect && (pressed(Training) || clicked==neon::MenuCommand::StudyTechnique)) {
             pending_.menu.studyTechnique=true;
-            pending_.menu.techniqueRow=neon::techniqueRowFor(hover);
+            pending_.menu.techniqueRow=pointerActive_?neon::techniqueRowFor(hover):-1;
             changedMenu=true;
         } else if(game_.canLearnReturns() && (pressed(Practice) || clicked==neon::MenuCommand::RelayCourse)) {
             pending_.menu.relayCourse=true;
@@ -541,6 +542,8 @@ private:
             pending_.lostPad=true;
             menuArmed_=false;
         }
+        const bool canScroll=focused && menuArmed_ && !mousePressed && !input.IsKeyDown(Key::LButton);
+        if(wheel_.apply(game_,pending_,input.GetWheelDelta(),canScroll)) pointerActive_=false;
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
                                 pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.openExpress || pending_.menu.training || pending_.menu.relayCourse ||
                                 pending_.menu.options || pending_.menu.back || pending_.menu.suspend ||
