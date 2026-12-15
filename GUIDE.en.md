@@ -143,7 +143,7 @@ At the score screen after districts 1–4, choose **Save & quit** (Q / Back) to 
 
 ### Practice modes
 
-In 「ステージ練習」 (Stage Practice), choose the approach (「道中から」), midboss (「中ボス」) or guardian (「ボス」) in any of the five districts or Extra. Pick a health bar to practice from there to the end of that fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
+Open **Practice** and choose a district or Extra. Start at **Route** to fly the whole district, or choose **Midboss** or **Boss** and pick the health bar where you want to enter the fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
 
 In the flight log, each red diamond marks a bar you cleared on this run without getting hit or using a bomb. Slashes mark attempts without a seal. Dashes mark bars you skipped or never reached.
 
@@ -157,7 +157,7 @@ When a midboss or guardian fires a signature attack, it appears under **Pattern 
 
 Highlight a pattern and press **H / LB** to study its openings at half speed. Pause with **T / Y** and tap left or right to step backward or forward one frame. A preview shows one possible sequence. Read the cues again when you fly.
 
-Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
+Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, press **T / Y** on the practice pause screen or the results screen to drill that attack. With a mouse, click **Drill** followed by the name of the attack.
 
 Each dodge without a hit or a bomb lights a diamond. Three in a row turn the diamonds gold. Restarting mid-pattern or using a bomb breaks your streak. The best streak for each pattern stays in the list, separate from your story score and health bar awards.
 
@@ -189,11 +189,11 @@ Move left or right to switch lists, up or down to pick a track, and press **Ente
 
 ### Controls and visibility
 
-New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
+New to the cockpit? Open **Flight school** from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
 
 **Relay drill** — Press **T / Y** on the Flight School pilot screen or after graduation. Hold Focus in the blue strip. Graze a round, then fire into the stream. When two paths cross, try taking down either side first.
 
-Open Settings from the title or pause screen, then choose **操作設定** (T / Y). Click a field or select it with the arrows or D-pad and confirm. Press the key or button you want. If another action uses it, the two trade places. Press Esc or the controller's Back button to cancel a pending assignment.
+Open Settings from the title or pause screen, then choose **Controls** (T / Y). Click a field or select it with the arrows or D-pad and confirm. Press the key or button you want. If another action uses it, the two trade places. Press Esc or the controller's Back button to cancel a pending assignment.
 
 If the controller you’re flying with disconnects during combat, the game pauses. Reconnecting it keeps the game paused until you press Start or Esc to resume.
 
@@ -205,7 +205,7 @@ Choose a setting on the title screen to compare the two views. Keep the white hi
 
 To adjust the volume with a mouse, drag a lever or trace the marks around either dial. The levers remember your levels while the sound is muted. Your settings carry over between sessions.
 
-Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set 「戦闘の再開カウント」 to 1.2 seconds, 2.4 seconds or off.
+Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set **Resume countdown** to 1.2 seconds, 2.4 seconds or off.
 
 **Last-second bomb** — Gold diamonds beside your fighter mean you can still save a life. Press Bomb before the gold arcs run out. This costs one bomb. You have 30 frames in Flight School, 15 on Easy and 7 on Normal or higher. Contact replay shows which frame you pressed on.
 
