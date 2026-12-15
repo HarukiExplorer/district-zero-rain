@@ -285,7 +285,7 @@ struct Presentation::Impl {
     unsigned seed{};
     int layer{};
     int musicLevel{10}, effectsLevel{10};
-    MenuCommand hover{MenuCommand::None};
+    MenuCommand hover{MenuCommand::None},resultSelection{MenuCommand::None};
     int dialogueScene{}, lastDialogueLine{-1};
     float dialogueOpacity{};
     float lineAge{}, dialogueEnteredAt{}, stationReversedAt{-1.f};
@@ -5971,7 +5971,11 @@ bool Presentation::graphicsReady() const {
         std::all_of(impl_->airframeMeshes.begin(),impl_->airframeMeshes.end(),[](const auto& mesh){return bool(mesh.gpu);});
 }
 void Presentation::onEvent(const Event& event) { if(impl_) impl_->event(event); }
-void Presentation::setHover(MenuCommand command) { if(impl_) impl_->hover=command; }
+void Presentation::setHover(MenuCommand command,MenuCommand resultSelection) {
+    if(!impl_) return;
+    impl_->hover=command;
+    impl_->resultSelection=resultSelection;
+}
 void Presentation::setLevels(int music,int effects) {
     if(impl_) {
         impl_->musicLevel=std::clamp(music,0,10);

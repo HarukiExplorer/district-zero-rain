@@ -202,7 +202,73 @@ inline void checkMenuFeedback() {
         throw std::runtime_error("Disabled audio settings can still trigger the pointer tick");
 }
 
+inline void checkResultSelection() {
+    using namespace neon;
+    using C=MenuCommand;
+    // On a game over the upper key restarts this district. After a
+    // rehearsal it advances to the next encounter. Never show both.
+    for(Screen s:{Screen::Victory,Screen::GameOver,Screen::PracticeClear,Screen::SectorClear}) {
+        for(int flags=0;flags<16;++flags) {
+            const bool top=flags&1,review=flags&2;
+            const int side=flags>>2;
+            const MenuActions options{.express=side==2,.continueDistrict=top,
+                                      .relayCourse=side==3,.nextPractice=top};
+            for(const auto [w,h]:{std::pair{360,800},std::pair{1280,720},std::pair{1920,820}}) {
+                const auto view=practiceViewport(w,h);
+                const ResultButtons panel(s,view.compact,side==1,review,top,options);
+                if(!panel.count || panel.keys[0].command!=C::Launch)
+                    throw std::runtime_error("A result page lost the default action");
+                for(int n=0;n<panel.count;++n) {
+                    const auto& key=panel.keys[n];
+                    const auto& b=key.bounds;
+                    const auto hit=menuAt(s,int(view.x+view.scale*(b.x+b.width*.5f)),int(view.y+view.scale*(b.y+b.height*.5f)),
+                                          w,h,false,side==1,0,false,false,false,false,review,top,false,options);
+                    if(hit!=key.command || panel.move(hit,0,0)!=hit)
+                        throw std::runtime_error("Mouse and pad disagree on a visible result action");
+                    // Every visible switch is reachable from every other
+                    // one without borrowing a hotkey or activating a button.
+                    unsigned reachable=1u<<n;
+                    for(int pass=0;pass<panel.count;++pass) for(int i=0;i<panel.count;++i) {
+                        if(!(reachable&(1u<<i))) continue;
+                        for(auto [dy,dx]:{std::pair{-1,0},std::pair{1,0},std::pair{0,-1},std::pair{0,1}}) {
+                            const C next=panel.move(panel.keys[i].command,dy,dx);
+                            int j=0;
+                            while(j<panel.count && panel.keys[j].command!=next)++j;
+                            if(j==panel.count) throw std::runtime_error("Result lever moved to a hidden command");
+                            reachable|=1u<<j;
+                        }
+                    }
+                    if(reachable!=(1u<<panel.count)-1u) throw std::runtime_error("Unreachable result command");
+                }
+            }
+        }
+    }
+    ResultLever lever;
+    const ResultButtons board(Screen::PracticeClear,true,true,true,false,{.nextPractice=true});
+    const auto turn=[&](int y,int x,C want) {
+        const bool changed=lever.selection()!=want;
+        if(lever.step(Screen::PracticeClear,board,true,C::None,y,x)!=changed || lever.selection()!=want)
+            throw std::runtime_error("The red result switch did not follow the key press");
+    };
+    turn(0,0,C::Launch);turn(-1,0,C::NextPractice);turn(-1,0,C::NextPractice);
+    turn(1,0,C::Launch);turn(0,1,C::OpenTechniques);turn(1,0,C::OpenReview);
+    lever.step(Screen::PracticeClear,board,false,C::ReturnToTitle,0,-1);
+    turn(0,0,C::OpenReview);turn(0,-1,C::ReturnToTitle);
+    lever.step(Screen::PracticeClear,board,true,C::None,0,0);
+    turn(0,0,C::ReturnToTitle);
+    lever.step(Screen::PracticeClear,board,true,C::OpenReview,0,0);
+    turn(0,0,C::OpenReview);
+    lever.step(Screen::PracticeClear,board,true,C::Launch,0,0);
+    turn(0,0,C::Launch);turn(0,1,C::OpenTechniques);
+    lever.step(Screen::Playing,{Screen::Playing,false,false,false,false,{}},false,C::None,0,0);
+    turn(0,0,C::Launch);turn(0,1,C::OpenTechniques);
+    const ResultButtons shortBoard(Screen::PracticeClear,true,false,false,false,{});
+    lever.step(Screen::PracticeClear,shortBoard,true,C::None,0,0);
+    if(lever.selection()!=C::Launch) throw std::runtime_error("Stale drill selection after changing the report");
+}
+
 inline void checkMenuGeometry() {
+    checkResultSelection();
     using namespace neon;
     using Command = MenuCommand;
     static_assert(cyclePilot(Pilot::Nagi, -1) == Pilot::Shion && cyclePilot(Pilot::Shion, 1) == Pilot::Nagi);

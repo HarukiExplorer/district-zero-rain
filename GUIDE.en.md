@@ -16,6 +16,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | --- | --- | --- |
 | Choose a title screen option | Arrow keys / WASD or click | D-pad / Left stick |
 | Confirm takeoff / Retry | Enter | Start / A |
+| Choose an action on a district ticket or results page | Arrows or WASD to move the red switch, Enter to confirm | D-pad or left stick, then A / Start |
 | Switch Japanese / English | L or click the language on the title or setup screen | Press the right stick (R3) |
 | Open Flight School | H on the title screen | LB on the title screen |
 | Launch Extra | E on the title screen or click EXTRA | X on the title screen |

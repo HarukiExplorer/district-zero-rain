@@ -182,7 +182,7 @@ inline constexpr MenuButton NextPracticeButton{74,519,536,53};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{457,258,366,51};
 inline constexpr MenuButton PauseReturnButton{457,318,366,46};
-inline constexpr MenuButton ResultReturnButton{68, 657, 182, 40};
+inline constexpr MenuButton ResultReturnButton{74,652,262,45};
 inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
 inline constexpr MenuButton ApproachButton{74, 457, 145, 45};
 inline constexpr MenuButton InterceptButton{229, 457, 145, 45};
@@ -603,6 +603,80 @@ struct MenuActions {
     int practiceBars{};
     bool confirmingExit{},nextPractice{};
 };
+// One layout for hit testing and directional focus. The wide action
+// above the grid spans both columns. Only add switches visible on paper.
+struct ResultButtons {
+    using Command=MenuCommand;
+    struct Switch { Command command; MenuButton bounds; int row,column; };
+    std::array<Switch,5> keys{};
+    int count{};
+
+    ResultButtons(Screen screen,bool compact,bool drill,bool review,bool suspend,MenuActions options) {
+        const auto add=[&](Command command,MenuButton box,int row,int column) {
+            keys[count++]={command,box,row,column};
+        };
+        if(screen==Screen::SectorClear) {
+            add(Command::Launch,sectorContinueButton(compact),1,0);
+            if(suspend) add(Command::SuspendFlight,sectorSuspendButton(compact),1,1);
+            return;
+        }
+        if(screen!=Screen::Victory && screen!=Screen::GameOver && screen!=Screen::PracticeClear) return;
+        add(Command::Launch,RetryButton,1,0);
+        if(screen==Screen::GameOver && options.continueDistrict)
+            add(Command::ContinueDistrict,districtRetryButton(compact),0,0);
+        if(screen==Screen::PracticeClear && options.nextPractice)
+            add(Command::NextPractice,NextPracticeButton,0,0);
+        if(screen==Screen::PracticeClear && options.relayCourse) add(Command::RelayCourse,HitPracticeButton,1,1);
+        else if(options.express) add(Command::OpenExpress,HitPracticeButton,1,1);
+        else if(drill) add(Command::OpenTechniques,HitPracticeButton,1,1);
+        add(Command::ReturnToTitle,ResultReturnButton,2,0);
+        if(review) add(Command::OpenReview,ResultReviewButton,2,1);
+    }
+
+    Command hit(float x,float y) const {
+        for(int i=0;i<count;++i) if(keys[i].bounds.contains(x,y)) return keys[i].command;
+        return Command::None;
+    }
+    Command move(Command from,int dy,int dx) const {
+        if(!count) return Command::None;
+        int origin=0;
+        for(int i=0;i<count;++i) if(keys[i].command==from) origin=i;
+        // On the two-choice station ticket either axis throws the lever.
+        if(count==2 && keys[1].command==Command::SuspendFlight && dy) { dx=dy; dy=0; }
+        const auto& here=keys[origin];
+        int best=origin,cost=10;
+        for(int i=0;i<count;++i) {
+            const auto& key=keys[i];
+            const int a=key.row-here.row,b=key.column-here.column;
+            if(dy ? a*dy<=0 : (b*dx<=0 || !here.row || !key.row)) continue;
+            // Prefer the next row, then the matching column. An empty
+            // right-hand slot leads to the only other visible switch.
+            const int distance=dy?2*std::abs(a)+std::abs(b):std::abs(a);
+            if(distance<cost) { best=i; cost=distance; }
+        }
+        return keys[best].command;
+    }
+};
+
+class ResultLever {
+    Screen previous_{Screen::Title};
+    MenuCommand key_{MenuCommand::Launch};
+public:
+    bool step(Screen screen,const ResultButtons& panel,bool onTop,MenuCommand clicked,int dy,int dx) {
+        if(screen!=previous_ || !panel.count) key_=MenuCommand::Launch;
+        previous_=screen;
+        if(!onTop || !panel.count) return false; // Keep the choice while a subpanel is open.
+        if(clicked!=MenuCommand::None) {
+            key_=panel.move(clicked,0,0);
+            return false; // The click plays its own sound.
+        }
+        const auto previous=panel.move(key_,0,0);
+        key_=panel.move(previous,dy,dx);
+        return key_!=previous;
+    }
+    MenuCommand selection() const { return key_; }
+};
+
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
                           bool selectBar=false,bool canRestart=false,bool canReview=false,bool canSuspend=false,
@@ -712,24 +786,10 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (EffectsUpButton.contains(x, y)) return MenuCommand::EffectsUp;
         break;
     case Screen::SectorClear:
-        if (sectorContinueButton(view.compact).contains(x, y)) return MenuCommand::Launch;
-        if (canSuspend && sectorSuspendButton(view.compact).contains(x,y)) return MenuCommand::SuspendFlight;
-        break;
     case Screen::PracticeClear:
     case Screen::GameOver:
     case Screen::Victory:
-        if(canReview && ResultReviewButton.contains(x,y)) return MenuCommand::OpenReview;
-        if(screen==Screen::GameOver && actions.continueDistrict && districtRetryButton(view.compact).contains(x,y))
-            return MenuCommand::ContinueDistrict;
-        if(screen==Screen::PracticeClear && actions.nextPractice && NextPracticeButton.contains(x,y))
-            return MenuCommand::NextPractice;
-        if(screen==Screen::PracticeClear && actions.relayCourse && HitPracticeButton.contains(x,y))
-            return MenuCommand::RelayCourse;
-        if(actions.express && HitPracticeButton.contains(x,y)) return MenuCommand::OpenExpress;
-        if(techniqueAction && HitPracticeButton.contains(x,y)) return MenuCommand::OpenTechniques;
-        if (RetryButton.contains(x, y)) return MenuCommand::Launch;
-        if (ResultReturnButton.contains(x, y)) return MenuCommand::ReturnToTitle;
-        break;
+        return ResultButtons(screen,view.compact,techniqueAction,canReview,canSuspend,actions).hit(x,y);
     default: break;
     }
     return MenuCommand::None;
