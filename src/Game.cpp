@@ -330,6 +330,39 @@ bool BombStrike::contains(Vec2 position, float hitRadius) const {
            (trailRadius > 0.f && overlaps(nearestPoint(position), position, trailRadius + hitRadius));
 }
 
+void BombTrial::start(Pilot pilot) {
+    static const auto rack=[] {
+        std::vector<Enemy> targets(Targets.size());
+        for(std::size_t i=0;i<Targets.size();++i) {
+            auto& target=targets[i];
+            target.pos=Targets[i];
+            target.hp=1;
+            target.radius=TargetRadius;
+        }
+        return targets;
+    }();
+    attack=armBomb(pilot,Origin,FieldWidth,rack);
+    attack.age=-Lead;
+    repeat=false;
+}
+
+void BombTrial::advance(float dt,std::vector<Event>& events) {
+    const float before=attack.age;
+    attack.age+=std::clamp(dt,0.f,.1f)*Rate;
+    if(attack.age>=End) {
+        attack.age-=Lead+End;
+        attack.fired=0;
+        repeat=true; // Audition once per selection, then show the pattern in silence.
+    }
+    if(!repeat && before<0.f && attack.age>=0.f)
+        events.push_back({EventKind::BombAudition,{},-1});
+    while(attack.fired<attack.count && attack.age>=attack.strikes[attack.fired].delay) {
+        const int wave=attack.wave(attack.fired++);
+        if(!repeat && wave>=0 && attack.pilot!=Pilot::Nagi)
+            events.push_back({EventKind::BombAudition,{},wave});
+    }
+}
+
 void BossIntro::begin() {
     const double distance = flightDistance();
     const float speed = flightSpeed();
@@ -890,6 +923,10 @@ void Game::launchBoss() {
 
 void Game::update(float dt, const Input& input) {
     stepFrame(dt,input);
+    if(bombTrial.open()) {
+        if(screen==Screen::PilotSelect) bombTrial.advance(dt,events);
+        else bombTrial={};
+    }
     music::collect(*this);
 }
 
@@ -1288,7 +1325,14 @@ void Game::stepFrame(float dt, const Input& input) {
         const Pilot previous = pilot;
         if (input.menu.pilot) pilot = *input.menu.pilot;
         else if (input.menu.direction) pilot = cyclePilot(pilot, input.menu.direction);
-        if (pilot != previous && !launchPressed) events.push_back({EventKind::MenuMove});
+        if(input.menu.previewBomb && !launchPressed) {
+            if(bombTrial.open()) bombTrial={};
+            else bombTrial.start(pilot);
+            events.push_back({bombTrial.open()?EventKind::MenuConfirm:EventKind::MenuBack});
+        } else if(pilot!=previous && !launchPressed) {
+            if(bombTrial.open()) bombTrial.start(pilot);
+            events.push_back({EventKind::MenuMove});
+        }
     }
     if (screen == Screen::PilotSelect || result) {
         if (launchPressed) {
@@ -3513,11 +3557,8 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
         std::erase_if(bullets, [&](const EnemyBullet& b) { return strike.contains(b.pos, b.radius); });
         if (i < bomb.fired) continue;
         ++bomb.fired;
-        // Both charges in a pair fire together and share a single cue.
-        if (i == 0 || bomb.strikes[i - 1].delay != strike.delay) {
-            const int wave = bomb.pilot == Pilot::Kohaku ? (i + 1) / 2 : i;
+        if(const int wave=bomb.wave(i); wave>=0)
             events.push_back({EventKind::BombStrike, strike.to, wave});
-        }
         for (Enemy& enemy : enemies) {
             for (auto& f:enemy.funnels)
                 if (f.vulnerable() && strike.contains(f.bodyCentre(),RelayFunnel::Radius)) damageFunnel(f,f.hp);

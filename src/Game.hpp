@@ -114,6 +114,11 @@ struct BombAttack {
     float age{};
     int count{}, fired{}, bossDamageLeft{};
     std::array<BombStrike, 5> strikes{};
+    // Both fuses of a pair share the same beat and impact cue.
+    int wave(int i) const {
+        if(i && strikes[i-1].delay==strikes[i].delay) return -1;
+        return pilot==Pilot::Kohaku ? (i+1)/2 : i;
+    }
     float clearDuration() const { return pilot == Pilot::Nagi ? .30f : .085f; }
 };
 
@@ -235,7 +240,7 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LinkStep, LinkBridge, RelayCut, RelaySpark, RelayReturn, PhaseDecoded, InkRelease, ValveOpen, ValveHit,
                        TechniqueShift, DialogueAdvance, BombCollected, ScoreCollected, ViaductPowerRestored,
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
-                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill, TicketStamped, ExpressSplit, WingArmed };
+                       StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill, TicketStamped, ExpressSplit, WingArmed, BombAudition };
 
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{}, openExpress{};
@@ -243,7 +248,7 @@ struct MenuInput {
     std::optional<PracticeStart> practiceStart{};
     std::optional<Pilot> pilot{};
     std::optional<Difficulty> difficulty{};
-    bool toggleGhost{};
+    bool toggleGhost{}, previewBomb{};
     bool studyTechnique{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
@@ -549,6 +554,28 @@ struct Intermission {
     bool pending() const { return write!=Write::None; }
 };
 
+// The three pilots share an unarmed rack of targets. The clock is in
+// flight seconds. Only the turn of the drum is slowed in the hangar.
+struct BombTrial {
+    static constexpr Vec2 Origin{FieldWidth*.5f,389.f};
+    static constexpr std::array<Vec2,8> Targets{{
+        {34,111},{138,58},{240,26},{342,58},{446,111},
+        {240,166},{207,296},{326,257}
+    }};
+    static constexpr float TargetRadius=12.f;
+    static constexpr float Lead=.11f, End=.89f, Rate=1.f/3.f;
+    BombAttack attack{};
+    bool repeat{};
+    bool open() const { return attack.count>0; }
+    void start(Pilot pilot);
+    void advance(float dt,std::vector<Event>& events);
+    int hitAt(Vec2 point,float radius) const {
+        for(int i=0;i<attack.fired;++i)
+            if(attack.strikes[i].contains(point,radius)) return i;
+        return -1;
+    }
+};
+
 class Game {
 public:
     Game() = default;
@@ -605,6 +632,7 @@ public:
     ExpressRun express{};
     FlightTraining training{};
     TestFlight testFlight{};
+    BombTrial bombTrial{};
     Pilot pilot{Pilot::Nagi};
     Difficulty difficulty{Difficulty::Normal};
     bool practice{};
