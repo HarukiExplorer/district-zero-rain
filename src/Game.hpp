@@ -242,6 +242,13 @@ enum class EventKind { Start, PlayerShot, EnemyShot, Destroy, Graze, Bomb, Playe
                        LifeExtended, DawnSiren, ObservatoryLock, SignaturePreview, InstrumentOpening, BatteryShot, CounterShot,
                        StellarShot, ReentryBeat, RainCollected, PracticeReturn, WingVolley, CleanDrill, TicketStamped, ExpressSplit, WingArmed, BombAudition };
 
+// One detent on the study console. Keep the command until the renderer
+// has sampled it, even when several simulation ticks share a screen refresh.
+struct StudySeek {
+    std::uint32_t serial{};
+    int mark{-1}, direction{};
+};
+
 struct MenuInput {
     bool openPractice{}, back{}, openExtra{}, openExpress{};
     int direction{}, practiceStage{};
@@ -250,6 +257,7 @@ struct MenuInput {
     std::optional<Difficulty> difficulty{};
     bool toggleGhost{}, previewBomb{};
     bool studyTechnique{};
+    int studyMark{-1}, studyJump{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
     bool options{}, changeLanguage{};
@@ -682,6 +690,7 @@ public:
     int techniqueCursor{}, drillIndex{-1}, hitTechnique{-1};
     bool studyingTechnique{}, studyPaused{};
     int studyStep{};
+    StudySeek studySeek{};
     float drillResetIn{};
     int drillStreak{};
     bool drillRecord{};

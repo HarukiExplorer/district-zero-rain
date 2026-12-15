@@ -101,6 +101,61 @@ inline void checkPersonalBest(const TechniqueTake& sample) {
     }
 }
 
+inline void checkStudyReel(const TechniqueTake& take) {
+    const auto require=[](bool ok,const char* why){ if(!ok) throw std::runtime_error(why); };
+    constexpr float dt=TechniquePreview::Tick;
+    struct Mark { int frame; EventKind kind; int beat; };
+    std::vector<Mark> marks;
+    TechniquePreview actual;
+    const int cues=take.cueCount(),total=cues+take.beats;
+    for(int n=1;n<=900 && int(marks.size())<total;++n) {
+        const auto& g=actual.update(take,dt,false);
+        for(const auto& e:g.events) {
+            if(e.kind==EventKind::SignatureWarning || e.kind==EventKind::SignaturePreview ||
+               (e.kind==EventKind::EnemyShot && e.enemyAttack==EnemyAttack::Signature))
+                marks.push_back({n,e.kind,e.beat});
+        }
+    }
+    require(int(marks.size())==total && marks.front().kind==EventKind::SignatureWarning &&
+            marks[cues].kind==EventKind::EnemyShot,"Wrong number or order of cue and volley detents");
+    TechniquePreview preview;
+    StudySeek seek{};
+    auto jump=[&](int index,int direction,int wanted) {
+        seek={seek.serial+1,index,direction};
+        int budget=80;
+        do {
+            preview.update(take,dt,true,true,0,seek);
+        } while(preview.pendingMark()>=0 && --budget);
+        const auto& target=marks[wanted];
+        require(budget>0 && preview.lastMark()==wanted && preview.frame()==target.frame &&
+                preview.frameOf(wanted)==target.frame,"Study seek stopped before or after the event");
+        const auto& events=preview.flight()->events;
+        require(std::any_of(events.begin(),events.end(),[&](const Event& e){
+            return e.kind==target.kind && e.beat==target.beat;
+        }),"A mark landed on a neighbouring cue or a stray bullet");
+        preview.update(take,.1f,true,true,0,seek);
+        require(preview.frame()==target.frame,"A held switch kept winding the paused study");
+    };
+    seek={1,total-1,0};
+    preview.update(take,dt,true,true,0,seek);
+    require(preview.pendingMark()==total-1 && preview.frame()<=12,
+            "A cold jump tried to render the whole exercise at once");
+    jump(0,0,0);
+    jump(total-1,0,total-1);
+    jump(-1,1,0);
+    jump(-1,-1,total-1);
+    for(int i=0;i<total;++i) jump(i,0,i);
+    const int end=preview.frame();
+    preview.update(take,dt,true,true,-1,seek);
+    require(preview.frame()==end-1 && preview.lastMark()==total-2,"Single step lost after a jump");
+    jump(-1,1,total-1);
+    preview.update(take,dt,true,false);
+    preview.update(take,dt,true,false);
+    require(preview.frame()==end+1 && preview.pendingMark()<0,"Play failed to resume at the selected mark");
+    preview.clear();
+    require(preview.frameOf(0)<0 && preview.lastMark()<0 && !preview.atEnd(),"Stale study marks survived the menu");
+}
+
 inline void checkPreview(const TechniqueTake& saved) {
     const auto require=[](bool ok,const char* what){if(!ok) throw std::runtime_error(what);};
     constexpr float dt=TechniquePreview::Tick;
@@ -166,11 +221,21 @@ inline void checkPreview(const TechniqueTake& saved) {
             menu.player.score==15100 && menu.screen==Screen::TechniqueSelect && menu.drillIndex<0,
             "A study changed the live pilot or did not loop the whole exercise");
     menu.update(dt,Input{.menu={.techniques=true}});
+    require(menu.studyPaused,"The pause switch did not stop the study");
+    menu.update(dt,Input{.menu={.techniques=true}});
+    menu.update(dt,Input{.menu={.studyMark=take.cueCount()+take.beats}});
+    require(!menu.studyPaused && !menu.studySeek.serial,"An absent mark paused the study");
+    menu.update(dt,Input{.menu={.studyMark=0}});
+    require(menu.studyPaused && menu.studySeek.mark==0 && menu.studySeek.serial==1,
+            "Choosing a cue did not hold its frame");
+    menu.update(dt,Input{.menu={.studyJump=1}});
+    require(menu.studySeek.serial==2 && menu.studySeek.direction==1 &&
+            menu.studySeek.mark<0 && log==menu.journal,"Cue jump modified the recorded exercise");
     menu.update(dt,Input{.menu={.horizontal=-1}});
     require(menu.studyingTechnique && menu.studyPaused && menu.techniqueCursor==1 && menu.studyStep==-1,
             "Frame controls launched a drill or selected another row");
     menu.update(dt,Input{.menu={.direction=-1}});
-    require(!menu.studyPaused && !menu.studyStep,"Changed rows without resuming playback");
+    require(!menu.studyPaused && !menu.studyStep && !menu.studySeek.serial,"Changed rows without resuming playback");
     const auto& other=preview.update(menu.journal[menu.techniqueAt(menu.techniqueCursor)],dt,true);
     require(other.pilot==alternate.pilot && other.bullets.empty() && !other.elapsed,
             "A new row kept the previous sample");
@@ -185,20 +250,46 @@ inline void checkPreview(const TechniqueTake& saved) {
             !menu.player.invulnerable && !menu.elapsed && menu.pilot==alternate.pilot,
             "Launching from study inherited its shield or clock");
 
-    for(int width : {432,540,899,900,1280,2048}) {
-        const auto view=practiceViewport(width,720);
-        const auto layout=patternStudyLayout(view.compact);
+    for(int width : {432,540,640,750,816,899,900,960,1143,1144,1152,1280,2048}) {
+        const auto list=practiceViewport(width,720);
+        const auto view=studyViewport(width,720);
+        const auto layout=patternStudyLayout(view.compact,width/view.scale);
+        require(view.scale==std::min(width/640.f,1.f) &&
+                std::abs(view.x+(layout.field.x+216.f)*view.scale-width*.5f)<.01f,
+                "Reading a pattern resized the field while opening a side cabinet");
         const auto at=[&](MenuButton b,bool watching) {
-            const int x=int(view.x+view.scale*(b.x+b.width*.5f));
-            const int y=int(view.y+view.scale*(b.y+b.height*.5f));
+            const auto& panel=watching?view:list;
+            const int x=int(panel.x+panel.scale*(b.x+b.width*.5f));
+            const int y=int(panel.y+panel.scale*(b.y+b.height*.5f));
             return menuAt(Screen::TechniqueSelect,x,y,width,720,true,true,5,true,true,false,false,false,false,watching);
         };
         using enum MenuCommand;
         require(at(StudyButton,false)==StudyTechnique && at(layout.start,true)==Launch && at(layout.play,true)==StudyPlay &&
                 at(layout.back,true)==StudyTechnique && at(layout.previous,true)==StudyPrevious &&
                 at(layout.next,true)==StudyNext && at(layout.field,true)==None &&
-                (view.compact || at(InlinePattern,false)==StudyTechnique),
+                (list.compact || at(InlinePattern,false)==StudyTechnique),
                 "Study controls overlapped hidden journal rows");
+        const auto consoleAt=[&](MenuButton b,int cues,int shots,bool paused=false) {
+            const int x=int(view.x+view.scale*(b.x+b.width*.5f));
+            const int y=int(view.y+view.scale*(b.y+b.height*.5f));
+            return menuAt(Screen::TechniqueSelect,x,y,width,720,true,true,1,false,false,false,false,false,false,true,
+                          {.studyCues=cues,.studySalvos=shots,.studyPaused=paused});
+        };
+        require(consoleAt(layout.previous,1,1)==None && consoleAt(layout.next,1,1)==None &&
+                consoleAt(layout.previous,1,1,true)==StudyPrevious && consoleAt(layout.next,1,1,true)==StudyNext,
+                "A lone running reel had invisible step switches or lost its paused controls");
+        for(int cues:{1,3}) for(int shots=1;shots<=5;++shots) {
+            for(int mark=0;mark<cues+shots;++mark) {
+                const bool fired=mark>=cues;
+                const auto key=layout.key(fired,fired?mark-cues:mark,fired?shots:cues);
+                require(studyMarkFor(consoleAt(key,cues,shots))==mark &&
+                        (key.x+key.width<=layout.field.x || key.x>=layout.field.x+layout.field.width),
+                        "Cue, frame step and launch controls share pixels");
+            }
+        }
+        require(at(layout.jump(false),true)==StudyEarlier && at(layout.jump(true),true)==StudyLater &&
+                studyMarkFor(StudyEarlier)<0 && studyMarkFor(Launch)<0,
+                "Study jump switch stole another command");
     }
 }
 
@@ -234,6 +325,16 @@ inline void check() {
     require(g.journal.size()==1 && original.kind==BossSignature::Palimpsest,"Real discharge missing from journal");
     const auto saved=g.journal[0];
     checkPreview(saved);
+    checkStudyReel(saved);
+    const TechniqueTake relayStudy{BossSignature::RelayEcho,Difficulty::Ultimate,Pilot::Shion,3,1,3,1,0,
+                                    4,.48f,506.f,.42f,497.f,92.f,1.44f,1.92f};
+    require(relayStudy.valid() && relayStudy.cueCount()==3,"Lost the three distinct radio cues");
+    checkStudyReel(relayStudy);
+    TechniqueTake last{encounterTechnique(ExtraSector,10,0,false),Difficulty::Ultimate,Pilot::Nagi,ExtraSector,10,
+                       1,-1,0,4,.5f,500.f,.4f,490.f,92.f,1.2f,1.25f};
+    last.beats=last.score().authoredBeats();
+    require(last.valid() && last.beats==5,"Missing the last Extra study switch");
+    checkStudyReel(last);
     checkPersonalBest(saved);
     require(saved.valid() && saved.phase==3 && saved.beats==3 && saved.power==3,"Lost final vertical stroke on capture");
     require(!g.bullets.empty(),"No printed type to test collision bookmark");

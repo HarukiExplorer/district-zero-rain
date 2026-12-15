@@ -224,13 +224,17 @@ private:
                          neon::hasInspectionGlass(game_,neon::settingsViewport(optionW,optionH).compact);
         const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,optionW,optionH,bindings,dials) :
                                            neon::SettingsHit{};
+        const auto* study=techniqueSelect && game_.studyingTechnique && takeCount ?
+            &game_.practiceJournal()[game_.techniqueAt(game_.techniqueCursor)] : nullptr;
         const neon::MenuActions extras{.express=game_.express.entered(),.toggleGhost=game_.canCompareLine(),
             .continueDistrict=game_.canContinueDistrict(),
             .tapeRows=neon::music::ListeningRoom::rows(game_.listening.tab()),
             .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns(),
             .moreTapes=game_.listening.records.count()>1,
             .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0,
-            .confirmingExit=leaving,.nextPractice=game_.nextPractice().has_value()};
+            .confirmingExit=leaving,.nextPractice=game_.nextPractice().has_value(),
+            .studyCues=study?study->cueCount():0,.studySalvos=study?study->beats:0,
+            .studyPaused=game_.studyPaused};
         const auto target = stopping ? neon::intermissionAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight()) :
             reviewing ? reviewHit.target : configuring ? optionHit.target :
             game_.onRadio() ? neon::radioAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight(),game_.radio.history) :
@@ -254,7 +258,8 @@ private:
                  !actions_.IsDown(input,Express) &&
                  !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
                  !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) && !actions_.IsDown(input,ChangeLanguage) &&
-                 (game_.screen!=Screen::ListeningRoom || (!actions_.IsDown(input, PreviousTape) && !actions_.IsDown(input, NextTape))) &&
+                 ((game_.screen!=Screen::ListeningRoom && !study) ||
+                  (!actions_.IsDown(input, PreviousTape) && !actions_.IsDown(input, NextTape))) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const bool holdingFader=configuring && focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
         if(fader_.release(holdingFader && (!fader_.dial || dials))) saveRecord();
@@ -525,7 +530,12 @@ private:
             if(techniqueSelect && game_.studyingTechnique) {
                 const int step=int(pressed(Right) || clicked==neon::MenuCommand::StudyNext)-
                                int(pressed(Left) || clicked==neon::MenuCommand::StudyPrevious);
+                const int jump=int(pressed(NextTape) || clicked==neon::MenuCommand::StudyLater)-
+                               int(pressed(PreviousTape) || clicked==neon::MenuCommand::StudyEarlier);
                 if(step) pending_.menu.horizontal=step;
+                if(jump) pending_.menu.studyJump=jump;
+                if(const int mark=neon::studyMarkFor(clicked);mark>=0) pending_.menu.studyMark=mark;
+                if((jump || step) && !mousePressed) pointerActive_=false;
                 pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::StudyPlay;
             } else if(techniqueSelect) {
                 pending_.menu.techniques|=pressed(Practice) || clicked==neon::MenuCommand::OpenTechniques;

@@ -30,6 +30,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Open Pattern drills / Switch lists / Restart the current drill | T | Y |
 | Switch between the list and half-speed view | H | LB |
+| Stop at the previous or next cue or salvo | Z / X or click a numbered switch | LT / RT |
 | Pause or play the preview / Step a frame while paused | T / ← → | Y / D-pad left or right |
 | Choose a starting point | Left / Right or A / D | D-pad or left stick left / right |
 | Select the first health bar | Q / E | LB / RB |
@@ -155,7 +156,11 @@ Empty a health bar to earn a check mark. Clear the whole bar without taking a hi
 
 When a midboss or guardian fires a signature attack, it appears under **Pattern drills** on the district screen. Extra has its own list of five midboss and ten boss patterns. Press **T / Y** in the list to switch between Story and Extra once you have seen attacks from both.
 
-Highlight a pattern and press **H / LB** to study its openings at half speed. Pause with **T / Y** and tap left or right to step backward or forward one frame. A preview shows one possible sequence. Read the cues again when you fly.
+Highlight a pattern and press **H / LB** to study its openings at half speed. The preview shows one possible sequence. Read the cues again when you fly.
+
+**Match a cue to a salvo.** The teal lamps on the left mark warnings. The gold lamps on the right mark volleys. Click a number to stop on that frame, or press Z / X (LT / RT) to move between marks. For a single warning, the needle measures the time until the first volley. Every 60 frames is one second.
+
+When three warnings appear in sequence, try **02** on the left. Remember where the second gap opens, then choose **02** on the right to see where the shots come from. Use the arrow keys or mouse wheel to step one frame at a time. Press **T / Y** to play or pause.
 
 Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, press **T / Y** on the practice pause screen or the results screen to drill that attack. With a mouse, click **Drill** followed by the name of the attack.
 
