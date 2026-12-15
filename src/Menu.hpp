@@ -3,6 +3,7 @@
 #include "Game.hpp"
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace neon {
 struct KeyLegend {
@@ -357,6 +358,20 @@ inline MenuViewport practiceViewport(int width, int height) {
     return menuViewport(width, height, width < 1.25f * height);
 }
 
+// A short console keeps both faders and their inspection glass on one
+// surface. Its origin never responds to hover, opening a lens or dragging.
+inline MenuViewport settingsViewport(int width,int height) {
+    const auto wide=practiceViewport(width,height);
+    if(!wide.compact) return wide;
+    constexpr float canvasWidth=640.f,canvasHeight=942.f;
+    const float scale=std::min(width/canvasWidth,height/canvasHeight);
+    return {scale,(width-canvasWidth*scale)*.5f,(height-canvasHeight*scale)*.5f,true};
+}
+
+inline constexpr MenuButton settingsGlass(bool compact) {
+    return {compact?58.f:688.f,compact?682.f:412.f,524.f,245.f};
+}
+
 inline MenuViewport pauseViewport(int width, int height) {
     auto view = practiceViewport(width, height);
     if (view.compact) view.x -= 320.f * view.scale;
@@ -550,12 +565,46 @@ inline constexpr float arrowInset(Setting id,int sign) {
     return sign>0?27.f:volumeRow(id)?249.f:229.f;
 }
 
+inline bool hasInspectionGlass(const Game& g,bool compact) {
+    return g.options.open && !g.options.bindings.visible() &&
+           (g.screen==Screen::Title || compact || g.bossIntro.active());
+}
+
+inline constexpr MenuButton inspectionLens(MenuButton box,bool right) {
+    return {box.x+27.f+(right?239.f:0.f),box.y+26.f,231.f,151.f};
+}
+
+// One 240-degree arc for the etched scale, the moving pointer and its
+// inverse hit test. The bottom gap and the axle are deliberate dead zones.
+struct VolumeDial {
+    static constexpr float Start=-7.f*std::numbers::pi_v<float>/6.f;
+    static constexpr float Sweep=4.f*std::numbers::pi_v<float>/3.f;
+    static constexpr float Diameter=126.f;
+    static constexpr float angle(float amount) { return Start+Sweep*std::clamp(amount,0.f,1.f); }
+
+    Vec2 centre{};
+    VolumeDial(bool compact,Setting row) {
+        const auto b=inspectionLens(settingsGlass(compact),row==Setting::Effects);
+        centre={b.x+b.width*.5f,b.y+b.height*.5f};
+    }
+    std::optional<int> read(float x,float y,bool dragging=false) const {
+        const float dx=x-centre.x,dy=y-centre.y;
+        const float r2=dx*dx+dy*dy;
+        if(r2<14.f*14.f || (!dragging && r2>Diameter*Diameter*.25f)) return {};
+        float a=std::atan2(dy,dx);
+        if(a>std::numbers::pi_v<float>*.5f) a-=2.f*std::numbers::pi_v<float>;
+        const int step=int(std::lround((a-Start)*10.f/Sweep));
+        if(step<0 || step>10) return {};
+        return step;
+    }
+};
+
 struct SettingsHit {
     MenuCommand target{};
     std::optional<Setting> row{};
     int step{};
     std::optional<int> notch{};
-    bool cycle{};
+    bool cycle{}, dial{};
 
     std::optional<int> selection(const FlightSettings& settings) const {
         if(cycle && row && *row<Setting::Count && !volumeRow(*row))
@@ -566,26 +615,32 @@ struct SettingsHit {
 
 struct VolumeDrag {
     std::optional<Setting> grabbed{};
+    bool dial{};
 
     void start(const SettingsHit& press) {
-        if(press.row && volumeRow(*press.row) && press.notch) grabbed=press.row;
+        if(press.row && volumeRow(*press.row) && press.notch) {
+            grabbed=press.row;
+            dial=press.dial;
+        }
     }
     bool release(bool holding) {
         if(holding || !grabbed) return false;
         grabbed.reset();
+        dial=false;
         return true;
     }
-    std::optional<int> position(int px,int width,int height) const {
+    std::optional<int> position(int px,int py,int width,int height) const {
         if(!grabbed || width<=0 || height<=0) return {};
-        const auto view=practiceViewport(width,height);
+        const auto view=settingsViewport(width,height);
+        if(dial) return VolumeDial(view.compact,*grabbed).read((px-view.x)/view.scale,(py-view.y)/view.scale,true);
         const VolumeRail rail(settingRow(*grabbed,view.compact));
         return rail.nearest((px-view.x)/view.scale);
     }
 };
 
-inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu bindings={}) {
+inline SettingsHit settingsAt(int px,int py,int width,int height,BindingMenu bindings={},bool dials=false) {
     if (width<=0 || height<=0) return {};
-    const auto view=practiceViewport(width,height);
+    const auto view=settingsViewport(width,height);
     const float x=(px-view.x)/view.scale, y=(py-view.y)/view.scale;
     if (settingsBackButton(view.compact).contains(x,y)) return {MenuCommand::CloseOptions};
     if(bindings.visible()) {
@@ -594,6 +649,12 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
         for(int slot=first;slot<=FlightControls::Count;++slot)
             if(bindingBox(slot,view.compact).contains(x,y)) return {bindingCommand(slot)};
         return {};
+    }
+    if(dials) {
+        for(const auto id:{Setting::Music,Setting::Effects}) {
+            if(auto value=VolumeDial(view.compact,id).read(x,y))
+                return {settingCommand(id),id,0,value,false,true};
+        }
     }
     if(setupLanguageButton(view.compact).contains(x,y)) return {MenuCommand::ChangeLanguage};
     if(bindingsButton(view.compact).contains(x,y)) return {MenuCommand::OpenBindings};

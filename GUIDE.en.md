@@ -201,7 +201,9 @@ Your layout applies in combat and in flight training. Menu controls stay fixed, 
 
 With automatic fire enabled, hold your shot button to stop shooting while you line up a target.
 
-You can keep the hitbox visible at all times, dim the city behind the bullets, and adjust the glow from bombs and boss explosions, camera shake and gamepad vibration independently. Your choices carry over between sessions.
+Choose a setting on the title screen to compare the two views. Keep the white hitbox visible at all times or darken the streets behind enemy bullets. Adjust flash intensity, screen shake and controller vibration independently.
+
+To adjust the volume with a mouse, drag a lever or trace the marks around either dial. The levers remember your levels while the sound is muted. Your settings carry over between sessions.
 
 Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set 「戦闘の再開カウント」 to 1.2 seconds, 2.4 seconds or off.
 

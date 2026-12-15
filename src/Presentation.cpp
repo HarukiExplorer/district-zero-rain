@@ -276,6 +276,10 @@ struct Presentation::Impl {
     Screen renderedScreen{Screen::Title};
     float canopyFocus{},difficultyPressure{};
     float reportAge{}, leverAt{};
+    Setting inspection{Setting::Count};
+    int inspectionStep{-1};
+    float inspectionAge{},glassShownAt{};
+    std::array<float,2> pressureReadings{};
     TitleAction lastLever{TitleAction::Campaign};
     float powerFlash{};
     float linkFlash{};
@@ -578,7 +582,11 @@ struct Presentation::Impl {
     void testFlightGuide(const Game& game);
     void relayCourseGuide(const Game& game);
     void curtainGuide(float x,float halfWidth,int rows,float width,int tint,float progress);
-    void settingsPanel(const Game& game,bool muted);
+    void settingsPanel(const Game& game,bool muted,float dt);
+    void inspectionGlass(const Game& game,Setting row,MenuButton box,float dt,bool muted);
+    void collisionCore(Vec2 pos,bool urgent=false);
+    void grazeLens(Vec2 pos);
+    void returnClock(Vec2 position,Vec2 centre,float remaining,int beat,int tone);
     void bindingPanel(const Game& game,bool compact);
     void difficultySelect(const Game& game,int best);
     void pilotSelect(const Game& game,float dt);
@@ -4519,8 +4527,7 @@ void Presentation::Impl::interceptor(const Game& g) {
         } else {
             // The outside of this ring is the graze circle. The white core
             // and enemy rounds are still drawn on top of every instrument.
-            constexpr float d=PlayerGrazeRadius*2.f*(art::Cell-2)/(art::Cell*art::GrazeRadius);
-            shape(art::GrazeLens,pos.x,pos.y,d,d,0xffffff);
+            grazeLens(pos);
             const auto step=player.grazeStep();
             const float rail=PlayerGrazeRadius+3.2f;
             // Keep both ends inside the playfield at the 11-unit side
@@ -5505,10 +5512,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     rememberRounds(g);
     if(!filming && p.lives>0 && (p.focused || p.deathbombTime>0 || g.settings.alwaysShowCore() || g.reentryLeft>0.f)) {
         // Keep the true collision core legible even where a bright projectile crosses the ship.
-        const float diameter=PlayerHitRadius*2;
         const bool urgent=p.deathbombTime>0;
-        shape(art::Disc,p.pos.x,p.pos.y,diameter+4,diameter+4,Ink);
-        shape(art::Disc,p.pos.x,p.pos.y,diameter,diameter,urgent?Gold:Paper);
+        collisionCore(p.pos,urgent);
         if(urgent) rescueCue(g);
     }
     originX=view.field.x; originY=view.field.y;
@@ -5547,12 +5552,26 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     originX=originalX; originY=originalY; zoom=originalZoom;
 }
 
+void Presentation::Impl::collisionCore(Vec2 pos,bool urgent) {
+    // The inspection glass uses exactly the flight sprite and collision radius.
+    const float diameter=PlayerHitRadius*2;
+    shape(art::Disc,pos.x,pos.y,diameter+4,diameter+4,Ink);
+    shape(art::Disc,pos.x,pos.y,diameter,diameter,urgent?Gold:Paper);
+}
+
+void Presentation::Impl::grazeLens(Vec2 pos) {
+    constexpr float d=PlayerGrazeRadius*2.f*(art::Cell-2)/(art::Cell*art::GrazeRadius);
+    shape(art::GrazeLens,pos.x,pos.y,d,d,0xffffff);
+}
+
 void Presentation::Impl::reentry(const Game& g) {
-    const auto position=g.player.pos;
-    const float remaining=g.reentryLeft/g.settings.reentryDuration();
-    const int beat=g.reentryBeat();
+    const auto [x,y]=reentryAnchor(g);
+    returnClock(g.player.pos,{x,y},g.reentryLeft/g.settings.reentryDuration(),g.reentryBeat(),
+                g.player.deathbombTime>0.f?Gold:Teal);
+}
+
+void Presentation::Impl::returnClock(Vec2 position,Vec2 centre,float remaining,int beat,int tone) {
     const float phase=std::clamp(3.f*remaining-beat+1.f,0.f,1.f);
-    const int tone=g.player.deathbombTime>0.f ? Gold : Teal;
     const float r=23.f+20.f*ease(remaining);
     // Keep the readout on the far half of the field. The moving brackets
     // converge on the real core, leaving the immediate escape paths visible.
@@ -5563,7 +5582,7 @@ void Presentation::Impl::reentry(const Game& g) {
         line(x,y,x-side*8,y,1.7f,tone,.94f);
         line(x,y,x,y-v*8,1.7f,tone,.94f);
     }
-    const auto [x,y]=reentryAnchor(g);
+    const auto [x,y]=centre;
     fitting(Fitting::Dial,x,y,71,.98f);
     shape(art::Disc,x,y,60,60,Ink,.95f);
     for(int i=0;i<24;++i) {
@@ -5874,6 +5893,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     const bool leavingStation=((dialogueScene==PrologueScene && game.sector==1) ||
         (dialogueScene==ExtraPrologueScene && game.extra)) && game.elapsed<takeoffDissolve &&
         (game.screen==Screen::Playing || game.screen==Screen::Paused);
+    if(!game.options.open || game.options.bindings.visible()) inspection=Setting::Count;
     if(game.intermission.visible()) {
         intermissionPanel(game);
     } else if(game.review.open()) {
@@ -5881,7 +5901,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     } else if(game.options.open) {
         if(game.screen==Screen::Paused && !game.bossIntro.active() && !practiceViewport(w,h).compact)
             field(game,best,0.f);
-        settingsPanel(game,muted);
+        settingsPanel(game,muted,dt);
     } else if(game.screen==Screen::Title) {
         title(game,best,muted);
     } else if(game.screen==Screen::ListeningRoom) {

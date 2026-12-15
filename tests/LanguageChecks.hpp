@@ -160,7 +160,7 @@ inline void check() {
             "Loss of a reading beat or a pause on an already-complete line");
     for(const int width:{432,540,921,922,1280,2048}) {
         for(bool setting:{true,false}) {
-            const auto v=setting?practiceViewport(width,720):titleViewport(width,720);
+            const auto v=setting?settingsViewport(width,720):titleViewport(width,720);
             const auto b=setting?setupLanguageButton(v.compact):LanguageButton;
             const int x=int(v.x+(b.x+b.width*.5f)*v.scale),y=int(v.y+(b.y+b.height*.5f)*v.scale);
             const auto click=setting ? settingsAt(x,y,width,720).target : menuAt(Screen::Title,x,y,width,720);
