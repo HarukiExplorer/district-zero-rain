@@ -1,3 +1,25 @@
+void Presentation::Impl::supplyBadge(PickupKind kind,float x,float y,float u,float flare,bool charged) {
+    const bool power=kind==PickupKind::Power,bomb=kind==PickupKind::Bomb;
+    const int ink=power?PowerGreen:bomb?Gold:charged?Teal:ArcBlue;
+    shape(art::Halo,x,y,33*u,33*u,ink,.17f+.13f*flare);
+    auto plate=artwork(SupplyCaps);
+    // Register the inset, not the terminal, on the pickup's centre.
+    plate.area=power?TexelRect{100,4,540,580}:bomb?TexelRect{620,104,1224,524}:
+               charged?TexelRect{632,612,1224,1204}:TexelRect{28,612,620,1204};
+    const float w=(power?18.5f:bomb?23.f:22.f)*u;
+    const float h=(power?23.f:bomb?18.5f:22.f)*u;
+    const float cy=power?y-.9f*u:y;
+    image(plate,x,cy+.65f*u,w+1.8f*u,h+1.8f*u,Ink,.92f);
+    image(plate,x,cy,w,h);
+    if(power || bomb) {
+        const float size=(power?14.6f:13.f)*u;
+        text(power?"P":"B",x,y+.39f*size,size,Paper,Type::Japanese,.5f);
+    } else {
+        rect(x-3.5f*u,y-u,7*u,2*u,Paper);
+        rect(x-u,y-3.5f*u,2*u,7*u,Paper);
+    }
+}
+
 // Two small marks, not a beam across a possible dodge. The chevrons settle
 // as an approach becomes a catch. Only loose supplies call the pilot up.
 void Presentation::Impl::supplyMarkers(const Game& g) {
