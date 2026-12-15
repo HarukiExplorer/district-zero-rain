@@ -8,6 +8,7 @@ namespace neon {
 class Game;
 struct Event;
 enum class MenuCommand;
+enum class PromptDevice;
 
 class Presentation {
 public:
@@ -20,6 +21,7 @@ public:
     bool graphicsReady() const;
     void onEvent(const Event& event);
     void setHover(MenuCommand command,MenuCommand resultSelection={});
+    void setPromptDevice(PromptDevice device);
     void setLevels(int music, int effects);
     void draw(const Game& game, float realDeltaSeconds, int bestScore, bool muted = false);
 

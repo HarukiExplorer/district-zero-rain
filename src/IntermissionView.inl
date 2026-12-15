@@ -76,7 +76,7 @@ void Presentation::Impl::intermissionPanel(const Game& g) {
         fitted(tr("再開後は自己ベストの対象外です。","Continues do not set high scores."),x,477,540,18,Gold);
     else text(replace?tr("上書きすると、以前の飛行には戻れません。","Replacing the save erases the previous flight."):tr("「最初から」を選んでも、中断データは残ります。","A new flight keeps this save until you overwrite it."),x,477,17,Ice);
     const auto button=[&](MenuButton b,MenuCommand command,bool selected,std::string_view label) {
-        if(selected) consoleSwitch(b,command,label,"ENTER / A",true,20);
+        if(selected) consoleSwitch(b,command,label,ConfirmKey,true,20);
         else {
             const bool hot=hover==command;
             consolePlate(hot?Finish::Ceramic:Finish::Blue,b);
@@ -85,5 +85,5 @@ void Presentation::Impl::intermissionPanel(const Game& g) {
     };
     button(area.primary,MenuCommand::RestPrimary,!rest.second,retry?tr("再開する","Continue"):replace?tr("上書きする","Replace"):tr("続きから","Resume"));
     button(area.secondary,MenuCommand::RestSecondary,rest.second,replace || retry?tr("やめる","Cancel"):tr("最初から","New flight"));
-    consoleSwitch(area.back,MenuCommand::RestBack,tr("戻る","Back"),"ESC / B",false,17);
+    consoleSwitch(area.back,MenuCommand::RestBack,tr("戻る","Back"),CancelKey,false,17);
 }

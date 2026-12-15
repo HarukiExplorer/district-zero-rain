@@ -640,6 +640,13 @@ private:
                             bindings.mode==game_.options.bindings.mode &&
                             reviewing==game_.review.open() && stopping==game_.intermission.visible() && leaving==game_.confirmingExit();
         const auto cursor=fader_.grabbed?neon::settingCommand(*fader_.grabbed):hover;
+        // Use Tsukino's activity thresholds for the stick, triggers and
+        // mouse. A disconnected pad must not leave a START hint on pause.
+        if(focused) {
+            const bool lastWasPad=input.GetLastInputDevice()==Tsukino::Input::InputDevice::Gamepad;
+            presentation_.setPromptDevice(neon::promptDevice(lastWasPad,lastWasPad && input.IsAnyGamepadConnected(),
+                                                             mousePressed || input.GetWheelDelta()!=0.f));
+        }
         const bool showLever=(result || screenAtInput==Screen::SectorClear) && game_.screen==screenAtInput &&
                              !game_.review.open() && !game_.intermission.visible() && !game_.options.open;
         presentation_.setHover(pointerActive_ && sameMenu ? cursor : neon::MenuCommand::None,

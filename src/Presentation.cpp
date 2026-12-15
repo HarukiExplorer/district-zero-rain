@@ -286,6 +286,7 @@ struct Presentation::Impl {
     int layer{};
     int musicLevel{10}, effectsLevel{10};
     MenuCommand hover{MenuCommand::None},resultSelection{MenuCommand::None};
+    PromptDevice device{PromptDevice::Keyboard};
     int dialogueScene{}, lastDialogueLine{-1};
     float dialogueOpacity{};
     float lineAge{}, dialogueEnteredAt{}, stationReversedAt{-1.f};
@@ -914,7 +915,9 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     };
     const std::array names{tr("本編","Story"),tr("ステージ練習","Practice"),"EXTRA",tr("90秒特急","Express 90"),
                            tr("音楽室","Music room"),tr("ENGLISH","日本語"),tr("飛行訓練","Flight school"),tr("設定","Settings")};
-    constexpr std::array keys{"ENTER / A","T / Y","E / X","R / L3","Q / BACK","L / R3","H / LB","O / RB"};
+    constexpr std::array<KeyLegend,8> keys{{
+        ConfirmKey,{"T","Y"},{"E","X"},{"R","L3"},{"Q","BACK"},{"L","R3"},{"H","LB"},{"O","RB"}
+    }};
     if(lastLever!=g.titleAction || reportAge==0.f) {
         lastLever=g.titleAction;
         leverAt=clock;
@@ -939,11 +942,11 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
         if(trip) {
             pilotLamp(hot?Fitting::Amber:Fitting::Off,b.x+26,h,19.f,(.62f+.32f*pulse)*g.settings.glow());
         } else utilityGlyph(action,b.x+25.f,h,hot);
-        const float keyWidth=action==Campaign?75.f:action==Music?66.f:action==Extra || action==Practice?46.f:54.f;
+        const float keyWidth=56.f;
         const float stop=right-keyWidth-9.f;
         if(action==Extra) {
-            fitted("EXTRA",leftEdge,h+7,58,18,hot?Ivory:Champagne,Type::Display);
-            fitted(tr("暁の観測環","Observatory"),leftEdge+68,h+6,stop-leftEdge-68,16,hot?Ivory:Champagne);
+            fitted("EXTRA",leftEdge,h+7,53,17,hot?Ivory:Champagne,Type::Display);
+            fitted(tr("暁の観測環","Observatory"),leftEdge+58,h+6,stop-leftEdge-58,16,hot?Ivory:Champagne);
         } else if(action==Campaign) {
             const auto& slot=g.intermission.slot;
             const float room=stop-leftEdge;
@@ -956,8 +959,10 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
             fitted(names[i],leftEdge,h+(trip?8.f:6.f),stop-leftEdge,trip?21.f:18.f,hot||trip?Ivory:0xf0e4ce,
                    trip?Type::Display:Type::Japanese);
         }
-        if(hot) ivoryKey(right-keyWidth,h-12.5f,keyWidth,keys[i]);
-        else if(action!=Campaign) code(keys[i],right,h+4.5f,13,Brass,1.f);
+        // The key on the red lever always throws it. Unlit levers
+        // carry their direct shortcuts even before they are selected.
+        if(hot || action!=Campaign)
+            controlKey(right-keyWidth,h-12.5f,keyWidth,(hot?ConfirmKey:keys[i]).label(device),hot);
     }
     // Resolve the selected mode here, leaving the stored score untouched.
     std::string record="BEST  /  "+std::string(difficultyName(g.difficulty))+"   "+digits(best,8);
@@ -1041,10 +1046,10 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
         }
     }
     const auto back=layout.back(),next=layout.next();
-    consoleSwitch(back,MenuCommand::ReturnToTitle,tr("戻る","Back"),"ESC / B");
+    consoleSwitch(back,MenuCommand::ReturnToTitle,tr("戻る","Back"),CancelKey);
     const float centre=(back.x+back.width+next.x)*.5f;
     fitted(tr("↑ ↓  選択","↑ ↓  Select"),centre,next.y+35,next.x-back.x-back.width-14,16,Champagne,Type::Japanese,.5f);
-    consoleSwitch(next,MenuCommand::Launch,tr("パイロット選択へ","Choose pilot"),"ENTER / A",true,21);
+    consoleSwitch(next,MenuCommand::Launch,tr("パイロット選択へ","Choose pilot"),ConfirmKey,true,21);
 }
 
 void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
@@ -1236,7 +1241,7 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
         const bool hot=hover==(school?MenuCommand::RelayCourse:MenuCommand::ToggleGhost);
         const int trim=school?Gold:enabled || hot?Teal:Ice;
         consolePlate(hot?Finish::Lacquer:Finish::Blue,b);
-        ivoryKey(b.x+10,b.y+b.height*.5f-12.5f,52,"T / Y",hot);
+        controlKey(b.x+10,b.y+b.height*.5f-12.5f,52,KeyLegend{"T","Y"}.label(device),hot);
         fitted(school?tr("反撃訓練","Relay drill"):enabled?tr("ゴースト  ON","Ghost  ON"):tr("ゴースト  OFF","Ghost  OFF"),
                b.x+70,b.y+b.height*.5f+6.f,b.width-79,layout.fit(15,17),trim);
     }
@@ -1342,15 +1347,15 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
             fitted(member.weapon,tx+labelRoom,tab.y+34,space,16,selected?member.accent:Ice,Type::Japanese,1);
         fighter(choice,craft,tab.y+tab.height*.5f,layout.fit(.73f,.93f),selected?1.f:hot?.88f:.62f);
     }
-    consoleSwitch(layout.back(),MenuCommand::ReturnToTitle,tr("戻る","Back"),"ESC / B");
+    consoleSwitch(layout.back(),MenuCommand::ReturnToTitle,tr("戻る","Back"),CancelKey);
     text(arrows,guideX,55,layout.fit(13,16),Ice);
-    consoleSwitch(layout.test(),MenuCommand::OpenTestFlight,tr("試験飛行","Test flight"),"H / LB",false,layout.fit(19,21));
+    consoleSwitch(layout.test(),MenuCommand::OpenTestFlight,tr("試験飛行","Test flight"),{"H","LB"},false,layout.fit(19,21));
     consoleSwitch(layout.launch(),MenuCommand::Launch,
-                  g.training.lesson==Lesson::ChoosePilot?tr("基礎訓練","Basics"):tr("出撃する","Launch"),"ENTER / A",true,24);
+                  g.training.lesson==Lesson::ChoosePilot?tr("基礎訓練","Basics"):tr("出撃する","Launch"),ConfirmKey,true,24);
 }
 
 void Presentation::Impl::techniqueButton(const MenuButton& b,std::string_view label) {
-    consoleSwitch(b,MenuCommand::OpenTechniques,label,"T / Y",false,19);
+    consoleSwitch(b,MenuCommand::OpenTechniques,label,{"T","Y"},false,19);
 }
 
 #include "PracticePreview.inl"
@@ -1388,7 +1393,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         fitted(tr("弾幕練習","Pattern drills"),70,147,g.hasBothJournals()?286.f:455.f,52,Ivory,Type::Display);
         if(g.hasBothJournals()) {
             const auto b=JournalVolumeButton;
-            consoleSwitch(b,MenuCommand::OpenTechniques,observatory?tr("本編","Story"):"Extra","T / Y",false,18);
+            consoleSwitch(b,MenuCommand::OpenTechniques,observatory?tr("本編","Story"):"Extra",{"T","Y"},false,18);
         }
         const auto recordingPart=[this](const TechniqueTake& take) {
             std::string part(take.part(language));
@@ -1428,9 +1433,10 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         pageButton(PracticeBackButton,MenuCommand::ReturnToTitle,tr("地区選択へ","Districts"));
         if(count) {
             const auto& b=StudyButton;
-            consoleSwitch(b,MenuCommand::StudyTechnique,tr("半速で観察","Slow preview"),"H / LB",false,18);
+            consoleSwitch(b,MenuCommand::StudyTechnique,tr("半速で観察","Slow preview"),{"H","LB"},false,18);
         }
-        text(tr("Enter / A  開始     T / Y  練習中にやり直す","Enter / A  Start     T / Y  Restart during drill"),74,677,16,Ice);
+        text(device==PromptDevice::Gamepad?tr("A  開始     Y  練習中にやり直す","A  Start     Y  Restart during drill"):
+             tr("Enter  開始     T  練習中にやり直す","Enter  Start     T  Restart during drill"),74,677,16,Ice);
         drillMarks(97,697,5,TechniqueTake::CleanGoal);
         fitted(tr("被弾・ボムなしで3回連続回避","Dodge 3 times in a row without hits or bombs"),135,702,395,14,Ice);
         return;
@@ -1472,8 +1478,8 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             consolePlate(hot?Finish::Lacquer:Finish::Blue,b,enabled?1.f:.51f,0xffffff,7);
             code(label,b.x+b.width*.5f,b.y+30,15,enabled?Paper:Muted,.5f);
         };
-        barStep(PreviousBarButton,MenuCommand::PreviousBar,first>1,"< Q / LB");
-        barStep(NextBarButton,MenuCommand::NextBar,first<total,"E / RB >");
+        barStep(PreviousBarButton,MenuCommand::PreviousBar,first>1,device==PromptDevice::Gamepad?"< LB":"< Q");
+        barStep(NextBarButton,MenuCommand::NextBar,first<total,device==PromptDevice::Gamepad?"RB >":"E >");
         for(int i=1;i<=total;++i) {
             const auto cap=practiceKey(i,total);
             const bool on=first==i,hot=hover==practiceBarKey(i);
@@ -1491,9 +1497,10 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         fitted(tr("道中から地区ボス撃破まで","From launch to the district boss"),101,558,308,20,0x3e2017,Type::Display);
         code(preview==ExtraSector?"EX":digits(preview,2),476,558,22,0x762b21,.5f);
     }
-    text(tr("↑ ↓  地区     ← →  開始地点     Enter / A  決定","↑ ↓  District     ← →  Start point     Enter / A  OK"),74,677,16,Ice);
+    text(device==PromptDevice::Gamepad?tr("↑ ↓  地区     ← →  開始地点     A  決定","↑ ↓  District     ← →  Start point     A  OK"):
+         tr("↑ ↓  地区     ← →  開始地点     Enter  決定","↑ ↓  District     ← →  Start point     Enter  OK"),74,677,16,Ice);
     const auto& back=PracticeBackButton;
-    consoleSwitch(back,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC / B",false,18);
+    consoleSwitch(back,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),CancelKey,false,18);
     if(g.knownTechniques()) techniqueButton(JournalButton,tr("弾幕練習","Pattern drills"));
 }
 
@@ -1557,13 +1564,13 @@ void Presentation::Impl::practiceResult(const Game& g) {
         const auto part=stop->start==PracticeStart::Guardian?tr("ボス","Guardian"):
                         stop->start==PracticeStart::Midboss?tr("中ボス","Midboss"):tr("道中から","Approach");
         const std::string next=tr("次へ   ","Next   ")+std::string(districts[stop->district-1].name.in(language))+"   /   "+part;
-        consoleSwitch(NextPracticeButton,MenuCommand::NextPractice,next,"R / X",false,18);
+        consoleSwitch(NextPracticeButton,MenuCommand::NextPractice,next,{"R","X"},false,18);
     }
     consoleSwitch(RetryButton,MenuCommand::Launch,
-                  g.practicePlan.direct()?tr("同じ地点から","Same start"):tr("この面を再挑戦","Try again"),"ENTER / A",true);
+                  g.practicePlan.direct()?tr("同じ地点から","Same start"):tr("この面を再挑戦","Try again"),ConfirmKey,true);
     if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.practiceJournal()[g.hitTechnique]));
-    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("面選択に戻る","Districts"),"ESC",false,16);
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("面選択に戻る","Districts"),ReportBackKey,false,16);
 }
 
 #include "DistrictReportView.inl"
@@ -5618,7 +5625,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
                640,380,391,17,Paper,Type::Japanese,.5f);
         const auto choice=[&](MenuButton b,MenuCommand type,bool active,std::string_view caption) {
             consolePlate(active?Finish::Ceramic:hover==type?Finish::Lacquer:Finish::Blue,b);
-            if(active) ivoryKey(b.x+15,b.y+13,65,"ENTER/A",false);
+            if(active) controlKey(b.x+15,b.y+13,65,ConfirmKey.label(device),false);
             fitted(caption,b.x+(b.width+(active?69:0))*.5f,b.y+33,b.width-(active?95:29),
                    19,active?0x311a10:Ivory,Type::Japanese,.5f);
         };
@@ -5644,11 +5651,11 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
                         g.training.active()?tr("飛行訓練","Flight school"):g.practice?tr("ステージ練習","Practice"):g.extra?"Extra":tr("本編","Campaign");
         fitted(mode,549,224,156,17,Champagne,Type::Japanese,.5f);
     }
-    consoleSwitch(PauseOptionsButton,MenuCommand::OpenOptions,tr("設定","Setup"),"O / RB",false,17);
-    consoleSwitch(ResumeButton,MenuCommand::Resume,tr("戦闘に戻る","Resume"),"ESC / START",true);
+    consoleSwitch(PauseOptionsButton,MenuCommand::OpenOptions,tr("設定","Setup"),{"O","RB"},false,17);
+    consoleSwitch(ResumeButton,MenuCommand::Resume,tr("戦闘に戻る","Resume"),{"ESC","START"},true);
     const auto dest=g.training.testing()?tr("機体選択に戻る","Pilot select"):g.drillIndex>=0?tr("技選択に戻る","Pattern drills"):
         g.practice && !g.training.active() && !g.express.entered()?tr("面選択に戻る","Districts"):tr("タイトルへ","Title");
-    consoleSwitch(PauseReturnButton,MenuCommand::ReturnToTitle,dest,"Q / BACK",false,19);
+    consoleSwitch(PauseReturnButton,MenuCommand::ReturnToTitle,dest,{"Q","BACK"},false,19);
     brassRule(457,823,379);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {
@@ -5676,9 +5683,9 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     pilotLamp(muted?Fitting::Off:Fitting::Turquoise,556,510,16,g.settings.glow());
     text(muted?tr("音声 OFF","Sound OFF"):tr("音声 ON","Sound ON"),630,516,16,onSwitch?Ivory:Paper,Type::Japanese,.5f);
     ivoryKey(698,497,32,"M",onSwitch);
-    if(g.canRestart()) consoleSwitch(RestartPracticeButton,MenuCommand::RestartPractice,tr("同じ地点から再挑戦","Retry from start"),"R / X");
+    if(g.canRestart()) consoleSwitch(RestartPracticeButton,MenuCommand::RestartPractice,tr("同じ地点から再挑戦","Retry from start"),{"R","X"});
     if(g.canCompareLine()) consoleSwitch(PauseTechniqueButton,MenuCommand::ToggleGhost,
-                                  g.bests.express.showGhost?tr("ゴースト ON","Ghost ON"):tr("ゴースト OFF","Ghost OFF"),"T / Y");
+                                  g.bests.express.showGhost?tr("ゴースト ON","Ghost ON"):tr("ゴースト OFF","Ghost OFF"),{"T","Y"});
     else if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.practiceJournal()[g.hitTechnique]));
 }
 
@@ -5975,6 +5982,9 @@ void Presentation::setHover(MenuCommand command,MenuCommand resultSelection) {
     if(!impl_) return;
     impl_->hover=command;
     impl_->resultSelection=resultSelection;
+}
+void Presentation::setPromptDevice(PromptDevice device) {
+    if(impl_) impl_->device=device;
 }
 void Presentation::setLevels(int music,int effects) {
     if(impl_) {

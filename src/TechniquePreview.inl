@@ -149,10 +149,10 @@ void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
         arrow(layout.previous,MenuCommand::StudyPrevious,-1.f,g.studyPaused?techniquePreview.frame()>0:g.techniqueCursor>0);
         arrow(layout.next,MenuCommand::StudyNext,1.f,g.studyPaused || g.techniqueCursor+1<g.techniqueCount());
     }
-    const auto action=[&](const MenuButton& b,MenuCommand command,std::string_view keys,std::string_view label) {
+    const auto action=[&](const MenuButton& b,MenuCommand command,KeyLegend keys,std::string_view label) {
         consoleSwitch(b,command,label,keys,command==MenuCommand::Launch,18);
     };
-    action(layout.back,MenuCommand::StudyTechnique,"H / LB",tr("一覧へ","List"));
-    action(layout.play,MenuCommand::StudyPlay,"T / Y",g.studyPaused?tr("再生","Play"):tr("一時停止","Pause"));
-    action(layout.start,MenuCommand::Launch,"ENTER / A",tr("練習開始","Practice"));
+    action(layout.back,MenuCommand::StudyTechnique,{"H","LB"},tr("一覧へ","List"));
+    action(layout.play,MenuCommand::StudyPlay,{"T","Y"},g.studyPaused?tr("再生","Play"):tr("一時停止","Pause"));
+    action(layout.start,MenuCommand::Launch,ConfirmKey,tr("練習開始","Practice"));
 }

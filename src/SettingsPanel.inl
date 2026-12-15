@@ -19,10 +19,10 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
         bindingPanel(g,view.compact);
         return;
     }
-    consoleSwitch(setupLanguageButton(view.compact),MenuCommand::ChangeLanguage,tr("ENGLISH","日本語"),"L / R3",false,17);
+    consoleSwitch(setupLanguageButton(view.compact),MenuCommand::ChangeLanguage,tr("ENGLISH","日本語"),{"L","R3"},false,17);
     fitted(tr("設定","Setup"),first.x,100,114,39,Ivory,Type::Display);
     const auto controls=bindingsButton(view.compact);
-    consoleSwitch(controls,MenuCommand::OpenBindings,tr("操作設定","Controls"),"T / Y",false,18);
+    consoleSwitch(controls,MenuCommand::OpenBindings,tr("操作設定","Controls"),{"T","Y"},false,18);
     if(muted) text(tr("M  ミュート中","M  Muted"),first.x+first.width,102,17,Gold,Type::Japanese,1);
 
     struct Caption { std::string_view label,hint; };
@@ -82,7 +82,7 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
     consolePlate(Finish::Glass,{first.x,571,first.width,39},1.f,0xffffff,6);
     fitted(captions[description].hint,first.x+14,596,first.width-28,16,Paper);
     const auto back=settingsBackButton(view.compact);
-    consoleSwitch(back,MenuCommand::CloseOptions,tr("戻る","Back"),"ESC / B");
+    consoleSwitch(back,MenuCommand::CloseOptions,tr("戻る","Back"),CancelKey);
     text(tr("↑ ↓  選択      ← →  変更","↑ ↓  Select      ← →  Adjust"),first.x+first.width,655,17,Paper,Type::Japanese,1);
 }
 
@@ -161,7 +161,7 @@ void Presentation::Impl::bindingPanel(const Game& g,bool compact) {
     const auto back=settingsBackButton(compact),reset=bindingBox(C::Count,compact);
     const bool waiting=edit.capturing()||edit.confirmingReset();
     consoleSwitch(back,MenuCommand::CloseOptions,waiting?tr("取消","Cancel"):tr("戻る","Back"),
-                  edit.capturing()?"ESC / BACK":"ESC / B",false,19);
+                  edit.capturing()?ReportBackKey:CancelKey,false,19);
     if(!edit.capturing()) {
         const bool selected=chosen==C::Count || hover==bindingCommand(C::Count);
         const int ink=edit.confirmingReset()?Gold:selected?Ivory:Ice;
@@ -170,6 +170,6 @@ void Presentation::Impl::bindingPanel(const Game& g,bool compact) {
         const float centre=.5f*(back.x+back.width+reset.x);
         consolePlate(Finish::Glass,{centre-71,reset.y+5,142,45},1.f,0xffffff,5);
         text(tr("決定","Set"),centre-40,reset.y+34,16,Paper,Type::Japanese,.5f);
-        code("ENTER / A",centre+19,reset.y+33,14,Ice,.5f);
+        code(ConfirmKey.label(device),centre+19,reset.y+33,14,Ice,.5f);
     }
 }

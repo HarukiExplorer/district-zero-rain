@@ -1,12 +1,12 @@
 void Presentation::Impl::radioControls(const Game& g,const RadioLayout& layout,bool finalLine,bool revealed,int tint) {
     const bool tiny=layout.width<440.f;
-    const auto button=[&](const MenuButton& b,MenuCommand item,std::string_view keys,std::string_view label) {
+    const auto button=[&](const MenuButton& b,MenuCommand item,KeyLegend keys,std::string_view label) {
         const bool held=item==MenuCommand::HoldSkip && g.radio.held>0.f;
         const bool lit=hover==item || held;
         const float keyWidth=layout.shortLabels?33.f:49.f;
         consolePlate(lit?Finish::Blue:Finish::Glass,b,1,0xffffff,5);
         const float x=b.x+(layout.shortLabels?6.f:9.f);
-        ivoryKey(x,b.y+6,keyWidth,keys,lit);
+        controlKey(x,b.y+6,keyWidth,keys.label(device),lit);
         const float delta=x+keyWidth+(layout.shortLabels?4.f:8.f);
         fitted(label,delta,b.y+24,b.x+b.width-delta-7,layout.shortLabels?14.f:15.f,lit?Ivory:Paper);
         if(held) {
@@ -16,12 +16,13 @@ void Presentation::Impl::radioControls(const Game& g,const RadioLayout& layout,b
             pilotLamp(Fitting::Amber,x2,b.y+32,9,g.settings.glow());
         }
     };
-    button(layout.history,MenuCommand::History,layout.shortLabels?"L/Y":"L / Y",layout.shortLabels?tr("履歴","Log"):tr("通信履歴","Radio log"));
-    button(layout.skip,MenuCommand::HoldSkip,layout.shortLabels?"E/X":"E / X",tiny?tr("長押し送り","Hold skip"):tr("長押しでスキップ","Hold to skip"));
+    button(layout.history,MenuCommand::History,{"L","Y"},layout.shortLabels?tr("履歴","Log"):tr("通信履歴","Radio log"));
+    button(layout.skip,MenuCommand::HoldSkip,{"E","X"},tiny?tr("長押し送り","Hold skip"):tr("長押しでスキップ","Hold to skip"));
 
     const auto action=!revealed?tr("全文","Reveal"):!finalLine?tr("次へ","Next"):
                       g.screen==Screen::Prologue?tr("出撃","Fly"):g.epilogue?tr("戦績へ","Results"):tr("交戦へ","Engage");
-    const auto keys=tiny?"A  ":layout.shortLabels?"Enter / A   ":tr("クリック / Enter / A   ","Click / Enter / A   ");
+    const auto keys=device==PromptDevice::Gamepad?"A   ":layout.shortLabels?"Enter  ":
+                    tr("クリック / Enter   ","Click / Enter   ");
     const float right=layout.width-layout.margin-layout.pad;
     const float y=layout.bottom-29;
     const float arrow=right-9+(revealed?2*wave(3*clock):0.f);
@@ -95,5 +96,5 @@ void Presentation::Impl::transmissionLog(const Game& g,const RadioLayout& layout
     };
     button(layout.older,MenuCommand::OlderLine,tr("↑  前へ","↑  Older"),cursor>0);
     button(layout.newer,MenuCommand::NewerLine,tr("↓  次へ","↓  Newer"),cursor<latest);
-    button(layout.close,MenuCommand::History,layout.shortLabels?tr("閉じる","Close"):tr("Esc  閉じる","Esc  Close"),true);
+    button(layout.close,MenuCommand::History,layout.shortLabels?tr("閉じる","Close"):device==PromptDevice::Gamepad?tr("B  閉じる","B  Close"):tr("Esc  閉じる","Esc  Close"),true);
 }
