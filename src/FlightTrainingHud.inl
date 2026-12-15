@@ -153,7 +153,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     zoom=view.left.height/720.f;
     if(zoom<=0.f) return;
     originX=originY=0;
-    const auto [left,right,w]=instrumentDesks(view.field.x/zoom,view.right.x/zoom,view.left.width/zoom);
+    const auto [left,right,w]=instrumentDesks(g,view.field.x/zoom,view.right.x/zoom,view.left.width/zoom);
     const float mid=left+w*.5f,end=right+w;
     const float glow=g.settings.glow();
     const bool slim=w<211.f;
@@ -212,6 +212,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     };
     if(testing) {
         const auto& p=g.player;
+        wingIndicator(g,right+w*.5f,354,std::min(61.f,w-127.f));
         indicator(362,"GRAZE",p.wingsReady?"READY":digits(p.grazeChain,2),std::max(0.f,p.chainTime/GrazeWindow),p.wingsReady?Teal:accent);
         indicator(422,"BOMB",p.bombs?"READY":"RELOAD",1.f-g.testFlight.reload/TestFlight::Reload,p.bombs?Teal:Ice);
     } else if(relay) {
