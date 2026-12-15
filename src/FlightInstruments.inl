@@ -4,7 +4,74 @@ struct Desk {
     float left, right, width;
 };
 
-Desk instrumentDesks(float fieldLeft,float fieldRight,float side) {
+// Recess the two gear trains behind the cast iron edges of the painted
+// column. Work in the atlas's calibrated aperture coordinates so changing
+// the aspect ratio changes the window, never the spacing of the shafts.
+void regulator(const Game& g,const Image& glass,float left,float w,float opacity) {
+    constexpr float sourceTop=109, top=44, scaleY=637.f/1045.f;
+    const auto x=[&](float u){return left+(u-40.f)*w/121.f;};
+    const auto y=[&](float v){return top+(v-sourceTop)*scaleY;};
+    const auto aperture=[&](float l,float t,float r,float b,float axle,int count,float pitch,float start) {
+        const FlightRect cut{x(l)*zoom,y(t)*zoom,(x(r)-x(l))*zoom,(y(b)-y(t))*zoom};
+        const float gap=pitch*scaleY;
+        // The 32-tooth wheel has a pitch radius of 192 on a 421px die.
+        // The return gear is half a tooth out of phase with the drive.
+        const float size=gap*421.f/384.f;
+        const float phase=g.elapsed*(Pi/8.f);
+        rect(x(l)-2,y(t)-2,x(r)-x(l)+4,y(b)-y(t)+4,0x150e09);
+        for(int i=0;i<count;++i) {
+            const float yy=y(start)+i*gap;
+            const float xx=x(axle);
+            const float a=i%2?(Pi/32.f)-phase:phase;
+            fitting(Fitting::Gear,xx,yy+2,size,.82f,a,0x231507);
+            fitting(Fitting::Gear,xx,yy,size,1.f,a,0xecd5ad);
+            fitting(Fitting::Knob,xx,yy,size*.23f,1.f,a,0xfddca1);
+        }
+        for(int i=0;i<4;++i) {
+            const float inset=i*2.f;
+            for(float edge:{x(l)+inset,x(r)-inset})
+                line(edge,y(t)-1,edge,y(b)+1,3.3f,0x190c05,.65f/(i+1.f));
+        }
+        fadeSpritesFrom(0,opacity);
+        flush(&cut);
+    };
+    if(!quads.empty()) flush();
+    aperture(78,318,120,604,109,4,70,356);
+    aperture(96,646,138,1092,126,5,88,693);
+    // Keep the rivets and the two copper saddles above the spokes.
+    const auto saddle=[&](TexelRect patch) {
+        const float l=x(patch.left),r=x(patch.right),t=y(patch.top),b=y(patch.bottom);
+        image({glass.texture,patch},(l+r)*.5f,(t+b)*.5f,r-l,b-t,0xd9dce1,opacity);
+    };
+    saddle({58,323,89,408});
+    saddle({105,558,139,582});
+    saddle({84,712,104,738});
+    saddle({84,829,104,853});
+    saddle({84,955,104,978});
+}
+
+// Reflected light behind the grille. The embers climb with the current
+// interval and change to the colour of the wing lens once a shot is held.
+void boilerGlass(const Game& g,float x,float w) {
+    const float vent=x+w*(1115.f-1093.f)/121.f;
+    const auto step=g.player.grazeStep();
+    const float load=g.player.wingsReady?1.f:float(step.filled)/step.total;
+    const float light=g.settings.glow();
+    constexpr std::array<float,5> windows{1027,885,718,520,286};
+    for(int i=0;i<int(windows.size());++i) {
+        const float y=44.f+(windows[i]-109.f)*(637.f/1045.f);
+        const float heat=std::clamp(load*windows.size()-i,0.f,1.f);
+        const float ember=.07f+.06f*wave(g.elapsed*2.8f-i*.83f);
+        const float steam=wingFlare/.18f;
+        const float glow=std::max(heat,steam);
+        const int tint=g.player.wingsReady || steam>0.f?Teal:Gold;
+        shape(art::Halo,vent,y,w*.43f,74,tint,(ember+.23f*glow)*light);
+        shape(art::Halo,vent,y,w*.19f,41,tint,glow*.33f*light);
+    }
+}
+
+Desk instrumentDesks(const Game& g,float fieldLeft,float fieldRight,float side,float opacity=1.f) {
+    const auto base=quads.size();
     const float gap=std::min(side*.025f,11.f);
     const float bay=std::min(402.f,side-2.f*gap);
     const bool slim=bay<292.f;
@@ -30,6 +97,9 @@ Desk instrumentDesks(float fieldLeft,float fieldRight,float side) {
     };
     sidePanel(l,false);
     sidePanel(r,true);
+    if(!slim) boilerGlass(g,r+bay-outer,outer);
+    fadeSpritesFrom(base,opacity);
+    if(!slim) regulator(g,sheet,l,outer,opacity);
     return {l+outer+pad,r+inner+pad,bay-outer-inner-2.f*pad};
 }
 
@@ -109,6 +179,52 @@ void expressOffer(const ExpressRun& run,float x,float y,float width,bool compact
                      open?tr("切符の点数","Ticket value"):tr("切符合計","Fare total");
     fitted(label,centre,y-7,width-size-8,16,Champagne,Type::Japanese,.5f);
     fitted(value,centre,y+24,width-size-8,24,trim,Type::Mono,.5f);
+}
+
+// One detent for every graze in the current interval. The brass leaves
+// pivot on the jewel. A full turquoise lens is a banked volley, even as
+// the next scoring interval begins or the pilot comes out of focus.
+void wingIndicator(const Game& g,float x,float y,float span) {
+    if(span<23.f) return;
+    const auto& pilot=g.player;
+    const auto step=pilot.grazeStep();
+    const float gap=std::min(1.7f,span*.19f/step.total);
+    const float release=ease(wingFlare/.18f);
+    const bool ready=pilot.wingsReady && pilot.deathbombTime<=0.f;
+    const bool finalPass=!ready && step.lastPassNext() && pilot.deathbombTime<=0.f;
+    const float open=ease(wingOpening);
+    const float light=g.settings.glow();
+    const float pitch=span/step.total;
+    const float centre=y+span*.15f;
+    const float lens=std::min(25.f,span*.30f);
+    const float h=std::max(1.f/zoom,span*.047f);
+    const auto sheet=artwork(ConsoleInstruments);
+    const float tilt=.23f*(1.f-open)-.09f*open;
+    const float cy=y-span*.069f;
+    for(float side:{-1.f,1.f}) {
+        const float arm=span*.313f;
+        const float xx=x+side*arm*std::cos(tilt);
+        const float yy=cy+arm*std::sin(tilt);
+        const TexelRect leaf=side<0?TexelRect{19,24,453,270}:TexelRect{800,24,1235,270};
+        image({sheet.texture,leaf},xx,yy,span*.36f,span*.205f,ready?0xffffff:0xd4b794,
+              ready?1.f:finalPass?.95f:.65f,side*tilt);
+        if(release>0.f) {
+            const float d=span*(.33f+.17f*(1.f-release));
+            shape(art::Halo,x+side*d,cy,span*.45f,lens*1.7f,Teal,.75f*release*light);
+        }
+    }
+    pilotLamp(ready || release>0.f?Fitting::Turquoise:finalPass?Fitting::Amber:Fitting::Off,
+              x,cy,lens,light*(ready?.66f:.42f));
+    if(ready) {
+        const float arm=span*.5f*std::clamp(pilot.chainTime/GrazeWindow,0.f,1.f);
+        for(int sign:{-1,1}) line(x,centre,x+sign*arm,centre,h,Teal,.9f);
+    } else {
+        for(int i=0;i<step.total;++i) {
+            const float left=x-span*.5f+i*pitch;
+            const bool lit=i<step.filled;
+            rect(left+gap*.5f,centre-h*.5f,pitch-gap,h,lit?Champagne:Brass,lit?.92f:.33f);
+        }
+    }
 }
 
 void flightPressure(const Game& g,float left,float width) {

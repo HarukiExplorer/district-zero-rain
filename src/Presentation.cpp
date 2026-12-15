@@ -281,7 +281,7 @@ struct Presentation::Impl {
     float linkFlash{};
     float extendFlash{},chipFlash{};
     int chipValue{};
-    float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{}, wingFlare{};
+    float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{}, wingFlare{}, wingOpening{};
     Vec2 lastFlyPosition{}, exhaustDrift{};
     InterceptorWake wakeHistory;
     unsigned seed{};
@@ -2020,7 +2020,12 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         else if(express) expressOffer(g.express,246,second,86,true);
         else linkGauge(g,246,second,86,true);
         code("GRAZE",352,first,12,Champagne);
-        code(digits(p.grazes),473,first+1,encounter?15.f:18.f,Paper,1);
+        const auto grazes=digits(p.grazes);
+        const float size=encounter?15.f:18.f;
+        const float room=473.f-typeWidth(grazes,size,Type::Mono)-394.f;
+        if(p.grazeChain || p.wingsReady || wingFlare>0.f)
+            wingIndicator(g,390.f+room*.5f,first-4,std::min(encounter?28.f:37.f,room));
+        code(grazes,473,first+1,size,Paper,1);
         if(chipFlash>0.f)
             text("+"+digits(chipValue),352,second-1,12,ArcBlue,Type::Mono,0.f,ease(chipFlash/.22f));
         else code(p.collectionTier()>=2?"CATCH":"CHAIN",352,second-1,12,p.collectionTier()>=2?ArcBlue:Muted);
@@ -2028,10 +2033,10 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         fadeSpritesFrom(firstInstrument,instruments);
         return;
     }
-    const auto firstInstrument=quads.size();
     zoom=screenH/720.f;
     const float panelWidth=view.left.width/zoom;
-    const auto [left,right,w]=instrumentDesks((view.left.x+view.left.width)/zoom,view.right.x/zoom,panelWidth);
+    const auto [left,right,w]=instrumentDesks(g,(view.left.x+view.left.width)/zoom,view.right.x/zoom,panelWidth,instruments);
+    const auto firstInstrument=quads.size();
     const float end=right+w,axis=left+w*.5f;
     fitting(Fitting::Wing,axis,75,106);
     fitted("零番街の電子雨",axis,128,w-4,34,Ivory,Type::Display,.5f);
@@ -2130,7 +2135,10 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     }
     const auto lower=quads.size();
     code("GRAZE",right,420,15,Teal);
-    code(digits(p.grazes,4),end,423,24,Paper,1);
+    const auto grazes=digits(p.grazes,4);
+    const float room=w-typeWidth(grazes,24,Type::Mono)-70.f;
+    if(room>25.f) wingIndicator(g,right+61.f+room*.5f,414,std::min(72.f,room));
+    code(grazes,end,423,24,Paper,1);
     code(p.collectionTier()>=2?"CATCH":"CHAIN",right,450,13,p.collectionTier()>=2?ArcBlue:Muted);
     code(digits(p.grazeChain)+"  x"+digits(p.grazeMultiplier()),end,451,18,p.grazeChain?Gold:Ice,1);
     if(p.chainTime>0) rect(right,460,w*std::clamp(p.chainTime/GrazeWindow,0.f,1.f),2,
@@ -2197,7 +2205,7 @@ void Presentation::Impl::event(const Event& e) {
             seenBossPhase=0;
             bossClock=0.f;
         }
-        effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=wingFlare=0; shake=shakePower=0;
+        effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=wingFlare=wingOpening=0; shake=shakePower=0;
         damageTrace={};
         seenRounds.clear(); withdrawn.clear();
         chipFlash=0; chipValue=0;
@@ -5821,6 +5829,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         alarm=std::max(0.f,alarm-dt);
         gunFlare=std::max(0.f,gunFlare-dt);
         wingFlare=std::max(0.f,wingFlare-dt);
+        wingOpening=std::clamp(wingOpening+(game.player.wingsReady?7.5f:-5.5f)*dt,0.f,1.f);
         powerFlash=std::max(0.f,powerFlash-dt);
         linkFlash=std::max(0.f,linkFlash-dt);
         extendFlash=std::max(0.f,extendFlash-dt);
