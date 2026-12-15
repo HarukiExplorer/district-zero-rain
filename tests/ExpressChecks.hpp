@@ -215,6 +215,19 @@ inline void check() {
                "Last-frame damage was credited to the wrong sector");
     }
 
+    // The first ticket teaches collection even if the pilot waits at spawn.
+    // No other ticket should come free for parking there, even with no hits.
+    ExpressRun idle;
+    idle.step=ExpressRun::Step::Flying;
+    for(int i=1;i<15;++i) {
+        idle.clock=i*ExpressRun::Interval;
+        for(int j=0;j<=300;++j) {
+            const auto ticket=idle.path(j/300.f,FieldWidth);
+            expect(std::hypot(ticket.x-FieldWidth*.5f,ticket.y-550.f)>ExpressRun::Radius,
+                   "Late tickets still stamp themselves on the respawn point");
+        }
+    }
+
     // A late pickup is worth less but keeps the streak. Damage deliberately
     // costs a short lockout, never an invisible successful stamp.
     ExpressRun line;
