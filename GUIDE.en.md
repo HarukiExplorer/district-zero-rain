@@ -25,6 +25,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Launch Express 90 | R on the title screen | Press the left stick (L3) on the title screen |
 | Choose a difficulty | Up / Down or W / S, then Enter, or click the level and the confirm button | D-pad or left stick, then A / Start |
 | Choose a pilot | Arrow keys / WASD on the pilot selection screen, or click a name | D-pad / left stick |
+| Switch between bombs and normal shots | X on the pilot screen, or click the bomb nameplate | X |
 | Start Test Flight / return to pilot selection | H on the pilot screen / Esc in flight | LB / Back |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Open Pattern drills / Switch lists / Restart the current drill | T | Y |
@@ -68,9 +69,11 @@ Choose one of three pilots before takeoff. Select a name to compare her normal a
 
 The campaign opens at Levee Station. Watch the seventh car pull away through Nagi's eyes, then follow it into the Old Quarter. Click, press Enter, or press A on a controller to read her opening narration and the conversations in flight at your own pace.
 
+**Bomb test** · Press X to try a bomb at one-third speed. Switch pilots to see how the rails, blasts and chain react to the same targets. Press X again to compare gunfire or take off with your full stock.
+
 **Test Flight** · Press H or LB on the pilot screen to take the selected fighter for a spin. Hold Focus in the middle of the cyan strip. Once the wings light up, release Focus and fire. Bombs recharge in three seconds. Press Esc or Back to return to the same course and try another pilot.
 
-![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Echo Chain bomb](media/PilotSelect.png)
+![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Chain Echo bomb](media/PilotSelect.png)
 
 | Pilot | Shot | Bomb |
 | --- | --- | --- |

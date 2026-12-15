@@ -312,6 +312,16 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         if (event.kind == EventKind::ObservatoryLock && clip != ObservatoryFocus && clip != ObservatoryGear) return {};
         return {clip, Warning, .94f, .28f, .16f};
     }
+    case EventKind::BombAudition: {
+        // Use the flight recordings at a much lower level. Never duck the
+        // music or reserve the live contact channel for a hangar preview.
+        Effect sound=cue({event.value<0?EventKind::Bomb:EventKind::BombStrike,{},event.value},signal,pilot);
+        sound.volume*=.39f;
+        sound.priority=Notice;
+        sound.cooldown=0.f;
+        sound.quietTime=0.f;
+        return sound;
+    }
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
     case EventKind::BombStrike:

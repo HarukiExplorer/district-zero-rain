@@ -492,6 +492,9 @@ inline void checkMenuGeometry() {
                 throw std::runtime_error("Pilot tab selected a different pilot");
         }
         if (hit(Screen::PilotSelect, poster, hangar.launch()) != Command::Launch ||
+            hit(Screen::PilotSelect, poster, hangar.test()) != Command::OpenTestFlight ||
+            hit(Screen::PilotSelect, poster, hangar.bomb()) != Command::PreviewBomb ||
+            hit(Screen::PilotSelect, poster, {hangar.bomb().x+8,534,20,9}) != Command::None ||
             hit(Screen::PilotSelect, poster, hangar.back()) != Command::ReturnToTitle ||
             hit(Screen::PilotSelect, poster, {270, 290, 30, 30}) != Command::None)
             throw std::runtime_error("Pilot selection controls are misplaced");

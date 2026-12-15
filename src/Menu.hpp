@@ -25,7 +25,7 @@ enum class MenuCommand {
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
-    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining, OpenTestFlight, RelayCourse,
+    TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining, OpenTestFlight, PreviewBomb, RelayCourse,
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice, NextPractice,
@@ -296,6 +296,10 @@ struct HangarLayout {
         : width(std::clamp(span,640.f,1280.f)),mix((width-640.f)/640.f),margin(24.f+40.f*mix) {}
     constexpr float fit(float minimum,float maximum) const {
         return minimum+(maximum-minimum)*mix;
+    }
+    constexpr MenuButton bomb() const {
+        const float x=fit(193,464);
+        return {x,477,width-margin-x,56};
     }
     constexpr MenuButton card(Pilot pilot) const {
         const float gap=fit(14,24);
@@ -738,6 +742,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             if (layout.card(pilot).contains(x, y)) return pilotCommand(pilot);
         }
         if (layout.test().contains(x, y)) return MenuCommand::OpenTestFlight;
+        if (layout.bomb().contains(x, y)) return MenuCommand::PreviewBomb;
         if (layout.launch().contains(x, y)) return MenuCommand::Launch;
         if (layout.back().contains(x, y)) return MenuCommand::ReturnToTitle;
         break;
