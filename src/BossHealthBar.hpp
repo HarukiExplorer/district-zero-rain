@@ -28,6 +28,28 @@ inline BossHealthBar bossHealthBar(int phase, int hp, int capacity, float shield
     return {phase, health, 1.f};
 }
 
+// The punch strip follows the bar under the glass. During the short hold
+// on zero HP the simulation has already opened the next challenge.
+struct SealStrip {
+    int first{}, count{}, bar{}, potential{};
+    bool open{};
+
+    PhaseSeal::Mark stamp(const PhaseSeal& seals,int slot) const {
+        if(slot<1 || slot>bar || (slot==bar && open)) return PhaseSeal::Mark::Blank;
+        return seals.mark(first+slot-1);
+    }
+};
+
+inline SealStrip sealStrip(const Game& g) {
+    const bool mid=g.midbossPhase>0;
+    const int phase=mid?g.midbossPhase:g.bossPhase;
+    if(phase<=0 || g.drillIndex>=0) return {};
+    const int count=(mid?midbossFor(g.sector):bossFor(g.sector)).phases;
+    const int bar=bossHealthBar(phase,0,1,g.phaseBreak,g.finale,g.practicePlan.firstBar).phase;
+    const bool open=bar==phase && g.phaseSeal.eligible;
+    return {g.stationBar(g.sector,mid,1),count,bar,PhaseSeal::reward(g.sector,bar,g.difficulty),open};
+}
+
 // The hard-edged gauge never lags behind a technique trigger. Only the slim
 // strip left on the empty track decays, on the same clock as the encounter.
 struct BossDamageTrace {

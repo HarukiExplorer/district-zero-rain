@@ -29,12 +29,16 @@ struct PhaseSeal {
         interception = 0;
     }
 
+    static int reward(int sector, int phase, Difficulty difficulty) {
+        return (sector + phase) * 250 * (2 + int(difficultyIndex(difficulty)));
+    }
+
     int finish(int sector, int phase, Difficulty difficulty) {
         if (!eligible) return 0;
         eligible = false;
         if(attempted>0 && attempted<=int(decoded.size())) decoded.set(attempted-1);
         ++taken;
-        return (sector + phase) * 250 * (2 + int(difficultyIndex(difficulty)));
+        return reward(sector,phase,difficulty);
     }
 };
 
