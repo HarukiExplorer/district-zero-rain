@@ -27,6 +27,26 @@ inline Vec2 orderTagAnchor(Vec2 gap,Vec2 captured,float width) {
     return {std::clamp(useLeft?left:right,edge,maxX),gap.y};
 }
 
+// Drive the route strip with the formation clock. Scenery, music and the
+// flight timer keep running during the interception. A direct practice run
+// visits just one stop, even as its defeated opponent flies out of view.
+struct RouteDial {
+    enum Stop { Outbound, Intercept, Inbound, Guardian };
+    float progress,interception;
+    Stop stop;
+    bool fromRoad;
+};
+
+inline RouteDial routeDial(const Game& g) {
+    const float mid=g.interceptionTime()/g.roadDuration();
+    if(g.practicePlan.interceptor()) return {mid,mid,RouteDial::Intercept,false};
+    if(g.practicePlan.direct()) return {1.f,mid,RouteDial::Guardian,false};
+    const float t=std::clamp(g.sectorTime/g.roadDuration(),0.f,1.f);
+    const auto stop=t>=1.f?RouteDial::Guardian:g.midbossCleared()?RouteDial::Inbound:
+                    t>=mid?RouteDial::Intercept:RouteDial::Outbound;
+    return {t,mid,stop,true};
+}
+
 // Window pixels, using the same coordinate system as Tsukino's sprite commands.
 struct FlightRect {
     float x{}, y{}, width{}, height{};

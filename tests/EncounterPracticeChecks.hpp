@@ -3,6 +3,7 @@
 #include "Game.hpp"
 #include "Menu.hpp"
 #include "Music.hpp"
+#include "FlightLayout.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -69,6 +70,9 @@ inline void check() {
                             g.pilot==Pilot::Kohaku && g.player.power==(extra?4:intercept?2:3) &&
                             g.player.lives==3 && g.player.bombs==3 && g.phaseSeal.attempted==1 && g.recordScore()==0,
                             "Encounter did not start with practice stock or used the wrong rank");
+                    const auto dial=routeDial(g);
+                    require(!dial.fromRoad && dial.stop==(intercept?RouteDial::Intercept:RouteDial::Guardian) &&
+                            dial.progress==(intercept?dial.interception:1.f),"Practice marked a skipped station");
                     require(g.midbossPhase==(intercept?bar:0) && g.bossPhase==(intercept?0:bar) &&
                             g.enemies.size()==1 && g.enemies.front().hp==target.phaseHp(bar) &&
                             g.enemies.front().hp==g.enemies.front().maxHp && !g.enemies.front().techniqueActive &&

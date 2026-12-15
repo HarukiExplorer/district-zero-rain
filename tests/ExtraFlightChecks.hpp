@@ -3,6 +3,7 @@
 #include "CampaignDialogue.hpp"
 #include "FlightRecord.hpp"
 #include "Music.hpp"
+#include "FlightLayout.hpp"
 #include "TechniquePreview.hpp"
 #include <algorithm>
 #include <sstream>
@@ -168,6 +169,7 @@ inline void check() {
             music::selectedTrack(game)==music::CelticDanmaku,"Missing Extra opening or title theme");
     bool roadBefore=false,roadAfter=false,midRadio=false,bossRadio=false,ending=false,scorecard=false;
     int midBars=0,guardianBars=0;
+    int lastStop=RouteDial::Outbound;
     for(int frame=0;frame<60*440 && game.screen!=Screen::Victory;++frame) {
         Input input;
         const bool encounterRadio=game.screen==Screen::Dialogue && !game.epilogue;
@@ -188,6 +190,11 @@ inline void check() {
             input.start=true;
         } else if(game.screen==Screen::Playing) {
             require(game.extra && game.sector==ExtraSector && !game.practice,"Extra escaped into the campaign");
+            const auto dial=routeDial(game);
+            require(dial.fromRoad && dial.stop>=lastStop && dial.stop<=lastStop+1 &&
+                    dial.interception==24.f/52.f && (!game.midbossActive() || dial.progress==dial.interception) &&
+                    (!game.bossPhase || dial.progress==1.f),"Observatory dial skipped a stop or lost the off-centre mark");
+            lastStop=dial.stop;
             game.player.invulnerable=5.f;
             const bool mid=game.midbossPhase>0;
             const int phase=mid ? game.midbossPhase : game.bossPhase;
