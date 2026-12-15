@@ -1,7 +1,7 @@
 // Physical controls are drawn in logical pixels, separately from their
 // type. Keep the four corners round even on the longest radio or key cap.
 enum class Finish { Blue, Lacquer, Glass, Ceramic, Case };
-enum class Fitting { Wing, Dial, Gear, Knob, Amber, Turquoise, Ruby, Off };
+enum class Fitting { Wing, Dial, Gear, Knob, Amber, Turquoise, Ruby, Off, Speaker, Spool, Valve, Lever };
 
 void consolePlate(Finish finish,MenuButton b,float alpha=1.f,int tint=0xffffff,float rim=0.f) {
     if(b.width<=0.f || b.height<=0.f || alpha<=0.f) return;
@@ -38,13 +38,26 @@ void consolePlate(Finish finish,MenuButton b,float alpha=1.f,int tint=0xffffff,f
 }
 
 void fitting(Fitting id,float x,float y,float width,float alpha=1.f,float rotation=0.f,int tint=0xffffff) {
-    constexpr std::array<TexelRect,8> cuts{{
+    constexpr std::array<TexelRect,12> cuts{{
         {19,24,1236,411}, {7,430,414,852}, {415,430,836,852}, {843,430,1247,852},
-        {8,895,297,1196}, {323,895,610,1196}, {636,895,925,1196}, {951,895,1241,1196}
+        {8,895,297,1196}, {323,895,610,1196}, {636,895,925,1196}, {951,895,1241,1196},
+        {28,28,596,596}, {648,28,1220,604}, {31,640,585,1212}, {619,764,1226,1129}
     }};
-    auto sheet=artwork(ConsoleInstruments);
+    auto sheet=artwork(id>=Fitting::Speaker?ConsoleControls:ConsoleInstruments);
     sheet.area=cuts[int(id)];
-    image(sheet,x,y,width,id==Fitting::Wing?width*.318f:width,tint,alpha,rotation);
+    const float aspect=id==Fitting::Wing?.318f:id==Fitting::Lever?.60f:1.f;
+    image(sheet,x,y,width,width*aspect,tint,alpha,rotation);
+}
+
+// A punched paper ticket. Keep its detachable stub near the right edge.
+void paperTicket(const MenuButton& b,float alpha=1.f,int tint=0xffffff) {
+    auto sheet=artwork(ConsoleWireless);
+    if(!sheet.texture.IsValid()) {
+        rect(b.x,b.y,b.width,b.height,Ivory,alpha);
+        return;
+    }
+    sheet.area={31,397,2141,696};
+    image(sheet,b.x+b.width*.5f,b.y+b.height*.5f,b.width,b.height,tint,alpha);
 }
 
 void pilotLamp(Fitting lamp,float x,float y,float size,float strength,float alpha=1.f) {
@@ -65,4 +78,29 @@ void brassRule(float x,float end,float y,float alpha=.7f) {
 void ivoryKey(float x,float y,float w,std::string_view label,bool lit=true) {
     consolePlate(lit?Finish::Ceramic:Finish::Glass,{x,y,w,25.f},1.f,0xffffff,4.f);
     fitted(label,x+w*.5f,y+17,w-10,13,lit?0x2d1b15:Champagne,Type::Mono,.5f);
+}
+
+// The key and the legend share the same hit rectangle, including on the narrow poster.
+void consoleSwitch(const MenuButton& b,MenuCommand cmd,std::string_view label,
+                   std::string_view binding,bool primary=false,float size=20.f) {
+    const bool hot=hover==cmd;
+    const float pad=b.height>45.f?15.f:12.f;
+    const float cy=b.y+b.height*.5f;
+    consolePlate(primary?Finish::Lacquer:Finish::Blue,b,1.f,hot || primary?0xffffff:0xc7c5c3);
+    const float keyW=std::min(std::max(26.f,typeWidth(binding,12,Type::Mono)+16.f),b.width*.43f);
+    const float keyX=b.x+b.width-pad-keyW;
+    const bool lamp=primary && b.width>=212;
+    const float nameX=b.x+pad+(lamp?25.f:0.f);
+    if(lamp) pilotLamp(Fitting::Amber,b.x+pad+8,cy,18.f,hot?.91f:.52f);
+    fitted(label,nameX,cy+size*.34f,keyX-nameX-7.f,size,primary||hot?Ivory:Paper,Type::Japanese);
+    if(primary || hot) ivoryKey(keyX,cy-12.5f,keyW,binding);
+    else fitted(binding,keyX+keyW,cy+4.5f,keyW,13,Champagne,Type::Mono,1.f);
+}
+
+void panelEmblem(float x,float y,float w,float alpha=1.f) {
+    const float crest=std::min(91.f,w*.38f);
+    const float mid=x+w*.5f;
+    brassRule(x,mid-crest*.5f-4.f,y,alpha);
+    fitting(Fitting::Wing,mid,y+1.f,crest,alpha);
+    brassRule(mid+crest*.5f+4.f,x+w,y,alpha);
 }

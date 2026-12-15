@@ -1137,6 +1137,11 @@ void Game::stepFrame(float dt, const Input& input) {
         if(previous!=practiceSector) practicePlan.firstBar=1;
         const auto point=input.menu.practiceStart.value_or(practicePlan.step(input.menu.horizontal));
         practicePlan.select(point,practiceSector,input.menu.practiceBarStep);
+        // A click left over from the previous row must not select a bar
+        // belonging to a different opponent on the same simulation tick.
+        if(previous==practiceSector && point==previousStart.start && practicePlan.direct() &&
+           input.menu.practiceBar>=1 && input.menu.practiceBar<=practicePlan.barCount(practiceSector))
+            practicePlan.firstBar=input.menu.practiceBar;
         if (input.menu.practiceStage || launchPressed) {
             practice = true;
             screen = practiceSector==ExtraSector ? Screen::PilotSelect : Screen::DifficultySelect;

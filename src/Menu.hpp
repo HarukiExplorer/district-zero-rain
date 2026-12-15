@@ -4,6 +4,12 @@
 #include <algorithm>
 
 namespace neon {
+inline constexpr int PracticeKeyCount=[] {
+    int count=0;
+    for(int d=1;d<=ExtraSector;++d)
+        count=std::max({count,bossFor(d).phases,midbossFor(d).phases});
+    return count;
+}();
 enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5, PracticeExtra,
@@ -18,7 +24,8 @@ enum class MenuCommand {
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
     StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict,
-    OpenMusic, CoverArt, RepeatMode, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6
+    OpenMusic, CoverArt, RepeatMode, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
+    FirstPracticeBar, LastPracticeBar=FirstPracticeBar+PracticeKeyCount-1
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -124,6 +131,26 @@ inline constexpr MenuButton InterceptButton{229, 457, 145, 45};
 inline constexpr MenuButton GuardianButton{384, 457, 145, 45};
 inline constexpr MenuButton PreviousBarButton{74, 517, 93, 49};
 inline constexpr MenuButton NextBarButton{436, 517, 93, 49};
+// The little keys below the selector and the larger lights under the
+// portrait address the very same bar. Indices run from one to count.
+inline constexpr MenuButton PracticeWindow{598,100,610,376};
+inline constexpr MenuButton practiceKey(int index,int count) {
+    const float pitch=std::min(55.f,254.f/std::max(1,count));
+    const float centre=(PreviousBarButton.x+PreviousBarButton.width+NextBarButton.x)*.5f;
+    return {centre+(index-1-count*.5f)*pitch,517,pitch,45};
+}
+inline constexpr MenuButton practiceLamp(int index,int count) {
+    const auto b=PracticeWindow;
+    const float pitch=(b.width-44)/std::max(1,count);
+    return {b.x+22+(index-1)*pitch,b.y+b.height+59,pitch,49};
+}
+inline constexpr MenuCommand practiceBarKey(int bar) {
+    return MenuCommand(int(MenuCommand::FirstPracticeBar)+bar-1);
+}
+inline constexpr int practiceBarFor(MenuCommand command) {
+    if(command<MenuCommand::FirstPracticeBar || command>MenuCommand::LastPracticeBar) return 0;
+    return int(command)-int(MenuCommand::FirstPracticeBar)+1;
+}
 inline constexpr MenuButton JournalButton{277,603,252,46};
 inline constexpr MenuButton JournalVolumeButton{374,102,155,45};
 inline constexpr MenuButton StudyButton{277,603,252,46}, InlinePattern{714,72,396,528};
@@ -451,6 +478,7 @@ struct MenuActions {
     bool express{},toggleGhost{},continueDistrict{};
     int tapeRows{};
     bool cover{},relayCourse{};
+    int practiceBars{};
 };
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
@@ -507,6 +535,13 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (GuardianButton.contains(x, y)) return MenuCommand::PracticeGuardian;
         if (selectBar && PreviousBarButton.contains(x,y)) return MenuCommand::PreviousBar;
         if (selectBar && NextBarButton.contains(x,y)) return MenuCommand::NextBar;
+        if(selectBar && actions.practiceBars<=PracticeKeyCount) {
+            for(int i=1;i<=actions.practiceBars;++i) {
+                if(practiceKey(i,actions.practiceBars).contains(x,y) ||
+                   (!view.compact && practiceLamp(i,actions.practiceBars).contains(x,y)))
+                    return practiceBarKey(i);
+            }
+        }
         for (int sector = 1; sector <= ExtraSector; ++sector) {
             if (practiceRow(sector).contains(x, y))
                 return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Practice1) + sector - 1);

@@ -222,7 +222,8 @@ private:
                                          {.express=game_.express.entered(),.toggleGhost=game_.canCompareLine(),
                                           .continueDistrict=game_.canContinueDistrict(),
                                           .tapeRows=neon::music::ListeningRoom::rows(game_.listening.tab()),
-                                          .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns()});
+                                          .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns(),
+                                          .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0});
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -450,6 +451,7 @@ private:
                               int(pressed(PreviousBar) || clicked==Command::PreviousBar);
                 if(horizontal) pending_.menu.horizontal=horizontal;
                 if(bar) pending_.menu.practiceBarStep=bar;
+                if(const int first=neon::practiceBarFor(clicked)) pending_.menu.practiceBar=first;
                 if(horizontal || (bar && !mousePressed)) pointerActive_=false;
             }
             if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;

@@ -46,7 +46,7 @@ void Presentation::Impl::barRecord(const Game& g,int district,int bar,float righ
     const std::string_view label=gold?(district==ExtraSector?tr("実戦で解読","Extra"):tr("本編で解読","Campaign")):
                                  blue?tr("練習で解読","Practice"):grade==BarGrade::Cleared?tr("突破済み","Clear"):tr("未突破","Uncleared");
     const float x=right-194;
-    rect(x,y-19,194,38,Ink,.91f);
+    consolePlate(Finish::Glass,{x,y-19,194,38},1,0xffffff,5);
     if(showRank) code(district==ExtraSector?"EXTRA":difficultyName(g.difficulty),x+11,y+6,15,Ice);
     else code("P"+digits(bar),x+11,y+6,16,Ice);
     if(gold || blue) sealMark(x+88,y,6.5f,true,ink);
@@ -58,14 +58,14 @@ void Presentation::Impl::barRecord(const Game& g,int district,int bar,float righ
 }
 
 void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
-    constexpr float x=598,y=100,w=610,h=376;
+    const auto [x,y,w,h]=PracticeWindow;
     const auto& area=districts[preview-1];
     const auto& plan=g.practicePlan;
     const auto& target=plan.opponent(preview);
     const int accent=plan.direct()?target.accent:area.accent;
     const int first=preview==g.practiceSector?plan.firstBar:1;
     const bool mid=plan.interceptor();
-    rect(x,y,w,h+165,Ink,.96f);
+    consolePlate(Finish::Case,{x-19,y-20,w+38,h+204},1,0xffffff,14);
     cover(backgrounds[preview-1],x,y,w,h,.53f,.43f,1.03f,plan.direct()?.74f:.92f);
     shape(art::FadeX,x+w*.5f,y+h*.5f,w,h,Ink,.88f);
     rain(x,y,w,h,29,clock,.16f);
@@ -80,6 +80,7 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
             image(pilot,x+w-165,y+h-ph*.5f,pilot.area.right*scale,ph);
         }
         const float cx=x+154,cy=y+163;
+        fitting(Fitting::Gear,cx,cy,239,.47f,clock*.105f,0xc6baae);
         shape(art::Halo,cx,cy,265,228,accent,.21f);
         for(int i=0;i<4;++i) {
             const float angle=i*Pi*.5f;
@@ -112,21 +113,24 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
         }
     }
     shape(art::FadeY,x+w*.5f,y+h-59,w,118,Ink,.92f,Pi);
-    stroke(x,y,w,h,Ice,.46f);
+    stroke(x,y,w,h,Brass,.78f);
     code(preview==ExtraSector?"EXTRA":"SECTOR   "+digits(preview,2),x+24,y+33,16,accent);
     text(area.name.in(language),x+22,y+h-29,38,Paper,Type::Display);
-    rect(x,y+h-3,w,3,accent);
+    rect(x,y+h-3,w,3,Brass);
     if(plan.direct()) {
         fitted(std::string(target.hull(language))+"  /  "+std::string(target.pilot(language)),x+24,y+h+49,w-240,25,Paper);
         code(english() ? (mid?"MIDBOSS":"BOSS") : target.callsign,x+w-24,y+h+47,17,accent,1);
         const auto& marks=g.encounters.marks(preview,g.difficulty,mid);
-        const float pitch=(w-44)/target.phases;
         for(int i=1;i<=target.phases;++i) {
-            const float left=x+24+(i-1)*pitch;
-            const float center=left+(pitch-5)*.5f;
+            const auto lamp=practiceLamp(i,target.phases);
             const auto grade=marks.grade(i);
-            rect(left,y+h+76,pitch-5,5,accent,i<first?.2f:i==first?1.f:.48f);
-            if(i==first) shape(art::Gem,center,y+h+78,10,15,Paper);
+            const auto center=lamp.x+lamp.width*.5f;
+            const bool hot=hover==practiceBarKey(i);
+            consolePlate(i==first?Finish::Lacquer:Finish::Blue,{lamp.x+2,lamp.y,lamp.width-4,48},
+                         1,hot || i==first?0xffffff:i<first?0x939995:0xc2ced1,5);
+            const auto bulb=i==first?Fitting::Amber:hot?Fitting::Turquoise:Fitting::Off;
+            pilotLamp(bulb,center-10,y+h+76,13,g.settings.glow());
+            code(digits(i),center+7,y+h+81,14,i==first?Ivory:Ice,.5f);
             if(grade==BarGrade::InFlight || grade==BarGrade::Rehearsed)
                 sealMark(center,y+h+94,6.f,true,grade==BarGrade::InFlight?Gold:ArcBlue);
             else if(grade==BarGrade::Cleared) {
@@ -152,5 +156,5 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
         }
         rect(x+292,y+h+32,1,102,Ice,.36f);
     }
-    stroke(x,y+h,w,164,Ice,.28f);
+    stroke(x,y+h,w,164,Brass,.43f);
 }
