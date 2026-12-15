@@ -12,12 +12,12 @@ void Presentation::Impl::encounterRail(const Game& g,const FlightLayout& view,co
         const auto name=std::string(target.hull(language))+tr("・"," / ")+std::string(target.pilot(language));
         const float measured=japanese?float(japanese->MeasureString(name).x):0.f;
         const float size=std::min(14.f,32.f*98.f/std::max(1.f,measured));
-        text(name,label,10.f+.34f*size,size,Paper,Type::Japanese,.5f,alpha);
+        text(name,label,10.f+.34f*size,size,Ivory,Type::Japanese,.5f,alpha);
     };
     if(g.drillIndex>=0) {
         const auto& take=g.practiceJournal()[g.drillIndex];
         const auto& contact=take.midboss()?midbossFor(sector):guardian;
-        rect(0,0,FieldWidth,19,Ink,.92f);
+        consolePlate(Finish::Glass,{0.f,0.f,FieldWidth,19.f},1.f,0xffffff,2.6f);
         nameplate(contact,1.f);
         rect(left,9,43,1,contact.accent,.57f);
         fitted(tr("連続回避","Clean streak"),162,14,98,13,Ice);
@@ -65,13 +65,15 @@ void Presentation::Impl::encounterRail(const Game& g,const FlightLayout& view,co
     }
     if((boss || ending>0.f) && gauge.opacity>0.f) {
         const auto first=quads.size();
-        rect(0,0,FieldWidth,19,Ink,.92f);
+        consolePlate(Finish::Glass,{0.f,0.f,FieldWidth,19.f},1.f,0xffffff,2.6f);
         nameplate(contact,1.f-ease(receipt*2.f));
         const bool whole=gauge.phase==currentPhase && ending<=0.f ? g.phaseSeal.eligible : hasAward;
         sealMark(412,9.6f,5.1f,whole,ArcBlue);
         code("P"+digits(gauge.phase)+"/"+digits(contact.phases),473,14,12.5f,contact.accent,1);
         const float filled=track*gauge.fill;
-        rect(left,5,track,5,0x34424c);
+        // Keep the phase key fixed while the wick recedes under the glass.
+        rect(left-2,4,track+4,7,0x8c6540);
+        rect(left,5,track,5,0x283640);
         if(boss) {
             const float damage=track*damageTrace.update(boss->kind,currentPhase,gauge.fill,g.elapsed,
                                                       g.phaseBreak>0.f || ending>0.f);
@@ -83,12 +85,14 @@ void Presentation::Impl::encounterRail(const Game& g,const FlightLayout& view,co
         if(filled>0.f) {
             const float lower=std::min(filled,track*.5f);
             rect(left,5,lower,5,contact.accent);
-            if(filled>lower) rect(left+lower,5,filled-lower,5,Ice);
+            if(filled>lower) rect(left+lower,5,filled-lower,5,Ivory);
+            rect(left,5,filled,1,0xffffff,.31f);
             const float edge=std::min(2.f,filled);
             rect(left+filled-edge,5,edge,5,Paper,.9f);
         }
         rect(midpoint-1.8f,4,3.6f,7,Ink);
-        rect(midpoint-.6f,4,1.2f,7,Paper,.92f);
+        rect(midpoint-.6f,4,1.2f,7,Champagne);
+        shape(art::Solid,midpoint,3.7f,3.9f,3.9f,Champagne,1.f,Pi*.25f);
         const float pitch=track/contact.phases;
         for(int i=1;i<=contact.phases;++i) {
             const int color=i<gauge.phase?0x37404b:i==gauge.phase?Paper:contact.accent;

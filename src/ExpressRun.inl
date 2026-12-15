@@ -35,7 +35,7 @@ void Game::advanceExpress(float dt,const Input& input) {
         }
         const int i=r.index();
         r.clock=std::min(r.clock+dt,double(ExpressRun::Duration));
-        if(!r.stamps[i] && r.clock>=(i+1)*ExpressRun::Interval-.5) {
+        if(!r.stamps[i] && r.clock>=i*double(ExpressRun::Interval)+double(ExpressRun::Entry+ExpressRun::Travel)) {
             r.stamps[i]=-1;
             r.chain=0;
         }

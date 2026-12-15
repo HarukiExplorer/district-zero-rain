@@ -1,0 +1,120 @@
+// Both castings have a slim inside bezel. On smaller displays borrow that
+// die for the outside edge too, before the gear teeth become indistinct.
+struct Desk {
+    float left, right, width;
+};
+
+Desk instrumentDesks(float fieldLeft,float fieldRight,float side) {
+    const float gap=std::min(side*.025f,11.f);
+    const float bay=std::min(402.f,side-2.f*gap);
+    const bool slim=bay<292.f;
+    const float inner=std::clamp(bay*.064f,15.f,25.f);
+    const float outer=slim?inner:bay*.185f;
+    const float pad=std::max(8.f,bay*.030f);
+    const float l=fieldLeft-gap-bay,r=fieldRight+gap;
+    const auto sheet=artwork(ConsoleColumns);
+    const auto sidePanel=[&](float origin,bool pipe) {
+        const float edge=pipe?inner:outer;
+        const float far=pipe?outer:inner;
+        const std::array<float,4> x{origin,origin+edge,origin+bay-far,origin+bay};
+        constexpr std::array<float,4> y{5,44,681,715};
+        const auto u=pipe?std::array{638,684,1093,1214}:std::array{40,161,570,616};
+        constexpr std::array v{0,109,1154,1246};
+        for(int i=0;i<3;++i) for(int j=0;j<3;++j) {
+            TexelRect patch{u[i],v[j],u[i+1],v[j+1]};
+            if(slim && i==0) patch={638,v[j],684,v[j+1]};
+            if(slim && i==2) patch={570,v[j],616,v[j+1]};
+            image({sheet.texture,patch},(x[i]+x[i+1])*.5f,(y[j]+y[j+1])*.5f,
+                  x[i+1]-x[i],y[j+1]-y[j],0xd9dce1);
+        }
+    };
+    sidePanel(l,false);
+    sidePanel(r,true);
+    return {l+outer+pad,r+inner+pad,bay-outer-inner-2.f*pad};
+}
+
+void pressureDial(float cx,float cy,float size,float amount,int needle,bool live) {
+    fitting(Fitting::Dial,cx,cy,size,1,0,live?0xf1eddf:0xbaa792);
+    // The first and last etched divisions on the plate are 240 degrees apart.
+    const float angle=Pi*(-7.f/6.f+std::clamp(amount,0.f,1.f)*4.f/3.f);
+    const Vec2 arm{size*std::cos(angle),size*std::sin(angle)};
+    const float tipX=cx+arm.x*.34f,tipY=cy+arm.y*.34f;
+    const float pivotX=cx-arm.x*.062f,pivotY=cy-arm.y*.062f;
+    line(pivotX,pivotY+1.3f,tipX,tipY+1.3f,2.f,0x472818,.39f);
+    line(pivotX,pivotY,tipX,tipY,2.3f,live?needle:0x402b24);
+    shape(art::Disc,cx,cy,8,8,0x30201a);
+    shape(art::Disc,cx,cy-1,4,4,Brass);
+}
+
+// The figure changes on the scoring tick. Only the reels which carried a
+// new digit settle back against their stops, never delaying the readout.
+std::string counterFace;
+std::array<float,10> reelStrike{};
+void scoreCounter(float x,float y,float w,int points) {
+    const auto cells=digits(points,8);
+    const float step=(w-25.f)/float(cells.size());
+    const float font=std::min(41.f,step*1.37f);
+    consolePlate(Finish::Glass,{x,y,w,57.f},1.f,0xffffff,9.f);
+    const auto common=std::min(cells.size(),counterFace.size());
+    bool lit=false;
+    for(std::size_t i=0;i<cells.size();++i) {
+        const float start=x+12.5f+step*i;
+        if(i) {
+            rect(start-1.f,y+9.f,1.f,38.f,Brass,.23f);
+            rect(start,y+9.f,1.f,38.f,Ink,.8f);
+        }
+        const auto reel=cells.size()-1-i;
+        if(reel<common && cells[i]!=counterFace[counterFace.size()-1-reel]) reelStrike[reel]=clock;
+        const float kick=ease(1.f-(clock-reelStrike[reel])/.12f);
+        if(kick>0.f) rect(start+1,y+9.f,step-2,38,Gold,.12f*kick);
+        lit=lit || cells[i]!='0' || i+1==cells.size();
+        text(std::string_view(cells).substr(i,1),start+step*.5f,y+28.f+font*.36f+kick*2.25f,
+             font,lit?Ivory:0xb4956a,Type::Mono,.5f);
+    }
+    counterFace=cells;
+}
+
+void expressOffer(const ExpressRun& run,float x,float y,float width,bool compact) {
+    const auto offer=run.offer();
+    const bool locked=offer.state==ExpressRun::Offer::Recovering;
+    const bool waiting=locked || offer.state==ExpressRun::Offer::Waiting;
+    const bool open=offer.state==ExpressRun::Offer::Open;
+    const float amount=waiting?1.f-offer.seconds/ExpressRun::Interval:offer.seconds/ExpressRun::Travel;
+    const int tenths=std::max(1,int(std::ceil(offer.seconds*10.f-.0001f)));
+    const auto value=waiting?digits(tenths/10)+"."+digits(tenths%10)+"s":digits(offer.points);
+    const int trim=open?fareTint(run.tier()):waiting?Ice:Gold;
+    if(compact) {
+        if(open) ticket(x+11,y-4,.6f,run.tier());
+        else code(locked?"WAIT":waiting?"NEXT":"FARE",x,y,12,Brass);
+        code(value,x+width,y,14,trim,1);
+        return;
+    }
+    const float size=std::min(width*.46f,81.f);
+    pressureDial(x+size*.5f,y,size,amount,waiting?0x155153:0x931b0d,open || waiting);
+    const float centre=x+(width+size)*.5f;
+    const auto label=locked?tr("回収再開","Recovery"):waiting?tr("次の切符","Next ticket"):
+                     open?tr("切符の点数","Ticket value"):tr("切符合計","Fare total");
+    fitted(label,centre,y-7,width-size-8,16,Champagne,Type::Japanese,.5f);
+    fitted(value,centre,y+24,width-size-8,24,trim,Type::Mono,.5f);
+}
+
+void flightPressure(const Game& g,float left,float width) {
+    const float size=std::min(94.f,width*.425f);
+    const float span=width*.5f;
+    const float mid=590.f;
+    const float a=left+span*.5f,b=a+span;
+    const bool drill=g.drillIndex>=0;
+    const bool full=g.player.lives>=MaxLives;
+    const float amount=drill?float(g.drillStreak)/TechniqueTake::CleanGoal:full?1.f:1.f-float(g.scoreToNextExtend())/ExtendScoreInterval;
+    const float chain=g.player.chainTime/GrazeWindow;
+    pressureDial(a,mid,size,amount,0x931b0d,true);
+    pressureDial(b,mid,size,chain,0x175957,chain>0.f);
+    code(drill?"CLEAN":"NEXT 1UP",a,mid-size*.5f-7,12,Champagne,.5f);
+    code("CHAIN",b,mid-size*.5f-7,12,Champagne,.5f);
+    const auto reading=drill?digits(g.drillStreak)+" / "+digits(TechniqueTake::CleanGoal):
+                       full?"MAX":"+"+digits(g.scoreToNextExtend());
+    code(reading,a,mid+size*.5f+21,15,amount>=1?Gold:Ivory,.5f);
+    // Round the visible remainder up: a live chain should never read 0.0.
+    const int tenths=static_cast<int>(std::ceil(g.player.chainTime*10.f));
+    code(digits(tenths/10)+"."+digits(tenths%10)+" s",b,mid+size*.5f+21,15,chain>0?Teal:Muted,.5f);
+}
