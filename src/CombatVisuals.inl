@@ -17,13 +17,34 @@ void Presentation::Impl::exhaustWake(Pilot pilot,int nozzle,float gain,float lif
 
 // Keep the breakup pose and the live hull on exactly the same sprite and pivot.
 Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank,int sector) const {
-    const auto craft=[&](Art id,art::Tile fallback,float span) {
-        const auto& sheet=artImages[id];
-        return FormationArt{sheet.texture.IsValid()?sheet:tile(fallback),span,bank};
-    };
-    if(kind==EnemyKind::Warden) return craft(BlockadeWarden,art::Lancer,67.f);
-    if(kind==EnemyKind::Scout) return craft(ScoutArt,art::Scout,43.f);
-    if(kind!=EnemyKind::Relay) return craft(LancerArt,art::Lancer,53.f);
+    if(kind==EnemyKind::Warden) {
+        const auto& hull=artImages[BlockadeWarden];
+        return {hull.texture.IsValid()?hull:tile(art::Lancer),67.f,bank,0,{.153f,-.316f}};
+    }
+    if(kind!=EnemyKind::Relay) {
+        // The tips and tails differ in length. Pivot at the central glass,
+        // not halfway between them. The jets share that same moving pivot.
+        struct Mount { int x,portY,bellX,bellY; };
+        constexpr std::array<Mount,ExtraSector> scouts{{
+            {260,284,62,48}, {768,289,59,77}, {1275,291,60,47},
+            {259,748,60,548}, {768,746,57,550}, {1275,750,65,552}
+        }};
+        constexpr std::array<Mount,ExtraSector> lancers{{
+            {262,213,30,42}, {768,257,30,42}, {1273,294,29,41},
+            {262,719,30,554}, {767,718,29,549}, {1273,738,29,549}
+        }};
+        const bool scout=kind==EnemyKind::Scout;
+        auto cell=artImages[scout?ScoutArt:LancerArt];
+        const float span=scout?43.f:53.f;
+        if(!cell.texture.IsValid())
+            return {tile(scout?art::Scout:art::Lancer),span,bank,0,{.12f,-.37f}};
+        const auto [x,port,dx,top]=(scout?scouts:lancers)[sector-1];
+        constexpr int r=240;
+        const int y=sector<=3?258:770;
+        cell.area={x-r,y-r,x+r,y+r};
+        constexpr float uv=1.f/(2*r);
+        return {cell,span,bank,(y-port)*uv,{dx*uv,(top-port)*uv}};
+    }
 
     auto cell=artImages[RelayArt];
     if(!cell.texture.IsValid()) return {tile(art::Relay),61.f,bank};
@@ -43,7 +64,8 @@ void Presentation::Impl::drawFormation(const FormationArt& craft,float x,float y
     const auto& rect=craft.cell.area;
     const int w=rect.right-rect.left,h=rect.bottom-rect.top;
     const float scale=craft.span/std::max(w,h);
-    image(craft.cell,x,y,scale*w,scale*h,ink,alpha,craft.bank);
+    const Vec2 p=craft.centre(x,y);
+    image(craft.cell,p.x,p.y,scale*w,scale*h,ink,alpha,craft.bank);
 }
 
 void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) {
@@ -54,8 +76,7 @@ void Presentation::Impl::formationJets(const Enemy& e,const FormationArt& hull) 
     if(e.kind==EnemyKind::Relay) return; // This craft has a single recessed hub.
     // Anchor the plume to the two painted engine bells in the banked sprite.
     const bool scout=e.kind==EnemyKind::Scout, heavy=e.kind==EnemyKind::Warden;
-    const float dx=span*(scout?.136f:heavy?.153f:.056f);
-    const float dy=span*(scout?-.418f:heavy?-.316f:-.453f);
+    const float dx=span*hull.jet.x,dy=span*hull.jet.y;
     const float cs=std::cos(angle),sn=std::sin(angle);
     const float speed=std::clamp(e.flightVelocity.y/168.f,0.f,1.f);
     const int ink=scout?0x52efee:heavy?Red:0xff985e;
@@ -254,7 +275,8 @@ void Presentation::Impl::breakDrone(const FlightEffect& e,int sector,float glow)
 
 void Presentation::Impl::breakHull(const FlightEffect& e,int sector) {
     const auto& loss=*e.hullBreak;
-    const auto [cell,span,angle]=formationArt(e.target,loss.bank,sector);
+    const auto craft=formationArt(e.target,loss.bank,sector);
+    const float span=craft.span,angle=craft.bank;
     const float u=e.age/e.duration;
     const float fade=1.f-ease((u-.24f)/.76f);
     const float drag=-std::expm1(-5.f*e.age)/5.f;
@@ -269,7 +291,8 @@ void Presentation::Impl::breakHull(const FlightEffect& e,int sector) {
 
     // The two outboard sections retain the hull's momentum. Each tumbles
     // about its own centre, rapidly recedes and darkens before it disappears.
-    Image wing=cell;
+    const Vec2 centre=craft.centre(x,y);
+    Image wing=craft.cell;
     const auto sheet=wing.area;
     const int w=sheet.right-sheet.left,h=sheet.bottom-sheet.top;
     const float scale=span/std::max(w,h);
@@ -278,8 +301,8 @@ void Presentation::Impl::breakHull(const FlightEffect& e,int sector) {
         wing.area.left=side<0 ? sheet.left : sheet.right-panel;
         wing.area.right=wing.area.left+panel;
         const float reach=side*((w-panel)*.5f*scale+.40f*span*spread);
-        const float px=x+reach*std::cos(angle);
-        const float py=y+reach*std::sin(angle)+span*spread*(.14f*side-.12f);
+        const float px=centre.x+reach*std::cos(angle);
+        const float py=centre.y+reach*std::sin(angle)+span*spread*(.14f*side-.12f);
         const float roll=angle+side*spread*(side<0 ? 1.24f : 1.75f)+side*u*1.5f;
         const float fall=scale*(1.f-.58f*ease(u));
         const float pitch=.14f+.86f*std::abs(std::cos(u*(4.9f+.54f*side)));
