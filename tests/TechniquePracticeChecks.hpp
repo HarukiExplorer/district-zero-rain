@@ -377,6 +377,21 @@ inline void checkDirectory() {
     g.update(dt,volume);
     require(!g.observatoryPage && g.techniqueCount()==11 && !g.directory.opponent,"Extra tab leaked into story");
     require(g.journal==book && g.observatoryJournal==extra,"Browsing changed the recordings");
+    g.update(dt,back);
+    g.practicePlan={PracticeStart::Midboss,2};
+    require(g.journalStart().index==0,"Missing bar should still prefer the selected opponent");
+    g.practiceSector=5; g.practicePlan={PracticeStart::Guardian,3};
+    g.update(dt,volume);
+    require(g.techniqueAt(g.techniqueCursor)==3 && !g.directory.opponent && g.techniqueCount()==11,
+            "District practice did not turn to the requested bar in the full index");
+    g.update(dt,back);
+    g.practiceSector=ExtraSector; g.practicePlan={PracticeStart::Midboss,1};
+    const auto firstExtra=g.journalStart();
+    require(firstExtra.observatory && firstExtra.index==0,"Extra opened at the wrong pilot");
+    g.observatoryJournal.clear();
+    require(!g.journalStart().observatory && g.journalStart().index==10,"Empty volume did not fall back to story");
+    g.journal.clear();
+    require(g.journalStart().index==-1,"Empty index advertised a hidden take");
 }
 
 inline void check() {

@@ -682,6 +682,8 @@ public:
     TechniqueJournal journal, observatoryJournal;
     bool observatoryPage{};
     TechniqueDirectory directory{};
+    struct JournalStart { bool observatory; int index; };
+    JournalStart journalStart() const;
     bool canTurnOpponent() const { return TechniqueDirectory::canTurn(practiceJournal()); }
     bool hasBothJournals() const { return !journal.empty() && !observatoryJournal.empty(); }
     std::size_t knownTechniques() const { return journal.size()+observatoryJournal.size(); }
