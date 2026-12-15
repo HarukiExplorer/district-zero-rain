@@ -58,7 +58,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Jump to the final approach or the impact | Up / Down | D-pad up / down |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Toggle mute | M | Press the left stick (L3) in Setup, on pause or in the Music Room |
-| Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
+| Music / effects volume | While paused, drag a lever or use left and right for music, down and up for effects | Same directions on the D-pad while paused |
 | Open Settings | O on the title or pause screen | RB |
 | Change flight controls | T within Settings | Y |
 | Choose a setting and change its value | Up/down to select, left/right to adjust | Same directions on the D-pad |
