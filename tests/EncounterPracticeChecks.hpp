@@ -13,6 +13,27 @@ inline void check() {
     constexpr float dt=1.f/60.f;
     const Input open{.menu={.openPractice=true}},confirm{.start=true},pause{.pause=true},back{.menu={.back=true}};
     const Input step{.menu={.practiceBarStep=1}};
+    for(bool extra:{false,true}) {
+        Game flight;
+        flight.extra=extra;
+        int seen=0;
+        for(int d=extra?ExtraSector:1;d<=(extra?ExtraSector:FinalSector);++d)
+            for(bool mid:{true,false}) {
+                const auto& enemy=mid?midbossFor(d):bossFor(d);
+                for(int n=1;n<=enemy.phases;++n) {
+                    const int index=flight.stationBar(d,mid,n);
+                    if(index!=seen++ || flight.phaseSeal.mark(index)!=PhaseSeal::Mark::Blank)
+                        throw std::runtime_error("A district stamp overlapped a previous fight");
+                    flight.phaseSeal.begin();
+                    const bool clean=(n%2)==1;
+                    flight.phaseSeal.eligible=clean;
+                    flight.phaseSeal.finish(d,n,Difficulty::Hard);
+                    if(flight.phaseSeal.mark(index)!=(clean?PhaseSeal::Mark::Decoded:PhaseSeal::Mark::Broken))
+                        throw std::runtime_error("The ledger did not match its clean-clear bonus");
+                }
+            }
+        if(seen!=PilotRecord::total(extra)) throw std::runtime_error("The route left gaps in the flight ledger");
+    }
     const auto require=[](bool ok,const char* message){ if(!ok) throw std::runtime_error(message); };
     for(int district=1;district<=ExtraSector;++district) {
         const bool extra=district==ExtraSector;
@@ -97,6 +118,16 @@ inline void check() {
                 g.update(dt,{});
                 require(g.phaseSeal.taken==1 && g.phaseSeal.newDecodes==1 && g.recordScore()==0,
                         "Practice counted skipped bars as earned seals");
+                for(bool mid:{true,false}) {
+                    const auto& craft=mid?midbossFor(district):bossFor(district);
+                    for(int slot=1;slot<=craft.phases;++slot) {
+                        const auto mark=g.phaseSeal.mark(g.stationBar(district,mid,slot));
+                        const bool current=mid==intercept && slot==bar;
+                        const bool started=mid==intercept && slot==bar+1;
+                        require(mark==(current?PhaseSeal::Mark::Decoded:started?PhaseSeal::Mark::Broken:PhaseSeal::Mark::Blank),
+                                "Partial practice stamped a skipped bar or moved the seal to the other encounter");
+                    }
+                }
                 const auto& marks=g.encounters.marks(district,g.difficulty,intercept);
                 require(marks.grade(bar)==BarGrade::Rehearsed && marks.cleared==EncounterMarks::bit(bar) &&
                         marks.decodedCount()==1 && !marks.inFlight &&
@@ -112,6 +143,24 @@ inline void check() {
                         require(g.enemies.size()<=1 && g.bullets.empty(),"Road formations interrupted a practice exit");
                     }
                     require(g.screen==Screen::PracticeClear && g.recordScore()==0,"A direct interception resumed the campaign");
+                    const auto follow=g.nextPractice();
+                    require(bool(follow)==(intercept || district<FinalSector),"Wrong final practice stop");
+                    auto carry=g;
+                    carry.update(dt,{.menu={.nextPractice=true}});
+                    if(follow) {
+                        const int to=intercept?district:district+1;
+                        const auto kind=intercept?PracticeStart::Guardian:PracticeStart::Midboss;
+                        require(carry.screen==Screen::Playing && carry.sector==to && carry.practiceSector==to &&
+                                carry.practicePlan==PracticePlan{kind,1} && carry.practice && carry.extra==extra &&
+                                carry.pilot==g.pilot && carry.difficulty==g.difficulty && carry.player.score==0 &&
+                                carry.bests==g.bests && carry.encounters==g.encounters &&
+                                (intercept?carry.bossPhase:carry.midbossPhase)==1,
+                                "Next practice stop lost the pilot, records or route");
+                        carry.update(dt,pause);
+                        carry.update(dt,back);
+                        require(carry.difficulty==Difficulty::Hard && carry.practiceSector==to &&
+                                carry.practicePlan==PracticePlan{kind,1},"Leaving a continued practice changed campaign difficulty");
+                    } else require(carry.screen==Screen::PracticeClear,"A hidden button crossed into Extra");
                     g.update(dt,confirm);
                     ready();
                     g.update(dt,pause);
@@ -124,7 +173,38 @@ inline void check() {
             }
         }
     }
-    for(auto [w,h]:{std::pair{540,720},std::pair{1280,720},std::pair{1920,810}}) {
+    for(int district=1;district<=ExtraSector;++district) {
+        Game run;
+        run.pilot=Pilot::Shion;
+        run.startPractice(district);
+        const Input following{.menu={.nextPractice=true}};
+        for(auto screen:{Screen::Paused,Screen::GameOver}) {
+            run.screen=screen;
+            run.update(dt,following);
+            require(!run.nextPractice() && run.screen==screen,"The next practice input skipped a pause or loss");
+        }
+        run.screen=Screen::PracticeClear;
+        run.training.lesson=Lesson::Complete;
+        require(!run.nextPractice(),"The school certificate offered a hidden practice jump");
+        run.training.lesson=Lesson::Off;
+        run.update(dt,following);
+        if(district<FinalSector) {
+            require(run.sector==district+1 && run.practice && !run.extra && run.pilot==Pilot::Shion &&
+                    !run.practicePlan.direct() && run.screen==Screen::Playing && run.player.score==0,
+                    "Practice did not start at the road in the next district");
+        } else require(run.screen==Screen::PracticeClear && !run.nextPractice(),"Practice crossed its final stop");
+    }
+    for(auto [w,h]:{std::pair{360,800},std::pair{540,720},std::pair{1280,720},std::pair{1920,810}}) {
+        const auto approach=[&](Screen screen,bool active) {
+            const auto view=practiceViewport(w,h);
+            const auto& b=NextPracticeButton;
+            return menuAt(screen,int(view.x+(b.x+b.width*.5f)*view.scale),
+                          int(view.y+(b.y+b.height*.5f)*view.scale),w,h,true,false,0,false,false,false,
+                          false,false,false,false,{.nextPractice=active});
+        };
+        require(approach(Screen::PracticeClear,true)==MenuCommand::NextPractice &&
+                approach(Screen::PracticeClear,false)==MenuCommand::None &&
+                approach(Screen::GameOver,true)==MenuCommand::None,"Next practice button hit the wrong results");
         const auto hit=[&](Screen screen,MenuButton b,bool enabled){
             auto v=screen==Screen::Paused?pauseViewport(w,h):practiceViewport(w,h);
             return menuAt(screen,int(v.x+(b.x+b.width*.5f)*v.scale),int(v.y+(b.y+b.height*.5f)*v.scale),

@@ -11,7 +11,19 @@ struct PhaseSeal {
     bool eligible{};
     int interception{}; // The first drone shot down on this health bar.
 
-    void begin() {
+    // Practice can begin on the second half of a district or inside a
+    // fight. Keep bit zero tied to the actual first attempt. This offset
+    // is never part of a saved campaign, which always starts at bar one.
+    int skipped{};
+    enum class Mark { Blank, Broken, Decoded };
+    Mark mark(int ordinal) const {
+        const int index=ordinal-skipped;
+        if(index<0 || index>=attempted || index>=int(decoded.size())) return Mark::Blank;
+        return decoded.test(index)?Mark::Decoded:Mark::Broken;
+    }
+
+    void begin(int before=0) {
+        if(!attempted) skipped=before;
         ++attempted;
         eligible = true;
         interception = 0;

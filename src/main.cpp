@@ -232,7 +232,7 @@ private:
                                           .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns(),
                                           .moreTapes=game_.listening.records.count()>1,
                                           .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0,
-                                          .confirmingExit=leaving});
+                                          .confirmingExit=leaving,.nextPractice=game_.nextPractice().has_value()});
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
         const bool mousePressed = input.IsKeyPressed(Key::LButton);
@@ -433,6 +433,9 @@ private:
             pending_ = {};
             pending_.menu.back = true;
             changedMenu = true;
+        } else if(game_.nextPractice() && (pressed(RestartPractice) || clicked==neon::MenuCommand::NextPractice)) {
+            pending_.menu.nextPractice=true;
+            changedMenu=true;
         } else if(game_.canContinueDistrict() && (pressed(RestartPractice) || clicked==neon::MenuCommand::ContinueDistrict)) {
             pending_.menu.continueDistrict=true;
             changedMenu=true;

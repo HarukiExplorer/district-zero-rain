@@ -56,7 +56,7 @@ void Game::retryContact(const Input& input) {
         const int intercepted=phaseSeal.interception;
         phaseSeal={};
         if(practicePlan.direct()) {
-            phaseSeal.begin();
+            phaseSeal.begin(stationBar(sector,practicePlan.interceptor(),practicePlan.firstBar));
             phaseSeal.interception=intercepted;
         }
     }

@@ -20,7 +20,7 @@ enum class MenuCommand {
     TechniquePrevious, TechniqueNext, OpenExtra, OpenOptions, CloseOptions, OpenTraining, OpenTestFlight, RelayCourse,
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
     History, HoldSkip, OlderLine, NewerLine,
-    PracticeIntercept, PreviousBar, NextBar, RestartPractice,
+    PracticeIntercept, PreviousBar, NextBar, RestartPractice, NextPractice,
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview, TraceStart, TraceImpact,
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact, KeepFlight, LeaveFlight, ToggleMute,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
@@ -178,6 +178,7 @@ constexpr std::optional<TitleAction> titleFocus(MenuCommand command) {
 inline constexpr MenuButton KeepFlightButton{440,406,193,52},LeaveFlightButton{647,406,193,52};
 inline constexpr MenuButton PauseMuteButton{530,490,220,40};
 inline constexpr MenuButton PauseOptionsButton{651,195,172,45};
+inline constexpr MenuButton NextPracticeButton{74,519,536,53};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{457,258,366,51};
 inline constexpr MenuButton PauseReturnButton{457,318,366,46};
@@ -600,7 +601,7 @@ struct MenuActions {
     int tapeRows{};
     bool cover{},relayCourse{},moreTapes{};
     int practiceBars{};
-    bool confirmingExit{};
+    bool confirmingExit{},nextPractice{};
 };
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
@@ -720,6 +721,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(canReview && ResultReviewButton.contains(x,y)) return MenuCommand::OpenReview;
         if(screen==Screen::GameOver && actions.continueDistrict && districtRetryButton(view.compact).contains(x,y))
             return MenuCommand::ContinueDistrict;
+        if(screen==Screen::PracticeClear && actions.nextPractice && NextPracticeButton.contains(x,y))
+            return MenuCommand::NextPractice;
         if(screen==Screen::PracticeClear && actions.relayCourse && HitPracticeButton.contains(x,y))
             return MenuCommand::RelayCourse;
         if(actions.express && HitPracticeButton.contains(x,y)) return MenuCommand::OpenExpress;
