@@ -227,14 +227,19 @@ inline constexpr MenuButton StudyButton{277,603,252,46}, InlinePattern{714,72,39
 struct PatternStudyLayout {
     MenuButton field, back, play, start, previous, next;
     bool compact;
+    float casing;
 
     constexpr MenuButton cabinet(bool shots) const {
-        if(compact) return {shots?558.f:10.f,66,72,554};
-        return {shots?961.f:47.f,84,272,548};
+        if(compact) return {shots?558.f:82.f-casing,66,casing,554};
+        return {shots?961.f:319.f-casing,84,casing,548};
     }
     constexpr MenuButton jump(bool forward) const {
         const auto box=cabinet(forward);
-        if(compact) return {box.x+7,509,58,96};
+        if(compact) {
+            if(casing>=160.f) return {box.x+10,520,casing-20,63};
+            const float w=std::min(casing-14,89.f);
+            return {box.x+(casing-w)*.5f,509,w,96};
+        }
         return {box.x+18,549,box.width-36,57};
     }
     constexpr MenuButton key(bool shots,int index,int count) const {
@@ -246,13 +251,15 @@ struct PatternStudyLayout {
         return {box.x+inset,top+2.f,box.width-inset*2,pitch-4.f};
     }
 };
-inline constexpr PatternStudyLayout patternStudyLayout(bool compact) {
+inline constexpr PatternStudyLayout patternStudyLayout(bool compact,float visibleWidth) {
     const float cx=compact?320.f:640.f;
     const float y=compact?377.f:295.f;
     const float h=compact?114.f:110.f;
-    const float offset=compact?274.f:262.f;
+    const float width=compact ? std::clamp(visibleWidth*.5f-248.f,72.f,190.f) :
+                                std::clamp(visibleWidth*.5f-334.f,238.f,272.f);
+    const float offset=compact?238.f+width*.5f:262.f;
     return {{cx-216,62,432,576},{cx-290,652,162,46},{cx-114,652,184,46},{cx+84,652,206,46},
-            {cx-offset-27,y,54,h},{cx+offset-27,y,54,h},compact};
+            {cx-offset-27,y,54,h},{cx+offset-27,y,54,h},compact,width};
 }
 inline constexpr MenuCommand studyCommand(int mark) {
     return static_cast<MenuCommand>(int(MenuCommand::FirstStudyMark)+mark);
@@ -382,6 +389,17 @@ inline MenuViewport menuViewport(int width, int height, bool compact = false) {
 inline MenuViewport titleViewport(int w,int h) {
     const float scale=std::min(w/640.f,h/720.f);
     return {scale,std::max(0.f,(w-1280.f*scale)*.5f),(h-720.f*scale)*.5f,w<1.25f*h};
+}
+
+// The reel stays centred at the same scale as the window crosses the
+// breakpoint. Only the two outboard cabinets change shape.
+inline MenuViewport studyViewport(int width,int height) {
+    auto view=menuViewport(width,height,true);
+    if(width>=1144.f*view.scale) {
+        view.compact=false;
+        view.x-=320.f*view.scale;
+    }
+    return view;
 }
 
 inline MenuViewport practiceViewport(int width, int height) {
@@ -797,6 +815,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         view=titleViewport(width,height);
     else if (screen == Screen::ListeningRoom || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
         screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
+    if(screen==Screen::TechniqueSelect && studying) view=studyViewport(width,height);
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
     const float y = (py - view.y) / view.scale;
@@ -861,7 +880,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         break;
     case Screen::TechniqueSelect:
         if(studying) {
-            const auto study=patternStudyLayout(view.compact);
+            const auto study=patternStudyLayout(view.compact,width/view.scale);
             if(study.back.contains(x,y)) return MenuCommand::StudyTechnique;
             if(study.start.contains(x,y)) return MenuCommand::Launch;
             if(study.play.contains(x,y)) return MenuCommand::StudyPlay;

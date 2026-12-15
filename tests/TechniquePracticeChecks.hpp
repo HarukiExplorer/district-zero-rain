@@ -136,6 +136,11 @@ inline void checkStudyReel(const TechniqueTake& take) {
         preview.update(take,.1f,true,true,0,seek);
         require(preview.frame()==target.frame,"A held switch kept winding the paused study");
     };
+    seek={1,total-1,0};
+    preview.update(take,dt,true,true,0,seek);
+    require(preview.pendingMark()==total-1 && preview.frame()<=12,
+            "A cold jump tried to render the whole exercise at once");
+    jump(0,0,0);
     jump(total-1,0,total-1);
     jump(-1,1,0);
     jump(-1,-1,total-1);
@@ -245,19 +250,24 @@ inline void checkPreview(const TechniqueTake& saved) {
             !menu.player.invulnerable && !menu.elapsed && menu.pilot==alternate.pilot,
             "Launching from study inherited its shield or clock");
 
-    for(int width : {432,540,899,900,1280,2048}) {
-        const auto view=practiceViewport(width,720);
-        const auto layout=patternStudyLayout(view.compact);
+    for(int width : {432,540,640,750,816,899,900,960,1143,1144,1152,1280,2048}) {
+        const auto list=practiceViewport(width,720);
+        const auto view=studyViewport(width,720);
+        const auto layout=patternStudyLayout(view.compact,width/view.scale);
+        require(view.scale==std::min(width/640.f,1.f) &&
+                std::abs(view.x+(layout.field.x+216.f)*view.scale-width*.5f)<.01f,
+                "Reading a pattern resized the field while opening a side cabinet");
         const auto at=[&](MenuButton b,bool watching) {
-            const int x=int(view.x+view.scale*(b.x+b.width*.5f));
-            const int y=int(view.y+view.scale*(b.y+b.height*.5f));
+            const auto& panel=watching?view:list;
+            const int x=int(panel.x+panel.scale*(b.x+b.width*.5f));
+            const int y=int(panel.y+panel.scale*(b.y+b.height*.5f));
             return menuAt(Screen::TechniqueSelect,x,y,width,720,true,true,5,true,true,false,false,false,false,watching);
         };
         using enum MenuCommand;
         require(at(StudyButton,false)==StudyTechnique && at(layout.start,true)==Launch && at(layout.play,true)==StudyPlay &&
                 at(layout.back,true)==StudyTechnique && at(layout.previous,true)==StudyPrevious &&
                 at(layout.next,true)==StudyNext && at(layout.field,true)==None &&
-                (view.compact || at(InlinePattern,false)==StudyTechnique),
+                (list.compact || at(InlinePattern,false)==StudyTechnique),
                 "Study controls overlapped hidden journal rows");
         const auto consoleAt=[&](MenuButton b,int cues,int shots) {
             const int x=int(view.x+view.scale*(b.x+b.width*.5f));
@@ -317,6 +327,11 @@ inline void check() {
                                     4,.48f,506.f,.42f,497.f,92.f,1.44f,1.92f};
     require(relayStudy.valid() && relayStudy.cueCount()==3,"Lost the three distinct radio cues");
     checkStudyReel(relayStudy);
+    TechniqueTake last{encounterTechnique(ExtraSector,10,0,false),Difficulty::Ultimate,Pilot::Nagi,ExtraSector,10,
+                       1,-1,0,4,.5f,500.f,.4f,490.f,92.f,1.2f,1.25f};
+    last.beats=last.score().authoredBeats();
+    require(last.valid() && last.beats==5,"Missing the last Extra study switch");
+    checkStudyReel(last);
     checkPersonalBest(saved);
     require(saved.valid() && saved.phase==3 && saved.beats==3 && saved.power==3,"Lost final vertical stroke on capture");
     require(!g.bullets.empty(),"No printed type to test collision bookmark");

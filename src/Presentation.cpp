@@ -1307,7 +1307,9 @@ void Presentation::Impl::techniqueButton(const MenuButton& b,std::string_view la
 #include "ExpressView.inl"
 
 void Presentation::Impl::practiceSelect(const Game& g,float dt) {
-    const auto view=practiceViewport(context->window->GetWidth(),context->window->GetHeight());
+    const bool study=g.screen==Screen::TechniqueSelect && g.studyingTechnique && g.techniqueCount()>0;
+    const int pixels=context->window->GetWidth(),rows=context->window->GetHeight();
+    const auto view=study?studyViewport(pixels,rows):practiceViewport(pixels,rows);
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
@@ -1324,7 +1326,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     } else cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
     shape(art::FadeX,340,360,680,h,Ink,.96f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
-    if(g.screen==Screen::TechniqueSelect && g.studyingTechnique && g.techniqueCount()>0) {
+    if(study) {
         rect(left,top,w,h,Ink,.54f);
         studyPattern(g,view.compact,dt);
         return;

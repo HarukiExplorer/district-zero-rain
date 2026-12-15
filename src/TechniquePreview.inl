@@ -88,7 +88,7 @@ void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& tak
     consolePlate(Finish::Case,{left-17,top-59,b.width+34,b.height+(slow?70.f:134.f)},1,0xffffff,11);
     fitted(take.name(language),left,top-15,b.width-102,26,Paper,Type::Display);
     const int mark=techniquePreview.lastMark();
-    if(slow && mark>=0 && !practiceViewport(context->window->GetWidth(),context->window->GetHeight()).compact) {
+    if(slow && mark>=0 && !studyViewport(context->window->GetWidth(),context->window->GetHeight()).compact) {
         const int cues=take.cueCount();
         const bool shot=mark>=cues;
         const auto caption=std::string(shot?tr("発射 ","Fire "):tr("予兆 ","Cue "))+digits(mark-(shot?cues:0)+1,2);
@@ -145,7 +145,7 @@ void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& tak
 }
 
 void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
-    const auto layout=patternStudyLayout(compact);
+    const auto layout=patternStudyLayout(compact,context->window->GetWidth()/zoom);
     const auto& entry=g.practiceJournal()[g.techniqueAt(g.techniqueCursor)];
     patternSample(g,entry,layout.field,dt);
     const int frame=techniquePreview.frame();
@@ -165,12 +165,12 @@ void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
                 // Both the reel and the stopwatch follow simulation time.
                 // A paused frame (including a rewind) must be completely still.
                 consolePlate(Finish::Glass,{x,103,w,119},1,0xffffff,9);
-                fitting(Fitting::Spool,x+58,162,88,1,Pi*frame/60.f);
-                const float cx=x+w-66;
+                fitting(Fitting::Spool,x+w*.245f,162,w*.37f,1,Pi*frame/60.f);
+                const float cx=x+w*.72f;
                 code(winding>=0?"SEEK":g.studyPaused?"HOLD":"1/2 SPEED",cx,137,13,
                      winding>=0?Gold:g.studyPaused?Champagne:Teal,.5f);
                 const int cs=(frame*100+30)/60;
-                code(digits(cs/100,2)+"."+digits(cs%100,2)+"s",cx,173,25,Ivory,.5f);
+                code(digits(cs/100,2)+"."+digits(cs%100,2)+"s",cx,173,w*.106f,Ivory,.5f);
                 code(digits(frame,3)+"  F",cx,199,15,Ice,.5f);
             }
             fitted(shots?tr("発射","Salvos"):tr("予兆","Cues"),x+5,251,129,23,Ivory,Type::Display);
@@ -191,10 +191,12 @@ void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
             const float cy=key.y+key.height*.5f;
             consolePlate(target || live?Finish::Lacquer:hot?Finish::Blue:Finish::Glass,key,1,0xffffff,7);
             const bool lit=stamp>=0 && stamp<=frame;
-            pilotLamp(lit?lens:Fitting::Off,key.x+(compact?14:24),cy,compact?13:21,live?.94f:.28f);
-            code(digits(i+1,2),key.x+(compact?37:56),cy+6.5f,compact?16:20,
+            const bool numbered=key.width>=145;
+            const float sx=numbered?key.x:mid-23;
+            pilotLamp(lit?lens:Fitting::Off,sx+(compact?14:24),cy,compact?13:21,live?.94f:.28f);
+            code(digits(i+1,2),sx+(compact?37:56),cy+6.5f,compact?16:20,
                  live || hot || target?Ivory:lit?ink:Champagne,.5f);
-            if(compact) continue;
+            if(!numbered) continue;
             if(stamp>=0) code(digits(stamp,3)+" F",x+w-18,cy+6,16,live?Ivory:Ice,1);
             else brassRule(x+w-63,x+w-19,cy);
         }
@@ -210,21 +212,21 @@ void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
             const float y=compact?251.f:406.f;
             if(!compact) {
                 for(int dir:{-1,1}) {
-                    const float ax=mid+72*dir;
-                    fitting(Fitting::Gear,ax,y,76,.86f,-reading*Pi);
+                    const float ax=mid+w*.303f*dir;
+                    fitting(Fitting::Gear,ax,y,w*.32f,.86f,-reading*Pi);
                     fitting(Fitting::Knob,ax,y,17);
                 }
                 fitted(tr("予兆から初弾","Cue to fire"),x+8,505,w-95,18,Champagne);
             }
-            pressureDial(mid,y,compact?52.f:124.f,reading,0x931b0d,started);
+            pressureDial(mid,y,compact?std::min(box.width-20,90.f):w*.526f,reading,0x931b0d,started);
             code(started?digits(elapsed,3)+" F":"--- F",compact?mid:x+w-9,compact?309:505,
                  compact?13:18,fired?Gold:started?Teal:Muted,compact?.5f:1.f);
         }
         const auto movement=shots?MenuCommand::StudyLater:MenuCommand::StudyEarlier;
         const auto shortcut=shots?KeyLegend{"X","RT"}:KeyLegend{"Z","LT"};
         const auto lever=layout.jump(shots);
-        if(!compact) {
-            consoleSwitch(lever,movement,shots?tr("次の拍","Next beat"):tr("前の拍","Prev beat"),shortcut);
+        if(!compact || box.width>=160) {
+            consoleSwitch(lever,movement,shots?tr("次の拍","Next beat"):tr("前の拍","Prev beat"),shortcut,false,compact?16.f:20.f);
         } else {
             const bool hot=hover==movement;
             consolePlate(hot?Finish::Lacquer:Finish::Blue,lever,1,0xffffff,7);
