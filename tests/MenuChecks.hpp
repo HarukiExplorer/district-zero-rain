@@ -274,7 +274,7 @@ inline void checkMenuGeometry() {
     using namespace neon;
     using Command = MenuCommand;
     for(int width:{540,720,1280,1920}) {
-        const auto view=practiceViewport(width,720);
+        const auto view=journalLayout(width,720).view;
         const auto tab=[&](MenuButton b,bool several) {
             return menuAt(Screen::TechniqueSelect,int(view.x+view.scale*(b.x+b.width*.5f)),
                           int(view.y+view.scale*(b.y+b.height*.5f)),width,720,true,true,5,

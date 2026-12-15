@@ -1313,7 +1313,9 @@ void Presentation::Impl::techniqueButton(const MenuButton& b,std::string_view la
 void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const bool study=g.screen==Screen::TechniqueSelect && g.studyingTechnique && g.techniqueCount()>0;
     const int pixels=context->window->GetWidth(),rows=context->window->GetHeight();
-    const auto view=study?studyViewport(pixels,rows):practiceViewport(pixels,rows);
+    const auto list=journalLayout(pixels,rows);
+    const auto view=study?studyViewport(pixels,rows):
+                    g.screen==Screen::TechniqueSelect?list.view:practiceViewport(pixels,rows);
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
@@ -1327,7 +1329,9 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         const auto& take=g.practiceJournal()[g.techniqueAt(previewRow)];
         cover(scenery[take.sector-1].horizon,left,top,w,h,.5f,.50f,1.03f,.75f);
     } else cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
-    shape(art::FadeX,340,360,680,h,Ink,.96f);
+    // Start the vignette at the physical edge, including the space
+    // beyond the centred console on square and ultrawide windows.
+    shape(art::FadeX,(680.f+left)*.5f,360,680.f-left,h,Ink,.96f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
     if(study) {
         rect(left,top,w,h,Ink,.54f);
@@ -1374,7 +1378,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         }
         if(!view.compact && count>0) {
             const auto& take=g.practiceJournal()[g.techniqueAt(previewRow)];
-            patternSample(g,take,InlinePattern,dt);
+            patternSample(g,take,list.preview,dt);
         } else {
             techniquePreview.clear();
         }
