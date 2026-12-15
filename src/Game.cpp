@@ -1783,6 +1783,7 @@ void Game::tuneSignal(float dt) {
 #include "TestFlight.inl"
 #include "ExpressRun.inl"
 #include "PracticeReturn.inl"
+#include "PatrolRoutes.inl"
 
 void Game::spawnFormation() {
     const int wave = formation_++;
@@ -1847,6 +1848,7 @@ void Game::spawnFormation() {
                       240.f+flank*offset*62.f,-20.f-i*22.f,i);
             }
         }
+        traffic::route(enemies,waveStart,sector,fieldWidth);
         return;
     }
     if (sector == 1) {
@@ -1960,6 +1962,7 @@ void Game::spawnFormation() {
 
     if (difficulty == Difficulty::Easy) {
         if (enemies.size() > waveStart + 1) enemies.pop_back();
+        traffic::route(enemies,waveStart,sector,fieldWidth);
         return;
     }
 
@@ -1992,6 +1995,7 @@ void Game::spawnFormation() {
         if (i == 2 && (wave + sector) % 2 == 0) kind = EnemyKind::Lancer;
         spawn(kind, slot, height, 8 + i);
     }
+    traffic::route(enemies,waveStart,sector,fieldWidth);
 }
 
 void Game::updateTidePrimer(float previous,float dt) {
@@ -2090,45 +2094,16 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
                 bossDriftPhase_+=guardianDriftRate(fieldWidth)*dt;
             }
             e.pos.x = fieldWidth * 0.5f + amplitude * std::sin(bossDriftPhase_);
-        } else if (e.kind == EnemyKind::Scout) {
-            e.pos.y = e.origin.y + e.age * (110.0f + sector * 8.0f);
-            // Wings open and close across the central axis. All three lamps
-            // of the first signal stay in formation while their shots separate.
-            constexpr std::array amplitude{14.f,38.f,23.f,31.f,20.f,36.f};
-            constexpr std::array rate{.96f,1.32f,1.58f,.92f,1.06f,1.44f};
-            const float wing=std::clamp((e.origin.x/fieldWidth-.5f)*7.f,-1.f,1.f);
-            const float entry=std::clamp(-e.origin.y/150.f,0.f,1.f);
-            e.pos.x=e.origin.x+fieldWidth/480.f*wing*amplitude[sector-1]*
-                    (std::sin(e.age*rate[sector-1]+entry)-std::sin(entry));
-        } else if (e.kind == EnemyKind::Warden) {
-            const float inward = e.origin.x < fieldWidth * .5f ? 1.f : -1.f;
-            e.retreat = withdrawing || e.age >= 6.35f;
-            if (e.retreat) {
-                e.pos.x -= inward * 108.f * dt;
-                e.pos.y -= 195.f * dt;
-            } else {
-                // Hold the high shoulder above the lancer/relay hover band (105..161).
-                const float bank = smootherUnit(e.age / 1.85f);
-                e.pos.x = e.origin.x + inward * std::min(84.f, fieldWidth * .105f) * bank;
-                e.pos.y = std::lerp(e.origin.y, 54.f, bank) + bank * 4.f * std::sin(e.age * 2.f);
-            }
+        } else if (e.kind==EnemyKind::Warden && (withdrawing || e.age>=traffic::GuardEnd)) {
+            e.retreat=true;
+            e.pos.x+=(e.origin.x<fieldWidth*.5f?-108.f:108.f)*dt;
+            e.pos.y-=195.f*dt;
         } else {
-            const float hover = 105.0f + static_cast<float>(e.variant % 3) * 28.0f;
-            const float exitTime = e.kind == EnemyKind::Relay ? 6.6f : 5.0f;
-            e.retreat = withdrawing || e.age > exitTime;
-            if (withdrawing) e.leaving += dt;
-            e.pos.y = std::min(hover, e.origin.y + e.age * 123.0f) +
-                      (std::max(0.0f, e.age - exitTime) + e.leaving) * 176.0f;
-            e.pos.x = e.origin.x + fieldWidth * (29.0f / 480.0f) * std::sin(e.age * 0.85f + e.variant);
-            if(e.opensInboard && !withdrawing) {
-                // Begin after crossing the firing height so the approach never
-                // shortens the warning. The relay returns to its escort later.
-                const float visibleAge=e.age-(25.f-e.origin.y)/123.f;
-                const float sweep=smootherUnit(visibleAge/.72f)*(1.f-smootherUnit((visibleAge-1.90f)/1.15f));
-                const float inboardX=fieldWidth*(e.origin.x<fieldWidth*.5f ? .46f : .54f);
-                e.pos.x=std::lerp(e.pos.x,inboardX,sweep);
-                e.pos.y=std::lerp(e.pos.y,212.f,sweep);
+            if(e.kind==EnemyKind::Lancer || e.kind==EnemyKind::Relay) {
+                e.retreat=withdrawing || e.age>traffic::exitTime(e);
+                if(withdrawing) e.leaving+=dt;
             }
+            e.pos=traffic::flight(e,e.age,sector,fieldWidth);
         }
         if(dt>0.f) e.flightVelocity={(e.pos.x-previous.x)/dt,(e.pos.y-previous.y)/dt};
         e.flightBank=steerAirframe(e,dt);
