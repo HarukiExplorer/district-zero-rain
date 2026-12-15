@@ -99,13 +99,29 @@ static std::string paintingPath(Art id) {
     return std::string("Assets/Art/")+artFiles[id];
 }
 
+// The three interceptor skins, Sentinel and the enamel inserts stay
+// below half size even in the 2160p hangar and battle. Start those KTX
+// textures at the first filtered level. Leave the raw PNG path alone.
+static Painting readPainting(const Tsukino::Core::Path& path) {
+    static const auto rules=[] {
+        auto result=Tsukino::Core::CreateRef<Tsukino::Asset::TextureImportRules>();
+        Tsukino::Asset::TextureImportRule small;
+        small.allowMipSkip=true;
+        for(const auto id:{Ship,KiteHull,EchoHull,Sentinel,ServiceCaps,SupplyCaps})
+            result->Add(paintingPath(id)+".ktx",small);
+        result->SetMipSkip(1);
+        return result;
+    }();
+    return Tsukino::Asset::TextureLoader{rules}.Load(path);
+}
+
 bool requestArtwork(Art id) {
     if(!prefetchEnabled || artRequested[id] || previewed[id] || reading.valid()) return false;
     previewed[id]=true;
     const auto path=Tsukino::IO::FileSystem::GetAssetRootPath()/(paintingPath(id)+".ktx");
     if(!Tsukino::IO::FileSystem::Exists(path)) return false;
     try {
-        reading=std::async(std::launch::async,[path] { return Tsukino::Asset::TextureLoader{}.Load(path); });
+        reading=std::async(std::launch::async,[path] { return readPainting(path); });
         readingId=id;
         return true;
     } catch(const std::system_error&) {
@@ -130,7 +146,7 @@ void loadArtwork(Art id,Painting asset) {
     const std::string cooked=stem+".ktx";
     Tsukino::Asset::AssetHandle handle;
     if(asset || Tsukino::IO::FileSystem::Exists(assetRoot/cooked)) {
-        if(!asset) asset=Tsukino::Asset::TextureLoader{}.Load(assetRoot/cooked);
+        if(!asset) asset=readPainting(assetRoot/cooked);
         if(asset) {
             handle=Tsukino::Asset::AssetHandleGenerator::GenerateFromKey(cooked);
             asset->SetHandle(handle);
