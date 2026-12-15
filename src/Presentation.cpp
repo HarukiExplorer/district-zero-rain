@@ -243,7 +243,7 @@ struct Presentation::Impl {
         ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, NavigationBezel, FlightLogbook, StationSignals, ConsoleHousing,
         YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
-        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
+        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ReceiverCheck, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
     struct DistrictScenery { Art floor, horizon; };
     static constexpr std::array<DistrictScenery,ExtraSector> scenery{{
@@ -582,6 +582,7 @@ struct Presentation::Impl {
     void testFlightGuide(const Game& game);
     void relayCourseGuide(const Game& game);
     void curtainGuide(float x,float halfWidth,int rows,float width,int tint,float progress);
+    void receiverWindow(const Game& game,bool muted,float left,float top,float w,float h);
     void settingsPanel(const Game& game,bool muted,float dt);
     void inspectionGlass(const Game& game,Setting row,MenuButton box,float dt,bool muted);
     void collisionCore(Vec2 pos,bool urgent=false);

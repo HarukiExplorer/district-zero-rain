@@ -414,7 +414,10 @@ inline MenuViewport settingsViewport(int width,int height) {
     if(!wide.compact) return wide;
     constexpr float canvasWidth=640.f,canvasHeight=942.f;
     const float scale=std::min(width/canvasWidth,height/canvasHeight);
-    return {scale,(width-canvasWidth*scale)*.5f,(height-canvasHeight*scale)*.5f,true};
+    // Allow a square display to uncover the pilot to the right of the
+    // console. Preserve the full control size on portrait windows.
+    const float inset=std::min(22.f*scale,(width-canvasWidth*scale)*.5f);
+    return {scale,inset,(height-canvasHeight*scale)*.5f,true};
 }
 
 inline constexpr MenuButton settingsGlass(bool compact) {
