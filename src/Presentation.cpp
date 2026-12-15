@@ -546,6 +546,7 @@ struct Presentation::Impl {
     }
     #include "ConsoleHardware.inl"
     #include "FlightInstruments.inl"
+    #include "HangarInstruments.inl"
 
     void key(float x,float y,float width,std::string_view label,int tint=Ice) {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
@@ -1120,11 +1121,11 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     if(pilotPreview.flight(false).pilot!=g.pilot || reportAge==0.f) seatAge=0.f;
     seatAge=std::min(.5f,seatAge+dt);
     const float arrive=ease(seatAge/.29f);
-    pilotPreview.update(g.pilot,dt);
+    pilotPreview.update(g.pilot,g.bombTrial.open()?0.f:dt);
 
     // Keep the open doorway behind the standing pilot as the window changes.
     const auto bay=artwork(FlightHangar);
-    const float portraitX=layout.fit(103,251),detailX=layout.fit(193,464);
+    const float portraitX=layout.fit(103,251),detailX=layout.bomb().x;
     const float push=1.f+.027f*(1.f-ease(reportAge/.56f));
     const float sw=float(bay.area.right),sh=float(bay.area.bottom);
     if(bay.texture.IsValid() && canopyPipeline && rainConstants.IsValid() && rainQuad) {
@@ -1229,22 +1230,23 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
                       g.pilot==Pilot::Kohaku?tr("扇状弾が4発","4 fan shots"):tr("誘導弾が2発","2 seekers");
     const std::string guide=width<891.f?tr("低速で3連グレイズ → 次の通常射撃に","3 focus grazes → next normal volley adds "):
         tr("低速で敵弾を3回続けてかすめると、次の通常射撃に","Graze 3 rounds in focus. Your next normal volley adds ");
-    if(g.express.selected()) {
+    if(g.bombTrial.open()) {
+        const auto tip=g.pilot==Pilot::Nagi?tr("正面の弾を消して、大型機を攻め続けよう。","Fire under a large enemy to clear a lane and keep shooting."):
+                       g.pilot==Pilot::Kohaku?tr("横一列の編隊には、中央の敵を狙おう。","Aim at the middle of a formation to catch both flanks."):
+                       tr("狙いたい一機に近づいて、連鎖を始めよう。","Move close to the enemy you want to hit first.");
+        fitted(tip,detailX,layout.fit(189,202),width-margin-detailX,layout.fit(15,17),pilot.accent);
+    } else if(g.express.selected()) {
         ticket(detailX+15,layout.fit(184,196),.77f,3);
         fitted(tr("切符は早く取るほど高得点。連続回収で最大4倍。","Grab tickets early. Chain pickups for up to 4x."),
                detailX+41,layout.fit(189,202),width-margin-detailX-41,layout.fit(15,18),Gold);
     } else fitted(guide+extra+tr("加わる。","."),detailX,layout.fit(189,202),width-margin-detailX,layout.fit(15,17),pilotPreview.showingWings()?pilot.accent:Ice);
     const float lanesY=layout.fit(201,215);
-    firingLane(false,{detailX,lanesY,laneW,468.f-lanesY});
-    firingLane(true,{detailX+laneW+gap,lanesY,laneW,468.f-lanesY});
-    const float bombWidth=width-margin-detailX;
-    consolePlate(Finish::Blue,{detailX,477,bombWidth,56},1.f,0xffffff,7);
-    const bool stacked=bombWidth<607.f;
-    const float bombText=detailX+layout.fit(62,82);
-    code("BOMB",detailX+16,stacked?499.f:510.f,layout.fit(12,15),pilot.accent);
-    fitted(pilot.bombName,bombText,stacked?500.f:512.f,stacked?315.f:134.f,layout.fit(18,22),Paper);
-    const float actionX=stacked?detailX+16.f:bombText+148.f;
-    fitted(pilot.bombAction,actionX,stacked?523.f:511.f,width-margin-actionX-16.f,layout.fit(15,18),Ice);
+    if(g.bombTrial.open()) bombRange(g,{detailX,lanesY,layout.bomb().width,468.f-lanesY});
+    else {
+        firingLane(false,{detailX,lanesY,laneW,468.f-lanesY});
+        firingLane(true,{detailX+laneW+gap,lanesY,laneW,468.f-lanesY});
+    }
+    bombSwitch(g,layout);
 
     // All three nameplates change layout together, even when one English
     // callsign is much wider than the other two.

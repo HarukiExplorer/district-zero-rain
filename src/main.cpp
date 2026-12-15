@@ -50,7 +50,7 @@ public:
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
                                  Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio,
-                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage, Express, PreviousTape, NextTape };
+                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage, Express, PreviousTape, NextTape, PreviewBomb };
     static constexpr double Tick = 1.0 / 60.0;
     Tsukino::Input::InputAxisBinding movement_{};
     EngineContext& context_;
@@ -143,6 +143,7 @@ private:
         actions_.SetBinding(Extra, {{Key::E}, {Pad::X}});
         actions_.SetBinding(Express, {{Key::R}, {Pad::LeftThumb}});
         actions_.SetBinding(Options, {{Key::O}, {Pad::RightShoulder}});
+        actions_.SetBinding(PreviewBomb, {{Key::X}, {Pad::X}});
         actions_.SetBinding(Training, {{Key::H}, {Pad::LeftShoulder}});
         actions_.SetBinding(History, {{Key::L}, {Pad::Y}});
         actions_.SetBinding(ChangeLanguage, {{Key::L}, {Pad::RightThumb}});
@@ -489,6 +490,9 @@ private:
         } else if(game_.canCompareLine() && (pressed(Practice) || clicked==neon::MenuCommand::ToggleGhost)) {
             pending_.menu.toggleGhost=true;
             changedMenu=true;
+        } else if(pilotSelect && (pressed(PreviewBomb) || clicked==neon::MenuCommand::PreviewBomb)) {
+            pending_.menu.previewBomb=true;
+            changedMenu=true;
         } else if (pilotSelect && (pressed(Training) || clicked==neon::MenuCommand::OpenTestFlight)) {
             pending_.menu.training=true;
             changedMenu=true;
@@ -594,7 +598,7 @@ private:
         if(wheel_.apply(game_,pending_,input.GetWheelDelta(),canScroll)) pointerActive_=false;
         const bool menuAction = mousePressed || input.IsKeyDown(Key::LButton) || pending_.start || pending_.pause ||
                                 pending_.menu.openPractice || pending_.menu.openExtra || pending_.menu.openExpress || pending_.menu.training || pending_.menu.relayCourse ||
-                                pending_.menu.options || pending_.menu.back || pending_.menu.suspend ||
+                                pending_.menu.options || pending_.menu.back || pending_.menu.suspend || pending_.menu.previewBomb ||
                                 pending_.menu.openMusic || pending_.menu.showCover || pending_.menu.changeRepeat ||
                                 pending_.menu.changeLanguage || !pointerActive_;
         accumulated_ += std::clamp(dt, 0.f, .1f);
