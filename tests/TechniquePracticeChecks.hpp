@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FlightRecord.hpp"
+#include "FlightLayout.hpp"
 #include "GuardianScore.hpp"
 #include "Menu.hpp"
 #include "TechniquePreview.hpp"
@@ -250,6 +251,14 @@ inline void checkPreview(const TechniqueTake& saved) {
             !menu.player.invulnerable && !menu.elapsed && menu.pilot==alternate.pilot,
             "Launching from study inherited its shield or clock");
 
+    for(float gx:{11.f,51.f,240.f,430.f,469.f}) for(float gy:{14.f,29.f,310.f,625.f})
+        for(float dx:{-36.f,-11.f,0.f,21.f,37.f}) for(float dy:{-28.f,0.f,13.f,41.f}) {
+            const Vec2 gap{gx,gy}, pilot{std::clamp(gx+dx,11.f,469.f),std::clamp(gy+dy,14.f,625.f)};
+            const auto tag=orderTagAnchor(gap,pilot,FieldWidth);
+            require(tag.x>=15 && tag.x<=FieldWidth-15 && tag.y>=7 && tag.y<=FieldHeight-7 &&
+                    (std::abs(tag.x-pilot.x)>=42 || std::abs(tag.y-pilot.y)>=36),
+                    "Ordered preview tally overlaps a captured pilot or the cabinet");
+        }
     for(int width : {432,540,640,750,816,899,900,960,1143,1144,1152,1280,2048}) {
         const auto list=practiceViewport(width,720);
         const auto view=studyViewport(width,720);

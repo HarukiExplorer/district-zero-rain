@@ -96,12 +96,6 @@ void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,flo
         const float bearing=std::atan2(refuge.y-source.y,refuge.x-source.x);
         openWave(source,bearing,aperture,r,tint,alpha);
     };
-    const auto bracket=[&](Vec2 p) {
-        for(float side:{-1.f,1.f}) {
-            line(p.x+side*10,p.y-5,p.x+side*10,p.y+5,1.65f,Teal,alpha);
-            line(p.x+side*10,p.y,p.x+side*15,p.y,1.65f,Teal,alpha);
-        }
-    };
     const bool recall=plan.kind==Catalogue || plan.kind==Saros;
     const int opening=recall?beat:plan.markedOpeningBeat(beat,charge);
     if(plan.kind==Occultation) {
@@ -114,7 +108,7 @@ void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,flo
         arc(center.x,center.y,rim,rim,0,2.f*Pi,2.f,tint,alpha);
         if(enter) {
             arc(center.x,center.y,80,80,0,2.f*Pi,1.4f,tint,.75f*alpha);
-            bracket(center);
+            openingNotch(center,alpha);
         } else {
             // The core is hot; an open chevron on every side means any exit works.
             shape(art::Halo,center.x,center.y,58,58,tint,.38f*alpha);
@@ -132,7 +126,8 @@ void Presentation::Impl::observatoryGuide(const SignaturePlan& plan,int beat,flo
         }
         return;
     }
-    bracket(plan.refugePoint(opening));
+    // The numbered exposure supplies its own notches for this beat.
+    if(beat>=plan.orderedPreviewCount()) openingNotch(plan.refugePoint(opening),alpha);
     if(!recall && opening<beat) {
         // A hollow dot is the destination after the preceding exposure fades.
         arc(refuge.x,refuge.y,5,5,0,2.f*Pi,1.1f,Ice,alpha*.8f);

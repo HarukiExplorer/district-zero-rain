@@ -13,6 +13,20 @@ inline float launchCanopyProgress(const Game& game) {
     return std::clamp(game.sceneryTime() / .57f, 0.f, 1.f);
 }
 
+// Logical playfield coordinates. Fix the brass tally to the opening at
+// capture time. It must not chase a pilot who moves during the exposure.
+// Leave room for the focus ring and the row of wing lamps above the hull.
+inline Vec2 orderTagAnchor(Vec2 gap,Vec2 captured,float width) {
+    constexpr float edge=15.f,clear=42.f;
+    const float maxX=std::max(edge,width-edge);
+    const Vec2 above{std::clamp(gap.x,edge,maxX),gap.y<32.f?gap.y+21.f:gap.y-21.f};
+    if(std::abs(above.x-captured.x)>=clear || std::abs(above.y-captured.y)>=36.f) return above;
+    const float left=std::min(gap.x,captured.x)-clear;
+    const float right=std::max(gap.x,captured.x)+clear;
+    const bool useLeft=right>maxX || (gap.x<captured.x && left>=edge);
+    return {std::clamp(useLeft?left:right,edge,maxX),gap.y};
+}
+
 // Window pixels, using the same coordinate system as Tsukino's sprite commands.
 struct FlightRect {
     float x{}, y{}, width{}, height{};

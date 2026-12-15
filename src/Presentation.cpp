@@ -696,8 +696,10 @@ struct Presentation::Impl {
                            int sector=0,bool midboss=false,const InstrumentSet* instruments=nullptr);
     void counterGuide(const Enemy& enemy,float width);
     void apertureGuide(const Enemy& enemy);
-    void orderCard(const SignaturePlan& plan,int beat,float progress,const InstrumentSet* devices);
-    void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge);
+    void openingNotch(Vec2 gap,float alpha,bool numbered=false);
+    void signalRail(Vec2 center,float extent,float light);
+    void orderCard(const SignaturePlan& plan,int beat,float progress,const InstrumentSet* devices,bool fired=false);
+    void beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge,bool preview=false);
     void normalGuides(const AttackTell& tell,float width,float charge,int sector);
     void batteryGuide(const DistrictBattery& rack,float age=-1.f);
     void weaponSocket(Vec2 muzzle,Vec2 velocity,int tint,float charge,float flash,float opacity);
@@ -3385,11 +3387,7 @@ void Presentation::Impl::lateGuide(const SignaturePlan& plan,int beat,float char
         shutterGuide(plan,opening,alpha,false);
         return;
     }
-    for(int side:{-1,1}) {
-        const float x=currentRefuge.x+side*10.f,y=currentRefuge.y;
-        line(x,y-5.f,x,y+5.f,2.f,Teal,alpha);
-        line(x,y,x+side*6.f,y,2.f,Teal,alpha);
-    }
+    openingNotch(currentRefuge,alpha);
     if(opening+1<plan.beats) {
         const auto next=plan.refugePoint(opening+1);
         if(std::hypot(next.x-currentRefuge.x,next.y-currentRefuge.y)>=10.f) {
@@ -3953,51 +3951,7 @@ void Presentation::Impl::curtainContacts(float gateX,float halfWidth,int rows,fl
     }
 }
 
-void Presentation::Impl::orderCard(const SignaturePlan& plan,int beat,float progress,const InstrumentSet* devices) {
-    // Only this exposure's emitter, live paths and refuge may be read. Static
-    // strokes distinguish a stored observation from a moving launch arrow.
-    const int tint=signatureInk(plan.kind);
-    const float alpha=.60f+.40f*std::sin(Pi*progress);
-    const auto source=plan.anchor(beat);
-    const auto gap=plan.refugePoint(beat);
-    if(isObservatoryArt(plan.kind)) {
-        observatoryGuide(plan,beat,.5f,devices);
-    } else {
-        const int count=plan.count(beat),samples=std::min(12,count);
-        for(int i=0;i<samples;++i) {
-            const int ray=(2*i+1)*count/(2*samples);
-            if(!InstrumentSet::rayActive(devices,beat,ray)) continue;
-            const auto path=plan.path(beat,ray);
-            guideTrace(path,path.hold,path.hold+.36f,6,tint,.71f*alpha);
-        }
-    }
-    if(InstrumentSet::rayActive(devices,beat,0)) shape(art::Rim,source.x,source.y,21.f,21.f,tint,alpha);
-    for(int side:{-1,1}) {
-        const float x=gap.x+side*11.f;
-        line(x,gap.y-6,x,gap.y+6,2.f,Teal,alpha);
-        line(x,gap.y-6,x-side*4.f,gap.y-6,2.f,Paper,alpha);
-    }
-    const float tagY=gap.y>30.f ? gap.y-18.f : gap.y+18.f;
-    for(int n=0;n<=beat;++n) {
-        const float x=gap.x+5.f*(n-beat*.5f);
-        rect(x-1.5f,tagY-3.f,3.f,6.f,Paper,alpha);
-    }
-}
-
-void Presentation::Impl::beatLights(Vec2 hull,const SignaturePlan& plan,int beat,float charge) {
-    if(plan.beats<2) return;
-    const float pitch=11.f, x=hull.x-.5f*pitch*(plan.beats-1), y=hull.y+37.f;
-    rect(x-7,y-5,pitch*(plan.beats-1)+14.f,10.f,Ink,.81f);
-    for(int i=0;i<plan.beats;++i) {
-        const float cx=x+i*pitch;
-        if(i==beat) {
-            shape(art::Disc,cx,y,5.f,5.f,Paper);
-            const float diameter=std::lerp(11.f,5.f,charge);
-            shape(art::Rim,cx,y,diameter,diameter,signatureInk(plan.kind));
-        } else if(i>beat) shape(art::Rim,cx,y,5.5f,5.5f,Ice,.74f);
-        else rect(cx-2.f,y-1.f,4.f,2.f,Muted,.81f);
-    }
-}
+#include "BarrageSignals.inl"
 
 #include "ObservatoryNormalWarnings.inl"
 
@@ -4044,7 +3998,7 @@ void Presentation::Impl::landedGuide(const BossDischarge& fired,float elapsed,fl
     const auto first=quads.size();
     if(fired.attack.pattern==AttackPattern::Signature) {
         const auto& plan=fired.attack.signature;
-        if(fired.beat<plan.orderedPreviewCount()) orderCard(plan,fired.beat,1.f,devices);
+        if(fired.beat<plan.orderedPreviewCount()) orderCard(plan,fired.beat,1.f,devices,true);
         else signatureGuide(plan,fired.beat,fired.attack.progress,devices);
     } else normalGuides(fired.attack,width,1.f,sector);
     fadeSpritesFrom(first,1.f-age/contactTime);
@@ -4284,7 +4238,7 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
         crossfireGuide(tell.crossfire,tell.progress,width,-1.f,false);
         const auto card=orderExposure(tell.progress);
         if(card.beat>=0) orderCard(tell.signature,card.beat,card.progress,e.instrumentSet(tell.instrumentId));
-        beatLights(e.pos,tell.signature,card.beat<0 ? tell.signature.beats : card.beat,card.progress);
+        beatLights(e.pos,tell.signature,card.beat<0 ? tell.signature.beats : card.beat,card.progress,true);
         return;
     }
     fieldCurtainGuide(tell.curtain,tell.progress,-1.f,true,tell.signature.kind);
