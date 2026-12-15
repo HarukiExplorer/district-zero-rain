@@ -95,6 +95,16 @@ void Presentation::Impl::modal(const Game& g,int best) {
     rect(x,y-26,panel,1,Ice,.38f);
     code("SCORE  /  "+std::string(g.extra?"EXTRA":difficultyName(g.difficulty)),x,y,15,Ice);
     code(pilot.callsign,x+panel,y,15,pilot.accent,1);
+    if(g.ranked()) {
+        const auto& prior=g.bests.personal(g.pilot,g.difficulty,g.extra);
+        if(victory) {
+            const bool all=g.phaseSeal.taken==PilotRecord::total(g.extra);
+            pilotWing(x+panel*.5f-42,y-6,1.12f,all,ease(reportAge/.56f));
+            code(all?"ALL SEALS":"1CC",x+panel*.5f-9,y,15,all?Gold:Ice);
+        } else if(g.player.score>prior.score && g.player.score<=g.report.previousBest) {
+            code("PILOT BEST",x+panel*.52f,y,15,Gold,.5f);
+        }
+    }
     code(digits(g.player.score,8),x-2,y+(compact?49.f:67.f),compact?47.f:64.f,Paper);
     const int old=g.report.previousBest;
     const bool improved=old>=0 && g.player.score>old;

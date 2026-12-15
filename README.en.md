@@ -167,6 +167,8 @@ When an arrow reaches the end of its warning line, the volley fires. In the Spir
 
 After a district boss falls, your fighter climbs out of sight and the score for that district appears. Confirm to enter the next district with your lives and weapon power intact. You receive one more bomb, up to eight. Take control as your fighter finishes its approach from below.
 
+The hangar shows each pilot’s best score, districts cleared and most seals in a single flight. Each campaign difficulty and Extra have separate records. Finish without continuing to earn silver wings. Capture every seal on that same flight for gold wings (38 in the campaign, 15 in Extra). Saving between districts and resuming keeps the attempt intact.
+
 Campaign results compare each district with your best clear on the same difficulty. New district records appear in gold. Points from an unfinished district still count toward your overall high score. Extra has its own high score. Stage Practice scores stay separate.
 
 If you lose your last ship in districts 2–5, press **R / X** to retry that district. Keep your choices, points and power from the earlier districts. You return with at least three ships and three bombs. You can still save and finish the story. Scores after a continue are unranked, and new boss marks count as practice. Press **Enter / A** on the defeat screen to start a fresh ranked run.
