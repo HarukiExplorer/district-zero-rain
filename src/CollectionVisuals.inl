@@ -2,10 +2,10 @@ void Presentation::Impl::supplyBadge(PickupKind kind,float x,float y,float u,flo
     const bool power=kind==PickupKind::Power,bomb=kind==PickupKind::Bomb;
     const int ink=power?PowerGreen:bomb?Gold:charged?Teal:ArcBlue;
     shape(art::Halo,x,y,33*u,33*u,ink,.17f+.13f*flare);
-    auto plate=artwork(SupplyCaps);
     // Register the inset, not the terminal, on the pickup's centre.
-    plate.area=power?TexelRect{100,4,540,580}:bomb?TexelRect{620,104,1224,524}:
+    const auto cut=power?TexelRect{100,4,540,580}:bomb?TexelRect{620,104,1224,524}:
                charged?TexelRect{632,612,1224,1204}:TexelRect{28,612,620,1204};
+    const auto plate=enamelCell(artwork(SupplyCaps),cut);
     const float w=(power?18.5f:bomb?23.f:22.f)*u;
     const float h=(power?23.f:bomb?18.5f:22.f)*u;
     const float cy=power?y-.9f*u:y;

@@ -62,6 +62,14 @@ void volumeFader(VolumeRail rail,float mid,int value,bool lit) {
     fitting(Fitting::Lever,head,mid+3,29);
 }
 
+// Service and supply sheets have even crop edges on a 1254-pixel
+// canvas, so a half-resolution KTX shares exact UVs with the PNG.
+static Image enamelCell(Image sheet,TexelRect cut) {
+    if(sheet.area.right==627) cut={cut.left/2,cut.top/2,cut.right/2,cut.bottom/2};
+    sheet.area=cut;
+    return sheet;
+}
+
 // The service key and its destination share the same enamel insert.
 void serviceCap(TitleAction key,float x,float y,float size,float light=1.f) {
     TexelRect face{};
@@ -72,8 +80,7 @@ void serviceCap(TitleAction key,float x,float y,float size,float light=1.f) {
     case TitleAction::Settings: face={636,636,1240,1240}; break;
     default: return;
     }
-    auto cap=artwork(ServiceCaps);
-    cap.area=face;
+    const auto cap=enamelCell(artwork(ServiceCaps),face);
     image(cap,x,y+1.4f,size+1.f,size+1.f,Ink,.84f);
     image(cap,x,y,size,size,0xffffff,light);
 }
