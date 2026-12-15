@@ -17,5 +17,6 @@ inline Tsukino::Asset::TextureImporter districtTextureImporter() {
     rules->Add("Assets/Art/console-plates",painted);
     rules->Add("Assets/Art/console-instruments",painted);
     rules->Add("Assets/Art/console-housing",painted);
+    rules->Add("Assets/Art/console-columns",painted);
     return Tsukino::Asset::TextureImporter{rules};
 }
