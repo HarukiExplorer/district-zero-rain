@@ -1,6 +1,131 @@
-void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
+// Two lenses share a background plate and the same live samples. Only the
+// setting under inspection changes between exposures. Nothing steps the
+// player's run, changes their controls or starts a sound while browsing.
+void Presentation::Impl::inspectionGlass(const Game& g,Setting row,MenuButton box,float dt,bool muted) {
+    using enum Setting;
+    const bool audio=volumeRow(row);
+    const auto& settings=g.settings;
+    if(inspection==Count) glassShownAt=clock;
+    if(inspection!=row || inspectionStep!=settings.get(row)) {
+        inspection=row;
+        inspectionStep=settings.get(row);
+        inspectionAge=0.f;
+    }
+    inspectionAge+=dt;
+    const bool trigger=row==AutoShot;
+    if(trigger) pilotPreview.update(g.pilot,dt*.37f);
+    const auto& pilot=pilotInfo(g.pilot,language);
+    const auto start=quads.size();
+    consolePlate(Finish::Case,box,1,0xffffff,17.f);
+    for(int i=0;i<2;++i) {
+        const bool right=i!=0;
+        const float x=box.x+27.f+i*239.f,y=box.y+26.f;
+        constexpr float width=231.f,height=151.f;
+        const float cx=x+width*.5f,cy=y+height*.5f;
+        const bool focused=row==Core && right;
+        const bool firing=trigger && settings.firing(right);
+        const bool lit=audio?(right?row==Effects:row==Music):trigger?firing:
+                       row==Core?focused || settings.alwaysShowCore():right;
+        const auto caption=audio?(right?tr("効果音","Effects"):"BGM"):
+                           trigger?(right?tr("ショットを押す","Fire held"):tr("ショットを離す","Fire released")):
+                           row==Core?(right?tr("低速移動","Focus"):tr("通常移動","Cruise")):
+                           row==Reentry?(right?tr("再開カウント","Countdown"):tr("一時停止","Paused")):
+                           right?tr("現在の設定","Your setting"):tr("標準","Default");
+        consolePlate(Finish::Glass,{x,y,width,height},1,0xffffff,5.5f);
+        if(!audio) {
+            cover(CrossingFloor,x+5,y+5,width-10,height-10,.48f,.56f,1.35f);
+            const float shade=row==Shade && !right?0.f:settings.shade();
+            if(shade>0.f) rect(x+5,y+5,width-10,height-10,Ink,shade);
+        }
+        const float sy=cy+(trigger?35.f:row==Glow?20.f:0.f);
+        const float sx=cx+(row==Reentry?49.f:0.f);
+        const auto show=[&]() {
+            if(audio) {
+                // The dial reads the effective slider position. Muting closes
+                // both valves without losing the saved fader positions.
+                const int value=muted?0:right?settings.effects():settings.music();
+                for(float side:{-1.f,1.f})
+                    fitting(Fitting::Speaker,cx+72.f*side,cy,67,.66f);
+                pressureDial(cx,cy,126,value*.1f,right?0x14504d:0x951c0e,value>0);
+                code(muted?"OFF":digits(value,2),cx,cy+35,17,value?Letterpress:LacquerInk,.5f);
+                return;
+            }
+            if(row==Shade || row==Glow) {
+                // Fixed arcs of sample shells on the glass, with no emitters
+                // or projectile simulation. The same shells stay on top.
+                if(row==Glow) {
+                    const float gain=right?settings.glow():1.f;
+                    shape(art::Halo,cx,cy-14.f,213,111,Gold,.96f*gain);
+                    shape(art::Halo,cx,cy-14.f,148,107,Vermilion,.79f*gain);
+                    shape(art::Ring,cx,cy-14.f,81,81,Champagne,.85f*gain);
+                    shape(art::Disc,cx,cy-14.f,22,22,Ivory,.90f*gain);
+                }
+                for(int side:{-1,1}) for(int k=-3;k<=3;++k) {
+                    const float a=k*.24f;
+                    const auto type=side==1?BulletKind::Orb:BulletKind::Diamond;
+                    const auto tile=art::projectileTile(type,BossSignature::None,0,false,1);
+                    shape(tile,cx+side*(92.f*std::cos(a)-28.f),cy+79.f*std::sin(a),13.4f,14.1f,0xffffff);
+                }
+            }
+            if(trigger) {
+                const auto& demo=pilotPreview.flight(false);
+                if(firing) for(auto shot:demo.shots) {
+                    if(shot.fromWing) continue;
+                    shot.pos={sx+shot.pos.x-demo.player.pos.x,sy+shot.pos.y-demo.player.pos.y};
+                    if(shot.pos.y>y+21.f && shot.pos.y<sy && std::abs(shot.pos.x-sx)<80.f)
+                        playerShot(shot,pilot.accent);
+                }
+            }
+            if(row==Shake || row==Rumble) {
+                // Trace the sampled recoil instead of setting the menu in motion.
+                const float gain=right?(row==Shake?settings.shake():settings.rumble()):1.f;
+                for(int k=-3;k<=3;++k) rect(x+12,cy+k*17.f,width-24,1,Ice,k?.15f:.43f);
+                for(int k=-5;k<=5;++k) rect(cx+19*k,y+16,1,height-32,Ice,.19f);
+                float last=cy;
+                for(int k=1;k<=96;++k) {
+                    const float t=k/96.f;
+                    const float sample=row==Shake?(1.f-t)*std::sin(21.3f*t)*std::cos(6.9f*t):
+                                                   .68f*std::sin(Pi*t)*std::sin(14.f*Pi*t);
+                    const float v=cy-56.f*gain*sample;
+                    line(cx+(k-49)*2.f,last,cx+(k-48)*2.f,v,2.f,right?Teal:Champagne);
+                    last=v;
+                }
+                return;
+            }
+            const float scale=row==Core?2.25f:trigger?1.f:1.35f;
+            const float saveZoom=zoom,saveX=originX,saveY=originY;
+            originX+=sx*zoom; originY+=sy*zoom; zoom*=scale;
+            fighter(g.pilot,0,0);
+            if(focused) grazeLens({});
+            const float count=settings.reentryDuration();
+            const float remaining=right && count>0.f?count-std::fmod(inspectionAge,count+.85f):0.f;
+            const bool resuming=row==Reentry && remaining>0.f;
+            if(focused || settings.alwaysShowCore() || resuming) collisionCore({});
+            zoom=saveZoom; originX=saveX; originY=saveY;
+            if(row==Reentry) {
+                const Vec2 dial{cx-53.f,cy};
+                if(resuming) {
+                    const int beat=std::clamp(int(std::ceil(remaining*3.f/count)),1,3);
+                    returnClock({sx,sy},dial,remaining/count,beat,Teal);
+                } else {
+                    fitting(Fitting::Dial,dial.x,dial.y,71.f);
+                    shape(art::Disc,dial.x,dial.y,60,60,Ink,.94f);
+                    if(right) text(tr("再開","GO"),dial.x,dial.y+7,18,Teal,Type::Display,.5f);
+                    else for(float sign:{-1.f,1.f}) rect(dial.x+sign*6.f-3.f,dial.y-12.f,6,24,Champagne);
+                }
+            }
+        };
+        show();
+        consolePlate(lit?Finish::Blue:Finish::Glass,{x,y+height+6,width,36},1,0xffffff,5);
+        pilotLamp(lit?Fitting::Turquoise:Fitting::Off,x+21,y+height+24,15,.54f*settings.glow());
+        fitted(caption,cx+7,y+height+30,width-62,18,lit?Ivory:Ice,Type::Japanese,.5f);
+    }
+    if(clock-glassShownAt<.14f) fadeSpritesFrom(start,ease((clock-glassShownAt)/.14f));
+}
+
+void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
     const int ww=context->window->GetWidth(),wh=context->window->GetHeight();
-    const auto view=practiceViewport(ww,wh);
+    const auto view=settingsViewport(ww,wh);
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom,w=ww/zoom,h=wh/zoom;
     const auto first=settingRow(Setting::Music,view.compact);
@@ -81,6 +206,9 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
             fitted(label,right-107,mid+7,95,18,selected?Ivory:Paper,Type::Japanese,.5f);
         }
     }
+    if(g.screen==Screen::Title || view.compact || g.bossIntro.active())
+        inspectionGlass(g,Setting(description),settingsGlass(view.compact),dt,muted);
+    else inspection=Setting::Count;
     consolePlate(Finish::Glass,{first.x,571,first.width,39},1.f,0xffffff,6);
     fitted(captions[description].hint,first.x+14,596,first.width-28,16,Paper);
     const auto back=settingsBackButton(view.compact);

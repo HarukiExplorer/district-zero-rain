@@ -350,7 +350,14 @@ inline void checkMenuGeometry() {
                 throw std::runtime_error("The compact playfield was cropped, overlapped by its HUD, or unnecessarily small");
         }
         const auto base = menuViewport(w, h);
-        const auto config = practiceViewport(w,h);
+        const auto config = settingsViewport(w,h);
+        const auto glass=settingsGlass(config.compact);
+        if(config.x+glass.x*config.scale<-.01f || config.y+glass.y*config.scale<-.01f ||
+           config.x+(glass.x+glass.width)*config.scale>w+.01f ||
+           config.y+(glass.y+glass.height)*config.scale>h+.01f ||
+           (config.compact?glass.y<settingsBackButton(true).y+settingsBackButton(true).height:
+                           glass.x<SettingsEdge))
+            throw std::runtime_error("The inspection window covered a control or fell off the faceplate");
         for (int i=0; i<SettingCount; ++i) {
             const auto id=static_cast<Setting>(i);
             const auto row=settingRow(id,config.compact);

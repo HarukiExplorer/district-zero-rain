@@ -357,6 +357,20 @@ inline MenuViewport practiceViewport(int width, int height) {
     return menuViewport(width, height, width < 1.25f * height);
 }
 
+// A short console keeps both faders and their inspection glass on one
+// surface. Its origin never responds to hover, opening a lens or dragging.
+inline MenuViewport settingsViewport(int width,int height) {
+    const auto wide=practiceViewport(width,height);
+    if(!wide.compact) return wide;
+    constexpr float canvasWidth=640.f,canvasHeight=942.f;
+    const float scale=std::min(width/canvasWidth,height/canvasHeight);
+    return {scale,(width-canvasWidth*scale)*.5f,(height-canvasHeight*scale)*.5f,true};
+}
+
+inline constexpr MenuButton settingsGlass(bool compact) {
+    return {compact?58.f:688.f,compact?682.f:412.f,524.f,245.f};
+}
+
 inline MenuViewport pauseViewport(int width, int height) {
     auto view = practiceViewport(width, height);
     if (view.compact) view.x -= 320.f * view.scale;
@@ -577,7 +591,7 @@ struct VolumeDrag {
     }
     std::optional<int> position(int px,int width,int height) const {
         if(!grabbed || width<=0 || height<=0) return {};
-        const auto view=practiceViewport(width,height);
+        const auto view=settingsViewport(width,height);
         const VolumeRail rail(settingRow(*grabbed,view.compact));
         return rail.nearest((px-view.x)/view.scale);
     }
@@ -585,7 +599,7 @@ struct VolumeDrag {
 
 inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu bindings={}) {
     if (width<=0 || height<=0) return {};
-    const auto view=practiceViewport(width,height);
+    const auto view=settingsViewport(width,height);
     const float x=(px-view.x)/view.scale, y=(py-view.y)/view.scale;
     if (settingsBackButton(view.compact).contains(x,y)) return {MenuCommand::CloseOptions};
     if(bindings.visible()) {
