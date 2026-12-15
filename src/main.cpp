@@ -75,6 +75,7 @@ private:
     neon::MenuDwell menuDwell_;
     neon::VolumeDrag fader_;
     neon::ReviewShuttle shuttle_;
+    neon::FrameWinder winder_;
     neon::RadioShuttle tapeHead_;
     neon::MenuWheel wheel_;
     neon::ResultLever resultLever_;
@@ -284,6 +285,19 @@ private:
         const bool difficultySelect = game_.screen == Screen::DifficultySelect;
         const bool selector = stageSelect || techniqueSelect || pilotSelect || difficultySelect;
         const auto pressed = [&](Action action) { return focused && menuArmed_ && actions_.IsPressed(input, action); };
+        const auto windFrames=[&](neon::MenuCommand previous,neon::MenuCommand next,bool enabled) {
+            const int edge=int(pressed(Right) || clicked==next)-int(pressed(Left) || clicked==previous);
+            if(!enabled || !focused || !menuArmed_ || pressed(Up) || pressed(Down) ||
+               pressed(NextTape) || pressed(PreviousTape) || pressed(Practice) ||
+               (mousePressed && clicked!=previous && clicked!=next)) {
+                winder_={};
+                return edge;
+            }
+            const int down=input.IsKeyDown(Key::LButton) ? int(hover==next)-int(hover==previous) :
+                int(actions_.IsDown(input,Right))-int(actions_.IsDown(input,Left));
+            return winder_.step(edge,down,dt);
+        };
+        if(!reviewing && !(study && game_.studyPaused)) winder_={};
         const bool escape = focused && menuArmed_ && input.IsKeyPressed(Key::Escape);
         const bool frontReport=(result || game_.screen==Screen::SectorClear) && !reviewing &&
                                !configuring && !stopping;
@@ -379,11 +393,14 @@ private:
                 pending_.menu.openPractice=true;
             else if(game_.canRetryContact() && (pressed(RestartPractice) || clicked==Command::RetryContact))
                 pending_.menu.restartPractice=true;
-            else if (pressed(Launch) || clicked==Command::PlayReview) pending_.menu.toggleReview=true;
-            else if (seek>=0) pending_.menu.reviewFrame=seek;
-            else {
-                const int step=int(pressed(Right) || clicked==Command::StepForward)-
-                               int(pressed(Left) || clicked==Command::StepBack);
+            else if (pressed(Launch) || clicked==Command::PlayReview) {
+                winder_={};
+                pending_.menu.toggleReview=true;
+            } else if (seek>=0) {
+                winder_={};
+                pending_.menu.reviewFrame=seek;
+            } else {
+                const int step=windFrames(Command::StepBack,Command::StepForward,true);
                 if(step) pending_.menu.horizontal=step;
                 else if(pressed(Up) || clicked==Command::TraceStart) pending_.menu.direction=-1;
                 else if(pressed(Down) || clicked==Command::TraceImpact) pending_.menu.direction=1;
@@ -533,8 +550,7 @@ private:
             if (const auto pilot = neon::pilotForCommand(clicked)) pending_.menu.pilot = pilot;
             if (const auto difficulty = neon::difficultyForCommand(clicked)) pending_.menu.difficulty = difficulty;
             if(techniqueSelect && game_.studyingTechnique) {
-                const int step=int(pressed(Right) || clicked==neon::MenuCommand::StudyNext)-
-                               int(pressed(Left) || clicked==neon::MenuCommand::StudyPrevious);
+                const int step=windFrames(neon::MenuCommand::StudyPrevious,neon::MenuCommand::StudyNext,game_.studyPaused);
                 const int jump=int(pressed(NextTape) || clicked==neon::MenuCommand::StudyLater)-
                                int(pressed(PreviousTape) || clicked==neon::MenuCommand::StudyEarlier);
                 if(step) pending_.menu.horizontal=step;

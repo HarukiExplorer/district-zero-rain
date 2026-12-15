@@ -616,6 +616,7 @@ struct Presentation::Impl {
     void techniqueButton(const MenuButton& box,std::string_view label);
     void reviewButton(const Game& game);
     void contactChart(const Game& game,const MenuButton& chart);
+    void contactStrip(const Game& game,const MenuButton& track);
     void contactReview(const Game& game);
     void practiceResult(const Game& game);
     void practicePortrait(const Game& game,bool cleared);

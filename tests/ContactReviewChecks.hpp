@@ -14,6 +14,23 @@ inline void check() {
                   ContactReview::segment(.3f,0)==1.f && ContactReview::segment(.3f,1)==0.f &&
                   ContactReview::segment(0.f,0)==0.f);
     const auto expect=[](bool ok,const char* what){if(!ok) throw std::runtime_error(what);};
+    {
+        FrameWinder shuttle;
+        expect(shuttle.step(0,1,step)==0 && shuttle.step(1,1,step)==1,"Winder needed more than a tap");
+        for(int i=0;i<19;++i) expect(shuttle.step(0,1,step)==0,"Frame tap advanced twice");
+        int ticks=0;
+        for(int i=0;i<60;++i) ticks+=shuttle.step(0,1,step);
+        expect(ticks==15 && shuttle.step(0,0,step)==0 && shuttle.step(0,1,.1f)==0,
+               "Winder lost the quarter-speed rate or resumed without a new press");
+        for(int rate:{30,60,120,144}) {
+            int total=shuttle.step(-1,-1,1.f/rate);
+            for(int n=0;n<2*rate;++n) total+=shuttle.step(0,-1,1.f/rate);
+            expect(total==-27,"Repeated frame steps depended on refresh rate");
+            shuttle.step(0,0,step);
+        }
+        expect(shuttle.step(-1,-1,step)==-1 && shuttle.step(0,1,.1f)==0 && shuttle.step(0,-1,.1f)==0,
+               "Frame rewind changed direction without a press");
+    }
     for(const auto [width,height]:std::array{std::pair{540,720},std::pair{1280,720},std::pair{2560,1080}}) {
         const auto layout=reviewLayout(width,height);
         const auto pick=[&](MenuButton b,float u=.5f){
@@ -78,6 +95,9 @@ inline void check() {
         }
         reel.resolve(ContactResult::Miss);
         reel.show(g.fieldWidth,FieldHeight);
+        expect(!reel.clearance(6,PlayerHitRadius) && !reel.clearance(11,PlayerHitRadius) &&
+               std::abs(reel.clearance(7,PlayerHitRadius).value_or(-1)-14.f)<.001f &&
+               reel.clearance(10,PlayerHitRadius)==0.f, "Recorder drew a line through a missing contact or measured centre distance");
         expect(reel.traceStart()==7 && reel.index()==0 && reel.playing(),"Trace cue included a previous pass or changed playback");
         g.update(step,{.menu={.direction=-1}});
         expect(reel.index()==7 && !reel.playing(),"Approach cue missed the first visible frame");
@@ -89,6 +109,7 @@ inline void check() {
         reel.commit();
         reel.resolve(ContactResult::Saved);
         reel.show(g.fieldWidth,FieldHeight);
+        expect(reel.clearance(0,PlayerHitRadius)==0.f,"First-frame contact left an old trace");
         expect(reel.traceStart()==0 && !reel.playing(),"First-tick contact tried to seek into a previous recording");
     }
     const auto open=[](Game& g) {g.update(step,{.menu={.review=true}});};
@@ -119,6 +140,9 @@ inline void check() {
                std::abs(shot->centre.y-513.f)<.001f && review.outcome()==ContactResult::Miss,
                "The display included a dormant round or missed the swept point of first contact");
         open(g);
+        expect(review.clearance(review.lastIndex()-1,PlayerHitRadius)==13.f &&
+               review.clearance(review.lastIndex(),PlayerHitRadius).value_or(1.f)<.001f,
+               "Chart missed the fractional point of impact");
         const auto clock=g.elapsed;
         expect(review.open() && review.playing() && review.index()==0 && review.timeLeft()>.88f &&
                review.timeLeft()<=.901f,"Review did not start at the oldest retained frame");

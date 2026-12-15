@@ -2,6 +2,7 @@
 
 #include "BossBarrage.hpp"
 #include <algorithm>
+#include <optional>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -55,6 +56,17 @@ public:
     std::uint32_t source() const { return source_; }
     const ContactFrame& frame(int index) const { return clip_[index]; }
     float timeLeft() const { return clip_.back().time-clip_[cursor_].time; }
+
+    // Measure the edge-to-edge clearance only on the final visible pass.
+    // The chart must break at a missing mark rather than join two fly-bys.
+    std::optional<float> clearance(int index,float playerRadius) const {
+        if(!open_ || index<traceStart_ || index>lastIndex()) return std::nullopt;
+        const auto& f=clip_[index];
+        const auto* mark=f.find(source_);
+        if(!mark) return std::nullopt;
+        return std::max(0.f,std::hypot(mark->centre.x-f.player.x,mark->centre.y-f.player.y)
+                               -mark->radius-playerRadius);
+    }
 
     // A short dodge should move the fighter across a stationary grid. Pan
     // only as far as needed during a longer run, with room to see the edge.

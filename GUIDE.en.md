@@ -52,7 +52,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Retry a district after defeat in districts 2–5 | R on the defeat screen | X |
 | Practice the last hit from a campaign or Extra run | T in the game over replay | Y |
 | Rewind in Stage Practice | R during contact replay | X during contact replay |
-| Step back or forward one frame | Left, Right or the mouse wheel. Drag to scrub | D-pad left or right |
+| Step back or forward one frame | Left, Right or the mouse wheel. Hold to keep stepping or drag the chart | D-pad left or right, hold to repeat |
 | Jump to the final approach or the impact | Up / Down | D-pad up / down |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
 | Toggle mute | M | Press the left stick (L3) in Setup, on pause or in the Music Room |
@@ -225,7 +225,7 @@ Resuming in combat starts a three-beat countdown. Brackets draw your eye to your
 
 Blue arcs flank your fighter during invulnerability, including after a respawn or bomb. They drain in three steps over the final 0.9 seconds. When the last pair disappears, you can take damage again.
 
-**Contact replay** lets you see what clipped your fighter. After a hit or a last-second bomb, pause and choose **Review** to review up to 0.9 seconds at quarter speed. Teal marks your hitbox. Red marks the bullet, hull or drone that touched it. Follow the gold trail to see where your paths crossed. Blue above the timeline shows when you were invulnerable. Gold below it marks the last continuous approach of the object that hit you. Press Up to find the start of the gold line and Down to see the moment of contact.
+**Contact replay** lets you see what clipped your fighter. After a hit or a last-second bomb, pause and choose **Review** to review up to 0.9 seconds at quarter speed. Teal marks your hitbox. Red marks the bullet, hull or drone that touched it. Follow the gold trail to see where your paths crossed. The red pen traces the gap between the two hitboxes on the final approach. The lower the line falls, the closer they get. The blue strip marks invincibility. Press Up to see where the trace begins and Down to see the moment of contact.
 
 This works in the campaign, Extra and Stage Practice. You can also check the replay on the game over or practice results screen before you retry. The latest contact is kept until you start a fresh flight or enter the next district.
 

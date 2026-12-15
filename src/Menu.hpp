@@ -492,11 +492,11 @@ struct ReviewLayout {
 inline ReviewLayout reviewLayout(int width,int height) {
     const auto view=practiceViewport(width,height);
     if(view.compact) {
-        return {view,{117,113,406,406},{62,545,516,40},
+        return {view,{125,112,390,390},{62,533,516,56},
                 {62,601,139,54},{211,601,218,54},{439,601,139,54},{462,29,148,46},
                 {13,279,81,66},{546,279,81,66}};
     }
-    return {view,{123,109,500,500},{693,464,461,42},
+    return {view,{123,109,500,500},{693,463,461,63},
             {693,537,120,57},{823,537,201,57},{1034,537,120,57},{1006,49,148,45},
             {365,642,124,45},{499,642,124,45}};
 }
@@ -516,6 +516,28 @@ inline int reviewIndex(const ReviewLayout& area,int px,int last) {
     const float ratio=std::clamp((x-area.track.x-7.f)/(area.track.width-14.f),0.f,1.f);
     return static_cast<int>(ratio*last+.5f);
 }
+
+// The transport accepts one frame on a tap, then winds in quarter-speed
+// time. Never arm from a held direction when opening a different page.
+struct FrameWinder {
+    int direction{};
+    float remaining{};
+    int step(int edge,int down,float dt) {
+        if(edge) {
+            direction=edge;
+            remaining=.32f;
+            return edge;
+        }
+        if(!down || down!=direction) {
+            direction=0;
+            return 0;
+        }
+        remaining-=std::clamp(dt,0.f,.1f);
+        if(remaining>1e-6f) return 0;
+        remaining=std::max(0.f,remaining+1.f/(60.f*ContactReview::Speed));
+        return direction;
+    }
+};
 
 // Once the head has been grabbed, follow the horizontal position even if
 // the hand slips off the rail. A press on Play must never turn into a seek.
