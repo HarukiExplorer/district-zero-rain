@@ -187,8 +187,7 @@ constexpr std::array<Phrase,ExtraSector> lostSignal{{
 std::string_view firstCharacters(std::string_view text,int count) {
     std::size_t at=0;
     while (at<text.size() && count>0) {
-        ++at;
-        while (at<text.size() && (static_cast<unsigned char>(text[at])&0xC0)==0x80) ++at;
+        at+=firstGlyph(text.substr(at)).size();
         --count;
     }
     return text.substr(0,at);
@@ -815,7 +814,7 @@ struct Presentation::Impl {
     void bossWarning(const Game& game);
     void warningBand(float width,float y,float halfHeight,float reveal,int accent,float alpha);
     void techniqueWarning(const Game& game,const Enemy& enemy);
-    void bossCutIn(const Game& game,float x,float y,float width);
+    void bossCutIn(const Game& game,float x,float y,float width,bool inField=false);
     void wreck(const Game& game);
     void rupturePlume(int sector,Vec2 port,int side,float age);
     void wreckBurst(int sector,Vec2 core,float age);
@@ -5407,7 +5406,10 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     if(!view.sidePanels && visibility>0.f && g.drillIndex<0) {
         const float w=std::min(430.f,width-28);
         const float y=g.player.pos.y>FieldHeight*.52f?45.f:FieldHeight-(w<340?128.f:90.f);
-        bossCutIn(g,width-w-14,y,w);
+        // While the boss has its shields up, keep the exchange below
+        // its wings. Never lift the panel above active bullets or guides.
+        const float slot=g.phaseBreak>0.f && (g.midbossPhase>1 || g.bossPhase>1) ? FieldHeight*.315f : y;
+        bossCutIn(g,(width-w)*.5f,std::max(y,slot),w,true);
     }
     fadeSpritesFrom(firstBanner,visibility);
     originX=worldX; originY=worldY;
@@ -5747,7 +5749,7 @@ void Presentation::Impl::bossWarning(const Game& g) {
     text(std::string(guardian.hull(language))+tr("  接近","  inbound"),middle,y+29,16,Paper,Type::Japanese,.5f,a);
 }
 
-void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
+void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w,bool inField) {
     if(g.drillIndex>=0 || (g.screen!=Screen::Playing && g.screen!=Screen::Paused)) return;
     DialogueLine bark{};
     float elapsed=0.f, duration=3.6f;
@@ -5761,6 +5763,16 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
     } else if(g.bossPhase==0 && g.midbossCleared()) {
         elapsed=g.sectorTime-g.interceptionTime();
         bark=dialogue::reports[g.sector-1].afterMidboss.in(language);
+    } else if(g.midbossActive() || g.sector!=FinalSector) {
+        // A new story line may stay on a side panel. In portrait play it
+        // must be gone with the shield, before the next fan lights up.
+        if(g.practice || g.finale>0.f || g.departure>0.f || (inField && g.phaseBreak<=0.f)) return;
+        const auto cue=watchCall(g.sector,g.midbossActive(),g.midbossActive()?g.midbossPhase:g.bossPhase,
+                                 g.story,g.pilot,language);
+        if(!cue) return;
+        bark=*cue;
+        elapsed=bossClock;
+        duration=inField?BossPhaseBreak:3.25f;
     } else {
         if(g.sector!=FinalSector || g.departure>0.f) return;
         const int total=bossFor(g.sector).phases;
@@ -5775,6 +5787,10 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
             else if(g.bossPhase==total) index=2;
             else return;
             elapsed=bossClock-(index==0?2.1f:.25f);
+            if(inField && index!=0) {
+                if(g.phaseBreak<=0.f) return;
+                duration=BossPhaseBreak-.25f;
+            }
         }
         bark=bossLineFor(index,g.story,g.pilot,language);
     }
@@ -5788,11 +5804,14 @@ void Presentation::Impl::bossCutIn(const Game& g,float x,float y,float w) {
     rect(x,y,w,h,Ink,.88f*a);
     rect(x+w-2,y,2,h,ink,a);
     text(reply.name,x+12,y+19,12,ink,Type::Japanese,0,a);
-    const int shown=revealedCharacters(reply.text,elapsed,language);
+    // Reserve reading time even for a long English call in a 1.65s shield break.
+    const float reading=revealSeconds(reply.text,language);
+    const float rate=std::max(1.f,reading/(duration*.37f));
+    const int shown=revealedCharacters(reply.text,elapsed*rate,language);
     float size=16.f;
-    while(size>12.f && wrapped(reply.text,0,0,w-28,size,size+4.f,0)>h-49.f)
+    while(size>12.f && wrapped(reply.text,0,0,w-(english()?28.f:42.f),size,size+4.f,0)>h-49.f)
         size-=1.f;
-    wrapped(reply.text,x+12,y+42,w-28,size,size+4.f,a,Paper,firstCharacters(reply.text,shown).size());
+    wrapped(reply.text,x+12,y+42,w-(english()?28.f:42.f),size,size+4.f,a,Paper,firstCharacters(reply.text,shown).size());
 }
 
 #include "GuardianWreckVisuals.inl"
@@ -5832,7 +5851,8 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         shake=std::max(0.f,shake-dt);
         bossClock+=dt;
     }
-    if(game.bossPhase!=seenBossPhase) { seenBossPhase=game.bossPhase; bossClock=0; }
+    const int phase=game.midbossActive()?-game.midbossPhase:game.bossPhase;
+    if(phase!=seenBossPhase) { seenBossPhase=phase; bossClock=0; }
     zoom=std::min(w/1280.f,h/720.f);
     originX=(w-1280*zoom)*.5f; originY=(h-720*zoom)*.5f;
     quads.clear(); layer=0;
