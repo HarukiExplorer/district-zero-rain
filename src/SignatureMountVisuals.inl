@@ -41,12 +41,19 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
                 if(timing>=0.f) flash=std::max(flash,1.f-ease(timing/.14f));
             }
             const float last=carrier && gun.droneSlot>=0 ? carrier->lastStrike : gun.strikes.back();
-            const float alpha=fitted*(stored ? .55f : 1.f-ease((t-last)/SignatureMounts::Afterglow));
+            // A revealed strip stays physically legible during recall. Give
+            // every exposed strip the same finish, with no hint of which
+            // one is next. Retire the rail only after its last delayed port.
+            const bool strip=stored && gun.onRack;
+            const float end=strip ? bank.lastStrike : last;
+            const float alpha=fitted*(stored ? (strip?.83f:.55f) : 1.f)*
+                (1.f-ease((t-end)/SignatureMounts::Afterglow));
             if(alpha<=0.f) continue;
             if(gun.neighbour>=0 && unfold>0.f) {
                 const auto& prior=bank.mounts[gun.neighbour].point;
                 const Vec2 arm{std::lerp(prior.x,at.x,unfold),std::lerp(prior.y,at.y,unfold)};
-                line(prior.x,prior.y,arm.x,arm.y,1.65f,alloy,.45f*alpha*unfold);
+                if(strip) line(prior.x,prior.y,arm.x,arm.y,2.8f,Ink,.47f*alpha*unfold);
+                line(prior.x,prior.y,arm.x,arm.y,strip?1.4f:1.65f,alloy,(strip?.68f:.45f)*alpha*unfold);
             }
             const float angle=std::atan2(d.y,d.x);
             // Mount the two tips on the actual release plane. A distributed
@@ -77,8 +84,13 @@ void Presentation::Impl::signatureHardware(const SignaturePlan& plan,float age,i
                       0xffffff,alpha*unfold,angle-Pi*.5f);
             }
             if(unfold<=0.f) continue;
-            shape(art::Solid,at.x,at.y,1.2f+flash,gun.onRack?3.8f:5.5f,flash>.12f?Paper:ink,
-                  (.36f+.35f*charge+.29f*flash)*alpha*unfold,angle);
+            if(strip) {
+                shape(art::Solid,at.x,at.y,4.f,6.f,Ink,.86f*alpha*unfold,angle);
+                shape(art::Solid,at.x,at.y,2.f,4.f,flash>.12f?Paper:Brass,alpha*unfold,angle);
+            } else {
+                shape(art::Solid,at.x,at.y,1.2f+flash,gun.onRack?3.8f:5.5f,flash>.12f?Paper:ink,
+                      (.36f+.35f*charge+.29f*flash)*alpha*unfold,angle);
+            }
         }
     }
 }
