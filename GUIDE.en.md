@@ -10,6 +10,8 @@ On the title and results screens, press Enter or the A button to activate the re
 
 The combat field keeps a 3:4 portrait aspect ratio. Wider windows give the side panels more room. In narrow windows, the score and flight instruments sit above the field. Bullet paths and ship speed stay the same at every window size.
 
+On wider screens a tiny ship travels along the rail below your pilot portrait. It stops at the middle lamp for the midboss, moves on when you win, and reaches the far end at the boss.
+
 Press **L** or click **English** on the title screen to switch the menus and dialogue to English. On a controller, press the right stick. The game remembers your choice.
 
 ### Controls
