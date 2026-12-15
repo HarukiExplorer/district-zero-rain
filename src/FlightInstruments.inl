@@ -103,6 +103,37 @@ Desk instrumentDesks(const Game& g,float fieldLeft,float fieldRight,float side,f
     return {l+outer+pad,r+inner+pad,bay-outer-inner-2.f*pad};
 }
 
+void routeGauge(const Game& g,const RouteDial& dial,float left,float y,float width) {
+    const float a=left+13.f,b=left+width-13.f;
+    const float span=b-a;
+    const float mid=a+span*dial.interception;
+    const float pos=a+span*dial.progress;
+    const bool onWatch=dial.stop==RouteDial::Intercept || dial.stop==RouteDial::Guardian;
+    const int lamp=onWatch?Gold:Teal;
+    rect(a,y-3,span,6,0x27170e);
+    for(int side:{-1,1}) {
+        rect(a,y+side*3,span,1,Brass,.83f);
+        if(dial.fromRoad) rect(a,y+side*3,pos-a,1,Champagne,.90f);
+    }
+    const int stops=int(g.roadDuration()/(g.extra?2:1));
+    for(int i=1;i<stops;++i) {
+        const float x=a+i*span/stops;
+        const float cut=i%2?3.f:5.f;
+        const bool passed=dial.fromRoad && x<=pos;
+        rect(x,y-cut,1,cut*2.f+1,passed?Champagne:Brass,passed?.74f:.47f);
+    }
+    const bool here=dial.stop==RouteDial::Intercept;
+    const bool done=g.midbossCleared() && (dial.fromRoad || here);
+    const bool end=dial.stop==RouteDial::Guardian;
+    pilotLamp(dial.fromRoad?Fitting::Turquoise:Fitting::Off,a,y,11,g.settings.glow());
+    pilotLamp(done?Fitting::Turquoise:here?Fitting::Amber:Fitting::Off,mid,y,17,g.settings.glow());
+    pilotLamp(!end?Fitting::Off:g.finale>0 || g.departure>0?Fitting::Turquoise:Fitting::Ruby,b,y,17,g.settings.glow());
+    shape(art::Halo,pos,y,41,29,lamp,.32f*g.settings.glow());
+    const float k=23.f/interceptorProfile(g.pilot).span;
+    fighter(g.pilot,pos+1,y+1.5f,k,1.f,Pi*.5f,1,Ink);
+    fighter(g.pilot,pos,y,k,1.f,Pi*.5f);
+}
+
 void mountedPilot(const Game& g,float left,float w) {
     const auto& pilot=pilotInfo(g.pilot,language);
     constexpr float cardY=493.f,cardH=115.f;

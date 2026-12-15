@@ -2096,6 +2096,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     fitted("零番街の電子雨",axis,128,w-4,34,Ivory,Type::Display,.5f);
     fitted("D I S T R I C T   Z E R O   R A I N",axis,153,w-10,13,Champagne,Type::Display,.5f);
     brassRule(left+2,left+w-2,174);
+    const auto dial=routeDial(g);
     if(express) expressPanel(g,left,w);
     else if(g.drillIndex>=0) drillCard(g,left,w);
     else {
@@ -2108,20 +2109,35 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         constexpr std::array<std::string_view,4> orbitNames{"観測環外周","測星儀","観測環内周","天球儀"};
         constexpr std::array<std::string_view,4> orbitCalls{"OUTER RING","ASTROLABE","INNER RING","ORRERY"};
         const int stops=g.extra?int(orbitNames.size()):FinalSector;
-        const int current=g.extra?(g.bossPhase || g.finale>0.f?3:g.midbossCleared()?2:g.midbossActive()?1:0):sector-1;
-        rect(left+11,242,2,(stops-1)*47,Brass,.43f);
+        const int current=g.extra?int(dial.stop):sector-1;
+        const bool continuous=!g.practice || (g.extra && dial.fromRoad);
+        const float axle=left+17.f;
+        const auto station=[&](int index){return 242.f+47.f*index;};
+        for(int side:{-1,1}) {
+            rect(axle+3*side,station(0),1,47*(stops-1),Brass,.53f);
+            if(current && continuous) rect(axle+3*side,station(0),1,47*current,Teal,.38f);
+        }
         for(int i=0;i<stops;++i) {
-            const float y=242.f+i*47.f;
+            const float y=station(i);
             const bool here=i==current;
-            const bool cleared=i<current && (!g.practice || g.extra);
-            if(here) consolePlate(Finish::Lacquer,{left+25,y-22,w-25,44},1.f,0xffffff,6.f);
+            const bool cleared=i<current && continuous;
+            if(here) consolePlate(Finish::Lacquer,{left+20,y-22,w-20,44},1.f,0xffffff,6.f);
+            const float badge=here?40.f:32.f;
+            shape(art::Disc,axle,y,badge,badge,Ink);
+            if(!g.extra) stationBadge(i+1,axle,y,badge,here?1.f:cleared?.81f:.61f);
+            else {
+                fitting(Fitting::Gear,axle,y,badge,here?1.f:.55f,here?g.elapsed*.31f:0.f);
+                shape(art::Disc,axle,y,badge*.67f,badge*.67f,Ink);
+                code(digits(i+1),axle,y+5,15,here?Ivory:Champagne,.5f);
+            }
             pilotLamp(here?Fitting::Amber:cleared?Fitting::Turquoise:Fitting::Off,
-                      left+12,y,here?22.f:16.f,g.settings.glow());
-            const bool small=w<190.f && english();
-            if(!small) code(digits(i+1,2),left+37,y+5,13,here?Champagne:Muted);
+                      axle+12,y+11,here?12.f:9.f,g.settings.glow());
+            const bool numbered=!g.extra && w>=198.f;
+            if(numbered) code(digits(i+1,2),left+45,y+5,13,here?Champagne:Muted);
             const auto name=g.extra ? (english()?orbitCalls[i]:orbitNames[i]) : districts[i].name.in(language);
-            fitted(name,left+(small?36.f:60.f),y+(english()?6.f:1.f),w-(small?46.f:71.f),18,here?Ivory:Ice);
-            if(!english()) fitted(g.extra?orbitCalls[i]:routeNames[i],left+61,y+15,w-72,10,here?Champagne:Muted,Type::Mono);
+            const float indent=numbered?68.f:45.f;
+            fitted(name,left+indent,y+(english()?6.f:1.f),w-indent-10,18,here?Ivory:Ice);
+            if(!english()) fitted(g.extra?orbitCalls[i]:routeNames[i],left+indent+1,y+15,w-indent-11,10,here?Champagne:Muted,Type::Mono);
         }
     }
     if(!express) {
@@ -2129,7 +2145,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code(g.extra?"EXTRA":difficultyName(g.difficulty),left+w,478,16,g.extra?Gold:difficultyCaptions[difficultyIndex(g.difficulty)].accent,1);
     }
     mountedPilot(g,left,w);
-    brassRule(left+2,left+w-2,629);
+    if(express || g.drillIndex>=0) brassRule(left+2,left+w-2,629);
+    else routeGauge(g,dial,left,628,w);
     code(express?"GOLD":"FLIGHT TIME",left,661,13,Champagne);
     code(express?digits(g.express.result.gold,2):clockText(g.elapsed),left+w,663,23,Ivory,1);
 
