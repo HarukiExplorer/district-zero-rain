@@ -67,6 +67,7 @@ constexpr std::size_t RainConstants = RainRailOffset+8;
 static_assert(RainConstants==96); // RainGlass, Canopy and StationMarkers share the screen quad.
 constexpr int Ink = 0x070e16, Navy = 0x101e29, Paper = 0xf3f1e9, Ice = 0xc3d8dd;
 constexpr int Muted = 0x9aafb8, Teal = 0x77eee0, Red = 0xff735e, Gold = 0xffc26d, Pink = 0xff7ac2;
+constexpr int Brass = 0xd2aa73, Champagne = 0xf3cf91, Ivory = 0xfff1cf;
 constexpr int Vermilion = 0xf34c48, ArcBlue = 0x7ee6fa, PowerGreen = 0xaeefa0;
 
 struct DifficultyCaption { Phrase hint; int accent; };
@@ -232,7 +233,8 @@ struct Presentation::Impl {
         UndertowPilot, SentinelPilot, DistrictWardens, MidPilot1, MidPilot2, MidPilot3, MidPilot4, MidPilot5,
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
         RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar,
-        SidingClear, ViaductClear, ReceiverClear, BootsClear, GateClear, ChartClear, YardPavement,
+        SidingClear, ViaductClear, ReceiverClear, BootsClear, GateClear, ChartClear,
+        ConsolePlates, ConsoleInstruments, ConsoleHousing, YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
@@ -249,7 +251,7 @@ struct Presentation::Impl {
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
     std::array<bool,ExtraSector> sceneryRequested{}, texturesRequested{};
-    std::array<bool,ChartClear-KohakuPortrait+1> artRequested{};
+    std::array<bool,ConsoleHousing-KohakuPortrait+1> artRequested{};
     Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
@@ -270,7 +272,8 @@ struct Presentation::Impl {
     float clock{}, zoom{1}, originX{}, originY{}, alarm{}, cinematicRainTime{};
     Screen renderedScreen{Screen::Title};
     float canopyFocus{};
-    float reportAge{};
+    float reportAge{}, leverAt{};
+    TitleAction lastLever{TitleAction::Campaign};
     float powerFlash{};
     float linkFlash{};
     float extendFlash{},chipFlash{};
@@ -348,7 +351,8 @@ struct Presentation::Impl {
         if(texture && texture->width && texture->height) {
             // Direct PNG launches can have an older one-level local cache.
             // The packaged atlases already contain the filtered levels.
-            if(id==RoofSheet || id==FacadeSheet) texture->generateMips=true;
+            if(id==RoofSheet || id==FacadeSheet || (id>=ConsolePlates && id<=ConsoleHousing))
+                texture->generateMips=true;
             artImages[id]={resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
             if(artImages[id].texture.IsValid()) return;
         }
@@ -468,7 +472,7 @@ struct Presentation::Impl {
         image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
     }
     Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=ChartClear) {
+        if (id>=KohakuPortrait && id<=ConsoleHousing) {
             constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
                 "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
                 "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
@@ -476,8 +480,9 @@ struct Presentation::Impl {
                 "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
                 "observatory-airframes","observatory-approach","horizon-observatory",
                 "interceptor-kite","interceptor-echo","listening-room","flight-hangar",
-                "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart"};
-            static_assert(names.size()==ChartClear-KohakuPortrait+1);
+                "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart",
+                "console-plates","console-instruments","console-housing"};
+            static_assert(names.size()==ConsoleHousing-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
                 artRequested[index]=true;
@@ -608,6 +613,8 @@ struct Presentation::Impl {
         line(x+7*s,y+23*s,x+18*s,y+5*s,3*s,ink);
         line(x+14*s,y+23*s,x+25*s,y+5*s,3*s,ink);
     }
+    #include "ConsoleHardware.inl"
+
     void key(float x,float y,float width,std::string_view label,int tint=Ice) {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
@@ -864,23 +871,27 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     shape(art::FadeX,left+veil*.5f,360,veil,height,Ink,.78f+.12f*narrow);
     shape(art::FadeY,width*.5f,650-top*.5f,span,142-top,Ink,.85f,Pi);
     rain(left,top,span,height,44+int(28.f*posterSpread(span)),clock,.16f);
-    insignia(66,33,32,Red);
-    code("DISTRICT ZERO  /  FLIGHT DIVISION",109,56,15,Paper);
-    rect(68,85,40,2,Red);
-    code("NEON DANMAKU",120,90,12,Ice);
     const float titleScale=std::lerp(.79f,1.f,ease((width-640.f)/400.f));
+    const float centre=66.f+188.f*titleScale;
+    const float topWing=60.f+55.f*(1.f-titleScale);
+    for(int side:{-1,1}) {
+        const float offset=side*128.f*titleScale;
+        brassRule(centre+offset-54.f*titleScale,centre+offset+54.f*titleScale,topWing, .88f);
+    }
+    fitting(Fitting::Wing,centre,topWing+2,145*titleScale);
+    shape(art::Halo,centre,topWing,53*titleScale,43*titleScale,Vermilion,
+          (.24f+.15f*wave(clock*2.2f))*g.settings.glow());
     const auto mark=[&](float dx,float dy,int ink,float strength) {
-        text("零番街の",63+dx,345.f-123.f*titleScale+dy,93*titleScale,ink,Type::Display,0,strength);
-        text("電子雨",58+dx,345.f+dy,131*titleScale,ink,Type::Display,0,strength);
+        text("零番街の",63+dx,327.f-123.f*titleScale+dy,93*titleScale,ink,Type::Display,0,strength);
+        text("電子雨",58+dx,327.f+dy,131*titleScale,ink,Type::Display,0,strength);
     };
-    if(narrow>0.f) mark(1.5f,2.5f,Ink,.88f*narrow);
-    mark(0,0,Paper,1.f);
-    rect(70,373,4,24,Red);
-    code("D I S T R I C T   Z E R O   R A I N",86,393,18,Paper);
-
+    mark(2.3f,5.4f,Ink,.91f);
+    mark(.8f,2.5f,0x9a5935,.90f);
+    mark(0,0,Ivory,1.f);
+    text("D I S T R I C T   Z E R O   R A I N",centre,371,19*titleScale,Champagne,Type::Display,.5f);
     using enum TitleAction;
     const auto utilityGlyph=[&](TitleAction action,float x,float y,bool hot) {
-        const int ink=hot?Paper:Ice;
+        const int ink=hot?Ivory:Brass;
         constexpr float pen=1.65f;
         if(action==Music) {
             stroke(x-10,y-7,20,14,ink,.96f);
@@ -913,61 +924,57 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     const std::array names{tr("本編","Story"),tr("ステージ練習","Practice"),"EXTRA",tr("90秒特急","Express 90"),
                            tr("音楽室","Music room"),tr("ENGLISH","日本語"),tr("飛行訓練","Flight school"),tr("設定","Settings")};
     constexpr std::array keys{"ENTER / A","T / Y","E / X","R / L3","Q / BACK","L / R3","H / LB","O / RB"};
+    if(lastLever!=g.titleAction || reportAge==0.f) {
+        lastLever=g.titleAction;
+        leverAt=clock;
+    }
+    const float press=std::clamp((clock-leverAt)/.18f,0.f,1.f);
+    const float plunge=std::sin(Pi*press)*(1.0f-press*.6f);
     const float pulse=.5f+.5f*wave(clock*2.2f);
-    // A thin parting line separates the four routes and the four
-    // services. Let the glass show through the lower rows.
-    rect(68,426,510,117,Ink,.74f+.13f*narrow);
-    rect(68,557,510,92,Ink,.58f+.21f*narrow);
-    rect(68,485,510,1,Ice,.21f);
-    rect(68,602,510,1,Ice,.15f);
-    rect(326,431,1,108,Ice,.19f);
-    rect(326,560,1,86,Ice,.15f);
+    // Four enamel route levers above four etched service switches. The
+    // fixed outer box is also the hit target when a lever travels inward.
+    consolePlate(Finish::Case,{37,395,572,282},1,0xffffff,21);
+    brassRule(78.f,568.f,550.f,.62f);
+    rect(325,558,1,89,Brass,.40f);
     for(const auto& item:titleEntries) {
         const auto [action,command,b]=item;
         const int i=static_cast<int>(action);
         const bool hot=g.titleAction==action;
         const bool trip=i<4;
-        const int ink=action==Campaign?Red:action==Extra?Gold:Teal;
-        const float h=b.y+b.height*.5f;
-        const float leftEdge=b.x+(trip?18.f:49.f),right=b.x+b.width-16;
-        if(hot) {
-            rect(b.x,b.y,b.width,b.height,Navy,.90f);
-            shape(art::FadeX,b.x+b.width*.5f,h,b.width,b.height,ink,.19f);
-            rect(b.x,b.y,4,b.height,ink);
-            rect(b.x+4,b.y,b.width-4,1.f,ink,.56f);
-            rect(b.x+4,b.y+b.height-1.25f,b.width-4,1.25f,ink,.52f);
-            const float tip=b.x-8.5f+2.f*pulse;
-            for(int j:{-1,1}) line(tip-6,h+j*6,tip,h,2.3f,ink);
-            shape(art::Halo,b.x,h,22,39,ink,.28f*pulse*g.settings.glow());
-            const float dx=b.x+9.f+(b.width-18.f)*std::fmod(clock*.43f,1.f);
-            shape(art::Halo,dx,b.y+b.height,46,4,ink,.58f*g.settings.glow());
-        }
-        const float keyWidth=action==Campaign?78.f:action==Music?68.f:action==Extra || action==Practice?49.f:58.f;
-        const float stop=right-keyWidth-12.f;
-        if(!trip) utilityGlyph(action,b.x+24.f,h,hot);
+        const float h=b.y+b.height*.5f+(hot?2.f*plunge:0.f);
+        MenuButton face{b.x,h-b.height*.5f,b.width,b.height};
+        const float leftEdge=b.x+(trip?43.f:46.f),right=b.x+b.width-19;
+        if(trip || hot) consolePlate(hot?Finish::Lacquer:Finish::Blue,face);
+        if(trip) {
+            pilotLamp(hot?Fitting::Amber:Fitting::Off,b.x+26,h,19.f,(.62f+.32f*pulse)*g.settings.glow());
+        } else utilityGlyph(action,b.x+25.f,h,hot);
+        const float keyWidth=action==Campaign?75.f:action==Music?66.f:action==Extra || action==Practice?46.f:54.f;
+        const float stop=right-keyWidth-9.f;
         if(action==Extra) {
-            code("EXTRA",leftEdge,h+7,20,Gold);
-            fitted(tr("暁の観測環","Observatory"),leftEdge+65,h+6,stop-leftEdge-65,16,hot?Paper:Ice);
+            fitted("EXTRA",leftEdge,h+7,58,18,hot?Ivory:Champagne,Type::Display);
+            fitted(tr("暁の観測環","Observatory"),leftEdge+68,h+6,stop-leftEdge-68,16,hot?Ivory:Champagne);
         } else if(action==Campaign) {
             const auto& slot=g.intermission.slot;
-            text(tr("本編","Story"),leftEdge,h+9,25,Paper);
-            const float from=leftEdge+(english()?75:64);
-            if(slot) fitted(tr("中断","Saved")+std::string("  ")+digits(slot->nextSector,2),from,h+6,stop-from,15,Teal);
-            else if(!english()) code("STORY",from,h+5,13,Ice);
+            const float room=stop-leftEdge;
+            if(slot) {
+                fitted(tr("本編","Story"),leftEdge,h+7,room*.5f-4,20,Ivory,Type::Display);
+                fitted(tr("中断","Saved")+std::string(" ")+digits(slot->nextSector,2),stop,h+5,room*.5f-2,15,
+                       hot?Ivory:Teal,Type::Japanese,1);
+            } else fitted(names[i],leftEdge,h+9,room,26,Ivory,Type::Display);
         } else {
-            fitted(names[i],leftEdge,h+(trip?7.f:6.f),stop-leftEdge,trip?20.f:18.f,hot||trip?Paper:0xd6e2e4);
+            fitted(names[i],leftEdge,h+(trip?8.f:6.f),stop-leftEdge,trip?21.f:18.f,hot||trip?Ivory:0xf0e4ce,
+                   trip?Type::Display:Type::Japanese);
         }
-        if(hot) key(right-keyWidth,h-11.f,keyWidth,keys[i],Paper);
-        else if(action!=Campaign) code(keys[i],right,h+4.5f,13,Ice,1);
+        if(hot) ivoryKey(right-keyWidth,h-12.5f,keyWidth,keys[i]);
+        else if(action!=Campaign) code(keys[i],right,h+4.5f,13,Brass,1.f);
     }
-    rect(68,662,width-136,1,Ice,.30f);
     // Resolve the selected mode here, leaving the stored score untouched.
     std::string record="BEST  /  "+std::string(difficultyName(g.difficulty))+"   "+digits(best,8);
     if(g.titleAction==Extra) record="BEST  /  EXTRA   "+digits(g.bests.extraBest,8);
     if(g.titleAction==Express) record="90s  /  "+std::string(pilotInfo(g.pilot).callsign)+"   "+
                                     digits(g.bests.express.best(g.pilot).score(),8);
     if(g.titleAction==Music) record="TRACKS   "+digits(g.listening.records.count(),2)+" / "+digits(music::TrackCount,2);
-    fitted(record,69,693,std::min(450.f,width-426.f),14,Ice,Type::Mono);
+    fitted(record,69,693,std::min(450.f,width-426.f),14,Champagne,Type::Mono);
     fitted(tr("F11  全画面     M  音声 ","F11  Fullscreen     M  Sound ")+std::string(muted?"OFF":"ON")+
            tr("     ESC  終了","     Esc  Quit"),width-70,693,std::min(520.f,width-371.f),14,Paper,Type::Japanese,1);
 }
