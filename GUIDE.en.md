@@ -262,4 +262,4 @@ On these bars, the guardian has a second move ready after the opening technique.
 
 P3/8 means you are fighting the third of eight bars. Empty Haruna's P8/8 bar to defeat her.
 
-Clear a bar without taking a hit or using a bomb to decode that phase. Later districts and phases pay a larger bonus. Each new bar gives you another chance, even if you missed the previous one.
+In a midboss or guardian fight, look for **SEAL** on the instrument panel. The turquoise diamond marks the current health bar. Empty it without taking a hit or using a bomb to turn the diamond gold and earn the points shown. A slash means you missed this one. The next bar gives you another chance. Narrow windows show just the current slot at the top.

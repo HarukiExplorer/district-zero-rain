@@ -1,6 +1,7 @@
 #pragma once
 #include "ReentryChecks.hpp"
 
+#include "BossHealthBar.hpp"
 #include "DistrictBosses.hpp"
 #include "FlightLayout.hpp"
 #include "Menu.hpp"
@@ -24,8 +25,55 @@ inline void check() {
     pause.pause = true;
     back.menu.back = true;
 
+    // A late start must not portray the skipped guardian / midboss
+    // checks as failed punches, including the ten positions in Extra.
+    {
+        Game late;
+        late.sector=ExtraSector;
+        late.extra=true;
+        late.bossPhase=8;
+        late.practice=true;
+        late.practicePlan={PracticeStart::Guardian,8};
+        late.phaseBreak=1.9f;
+        late.difficulty=Difficulty::Ultimate;
+        late.phaseSeal.begin(late.stationBar(ExtraSector,false,8));
+        const auto card=sealStrip(late);
+        require(card.count==10 && card.bar==8 && card.open && card.potential==21000,
+                "Extra late start opened the wrong ticket");
+        for(int n=1;n<=10;++n)
+            require(card.stamp(late.phaseSeal,n)==PhaseSeal::Mark::Blank,"A skipped or live bar was punched");
+        late.phaseSeal.finish(ExtraSector,8,late.difficulty);
+        late.phaseSeal.begin();
+        late.bossPhase=9;
+        late.phaseBreak=BossPhaseBreak-.4f;
+        const auto next=sealStrip(late);
+        require(next.bar==9 && next.stamp(late.phaseSeal,8)==PhaseSeal::Mark::Decoded &&
+                next.stamp(late.phaseSeal,7)==PhaseSeal::Mark::Blank && next.open &&
+                next.potential==22500,"A late Extra capture escaped its slot");
+        late.drillIndex=0;
+        require(!sealStrip(late).count,"A drill advertised campaign points");
+    }
+    {
+        Game actual;
+        actual.sector=4;
+        actual.bossPhase=1;
+        for(int n=0;n<actual.stationBar(4,false,1);++n) {
+            actual.phaseSeal.begin();
+            actual.phaseSeal.finish(1,1,actual.difficulty);
+        }
+        actual.phaseSeal.begin();
+        actual.phaseSeal.eligible=false;
+        const auto card=sealStrip(actual);
+        require(!card.open && card.count==bossFor(4).phases &&
+                card.stamp(actual.phaseSeal,1)==PhaseSeal::Mark::Broken,
+                "A previous district or interceptor punched the next guardian's card");
+        actual.bossPhase=0;
+        actual.midbossPhase=1;
+        require(sealStrip(actual).count==midbossFor(4).phases,"Interception used the guardian's punch count");
+    }
     {
         Game road;
+        require(!sealStrip(road).count,"The boss ticket replaced the link gauge on the road");
         road.startPractice(1);
         require(launchCanopyProgress(road)==0.f, "Old Quarter lost its opening cockpit");
         for(int f=0;f<18;++f) road.update(tick,{});
@@ -90,6 +138,11 @@ inline void check() {
             waitForControl();
             require(game.phaseSeal.eligible && game.phaseSeal.attempted == phase &&
                     !phaseTitle(district,phase).empty(), "A fresh boss bar has no challenge");
+            const auto live=sealStrip(game);
+            require(live.count==phases && live.bar==phase && live.open &&
+                    live.potential==(district+phase)*750 &&
+                    live.stamp(game.phaseSeal,phase)==PhaseSeal::Mark::Blank,
+                    "An unclaimed seal must show its exact reward and remain unpunched");
             const bool clean = !(district == 4 && phase == 1) && !(district == 5 && phase == 2);
             if (!clean) {
                 if (district == 5) {
@@ -101,6 +154,9 @@ inline void check() {
                 }
                 game.update(tick,bomb);
                 require(!game.phaseSeal.eligible, "A bomb preserved the phase bonus");
+                const auto broken=sealStrip(game);
+                require(!broken.open && broken.stamp(game.phaseSeal,phase)==PhaseSeal::Mark::Broken,
+                        "Ineligible bar still advertised a reward");
             }
             game.update(tick,pause);
             game.update(.25f,{});
@@ -112,6 +168,10 @@ inline void check() {
             game.shots.insert(game.shots.end(),boss.hp + 3,PlayerShot{boss.pos,{}});
             game.update(tick,{});
             if (clean) ++won;
+            const auto claim=sealStrip(game);
+            require(claim.bar==phase && !claim.open &&
+                    claim.stamp(game.phaseSeal,phase)==(clean?PhaseSeal::Mark::Decoded:PhaseSeal::Mark::Broken),
+                    "The punch strip advanced during the empty-bar hold");
             require(game.encounters.marks(district,game.difficulty,false).grade(phase)==
                     (clean?BarGrade::Rehearsed:BarGrade::Cleared) && game.phaseSeal.newDecodes==won &&
                     game.phaseSeal.decoded.test(phase-1)==clean,

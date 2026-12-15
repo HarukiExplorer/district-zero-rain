@@ -181,6 +181,48 @@ void expressOffer(const ExpressRun& run,float x,float y,float width,bool compact
     fitted(value,centre,y+24,width-size-8,24,trim,Type::Mono,.5f);
 }
 
+// Match the punches in the district ledger. The brass slide follows the
+// visible HP bar, including its last beat on empty. No two slots share colour
+// as their only distinction: the die, slash and bare notch read in silhouette.
+void punchRail(const Game& g,const SealStrip& ticket,float x,float y,float w) {
+    const float pitch=std::min(29.f,(w-8.f)/ticket.count);
+    const float r=std::min(5.5f,pitch*.30f);
+    const float left=x+w*.5f-ticket.count*pitch*.5f;
+    const float right=left+ticket.count*pitch;
+    const float gap=std::min(7.f,(left-x)*.45f);
+    line(x,y,left-gap,y,1.2f,Brass,.72f);
+    line(right+gap,y,x+w,y,1.2f,Brass,.72f);
+    for(float end:{x+2.f,x+w-2.f}) shape(art::Solid,end,y,4.f,4.f,Champagne,.78f,Pi*.25f);
+    for(int i=1;i<=ticket.count;++i) {
+        const float cx=left+(i-.5f)*pitch;
+        const auto mark=ticket.stamp(g.phaseSeal,i);
+        const bool here=i==ticket.bar;
+        const bool hit=mark==PhaseSeal::Mark::Decoded;
+        const float half=pitch*.5f-1.f;
+        if(here) {
+            rect(cx-half,y-8.f,half*2.f,16.f,Champagne);
+            rect(cx-half+1.f,y-7.f,half*2.f-2.f,14.f,0x281910);
+            rect(cx-half+1.f,y-6.f,half*2.f-2.f,12.f,ticket.open?0x144b51:hit?0x604619:0x562824);
+        } else {
+            rect(cx-half,y-7.f,half*2.f,14.f,Brass,.20f);
+            rect(cx-half+.6f,y-6.f,half*2.f-1.2f,12.f,0x191a18);
+        }
+        if(hit) {
+            shape(art::Solid,cx,y,r*1.34f,r*1.34f,Gold,1.f,Pi*.25f);
+            shape(art::Solid,cx,y,r*.51f,r*.51f,Letterpress,1.f,Pi*.25f);
+        } else if(here && ticket.open) {
+            for(int side:{-1,1}) {
+                line(cx,y-r,cx+side*r,y,1.6f,Teal);
+                line(cx+side*r,y,cx,y+r,1.6f,Teal);
+            }
+        } else if(mark==PhaseSeal::Mark::Broken) {
+            line(cx-.72f*r,y+.82f*r,cx+.72f*r,y-.82f*r,2.f,here?Ivory:0xe5a183);
+        } else {
+            rect(cx-2.8f,y-.75f,5.6f,1.5f,Brass,i<ticket.bar?.34f:.72f);
+        }
+    }
+}
+
 // One detent for every graze in the current interval. The brass leaves
 // pivot on the jewel. A full turquoise lens is a banked volley, even as
 // the next scoring interval begins or the pilot comes out of focus.
