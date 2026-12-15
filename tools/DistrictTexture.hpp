@@ -23,5 +23,6 @@ inline Tsukino::Asset::TextureImporter districtTextureImporter() {
     rules->Add("Assets/Art/station-badges",painted);
     rules->Add("Assets/Art/navigation-bezel",painted);
     rules->Add("Assets/Art/flight-logbook",painted);
+    rules->Add("Assets/Art/station-signals",painted);
     return Tsukino::Asset::TextureImporter{rules};
 }
