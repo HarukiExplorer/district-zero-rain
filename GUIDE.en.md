@@ -73,7 +73,7 @@ The campaign opens at Levee Station. Watch the seventh car pull away through Nag
 
 **Test Flight** · Press H or LB on the pilot screen to take the selected fighter for a spin. Hold Focus in the middle of the cyan strip. Once the wings light up, release Focus and fire. Bombs recharge in three seconds. Press Esc or Back to return to the same course and try another pilot.
 
-![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Chain Echo bomb](media/PilotSelect.png)
+![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Chain Echo bomb](media/PilotSelect.en.png)
 
 | Pilot | Shot | Bomb |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 | Cutting a relay over the Spire Network | Sentinel of the Central Cathedral |
 | --- | --- |
-| [![The fourth linked kill cuts 38 relay rounds. The escort's shots keep flying past Nagi.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
+| [![CUT 34 lights up on the right as Nagi destroys a relay. The escort’s shots keep flying.](media/Gameplay.en.jpg)](media/Gameplay.en.jpg) | [![Shion approaches the Sentinel’s golden curtain. A single gap opens on the right.](media/Sentinel.en.jpg)](media/Sentinel.en.jpg) |
 
 ## Difficulty and stage progression
 
@@ -121,13 +121,13 @@ In the Old Quarter and at the Tide Gate, a dashed gold line can lock onto your p
 
 Each district's midboss carries three short HP bars. In the Old Quarter, Anzu calls first from her ticket-inspection craft, Clipper. Three patterns of crossing fire unfold over the last pedestrians at the tracks. You can revisit each technique in training once you have seen it fire. Hasegawa guards the crossing at the edge of the district.
 
-![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)
+![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.en.jpg)
 
 When a pilot calls, the camera drops behind your interceptor and you can make out their craft through the rain up ahead. The street keeps slipping beneath both ships as the pilots talk. Click to advance the dialogue. Clicking while a line is appearing reveals the rest of it.
 
 Advance the last line and your interceptor accelerates to close the gap. The street races beneath your wings as the camera rises. You can open fire as soon as the overhead view returns. To shorten the return, click again, press Enter, or press A on a gamepad after the channel closes.
 
-![Kohaku’s interceptor accelerates in pursuit of the craft guarding the Old Quarter.](media/OldQuarter-Flyby.jpg)
+![Kohaku’s interceptor accelerates in pursuit of the craft guarding the Old Quarter.](media/OldQuarter-Flyby.en.jpg)
 
 When an arrow reaches the end of its warning line, the volley fires. In the Spire Network, detached drones can aim at you from either side. Shoot one down to silence that position until a replacement arrives.
 
@@ -260,7 +260,7 @@ On these bars, the guardian has a second move ready after the opening technique.
 - **Tomoe**'s ordinary pattern alternates a fast wall with one open gate and a pressure burst of triplets. From her second bar, slow needles drift down the alleys between the triplets: the undertow. Each bar adds a strand, and on the fifth they pull to one side of every alley, switching sides with each burst. Check where the last needles are before you cross to the next gate.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch stays open. Her printing attack lays down dormant type, then lights and releases it in rows. Watch the columns as you clear the horizontal lines. The last stroke runs vertically.
 
-![Nagi lining up a shot on the glowing valve on Tomoe's right-hand side of the screen](media/Tideworks-Valve.jpg)
+![Nagi’s shots reach the glowing valve on the left side of Tomoe’s craft as seen from the cockpit.](media/Tideworks-Valve.en.jpg)
 
 P3/8 means you are fighting the third of eight bars. Empty Haruna's P8/8 bar to defeat her.
 
