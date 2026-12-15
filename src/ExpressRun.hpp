@@ -85,7 +85,7 @@ struct ExpressRecords {
 };
 
 struct ExpressRun {
-    static constexpr float Sector=30.f, Duration=3*Sector, Interval=6.f, Travel=4.8f;
+    static constexpr float Sector=30.f, Duration=3*Sector, Interval=6.f, Entry=.7f, Travel=4.8f;
     static constexpr float Radius=26.f;
     static constexpr int CleanBonus=6000, ChainLimit=4;
     enum class Step { Off, Select, Flying, Arrived };
@@ -105,9 +105,9 @@ struct ExpressRun {
     int lap() const { return index()/5; }
     float remaining() const { return std::max(0.f,Duration-float(clock)); }
     float age() const { return float(clock-Interval*index()); }
-    float progress() const { return std::clamp((age()-.7f)/Travel,0.f,1.f); }
-    bool visible() const { return flying() && !stamps[index()] && age()<.7f+Travel; }
-    bool available() const { return visible() && age()>=.7f && recovery<=0.f; }
+    float progress() const { return std::clamp((age()-Entry)/Travel,0.f,1.f); }
+    bool visible() const { return flying() && !stamps[index()] && age()<Entry+Travel; }
+    bool available() const { return visible() && age()>=Entry && recovery<=0.f; }
     bool newRecord() const { return finished==3 && result.score()>record.score(); }
     // Use the same tenth of a second on both runs. Otherwise an identical
     // route would flash a lead after every single kill or ticket.
@@ -122,6 +122,21 @@ struct ExpressRun {
     int tier() const { return band(progress()); }
     static int band(float progress) { return progress<.33f?3:progress<.66f?2:1; }
     static int price(int tier,int multiplier) { return (tier==3?1200:tier==2?700:350)*multiplier; }
+
+    // A promise to the player. The quote expires at the same band edge
+    // as the actual fare. A hit can lock out the rest of a ticket's trip.
+    struct Offer {
+        enum State { Waiting, Recovering, Open, Complete } state;
+        int points;
+        float seconds;
+    };
+    Offer offer() const {
+        if(available()) return {Offer::Open,price(tier(),nextChain()),Entry+Travel-age()};
+        if(visible() && age()+recovery<Entry+Travel)
+            return {recovery>0.f?Offer::Recovering:Offer::Waiting,0,std::max(Entry-age(),recovery)};
+        if(!flying() || index()+1>=int(stamps.size())) return {Offer::Complete,ticketPoints,0.f};
+        return {Offer::Waiting,0,std::max(Interval+Entry-age(),recovery)};
+    }
 
     // Deliberate, mirrored routes. One metro line per lap: a straight
     // descent, a crossing and an S bend. The uncollected ticket follows

@@ -55,7 +55,7 @@ void Presentation::Impl::expressRoute(const Game& g) {
     const auto& r=g.express;
     if(!r.visible()) return;
     const float u=r.progress(), width=g.fieldWidth;
-    const float open=ease(r.age()/.7f);
+    const float open=ease(r.age()/ExpressRun::Entry);
     const float alpha=r.recovery>0.f?.38f:1.f;
     // Short route sleepers show the turn and where the next fare begins.
     // The track stays under enemies. The ticket is punched above supply drops.
@@ -92,7 +92,7 @@ void Presentation::Impl::expressTicket(const Game& g) {
     }
     if(!r.visible()) return;
     const auto p=r.path(r.progress(),g.fieldWidth);
-    const float open=ease(r.age()/.7f);
+    const float open=ease(r.age()/ExpressRun::Entry);
     // Keep a patrol's actual muzzle visible through a passing ticket.
     const bool occupied=std::any_of(g.enemies.begin(),g.enemies.end(),[&](const Enemy& e) {
         return std::abs(e.pos.x-p.x)<e.radius+16 && std::abs(e.pos.y-p.y)<e.radius+14;

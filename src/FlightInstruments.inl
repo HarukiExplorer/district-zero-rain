@@ -74,6 +74,30 @@ void scoreCounter(float x,float y,float w,int points) {
     counterFace=cells;
 }
 
+void expressOffer(const ExpressRun& run,float x,float y,float width,bool compact) {
+    const auto offer=run.offer();
+    const bool locked=offer.state==ExpressRun::Offer::Recovering;
+    const bool waiting=locked || offer.state==ExpressRun::Offer::Waiting;
+    const bool open=offer.state==ExpressRun::Offer::Open;
+    const float amount=waiting?1.f-offer.seconds/ExpressRun::Interval:offer.seconds/ExpressRun::Travel;
+    const int tenths=std::max(1,int(std::ceil(offer.seconds*10.f-.0001f)));
+    const auto value=waiting?digits(tenths/10)+"."+digits(tenths%10)+"s":digits(offer.points);
+    const int trim=open?fareTint(run.tier()):waiting?Ice:Gold;
+    if(compact) {
+        if(open) ticket(x+11,y-4,.6f,run.tier());
+        else code(locked?"WAIT":waiting?"NEXT":"FARE",x,y,12,Brass);
+        code(value,x+width,y,14,trim,1);
+        return;
+    }
+    const float size=std::min(width*.46f,81.f);
+    pressureDial(x+size*.5f,y,size,amount,waiting?0x155153:0x931b0d,open || waiting);
+    const float centre=x+(width+size)*.5f;
+    const auto label=locked?tr("回収再開","Recovery"):waiting?tr("次の切符","Next ticket"):
+                     open?tr("切符の点数","Ticket value"):tr("切符合計","Fare total");
+    fitted(label,centre,y-7,width-size-8,16,Champagne,Type::Japanese,.5f);
+    fitted(value,centre,y+24,width-size-8,24,trim,Type::Mono,.5f);
+}
+
 void flightPressure(const Game& g,float left,float width) {
     const float size=std::min(94.f,width*.425f);
     const float span=width*.5f;

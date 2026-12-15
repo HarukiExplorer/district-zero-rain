@@ -2048,8 +2048,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         }
         const float stock=encounter?15.f:17.f;
         if(express) {
-            ticket(178,14,.61f,3);
-            code(digits(g.express.result.collected)+"/15",236,first+1,15,Ice,1);
+            ticket(186,first-4,.48f,3);
+            code(digits(g.express.result.collected)+"/15",238,first+1,13,Ice,1);
         } else {
             fighter(g.pilot,193,encounter?9.f:16.f,encounter?.32f:.42f);
             code(digits(p.lives)+"/"+digits(MaxLives),236,encounter?14.f:22.f,stock,lifeInk,1);
@@ -2066,6 +2066,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
             const int delta=g.express.pace();
             code(std::string(delta>=0?"+":"-")+digits(std::abs(delta)),248,second,14,delta==0?Ice:delta>0?Teal:Red);
         }
+        else if(express) expressOffer(g.express,246,second,86,true);
         else linkGauge(g,246,second,86,true);
         code("GRAZE",352,first,12,Champagne);
         code(digits(p.grazes),473,first+1,encounter?15.f:18.f,Paper,1);
@@ -2138,8 +2139,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code("BEST",right,162,13,Brass);
         code(digits(express?g.express.record.score():best,8),end,162,18,Ice,1);
     } else if(g.drillIndex<0) {
-        code("1UP",right,162,13,Brass);
-        code(p.lives>=MaxLives?"MAX":"+"+digits(g.scoreToNextExtend()),end,162,18,Ice,1);
+        code("SEALS",right,162,13,Brass);
+        code(digits(g.phaseSeal.taken,2)+" / "+digits(g.phaseSeal.attempted,2),end,162,18,Ice,1);
     } else {
         code("PATTERN",right,162,13,Brass);
         code("P"+digits(g.practiceJournal()[g.drillIndex].phase,2),end,162,18,Ice,1);
@@ -2232,9 +2233,10 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         rect(right,588,w*std::clamp(float(warden->hp)/warden->maxHp,0.f,1.f),3,Red,.88f);
     } else {
         const float signal=bossCutIn(g,right,530,w);
-        if(!express && signal<.48f) {
+        if(signal<.48f) {
             const auto firstDial=quads.size();
-            flightPressure(g,right,w);
+            if(express) expressOffer(g.express,right,562,w,false);
+            else flightPressure(g,right,w);
             fadeSpritesFrom(firstDial,ease(1.f-signal/.48f));
         }
     }

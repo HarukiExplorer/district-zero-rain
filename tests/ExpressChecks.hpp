@@ -232,6 +232,31 @@ inline void check() {
     // costs a short lockout, never an invisible successful stamp.
     ExpressRun line;
     line.step=ExpressRun::Step::Flying;
+    using Offer=ExpressRun::Offer;
+    expect(line.offer().state==Offer::Waiting && line.offer().seconds==ExpressRun::Entry,
+           "Express counter offered a ticket before its arrival");
+    // Sample all three fare bands on every leg. Confirm the quote by
+    // actually collecting, including the last ticket and the combo cap.
+    auto meter=line;
+    for(int i=0;i<15;++i) {
+        const auto base=double(ExpressRun::Interval)*i;
+        for(int j=0;j<=300;++j) {
+            meter.clock=base+ExpressRun::Entry+j/60.;
+            const auto quote=meter.offer();
+            if(meter.available()) {
+                auto paid=meter;
+                expect(quote.state==Offer::Open && quote.points==paid.collect() && quote.seconds>0.f,
+                       "Live fare differed from the ticket award");
+            } else expect(quote.state!=Offer::Open,"Missed ticket still quoted");
+        }
+        meter.clock=base+1.5;
+        meter.collect();
+        const auto stamped=meter.offer();
+        if(i<14) expect(stamped.state==Offer::Waiting && std::abs(stamped.seconds-5.2f)<.0001f,
+                        "Countdown drifted across a split");
+        else expect(stamped.state==Offer::Complete && stamped.points==meter.ticketPoints,
+                    "Counter promised a sixteenth ticket");
+    }
     line.clock=2.8;
     expect(line.available() && line.collect()==700 && !line.available(),"Cyan fare repeated");
     line.clock=10.95;
@@ -239,6 +264,11 @@ inline void check() {
     line.clock=14.2;
     line.hit();
     expect(!line.available() && !line.chain && line.hits[0]==1,"Damage left ticket collection enabled");
+    expect(line.offer().state==Offer::Recovering && line.offer().seconds==line.recovery,
+           "A hit still showed an available fare");
+    line.clock=16.7;
+    expect(line.offer().state==Offer::Waiting && std::abs(line.offer().seconds-2.f)<.0001f,
+           "A late hit promised a fare that expires before recovery");
 }
 
 } // namespace neon::expressChecks
