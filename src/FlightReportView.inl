@@ -85,11 +85,12 @@ void Presentation::Impl::modal(const Game& g,int best) {
         fitted(lostSignal[std::clamp(g.sector,1,ExtraSector)-1].in(language),x,lineY,panel,compact?16.f:19.f,Paper);
         if(retry) {
             const auto b=districtRetryButton(compact);
+            const bool selected=resultSelection==MenuCommand::ContinueDistrict;
             const bool hot=hover==MenuCommand::ContinueDistrict;
-            consolePlate(Finish::Blue,b,1,hot?0xffffff:0xd8d5d0,7);
-            ivoryKey(b.x+14,b.y+(b.height-25.f)*.5f,66,"R / X",hot);
+            consolePlate(selected?Finish::Lacquer:Finish::Blue,b,1,hot||selected?0xffffff:0xd8d5d0,7);
+            ivoryKey(b.x+14,b.y+(b.height-25.f)*.5f,74,selected?"ENTER / A":"R / X",hot || selected);
             const float baseline=b.y+b.height*.5f+7;
-            fitted(tr("この地区から再開","Retry this district"),b.x+96,baseline,236,20,hot?Teal:Paper);
+            fitted(tr("この地区から再開","Retry this district"),b.x+104,baseline,236,20,selected?Ivory:hot?Teal:Paper);
             fitted(tr("記録対象外","Unranked"),b.x+b.width-16,baseline-1,164,16,Ice,Type::Japanese,1);
         } else text(tr("まだ間に合う。もう一度、雨の中へ。","There’s still time. Back into the rain."),x,compact?198.f:295.f,compact?16.f:18.f,Ice);
     }

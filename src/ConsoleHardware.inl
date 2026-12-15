@@ -187,16 +187,24 @@ void ivoryKey(float x,float y,float w,std::string_view label,bool lit=true) {
 // The key and the legend share the same hit rectangle, including on the narrow poster.
 void consoleSwitch(const MenuButton& b,MenuCommand cmd,std::string_view label,
                    std::string_view binding,bool primary=false,float size=20.f) {
+    // The lit red switch is exactly what Enter/A will do. Moving
+    // the lever transfers the key cap as well as the illuminated lamp.
+    if(resultSelection!=MenuCommand::None) {
+        primary=cmd==resultSelection;
+        if(primary) binding="ENTER / A";
+        else if(cmd==MenuCommand::Launch) binding={};
+    }
     const bool hot=hover==cmd;
     const float pad=std::min(b.width*.105f,b.height>45.f?21.f:17.f);
     const float cy=b.y+b.height*.5f;
     consolePlate(primary?Finish::Lacquer:Finish::Blue,b,1.f,hot || primary?0xffffff:0xc7c5c3);
-    const float keyW=std::min(std::max(26.f,typeWidth(binding,12,Type::Mono)+16.f),b.width*.43f);
+    const float keyW=binding.empty()?0.f:std::min(std::max(26.f,typeWidth(binding,12,Type::Mono)+16.f),b.width*.43f);
     const float keyX=b.x+b.width-pad-keyW;
     const bool lamp=primary && b.width>=212;
     const float nameX=b.x+pad+(lamp?25.f:0.f);
     if(lamp) pilotLamp(Fitting::Amber,b.x+pad+8,cy,18.f,hot?.91f:.52f);
     fitted(label,nameX,cy+size*.34f,keyX-nameX-7.f,size,primary||hot?Ivory:Paper,Type::Japanese);
+    if(binding.empty()) return;
     if(primary || hot) ivoryKey(keyX,cy-12.5f,keyW,binding);
     else fitted(binding,keyX+keyW,cy+4.5f,keyW,13,Champagne,Type::Mono,1.f);
 }
