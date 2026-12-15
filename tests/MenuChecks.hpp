@@ -319,7 +319,7 @@ inline void checkMenuGeometry() {
             throw std::runtime_error("Title hit areas jumped when the window changed aspect");
     }
     const std::array sizes{std::pair{1280,720}, std::pair{921,720}, std::pair{922,720},
-                           std::pair{540,720}, std::pair{720,1280}, std::pair{1920,800},
+                           std::pair{540,720}, std::pair{720,1280}, std::pair{720,720}, std::pair{899,720}, std::pair{1920,800},
                            std::pair{3440,1440}, std::pair{1024,768}, std::pair{1366,769}};
     for (const auto& [w, h] : sizes) {
         const auto flight = flightLayout(w, h);

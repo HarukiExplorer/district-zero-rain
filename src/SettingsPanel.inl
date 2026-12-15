@@ -135,7 +135,7 @@ void Presentation::Impl::inspectionGlass(const Game& g,Setting row,MenuButton bo
 // Let the lamp respond to the selected dial, even while it is being dragged.
 void Presentation::Impl::receiverWindow(const Game& g,bool muted,float left,float top,float w,float h) {
     const auto scene=artwork(ReceiverCheck);
-    const float fx=.80f,fy=.35f;
+    const float fx=std::lerp(.72f,.80f,ease((.98f-w/h)/.24f)),fy=.35f;
     if(!scene.texture.IsValid() || !canopyPipeline || !rainConstants.IsValid() || !rainQuad) {
         cover(scene.texture.IsValid()?ReceiverCheck:Key,left,top,w,h,fx,fy);
         return;
@@ -169,7 +169,10 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
             rain(left,top,w,h,view.compact?36:60,clock,.14f);
         }
         shape(art::FadeX,first.x+first.width*.44f,360,first.width*1.74f,h,Ink,.98f);
-        if(view.compact) rect(left,top,w,h,Ink,.47f);
+        if(view.compact) {
+            const float reveal=g.screen==Screen::Title?ease((w/h-.76f)/.28f):0.f;
+            rect(left,top,w,h,Ink,.47f-.39f*reveal);
+        }
     } else {
         rect(left,top,SettingsEdge-left,h,Ink);
         rect(SettingsEdge,top,1.f,h,Brass,.57f);
@@ -253,7 +256,19 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
     fitted(hint,first.x+14,596,first.width-28,16,Paper);
     const auto back=settingsBackButton(view.compact);
     consoleSwitch(back,MenuCommand::CloseOptions,tr("戻る","Back"),CancelKey);
-    text(tr("↑ ↓  選択      ← →  変更","↑ ↓  Select      ← →  Adjust"),first.x+first.width,655,17,Paper,Type::Japanese,1);
+    // The lamp on the cabin sill sits just behind this legend.
+    const float centre=first.x+first.width-142.f;
+    consolePlate(Finish::Glass,{centre-142,624,284,48},.96f,0xffffff,6);
+    rect(centre,635,1,26,Brass,.56f);
+    for(bool horizontal:{false,true}) {
+        const float cx=centre+(horizontal?34.f:-107.f);
+        if(device==PromptDevice::Gamepad) {
+            rect(cx-13,643.5f,26,9,horizontal?Champagne:Muted,horizontal?1.f:.55f);
+            rect(cx-4.5f,635,9,26,horizontal?Muted:Champagne,horizontal?.55f:1.f);
+            shape(art::Disc,cx,648,5,5,Ink);
+        } else text(horizontal?"← →":"↑ ↓",cx,655,18,Champagne,Type::Japanese,.5f);
+        fitted(horizontal?tr("変更","Adjust"):tr("選択","Select"),cx+61,654,76,17,Ivory,Type::Japanese,.5f);
+    }
 }
 
 void Presentation::Impl::bindingPanel(const Game& g,bool compact) {
