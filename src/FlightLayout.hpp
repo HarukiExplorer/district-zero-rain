@@ -64,10 +64,22 @@ struct FlightLayout {
         const float w=FieldWidth*unit,h=RailHeight*unit;
         return {field.x+(field.width-w)*.5f,field.y-h,w,h};
     }
+    // Reclaim a strip of the upper letterbox on a tall monitor. The
+    // field is fixed before this decision, including across resizes.
+    bool hasRouteShelf() const {
+        return !sidePanels && topHud.height>0.f && topHud.y>=topHud.height;
+    }
     FlightRect compactStatus(bool encounter) const {
         auto status=topHud;
-        if(!sidePanels && encounter) status.height=std::max(0.f,encounterRail().y-status.y);
+        if(hasRouteShelf()) status.y-=topHud.height;
+        else if(!sidePanels && encounter) status.height=std::max(0.f,encounterRail().y-status.y);
         return status;
+    }
+    FlightRect routeShelf(bool encounter) const {
+        if(!hasRouteShelf()) return {};
+        auto shelf=topHud;
+        if(encounter) shelf.height=encounterRail().y-shelf.y;
+        return shelf;
     }
 
     float scale() const { return field.height / FieldHeight; }

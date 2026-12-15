@@ -1769,8 +1769,8 @@ float Presentation::Impl::radio(const Game& g,float x,float top,float w,bool pan
     const float y=top+6.f*(1.f-ease(onAir/.28f));
     if(panel) consolePlate(Finish::Glass,{x,y,w,h},a,0xffffff,6);
     else {
-        rect(x,y,w,h,Ink,.85f*a);
-        rect(x,y,2.f,h,ink,.75f*a);
+        consolePlate(Finish::Glass,{x,y,w,h},a,0xffffff,5);
+        rect(x+6,y+9,2.f,h-18.f,ink,.78f*a);
     }
     text("RADIO",x+12,y+19,12,ink,Type::Mono,0,a);
     for(int i=0;i<4;++i) {
@@ -2022,48 +2022,52 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     if(!view.sidePanels) {
         const auto firstInstrument=quads.size();
         const auto hud=view.compactStatus(encounter);
-        const float height=encounter?34.f:54.f;
+        const bool thin=encounter && !view.hasRouteShelf();
+        const float height=thin?34.f:54.f;
         zoom=std::min(hud.width/FieldWidth,hud.height/height);
         if(zoom<=0) return;
         originX=hud.x+(hud.width-FieldWidth*zoom)*.5f;
         originY=hud.y+(hud.height-height*zoom)*.5f;
         // Reserve the bottom strip during a duel. Keep all four instrument
         // columns in place as the boss arrives or retreats.
-        const float first=encounter?12.f:18.f,second=encounter?28.f:42.f;
-        const float face=encounter?29.f:40.f;
+        const float first=thin?12.f:18.f,second=thin?28.f:42.f;
+        const float face=thin?26.f:38.f;
+        consolePlate(Finish::Glass,{0,0,FieldWidth,height},1.f,0xffffff,thin?3.f:5.f);
         // Only split the reserved status strip. No glass or brackets overlap a projectile.
         for(float divider:{175.f,242.f,342.f}) {
             rect(divider,3.f,1.f,height-6.f,Brass,.38f);
             shape(art::Solid,divider,height*.5f,3,3,Champagne,.83f,Pi*.25f);
         }
-        pilotPortrait(g.pilot,46-face,encounter?2.f:5.f,face,encounter?face:43.f,.93f);
-        rect(46-face,encounter?30.f:46.f,13,2,pilot.accent);
+        const float photoY=(height-face)*.5f;
+        consolePlate(Finish::Blue,{44-face,photoY-2,face+4,face+4},1.f,0xffffff,2.5f);
+        pilotPortrait(g.pilot,46-face,photoY,face,face,.93f);
+        rect(46-face,photoY+face-2,13,2,pilot.accent);
         if(express) code(clockText(std::ceil(g.express.remaining())),55,first,16,g.express.remaining()<=10.f?Red:Gold);
         else if(extendFlash>0.f) code("1UP",55,first,13,Teal);
         else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":g.report.restarts?"CNT ":"STG ")+digits(sector,2),55,first,12,Champagne);
         if(express) code("x"+digits(std::max(1,g.express.chain)),122,first,15,Teal);
         else if(g.extra) code(g.bossPhase?"ORRERY":g.midbossActive()?"ASTROLABE":"ORBIT",111,first,12,Gold);
         else code(difficultyName(g.difficulty),111,first,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
-        code(digits(p.score,8),54,second+1,encounter?17.f:22.f,Paper);
+        scoreDrums(54,thin?15.f:23.f,112,thin?14.f:22.f,p.score,thin?16.f:21.f,.75f);
         if(showNextExtend) {
             const float fraction=1.f-static_cast<float>(g.scoreToNextExtend())/ExtendScoreInterval;
-            const float y=encounter?32.f:48.f, w=encounter?83.f:98.f;
+            const float y=thin?30.f:47.f,w=112.f;
             rect(55,y,w,1.6f,Muted,.38f);
             rect(55,y,w*fraction,1.6f,Teal);
         }
-        const float stock=encounter?15.f:17.f;
+        const float stock=thin?15.f:17.f;
         if(express) {
             ticket(186,first-4,.48f,3);
             code(digits(g.express.result.collected)+"/15",238,first+1,13,Ice,1);
         } else {
-            fighter(g.pilot,193,encounter?9.f:16.f,encounter?.32f:.42f);
-            code(digits(p.lives)+"/"+digits(MaxLives),236,encounter?14.f:22.f,stock,lifeInk,1);
+            fighter(g.pilot,193,thin?9.f:16.f,thin?.32f:.42f);
+            code(digits(p.lives)+"/"+digits(MaxLives),236,thin?14.f:22.f,stock,lifeInk,1);
         }
-        shape(art::Gem,193,second-5,encounter?10.f:12.f,encounter?12.f:15.f,pilot.accent);
+        shape(art::Gem,193,second-5,thin?10.f:12.f,thin?12.f:15.f,pilot.accent);
         code(digits(p.bombs)+"/"+digits(MaxBombs),236,second+2,stock,p.deathbombTime>0?Gold:Paper,1);
         code("POWER",246,first,13,PowerGreen);
         code(digits(p.power)+"/"+digits(MaxPower),332,first,14,Paper,1);
-        powerGauge(247,encounter?14.f:23.f,84,encounter?2.f:3.f,p.power);
+        powerGauge(247,thin?14.f:23.f,84,thin?2.f:3.f,p.power);
         if(express && g.express.lapFlash>0.f && g.express.finished && !g.express.hits[g.express.finished-1])
             code("+"+digits(ExpressRun::CleanBonus),248,second,15,Teal);
         else if(express && g.express.receipt>0) code("+"+digits(g.express.lastFare),248,second,15,Gold);
@@ -2075,15 +2079,16 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         else linkGauge(g,246,second,86,true);
         code("GRAZE",352,first,12,Champagne);
         const auto grazes=digits(p.grazes);
-        const float size=encounter?15.f:18.f;
+        const float size=thin?15.f:18.f;
         const float room=473.f-typeWidth(grazes,size,Type::Mono)-394.f;
         if(p.grazeChain || p.wingsReady || wingFlare>0.f)
-            wingIndicator(g,390.f+room*.5f,first-4,std::min(encounter?28.f:37.f,room));
+            wingIndicator(g,390.f+room*.5f,first-4,std::min(thin?28.f:37.f,room));
         code(grazes,473,first+1,size,Paper,1);
         if(chipFlash>0.f)
             text("+"+digits(chipValue),352,second-1,12,ArcBlue,Type::Mono,0.f,ease(chipFlash/.22f));
         else code(p.collectionTier()>=2?"CATCH":"CHAIN",352,second-1,12,p.collectionTier()>=2?ArcBlue:Muted);
-        code(digits(p.grazeChain)+" x"+digits(p.grazeMultiplier()),473,second+1,encounter?14.f:16.f,p.grazeChain?Gold:Ice,1);
+        code(digits(p.grazeChain)+" x"+digits(p.grazeMultiplier()),473,second+1,thin?14.f:16.f,p.grazeChain?Gold:Ice,1);
+        if(view.hasRouteShelf()) portraitRoute(g,view.routeShelf(encounter));
         fadeSpritesFrom(firstInstrument,instruments);
         return;
     }
