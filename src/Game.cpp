@@ -626,6 +626,22 @@ void Game::resetFlight() {
     setFieldWidth(width);
 }
 
+Game::JournalStart Game::journalStart() const {
+    const bool observatory=journal.empty() || (practiceSector==ExtraSector && !observatoryJournal.empty());
+    const auto& volume=observatory ? observatoryJournal : journal;
+    const int newest=int(volume.size())-1;
+    int pick=newest,match=0;
+    for(int i=newest;i>=0;--i) {
+        const auto& t=volume[i];
+        if(t.sector!=practiceSector) continue;
+        if(!practicePlan.direct()) return {observatory,i};
+        const int priority=t.midboss()!=practicePlan.interceptor()?1:t.phase==practicePlan.firstBar?3:2;
+        if(priority>match) {pick=i;match=priority;}
+        if(match==3) break;
+    }
+    return {observatory,pick};
+}
+
 int Game::techniqueCount() const {
     return directory.count(practiceJournal());
 }
@@ -1204,10 +1220,9 @@ void Game::stepFrame(float dt, const Input& input) {
         if(input.menu.techniques && knownTechniques()>0) {
             screen=Screen::TechniqueSelect;
             directory={};
-            observatoryPage=journal.empty() || (practiceSector==ExtraSector && !observatoryJournal.empty());
-            techniqueCursor=0;
-            for(int row=0;row<techniqueCount();++row)
-                if(practiceJournal()[techniqueAt(row)].sector==practiceSector) { techniqueCursor=row; break; }
+            const auto opening=journalStart();
+            observatoryPage=opening.observatory;
+            techniqueCursor=directory.row(practiceJournal(),opening.index);
             studyingTechnique=studyPaused=false;
             studyStep=0;
             studySeek={};

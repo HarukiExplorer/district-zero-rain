@@ -196,11 +196,45 @@ void prepareArtwork(const Game& g) {
         stage({backgrounds[selected],ConsoleControls,TapeSleeve,ReceiverCheck});
         return;
     }
+    // Prepare the same physical card the rack will display. No background
+    // queue: a fresh selection replaces the old plan on the following frame.
+    const auto card=[&](const TechniqueTake& t,bool portrait) {
+        const int d=t.sector-1;
+        return stage({scenery[d].horizon,scenery[d].floor,encounterSheet(d,t.midboss()),shipFor(t.pilot)}) ||
+               (portrait && requestArtwork(t.midboss()?midbossPilots[d]:enemyPilots[d]));
+    };
     if(g.screen==Screen::PracticeSelect) {
         if(!g.practicePlan.direct() &&
            stage({encounterSheet(selected,true),midbossPilots[selected]})) return;
+        const auto start=g.journalStart();
+        const auto& volume=start.observatory?g.observatoryJournal:g.journal;
+        if(start.index>=0 && card(volume[start.index],!TechniqueDirectory::canTurn(volume))) return;
         if(selected+1<ExtraSector && requestArtwork(backgrounds[selected+1])) return;
         hangar();
+        return;
+    }
+    if(g.screen==Screen::TechniqueSelect) {
+        const auto& volume=g.practiceJournal();
+        const int index=g.techniqueAt(g.techniqueCursor);
+        if(index<0) return;
+        const auto& take=volume[index];
+        if(card(take,true)) return;
+        if(!g.studyingTechnique && g.canTurnOpponent()) {
+            // Only the adjacent stops on the selector, never an entire district list.
+            for(int step:{1,-1}) {
+                auto next=g.directory;
+                next.turn(volume,step);
+                if(!next.opponent) continue; // Returning to All keeps the current card.
+                const int other=next.index(volume,0);
+                if(other>=0 && card(volume[other],true)) return;
+            }
+        }
+        if(stage({BossDroneAirframes,StationSignals,ConsoleWireless}) || district(take.sector-1)) return;
+        if(g.hasBothJournals() && !g.studyingTechnique &&
+           (g.directory.opponent==FinalSector*2 || hover==MenuCommand::OpenTechniques)) {
+            const auto& alternate=g.observatoryPage?g.journal:g.observatoryJournal;
+            card(alternate.back(),!TechniqueDirectory::canTurn(alternate));
+        }
         return;
     }
     if(g.screen==Screen::DifficultySelect || g.screen==Screen::PilotSelect || g.screen==Screen::Prologue) {
@@ -230,7 +264,7 @@ void prepareArtwork(const Game& g) {
         return;
     }
     if(g.screen!=Screen::Playing && g.screen!=Screen::Dialogue) return;
-    if(g.review.open()) return;
+    if(g.review.open() || g.drillIndex>=0) return;
     if(g.practice && stage({NavigationBezel,FlightLogbook})) return;
     if(g.training.active()) return;
     const int d=std::clamp(g.sector,1,ExtraSector)-1;

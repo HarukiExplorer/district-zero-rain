@@ -260,7 +260,16 @@ inline void checkPreview(const TechniqueTake& saved) {
                     "Ordered preview tally overlaps a captured pilot or the cabinet");
         }
     for(int width : {432,540,640,750,816,899,900,960,1143,1144,1152,1280,2048}) {
-        const auto list=practiceViewport(width,720);
+        const auto journal=journalLayout(width,720);
+        const auto list=journal.view;
+        require(list.scale==std::min(width/540.f,1.f) && list.x+59.f*list.scale>0 &&
+                list.x+544.f*list.scale<width,"Journal clipped controls or shrank the rack");
+        if(!list.compact) {
+            const auto b=journal.preview;
+            require(b.x-17.f>=544.f+31.f && list.x+(b.x+b.width+17.f)*list.scale<=width-23.f &&
+                    b.y>=59.f && b.y+b.height+75.f<=720.f && std::abs(b.width*4.f-b.height*3.f)<.01f,
+                    "The inline viewer clipped the cabinet or changed the gameplay aspect");
+        }
         const auto view=studyViewport(width,720);
         const auto layout=patternStudyLayout(view.compact,width/view.scale);
         require(view.scale==std::min(width/640.f,1.f) &&
@@ -276,7 +285,7 @@ inline void checkPreview(const TechniqueTake& saved) {
         require(at(StudyButton,false)==StudyTechnique && at(layout.start,true)==Launch && at(layout.play,true)==StudyPlay &&
                 at(layout.back,true)==StudyTechnique && at(layout.previous,true)==StudyPrevious &&
                 at(layout.next,true)==StudyNext && at(layout.field,true)==None &&
-                (list.compact || at(InlinePattern,false)==StudyTechnique),
+                (list.compact || at(journal.preview,false)==StudyTechnique),
                 "Study controls overlapped hidden journal rows");
         const auto consoleAt=[&](MenuButton b,int cues,int shots,bool paused=false) {
             const int x=int(view.x+view.scale*(b.x+b.width*.5f));
@@ -377,6 +386,21 @@ inline void checkDirectory() {
     g.update(dt,volume);
     require(!g.observatoryPage && g.techniqueCount()==11 && !g.directory.opponent,"Extra tab leaked into story");
     require(g.journal==book && g.observatoryJournal==extra,"Browsing changed the recordings");
+    g.update(dt,back);
+    g.practicePlan={PracticeStart::Midboss,2};
+    require(g.journalStart().index==0,"Missing bar should still prefer the selected opponent");
+    g.practiceSector=5; g.practicePlan={PracticeStart::Guardian,3};
+    g.update(dt,volume);
+    require(g.techniqueAt(g.techniqueCursor)==3 && !g.directory.opponent && g.techniqueCount()==11,
+            "District practice did not turn to the requested bar in the full index");
+    g.update(dt,back);
+    g.practiceSector=ExtraSector; g.practicePlan={PracticeStart::Midboss,1};
+    const auto firstExtra=g.journalStart();
+    require(firstExtra.observatory && firstExtra.index==0,"Extra opened at the wrong pilot");
+    g.observatoryJournal.clear();
+    require(!g.journalStart().observatory && g.journalStart().index==10,"Empty volume did not fall back to story");
+    g.journal.clear();
+    require(g.journalStart().index==-1,"Empty index advertised a hidden take");
 }
 
 inline void check() {
@@ -707,8 +731,9 @@ inline void check() {
         require(pages.techniqueCursor==ordinal && pages.screen==Screen::TechniqueSelect,"Retry exit lost pagination");
     }
     for(const auto& size:{std::pair{1280,720},std::pair{540,720}}) {
-        const auto view=practiceViewport(size.first,size.second);
         const auto hit=[&](MenuButton b,Screen s,int rows) {
+            const auto view=s==Screen::TechniqueSelect?journalLayout(size.first,size.second).view:
+                                                      practiceViewport(size.first,size.second);
             return menuAt(s,int(view.x+view.scale*(b.x+b.width/2)),int(view.y+view.scale*(b.y+b.height/2)),
                           size.first,size.second,true,true,rows);
         };

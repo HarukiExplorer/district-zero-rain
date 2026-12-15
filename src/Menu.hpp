@@ -225,7 +225,7 @@ inline constexpr MenuButton JournalButton{277,603,252,46};
 inline constexpr MenuButton JournalVolumeButton{374,33,155,45};
 inline constexpr MenuButton EarlierOpponentButton{74,97,76,70},LaterOpponentButton{453,97,76,70};
 inline constexpr MenuButton OpponentPlate{158,94,287,76};
-inline constexpr MenuButton StudyButton{277,603,252,46}, InlinePattern{714,72,396,528};
+inline constexpr MenuButton StudyButton{277,603,252,46};
 
 struct PatternStudyLayout {
     MenuButton field, back, play, start, previous, next;
@@ -408,6 +408,30 @@ inline MenuViewport studyViewport(int width,int height) {
 
 inline MenuViewport practiceViewport(int width, int height) {
     return menuViewport(width, height, width < 1.25f * height);
+}
+
+struct JournalLayout {
+    MenuViewport view;
+    MenuButton preview;
+};
+
+// Keep the rack at reading size on 5:4 and 4:3 monitors. The glass can
+// give up its margins first, then shrink at exactly the field aspect.
+inline JournalLayout journalLayout(int width,int height) {
+    constexpr float rackLeft=59.f,rackRight=544.f;
+    constexpr float rack=rackRight-rackLeft;
+    const float scale=std::min(width/540.f,height/720.f);
+    const float top=(height-720.f*scale)*.5f;
+    if(width<1.25f*height || scale<=0.f)
+        return {{scale,width*.5f-(rackLeft+rackRight)*scale*.5f,top,true},{}};
+    const float span=width/scale;
+    constexpr float side=17.f;
+    const float gap=std::clamp((span-rack-396.f-2*side)*.42f,32.f,153.f);
+    const float glass=std::min(396.f,span-rack-48.f-gap-2*side);
+    const float h=glass*4.f/3.f;
+    const float inset=(span-rack-gap-glass-2*side)*.5f;
+    return {{scale,(inset-rackLeft)*scale,top,false},
+            {rackRight+gap+side,336.f-h*.5f,glass,h}};
 }
 
 // A short console keeps both faders and their inspection glass on one
@@ -821,9 +845,14 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::DifficultySelect || screen == Screen::PilotSelect)
         view=titleViewport(width,height);
-    else if (screen == Screen::ListeningRoom || screen == Screen::PracticeSelect || screen == Screen::TechniqueSelect || screen == Screen::PracticeClear ||
+    else if (screen == Screen::ListeningRoom || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
         screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
-    if(screen==Screen::TechniqueSelect && studying) view=studyViewport(width,height);
+    MenuButton preview{};
+    if(screen==Screen::TechniqueSelect) {
+        const auto list=journalLayout(width,height);
+        view=studying?studyViewport(width,height):list.view;
+        preview=list.preview;
+    }
     if (screen == Screen::Paused) view = pauseViewport(width, height);
     const float x = (px - view.x) / view.scale;
     const float y = (py - view.y) / view.scale;
@@ -908,7 +937,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(actions.changeOpponent && EarlierOpponentButton.contains(x,y)) return MenuCommand::EarlierOpponent;
         if(actions.changeOpponent && LaterOpponentButton.contains(x,y)) return MenuCommand::LaterOpponent;
         if(techniqueAction && JournalVolumeButton.contains(x,y)) return MenuCommand::OpenTechniques;
-        if(visibleRows && (StudyButton.contains(x,y) || (!view.compact && InlinePattern.contains(x,y))))
+        if(visibleRows && (StudyButton.contains(x,y) || (!view.compact && preview.contains(x,y))))
             return MenuCommand::StudyTechnique;
         for(int row=0;row<visibleRows;++row)
             if(journalRow(row+1).contains(x,y)) return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Technique1)+row);
