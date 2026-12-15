@@ -22,7 +22,7 @@ enum class MenuCommand {
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
     OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview, TraceStart, TraceImpact,
-    SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact, KeepFlight, LeaveFlight,
+    SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact, KeepFlight, LeaveFlight, ToggleMute,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
     StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict,
     OpenMusic, CoverArt, RepeatMode, PreviousTape, NextTape, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
@@ -176,6 +176,7 @@ constexpr std::optional<TitleAction> titleFocus(MenuCommand command) {
     return {};
 }
 inline constexpr MenuButton KeepFlightButton{440,406,193,52},LeaveFlightButton{647,406,193,52};
+inline constexpr MenuButton PauseMuteButton{530,490,220,40};
 inline constexpr MenuButton PauseOptionsButton{651,195,172,45};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
 inline constexpr MenuButton ResumeButton{457,258,366,51};
@@ -389,7 +390,7 @@ inline ReviewLayout reviewLayout(int width,int height) {
     }
     return {view,{123,109,500,500},{693,464,461,42},
             {693,537,120,57},{823,537,201,57},{1034,537,120,57},{1006,49,148,45},
-            {365,625,124,45},{499,625,124,45}};
+            {365,642,124,45},{499,642,124,45}};
 }
 
 inline constexpr MenuButton reviewReturnButton(bool compact) {
@@ -699,6 +700,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(canReview && PauseReviewButton.contains(x,y)) return MenuCommand::OpenReview;
         if(actions.toggleGhost && PauseTechniqueButton.contains(x,y)) return MenuCommand::ToggleGhost;
         if (PauseOptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
+        if (PauseMuteButton.contains(x,y)) return MenuCommand::ToggleMute;
         if(canRestart && RestartPracticeButton.contains(x,y)) return MenuCommand::RestartPractice;
         if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ResumeButton.contains(x, y)) return MenuCommand::Resume;

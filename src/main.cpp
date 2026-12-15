@@ -520,7 +520,7 @@ private:
                 setLevels(game_.settings.music() + musicDelta, game_.settings.effects() + effectsDelta);
             }
         }
-        if (focused && !bindings.capturing() && actions_.IsPressed(input, Mute)) {
+        if (focused && !bindings.capturing() && (actions_.IsPressed(input, Mute) || clicked==neon::MenuCommand::ToggleMute)) {
             sound_.toggleMute();
             saveRecord();
         }

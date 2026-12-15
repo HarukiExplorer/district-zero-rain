@@ -939,7 +939,7 @@ void Game::stepFrame(float dt, const Input& input) {
         if (input.pause || input.menu.back) {
             exitPrompt=ExitPrompt::Closed;
             events.push_back({EventKind::MenuBack});
-        } else if (input.menu.secondChoice || launchPressed) {
+        } else if (input.menu.secondChoice.has_value() || launchPressed) {
             const bool leave=input.menu.secondChoice.value_or(exitPrompt==ExitPrompt::Leave);
             exitPrompt=ExitPrompt::Closed;
             if(leave) {
@@ -950,8 +950,10 @@ void Game::stepFrame(float dt, const Input& input) {
             }
             events.push_back({EventKind::MenuBack});
         } else if (input.menu.horizontal || input.menu.direction) {
-            exitPrompt=exitPrompt==ExitPrompt::KeepFlying?ExitPrompt::Leave:ExitPrompt::KeepFlying;
-            events.push_back({EventKind::MenuMove});
+            const int step=input.menu.horizontal?input.menu.horizontal:input.menu.direction;
+            const auto choice=step>0?ExitPrompt::Leave:ExitPrompt::KeepFlying;
+            if(choice!=exitPrompt) events.push_back({EventKind::MenuMove});
+            exitPrompt=choice;
         }
         return;
     }
