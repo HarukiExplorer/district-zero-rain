@@ -978,7 +978,7 @@ void Game::stepFrame(float dt, const Input& input) {
         if (input.menu.back || input.menu.options || input.pause || launchPressed) {
             options.open = false;
             events.push_back({EventKind::MenuBack});
-        } else if (options.step(settings,input.menu.direction,input.menu.horizontal,input.menu.setting)) {
+        } else if (options.step(settings,input.menu.direction,input.menu.horizontal,input.menu.setting,input.menu.settingNotch)) {
             events.push_back({EventKind::MenuMove});
         }
         return;

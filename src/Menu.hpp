@@ -2,6 +2,7 @@
 
 #include "Game.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace neon {
 inline constexpr int PracticeKeyCount=[] {
@@ -411,14 +412,14 @@ inline constexpr MenuButton settingRow(Setting setting, bool compact) {
 
 inline constexpr MenuButton setupLanguageButton(bool compact) {
     const auto first=settingRow(Setting::Music,compact);
-    return {first.x+first.width-LanguageButton.width,28,LanguageButton.width,LanguageButton.height};
+    return {first.x+first.width-192,23,192,42};
 }
 inline constexpr MenuButton settingsBackButton(bool compact) {
     return {compact?26.f:68.f,620.f,177.f,55.f};
 }
 inline constexpr MenuButton bindingsButton(bool compact) {
     const auto table=settingRow(Setting::Music,compact);
-    return {table.x+125.f,69.f,201.f,43.f};
+    return {table.x+125.f,65.f,201.f,40.f};
 }
 inline constexpr MenuButton bindingBox(int slot,bool compact) {
     const auto table=settingRow(Setting::Music,compact);
@@ -441,10 +442,52 @@ inline constexpr MenuCommand settingCommand(Setting row) {
     return static_cast<MenuCommand>(static_cast<int>(MenuCommand::SettingFirst)+static_cast<int>(row));
 }
 
+// Pin the mouse to the rail it grabbed. A vertical drift onto Effects
+// must never change that volume while dragging the music control.
+struct VolumeRail {
+    float zero;
+    static constexpr float Pitch=11.5f;
+    explicit constexpr VolumeRail(MenuButton row) : zero(row.x+row.width-216.f) {}
+    constexpr float at(int notch) const { return zero+Pitch*notch; }
+    constexpr bool contains(float x) const { return x>=zero-10.f && x<=at(10)+10.f; }
+    int nearest(float x) const { return static_cast<int>(std::lround(std::clamp((x-zero)/Pitch,0.f,10.f))); }
+};
+inline constexpr bool volumeRow(Setting id) { return id==Setting::Music || id==Setting::Effects; }
+inline constexpr float arrowInset(Setting id,int sign) {
+    return sign>0?27.f:volumeRow(id)?249.f:229.f;
+}
+
 struct SettingsHit {
     MenuCommand target{};
     std::optional<Setting> row{};
     int step{};
+    std::optional<int> notch{};
+    bool cycle{};
+
+    std::optional<int> selection(const FlightSettings& settings) const {
+        if(cycle && row && *row<Setting::Count && !volumeRow(*row))
+            return (settings.get(*row)+1)%(FlightSettings::Limits[int(*row)]+1);
+        return notch;
+    }
+};
+
+struct VolumeDrag {
+    std::optional<Setting> grabbed{};
+
+    void start(const SettingsHit& press) {
+        if(press.row && volumeRow(*press.row) && press.notch) grabbed=press.row;
+    }
+    bool release(bool holding) {
+        if(holding || !grabbed) return false;
+        grabbed.reset();
+        return true;
+    }
+    std::optional<int> position(int px,int width,int height) const {
+        if(!grabbed || width<=0 || height<=0) return {};
+        const auto view=practiceViewport(width,height);
+        const VolumeRail rail(settingRow(*grabbed,view.compact));
+        return rail.nearest((px-view.x)/view.scale);
+    }
 };
 
 inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu bindings={}) {
@@ -468,8 +511,11 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
         const float distance=bounds.x+bounds.width-x;
         // The two arrows occupy the outer ends of the value column. A click
         // on the label just places keyboard focus, without changing volume.
-        const int step=distance<=54.f ? 1 : distance>=202.f && distance<=256.f ? -1 : 0;
-        return {settingCommand(row),row,step};
+        const int step=std::abs(distance-arrowInset(row,1))<=27.f?1:
+                       std::abs(distance-arrowInset(row,-1))<=27.f?-1:0;
+        const VolumeRail rail(bounds);
+        if(volumeRow(row) && rail.contains(x)) return {settingCommand(row),row,0,rail.nearest(x)};
+        return {settingCommand(row),row,step,{},!volumeRow(row) && distance>=60.f && distance<=196.f};
     }
     return {};
 }

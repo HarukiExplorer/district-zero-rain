@@ -621,16 +621,6 @@ struct Presentation::Impl {
         rect(x,y,width,22,Navy,.82f); stroke(x,y,width,22,tint,.45f);
         code(label,x+width*.5f,y+16,12,tint,.5f);
     }
-    void languageButton(MenuButton b) {
-        const bool lit=hover==MenuCommand::ChangeLanguage;
-        const float cy=b.y+b.height*.5f;
-        rect(b.x,b.y,b.width,b.height,lit?0x173841:Ink,lit?.94f:.48f);
-        stroke(b.x,b.y,b.width,b.height,lit?Teal:Ice,lit?.9f:.26f);
-        key(b.x+10,cy-11,54,"L / R3",lit?Teal:Ice);
-        const int tint=lit ? Teal : Paper;
-        if(english()) text("日本語",b.x+113,cy+6,16,tint,Type::Japanese,.5f);
-        else code("ENGLISH",b.x+113,cy+5,15,tint,.5f);
-    }
     void drawIllustration(const Image& sheet,Tsukino::Renderer::PipelineState* pipeline,
                           Tsukino::Renderer::BufferHandle constants,const std::array<float,RainConstants>& values) {
         if(!quads.empty()) flush();
