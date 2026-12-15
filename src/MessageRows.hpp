@@ -19,12 +19,15 @@ void messageRows(std::string_view value, Language language, float width, Width a
     // Keep a trailing quotation or answer together when it fits on the
     // last row. Only consider breaks already legal for this language.
     std::size_t clause=0;
-    float clauseAt=0;
-    const auto prefer=[&](std::size_t end) {
-        if(used>=width*.32f && used<=width*.83f &&
-           (clause<=start || std::abs(used-width*.55f)<std::abs(clauseAt-width*.55f))) {
+    float bestCost=2.f;
+    const auto prefer=[&](std::size_t end,bool punctuation) {
+        if(used<width*(punctuation?.32f:.48f) || used>width*(punctuation?.83f:.77f)) return;
+        // Keep a pair of words together instead of stranding a short last
+        // word. A sentence boundary takes priority over perfect balance.
+        const float cost=std::abs(used-width*.55f)+(punctuation?0.f:width);
+        if(clause<=start || cost<bestCost) {
             clause=end;
-            clauseAt=used;
+            bestCost=cost;
         }
     };
     const auto finish=[&](std::size_t end) {
@@ -58,8 +61,7 @@ void messageRows(std::string_view value, Language language, float width, Width a
             else {
                 if(word!=at) {
                     space=at;
-                    if(!previous.empty() && std::string_view(".?!,…”").find(previous)!=std::string_view::npos)
-                        prefer(at);
+                    prefer(at,!previous.empty() && std::string_view(".?!,…”").find(previous)!=std::string_view::npos);
                 }
                 word=next;
                 used+=advance(glyph);
@@ -81,7 +83,9 @@ void messageRows(std::string_view value, Language language, float width, Width a
             if(!open && !tail && !(glyph=="…" && previous=="…")) {
                 legal=at;
                 if((!previous.empty() && std::string_view("。？！、」』").find(previous)!=std::string_view::npos)
-                   || glyph=="「" || glyph=="『") prefer(at);
+                   || glyph=="「" || glyph=="『") prefer(at,true);
+                else if(!previous.empty() && std::string_view("はをがも").find(previous)!=std::string_view::npos)
+                    prefer(at,false);
             }
             hang=close(glyph) && !close(firstGlyph(value.substr(next))) && used<=width;
         }

@@ -148,6 +148,8 @@ inline void check() {
                 Lines{"伊織さんの娘が言った。","「乗る人は、まだだよ」って。"} &&
             rows(English,"See the light? I know the route.",26)==Lines{"See the light?","I know the route."} &&
             rows(English,"A. No more today.",9)==Lines{"A. No","more","today."} &&
+            rows(English,"Touch those arms and I’ll stop you.",31)==Lines{"Touch those arms","and I’ll stop you."} &&
+            rows(Japanese,"夜行列車の窓を開けてほしい",12)==Lines{"夜行列車の窓を","開けてほしい"} &&
             rows(Japanese,"扉を閉じた。明日も雨だ。\n……来る？",10)==Lines{"扉を閉じた。","明日も雨だ。","……来る？"},
             "A short last reply was split from its sentence or crossed the author's line break");
     constexpr auto beat=revealSeconds("待って……");
