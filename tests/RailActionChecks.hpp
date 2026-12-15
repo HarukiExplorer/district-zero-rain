@@ -7,6 +7,20 @@ namespace neon::rail_action_tests {
 inline void check() {
     using namespace boss_signature_tests;
     using enum BossSignature;
+    for(int y=0;y<=int(FieldHeight);++y) {
+        AttackTell sign;
+        sign.placeName(float(y),FieldWidth*.5f);
+        require(sign.nameY()>FieldHeight*.48f && sign.nameY()<FieldHeight-32.f &&
+                std::abs(float(y)-sign.nameY())>=118.f,
+                "A technique plate was seated over the player or the upper launch rack");
+        for(auto kind:{Catalogue,Saros}) for(float x:{100.f,240.f,380.f}) {
+            sign.signature.kind=kind;sign.signature.width=FieldWidth;sign.signature.beats=3;
+            sign.placeName(float(y),x);
+            require(std::abs(float(y)-sign.nameY())>=118.f &&
+                    (sign.lowerCaption || (sign.besideRack() && sign.leftCaption==(x>=FieldWidth*.5f))),
+                    "The observatory title crossed the first wing");
+        }
+    }
     for(const auto kind:{TicketPunch,FareFold,Tightrope,Slackline,WingDive}) {
         for(const auto rank:allDifficulties) for(float width:{320.f,795.f}) {
             SignaturePlan p;
@@ -52,7 +66,7 @@ inline void check() {
         auto approach=g;
         approach.player.pos.y=Pickup::Front;
         lock(approach);
-        approach.player.pos.y=410.f;
+        approach.player.pos.y=496.f;
         approach.update(tick,{});
         const auto& opening=approach.enemies.front().tell;
         require(opening.lowerCaption && near(opening.signature.focus,approach.player.pos),
