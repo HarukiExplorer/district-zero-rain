@@ -17,14 +17,47 @@ void Presentation::Impl::drillMarks(float x,float y,float r,int count,float puls
     }
 }
 
-void Presentation::Impl::studyPilot(const TechniqueTake& take,float x,float y,float w) {
+void Presentation::Impl::opponentTabs(const Game& g,int count) {
+    if(count<=0) return;
+    const auto tab=OpponentPlate;
+    const bool several=g.canTurnOpponent();
+    if(several) {
+        for(bool next:{false,true}) {
+            const auto b=next?LaterOpponentButton:EarlierOpponentButton;
+            const auto cmd=next?MenuCommand::LaterOpponent:MenuCommand::EarlierOpponent;
+            const auto key=next?KeyLegend{"X","RT"}:KeyLegend{"Z","LT"};
+            const bool hot=hover==cmd;
+            const float mid=b.x+b.width*.5f,aim=next?1.f:-1.f;
+            consolePlate(hot?Finish::Lacquer:Finish::Blue,b,1,0xffffff,7);
+            for(float dir:{-1.f,1.f})
+                line(mid-aim*4.f,b.y+21+dir*7.f,mid+aim*4.f,b.y+21,2.3f,hot?Ivory:Champagne);
+            controlKey(mid-22,b.y+34,44,key.label(device),hot);
+        }
+    } else {
+        brassRule(EarlierOpponentButton.x,tab.x-8,tab.y+tab.height*.5f);
+        brassRule(tab.x+tab.width+8,LaterOpponentButton.x+LaterOpponentButton.width,tab.y+tab.height*.5f);
+    }
+    if(g.directory.opponent || !several) {
+        const auto& take=g.practiceJournal()[g.techniqueAt(g.techniqueCursor)];
+        studyPilot(take,tab.x,tab.y,tab.width,true);
+    } else {
+        consolePlate(Finish::Glass,tab,1,0xffffff,8);
+        const float cy=tab.y+tab.height*.5f;
+        fitting(Fitting::Spool,tab.x+43,cy,54);
+        code("ARCHIVE   /   "+digits(count,2),tab.x+83,cy-9,13,Champagne);
+        fitted(tr("すべての相手","All opponents"),tab.x+82,cy+20,tab.width-96,22,Ivory,Type::Display);
+    }
+}
+
+void Presentation::Impl::studyPilot(const TechniqueTake& take,float x,float y,float w,bool tab) {
     const auto& target=take.midboss()?midbossFor(take.sector):bossFor(take.sector);
     const int district=take.sector-1;
-    consolePlate(Finish::Glass,{x,y,w,119},1.f,0xffffff,9);
+    const float height=tab?OpponentPlate.height:119.f;
+    consolePlate(Finish::Glass,{x,y,w,height},1.f,0xffffff,9);
     const float inset=7.f;
     const float width=w-2*inset;
     const float port=x+inset;
-    const float top=y+7.f,h=105.f;
+    const float top=y+inset,h=height-inset*2.f;
     cover(scenery[district].horizon,port,top,width,h,.58f,.68f,1.32f,.57f);
     auto face=artwork(take.midboss()?midbossPilots[district]:enemyPilots[district]);
     if(face.texture.IsValid()) {
@@ -32,7 +65,7 @@ void Presentation::Impl::studyPilot(const TechniqueTake& take,float x,float y,fl
         // The two observatory paintings have tighter source framing.
         constexpr std::array headX{.46f,.49f,.49f,.46f,.47f,.49f};
         constexpr std::array midX{.49f,.44f,.53f,.54f,.48f,.50f};
-        const float fraction=(district==5?(take.midboss()?.304f:.265f):.218f)*
+        const float fraction=(district==5?(take.midboss()?.304f:.265f):.218f)*(tab?.82f:1.f)*
                              (1.f+.16f*std::clamp((230.f-w)/60.f,0.f,1.f));
         const float available=std::min(width*.56f,172.f);
         const int sw=face.area.right;
@@ -45,6 +78,12 @@ void Presentation::Impl::studyPilot(const TechniqueTake& take,float x,float y,fl
         image(face,port+width-available*.5f,top+h*.5f+2.5f,pixels*scale,h-5.f);
     }
     shape(art::FadeX,port+width*.34f,top+h*.5f,width*.68f,h,Ink,.96f);
+    if(tab) {
+        const auto districtCode=take.sector==ExtraSector?"EX":digits(take.sector,2);
+        code(districtCode+(take.midboss()?"  /  MID":"  /  BOSS"),port+10,top+19,12,target.accent);
+        fitted(target.pilot(language),port+10,top+48,width*.52f,23,Ivory,Type::Display);
+        return;
+    }
     code(take.sector==ExtraSector?"EXTRA":std::string(width<212.f?"D / ":"DISTRICT  /  ")+digits(take.sector,2),port+7,top+23,11,target.accent);
     fitted(target.pilot(language),port+7,top+63,width*.46f,22,Ivory,Type::Display);
     fitted(target.hull(language),port+7,top+88,width*.46f,14,Ice);

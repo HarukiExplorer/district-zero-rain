@@ -302,7 +302,85 @@ inline void checkPreview(const TechniqueTake& saved) {
     }
 }
 
+inline void checkDirectory() {
+    const auto require=[](bool ok,const char* why){ if(!ok) throw std::runtime_error(why); };
+    const auto sample=[&](int sector,int bar,bool mid=false) {
+        TechniqueTake t{encounterTechnique(sector,bar,0,mid),Difficulty::Ultimate,Pilot::Shion,
+                        sector,bar,1,1,0,4,.48f,506.f,.42f,497.f,92.f,1.44f,1.92f};
+        t.beats=t.score().authoredBeats();
+        require(t.valid(),"Invalid index sample");
+        return t;
+    };
+    constexpr float dt=TechniquePreview::Tick;
+    Game g;
+    const auto first=sample(1,1,true);
+    g.journal={first};
+    require(!g.canTurnOpponent(),"Offered an index for one encounter");
+    for(int bar=1;bar<=7;++bar) g.journal.push_back(sample(5,bar));
+    g.journal.push_back(sample(1,1));
+    g.journal.push_back(sample(3,1));
+    g.journal.push_back(sample(5,8));
+    g.observatoryJournal={sample(ExtraSector,1,true),sample(ExtraSector,10)};
+    const auto book=g.journal;
+    const auto extra=g.observatoryJournal;
+    Input open,volume,next,prev,point,page,viewer,start,pause,back;
+    open.menu.openPractice=true;
+    volume.menu.techniques=true;
+    next.menu.techniqueTurn=1; prev.menu.techniqueTurn=-1;
+    point.menu.techniqueHover=2; page.menu.techniquePage=1;
+    viewer.menu.studyTechnique=true;
+    start.start=true; pause.pause=true; back.menu.back=true;
+    g.update(dt,open); g.update(dt,volume);
+    require(g.canTurnOpponent() && g.techniqueCount()==11 && g.techniqueCursor==2,"Unexpected first sheet");
+    g.update(dt,next);
+    require(g.techniqueCount()==1 && g.techniqueAt(0)==0 && g.techniqueAt(1)<0,"Lost the interceptor sheet");
+    g.update(dt,next);
+    require(g.techniqueCount()==1 && g.techniqueAt(0)==8,"Guardian and interceptor share a tab");
+    g.update(dt,next);
+    require(g.techniqueAt(0)==9 && g.techniqueCount()==1,"Offered an unseen opponent");
+    g.update(dt,next);
+    require(g.techniqueCount()==8 && g.techniqueAt(0)==10 && g.techniqueAt(1)==7,"Filtered order is wrong");
+    for(int i=0;i<8;++i)
+        require(g.directory.row(g.journal,g.techniqueAt(i))==i,"Index does not round trip");
+    g.update(dt,point); g.update(dt,{});
+    require(g.techniqueCursor==2 && g.screen==Screen::TechniqueSelect && g.drillIndex<0,
+            "Pointing either started a drill or lost the selection");
+    g.update(dt,viewer);
+    require(g.studyingTechnique && g.techniqueAt(g.techniqueCursor)==6,"Viewer reverted to another row");
+    g.update(dt,next);
+    require(g.techniqueCount()==8 && g.techniqueCursor==2,"Turning in the viewer changed the opponent");
+    g.update(dt,back);
+    g.update(dt,page);
+    point.menu.techniqueHover=4;
+    g.update(dt,point);
+    require(g.techniqueCursor==7 && g.techniqueAt(7)==1,"Hover on an empty row moved the cursor");
+    g.update(dt,next);
+    require(!g.directory.opponent && g.techniqueCursor==9,"All records lost the inspected attack");
+    g.update(dt,prev);
+    require(g.techniqueCount()==8 && g.techniqueCursor==7,"Reverse wrap forgot the last card");
+    g.update(dt,next); g.update(dt,prev); g.update(dt,prev);
+    g.update(dt,start);
+    require(g.drillIndex==9 && g.screen==Screen::Playing && g.sector==3,"Started a filtered ordinal as a physical slot");
+    g.update(dt,volume);
+    g.drillResetIn=dt*.5f;
+    g.update(dt,{});
+    require(g.drillIndex==9,"Filtered reset lost the drill");
+    g.update(dt,pause); g.update(dt,back);
+    require(g.screen==Screen::TechniqueSelect && !g.techniqueCursor && g.techniqueCount()==1 && g.techniqueAt(0)==9,
+            "Retry exit forgot the opponent");
+    g.update(dt,volume);
+    require(g.observatoryPage && g.techniqueCount()==2 && !g.directory.opponent,"Story tab leaked into Extra");
+    g.update(dt,next); g.update(dt,start);
+    require(g.extra && g.midbossPhase==1 && g.drillIndex==0,"Selected the wrong Extra pilot");
+    g.update(dt,pause); g.update(dt,back);
+    require(g.observatoryPage && g.techniqueCount()==1 && g.techniqueAt(0)==0,"Extra lost its tab");
+    g.update(dt,volume);
+    require(!g.observatoryPage && g.techniqueCount()==11 && !g.directory.opponent,"Extra tab leaked into story");
+    require(g.journal==book && g.observatoryJournal==extra,"Browsing changed the recordings");
+}
+
 inline void check() {
+    checkDirectory();
     const auto require=[](bool ok,const char* message){if(!ok) throw std::runtime_error(message);};
     constexpr float tick=1.f/60.f;
     Input techniques; techniques.menu.techniques=true;

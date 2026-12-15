@@ -260,6 +260,7 @@ struct MenuInput {
     int studyMark{-1}, studyJump{};
     bool techniques{};  // Open the district journal, retry a drill, or revisit the last collision.
     int techniqueRow{-1}, techniquePage{};
+    int techniqueHover{-1}, techniqueTurn{};
     bool options{}, changeLanguage{};
     int horizontal{};
     std::optional<Setting> setting{};
@@ -680,6 +681,8 @@ public:
     float contactLead() const { return canRetryContact() || canStudyDefeat() ? practiceMemory_.lead : 0.f; }
     TechniqueJournal journal, observatoryJournal;
     bool observatoryPage{};
+    TechniqueDirectory directory{};
+    bool canTurnOpponent() const { return TechniqueDirectory::canTurn(practiceJournal()); }
     bool hasBothJournals() const { return !journal.empty() && !observatoryJournal.empty(); }
     std::size_t knownTechniques() const { return journal.size()+observatoryJournal.size(); }
     const TechniqueJournal& practiceJournal() const {

@@ -29,6 +29,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Start Test Flight / return to pilot selection | H on the pilot screen / Esc in flight | LB / Back |
 | Open Stage Practice | T on the title screen | Y on the title screen |
 | Open Pattern drills / Switch lists / Restart the current drill | T | Y |
+| Browse recorded opponents in the list | Z / X or the arrows beside the portrait | LT / RT |
 | Switch between the list and half-speed view | H | LB |
 | Stop at the previous or next cue or salvo | Z / X or click a numbered switch | LT / RT |
 | Pause or play the preview / Step a frame while paused | T / ← → | Y / D-pad left or right |
@@ -155,6 +156,8 @@ Press R or controller X while paused to restart at the same point. Practice scor
 Empty a health bar to earn a check mark. Clear the whole bar without taking a hit or using a bomb to decode it. A blue diamond marks a clean run in Stage Practice. A gold diamond means you did it in the campaign or an Extra sortie. Your strongest result for each bar is saved separately by difficulty and shared across pilots.
 
 When a midboss or guardian fires a signature attack, it appears under **Pattern drills** on the district screen. Extra has its own list of five midboss and ten boss patterns. Press **T / Y** in the list to switch between Story and Extra once you have seen attacks from both.
+
+Once you have recordings from two opponents, use **Z / X** or **LT / RT** to browse by pilot. Each midboss and guardian has a separate page. With a mouse, hover until a card turns red, then click **Slow preview** or the moving picture on the right if visible. Click the card itself to fly immediately.
 
 Highlight a pattern and press **H / LB** to study its openings at half speed. The preview shows one possible sequence. Read the cues again when you fly.
 

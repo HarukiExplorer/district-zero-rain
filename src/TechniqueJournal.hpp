@@ -117,6 +117,44 @@ struct TechniqueTake {
 
 using TechniqueJournal = std::vector<TechniqueTake>;
 
+// Keep physical indices stable for saved streaks and live retries. The
+// journal is in acquisition order, the visible rows are newest first.
+struct TechniqueDirectory {
+    int opponent{}; // zero is the whole volume, then each interceptor and guardian in route order
+
+    static int key(const TechniqueTake& take) {
+        return take.sector*2-int(take.midboss());
+    }
+    static bool canTurn(const TechniqueJournal& entries) {
+        return entries.size()>1 && std::any_of(entries.begin()+1,entries.end(),
+            [&](const auto& t){return key(t)!=key(entries.front());});
+    }
+    void turn(const TechniqueJournal& entries,int direction) {
+        constexpr int slots=ExtraSector*2+1;
+        do {
+            opponent=(opponent+(direction>0?1:-1)+slots)%slots;
+        } while(opponent && !count(entries));
+    }
+    int count(const TechniqueJournal& entries) const {
+        if(!opponent) return int(entries.size());
+        return int(std::count_if(entries.begin(),entries.end(),[&](const auto& t){return key(t)==opponent;}));
+    }
+    int index(const TechniqueJournal& entries,int row) const {
+        const int n=int(entries.size());
+        if(row<0 || row>=n) return -1;
+        if(!opponent) return n-1-row;
+        for(int i=n-1;i>=0;--i)
+            if(key(entries[i])==opponent && row--==0) return i;
+        return -1;
+    }
+    int row(const TechniqueJournal& entries,int index) const {
+        if(index<0 || index>=int(entries.size())) return -1;
+        if(!opponent) return int(entries.size())-1-index;
+        if(key(entries[index])!=opponent) return -1;
+        return int(std::count_if(entries.begin()+index+1,entries.end(),[&](const auto& t){return key(t)==opponent;}));
+    }
+};
+
 inline int recordTechnique(TechniqueJournal& journal,const TechniqueTake& take) {
     const auto it=std::find_if(journal.begin(),journal.end(),[&](const auto& saved){return saved.sameExercise(take);});
     if(it!=journal.end()) {

@@ -627,16 +627,17 @@ void Game::resetFlight() {
 }
 
 int Game::techniqueCount() const {
-    return static_cast<int>(practiceJournal().size());
+    return directory.count(practiceJournal());
 }
 
 int Game::techniqueAt(int row) const {
-    return row>=0 && row<techniqueCount() ? techniqueCount()-1-row : -1;
+    return directory.index(practiceJournal(),row);
 }
 
 void Game::startDrill(int index) {
-    if(index<0 || index>=techniqueCount()) return;
+    if(index<0 || index>=int(practiceJournal().size())) return;
     const auto take=practiceJournal()[index];
+    const auto selectedDirectory=directory;
     // A confirmed result carries to the next loop, including a manual
     // skip of the result hold. Restarting a live attempt breaks the run.
     const int streak=drillIndex==index && drillResetIn>0.f ? drillStreak : 0;
@@ -650,6 +651,7 @@ void Game::startDrill(int index) {
     drillReturnPilot_=pilot;
     drillReturnDifficulty_=campaignDifficulty();
     pilot=take.pilot; difficulty=take.difficulty;
+    directory=selectedDirectory;
     drillIndex=index;
     drillStreak=streak;
     player.pos={clampPlayerX(take.playerX*fieldWidth,fieldWidth),take.playerY};
@@ -1141,6 +1143,7 @@ void Game::stepFrame(float dt, const Input& input) {
         const int stage = practiceSector;
         const auto plan = practicePlan;
         const int previousDrill=drillIndex;
+        const auto previousDirectory=directory;
         const bool fromObservatory=extra;
         resetFlight();
         if(fromExpress) titleAction=TitleAction::Express;
@@ -1152,7 +1155,8 @@ void Game::stepFrame(float dt, const Input& input) {
             if(previousDrill>=0) {
                 screen=Screen::TechniqueSelect;
                 observatoryPage=fromObservatory;
-                techniqueCursor=techniqueCount()-1-previousDrill;
+                directory=previousDirectory;
+                techniqueCursor=directory.row(practiceJournal(),previousDrill);
             }
         }
         startHeld_ = input.start;
@@ -1199,6 +1203,7 @@ void Game::stepFrame(float dt, const Input& input) {
     if (screen == Screen::PracticeSelect) {
         if(input.menu.techniques && knownTechniques()>0) {
             screen=Screen::TechniqueSelect;
+            directory={};
             observatoryPage=journal.empty() || (practiceSector==ExtraSector && !observatoryJournal.empty());
             techniqueCursor=0;
             for(int row=0;row<techniqueCount();++row)
@@ -1236,11 +1241,15 @@ void Game::stepFrame(float dt, const Input& input) {
         return;
     }
     if(screen==Screen::TechniqueSelect) {
+        // The row stays selected when the pointer travels from the rack to
+        // the viewer. Hover is silent and never starts a flight by itself.
+        if(!studyingTechnique && !input.menu.direction && !input.menu.techniquePage) {
+            const int pointed=input.menu.studyTechnique && input.menu.techniqueRow>=0 ?
+                              input.menu.techniqueRow : input.menu.techniqueHover;
+            const int row=techniqueCursor/5*5+pointed;
+            if(pointed>=0 && pointed<5 && row<techniqueCount()) techniqueCursor=row;
+        }
         if(input.menu.studyTechnique || (studyingTechnique && input.menu.back)) {
-            if(!studyingTechnique && input.menu.techniqueRow>=0) {
-                const int row=(techniqueCursor/5)*5+input.menu.techniqueRow;
-                if(row<techniqueCount()) techniqueCursor=row;
-            }
             studyingTechnique=!studyingTechnique && techniqueCount()>0;
             studyPaused=false;
             studyStep=0;
@@ -1255,7 +1264,15 @@ void Game::stepFrame(float dt, const Input& input) {
         }
         if(!studyingTechnique && input.menu.techniques && hasBothJournals()) {
             observatoryPage=!observatoryPage;
+            directory={};
             techniqueCursor=0;
+            events.push_back({EventKind::MenuMove});
+            return;
+        }
+        if(!studyingTechnique && input.menu.techniqueTurn && canTurnOpponent()) {
+            const int index=techniqueAt(techniqueCursor);
+            directory.turn(practiceJournal(),input.menu.techniqueTurn);
+            techniqueCursor=std::max(0,directory.row(practiceJournal(),index));
             events.push_back({EventKind::MenuMove});
             return;
         }
