@@ -171,7 +171,7 @@ The score difference compares your current run with your best at the same moment
 
 Press **Q / Back** on the title screen to revisit the music from your flights. There are 17 tracks across districts, boss fights and endings. Each missing track carries a hint about where to find it.
 
-Move left or right to switch lists, up or down to pick a track, and press **Enter / A** to play it. **T / Y** switches between repeating one track and playing your collection in order. Press **H / LB** to hide the controls and watch the rain with Nagi.
+Move left or right to switch lists, up or down to pick a track, and press **Enter / A** to play it. **Z / LT** and **X / RT** skip to the previous and next unlocked tracks, even with the artwork open. **T / Y** switches between repeating one track and playing your collection in order. Press **H / LB** to hide the controls and watch the rain with Nagi.
 
 ### Controls and visibility
 

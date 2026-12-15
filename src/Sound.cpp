@@ -359,6 +359,7 @@ struct Sound::Impl {
     float engineLevel{}, wakeLevel{}, previousDepth{}, returnSpeed{};
     float sirenGain{};
     int musicLevel{10}, effectsLevel{10};
+    music::Track lastTape{music::CelticDanmaku};
     bool secondImpact{};
     bool muted{};
 
@@ -390,6 +391,31 @@ struct Sound::Impl {
             cooldowns[MenuStep] = std::max(cooldowns[MenuStep], .075f);
         if (effect.priority >= Priority::EnemyVolley && effect.priority <= Priority::HeavyVolley)
             enemyVolleyCooldown = .12f;
+    }
+
+    // Give the same key a different mechanical response on the receiver,
+    // tape deck and switchboard. These borrowed recordings also carry
+    // combat information, so never restart one or consume its cooldown.
+    void pressSwitch(const Game& game,Effect key) {
+        Clip click=CarriageContactor;
+        float gain=.44f;
+        key.volume=.34f;
+        if(game.screen==Screen::ListeningRoom && game.listening.playing!=lastTape) {
+            click=ObservatoryGear;
+            gain=.23f;
+            key.volume=.28f;
+        } else if(game.onRadio() && game.radio.history) {
+            click=CarriageReceiver;
+            gain=.17f;
+            key.volume=.25f;
+        } else if(game.options.open || game.screen==Screen::PilotSelect) {
+            click=ValveUnlock;
+            gain=.35f;
+        }
+        play(key);
+        const auto& sample=clips[click];
+        if(sample && cooldowns[click]<=0.f && mixer->IsPrepared(*sample) && !mixer->IsPlaying(*sample))
+            mixer->Play(*sample,false,gain,EffectsBus);
     }
 
     void advanceEffects(const Game& game, float dt) {
@@ -453,6 +479,10 @@ struct Sound::Impl {
         }
         consider(volley);
         consider(contact);
+        if(first.clip==MenuConfirm && second.clip==ClipCount && game.screen!=Screen::Playing) {
+            pressSwitch(game,first);
+            return;
+        }
         // Layer the metal only in a spare voice. The warning, graze and
         // enemy volley channels keep their place in a busy interception.
         if(first.clip==RelayCutoff && first.priority==Priority::Destroy && second.clip==ClipCount &&
@@ -628,6 +658,7 @@ music::Readout Sound::update(const Game& game, float deltaTime) {
     if (!impl_->mixer) return {};
     const float dt = std::clamp(deltaTime, 0.0f, .25f);
     impl_->advanceEffects(game, dt);
+    impl_->lastTape=game.screen==Screen::ListeningRoom?game.listening.playing:music::CelticDanmaku;
     impl_->advanceFlyby(game, dt);
     float target = .86f;
     if (game.screen == Screen::Paused) target = .24f;

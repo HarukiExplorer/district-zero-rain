@@ -236,6 +236,7 @@ struct MenuInput {
     bool options{}, changeLanguage{};
     int horizontal{};
     std::optional<Setting> setting{};
+    std::optional<int> settingNotch{};
     bool training{}, campaign{}, relayCourse{};
     std::optional<TitleAction> titleFocus{};
     int practiceBarStep{},practiceBar{};
@@ -246,7 +247,7 @@ struct MenuInput {
     std::optional<bool> secondChoice{};
     BindingInput bindings{};
     bool openMusic{}, showCover{}, changeRepeat{};
-    int musicTab{-1}, musicRow{-1};
+    int musicTab{-1}, musicRow{-1}, tapeStep{};
 };
 
 // Movement and fire are held. Menu commands, start, pause, bomb and advance are pressed edges.

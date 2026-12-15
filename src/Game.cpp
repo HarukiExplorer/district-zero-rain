@@ -905,11 +905,12 @@ void Game::stepFrame(float dt, const Input& input) {
     if(intermission.pending()) return;
     if(screen==Screen::ListeningRoom) {
         const auto& menu=input.menu;
-        listening.turnOver();
         if(menu.back || input.pause || menu.openMusic) {
             if(listening.cover) listening.cover=false;
             else screen=Screen::Title;
             events.push_back({EventKind::MenuBack});
+        } else if(menu.tapeStep) {
+            if(listening.skip(menu.tapeStep)) events.push_back({EventKind::MenuConfirm});
         } else if(menu.showCover || listening.cover) {
             if(menu.showCover || launchPressed) {
                 listening.cover=!listening.cover;
@@ -925,6 +926,9 @@ void Game::stepFrame(float dt, const Input& input) {
             if(menu.musicRow>=0) listening.browse(listening.tab(),menu.musicRow);
             events.push_back({listening.choose()?EventKind::MenuConfirm:EventKind::MenuBack});
         } else if(listening.step(menu.horizontal,menu.direction)) events.push_back({EventKind::MenuMove});
+        // Resolve manual input against the list that was actually visible.
+        // Switching songs clears the old playhead before sequence advance.
+        if(screen==Screen::ListeningRoom && !menu.changeRepeat) listening.turnOver();
         return;
     }
     if(intermission.visible()) {
@@ -978,7 +982,7 @@ void Game::stepFrame(float dt, const Input& input) {
         if (input.menu.back || input.menu.options || input.pause || launchPressed) {
             options.open = false;
             events.push_back({EventKind::MenuBack});
-        } else if (options.step(settings,input.menu.direction,input.menu.horizontal,input.menu.setting)) {
+        } else if (options.step(settings,input.menu.direction,input.menu.horizontal,input.menu.setting,input.menu.settingNotch)) {
             events.push_back({EventKind::MenuMove});
         }
         return;

@@ -25,9 +25,10 @@ struct Collection {
     void add(Track track) {
         if(track<TrackCount) mask|=1u<<track;
     }
-    Track following(Track track) const {
+    Track following(Track track,int direction=1) const {
+        if(!direction || track>=TrackCount) return track;
         for(std::size_t i=1;i<TrackCount;++i) {
-            const auto next=Track((track+i)%TrackCount);
+            const auto next=Track((track+(direction<0?TrackCount-i:i))%TrackCount);
             if(owns(next)) return next;
         }
         return track;
@@ -75,6 +76,14 @@ struct ListeningRoom {
         if(cursor!=playing) head={};
         playing=cursor;
         return true;
+    }
+    // A manual skip starts from the audible track, even while the
+    // pointer is browsing a different side or the sleeve is open.
+    bool skip(int direction) {
+        const auto next=records.following(playing,direction);
+        if(next==playing) return false;
+        cursor=next;
+        return choose();
     }
     void turnOver() {
         if(!records.sequence || head.track!=playing || head.end<2.0 || head.seconds<head.end-1.7) return;

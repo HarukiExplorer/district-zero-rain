@@ -57,6 +57,24 @@ inline void checkMenuFeedback() {
     level.menu.difficulty = Difficulty::Hard;
     card.menu.pilot = Pilot::Shion;
 
+    {
+        Input open,detent;
+        open.menu.options=true;
+        action(open,EventKind::MenuConfirm);
+        detent.menu.setting=Setting::Effects;
+        detent.menu.settingNotch=0;
+        action(detent,EventKind::MenuMove);
+        action(detent,{});
+        if(game.settings.effects() || game.settings.music()!=10 || game.options.row!=Setting::Effects)
+            throw std::runtime_error("Zero on the effects rail moved the wrong fader");
+        detent.menu.settingNotch=14;
+        action(detent,EventKind::MenuMove);
+        detent.menu.setting.reset();
+        detent.menu.settingNotch=1;
+        action(detent,{});
+        if(game.settings.effects()!=10) throw std::runtime_error("An unowned fader changed after release");
+        action(back,EventKind::MenuBack);
+    }
     action(practice, EventKind::MenuConfirm);
     action(previous, {}); // Stage 1 is already at the top.
     action(next, EventKind::MenuMove);
@@ -231,6 +249,50 @@ inline void checkMenuGeometry() {
                 if(target.row!=id || target.step!=step || target.target!=settingCommand(id))
                     throw std::runtime_error("Preference arrows lost their targets after resizing");
             }
+        }
+        // The labels are a safe place to move focus. Only the handle,
+        // detents and the arrows may change a preference.
+        for(int i=0;i<SettingCount;++i) {
+            const auto id=Setting(i);
+            const auto box=settingRow(id,config.compact);
+            const auto pixel=[&](float x){return int(std::lround(config.x+x*config.scale));};
+            const int y=int(std::lround(config.y+(box.y+21)*config.scale));
+            const auto label=settingsAt(pixel(box.x+54),y,w,h);
+            FlightSettings mix;
+            if(label.step || label.row!=id || label.selection(mix))
+                throw std::runtime_error("Setting label unexpectedly changed its control");
+            SettingsMenu menu;
+            if(!volumeRow(id)) {
+                const auto value=settingsAt(pixel(box.x+box.width-128),y,w,h);
+                for(int at=0;at<=mix.Limits[i];++at) {
+                    mix.set(id,at);
+                    menu.step(mix,0,0,value.row,value.selection(mix));
+                    if(mix.get(id)!=(at+1)%(mix.Limits[i]+1))
+                        throw std::runtime_error("Rotary selector skipped a position");
+                }
+                continue;
+            }
+            const VolumeRail rail(box);
+            for(int step:{-1,1}) {
+                const int x=pixel(box.x+box.width-arrowInset(id,step));
+                if(settingsAt(x,y,w,h).step!=step) throw std::runtime_error("A volume arrow landed in the fader rail");
+            }
+            VolumeDrag drag;
+            drag.start(label);
+            if(drag.grabbed) throw std::runtime_error("Dragging a caption changed a volume");
+            for(int v=0;v<=10;++v) {
+                const int x=pixel(rail.at(v));
+                const auto hit=settingsAt(x,y,w,h);
+                if(hit.step || hit.selection(mix)!=v || hit.row!=id)
+                    throw std::runtime_error("Volume slider notch disagreed with its hit map");
+                drag.start(hit);
+                menu.step(mix,0,0,hit.row,hit.selection(mix));
+                if(mix.get(id)!=v || drag.release(true) || drag.position(pixel(rail.at(10-v)),w,h)!=10-v)
+                    throw std::runtime_error("Drag lost its original fader");
+            }
+            if(drag.position(-500,w,h)!=0 || drag.position(w+500,w,h)!=10 ||
+               drag.position(1,0,h) || !drag.release(false) || drag.grabbed || drag.release(false))
+                throw std::runtime_error("Volume capture survived focus loss or failed to clamp");
         }
         const auto settingsHit=[&](MenuButton box,BindingMenu bindings) {
             const int x=std::lround(config.x+(box.x+.5f*box.width)*config.scale);

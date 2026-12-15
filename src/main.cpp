@@ -50,7 +50,7 @@ public:
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
                                  Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio,
-                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage, Express };
+                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage, Express, PreviousTape, NextTape };
     static constexpr double Tick = 1.0 / 60.0;
     Tsukino::Input::InputAxisBinding movement_{};
     EngineContext& context_;
@@ -73,6 +73,7 @@ private:
     bool titlePointerArmed_{};
     bool pointerSkipping_{}, keySkipping_{};
     neon::MenuHoverSound menuHoverSound_;
+    neon::VolumeDrag fader_;
     int previousMouseX_{}, previousMouseY_{};
 
     void loadRecord() {
@@ -113,7 +114,8 @@ private:
         sound_.setLevels(music, effects);
         if (preview) sound_.previewEffects();
         presentation_.setLevels(music, effects);
-        saveRecord();
+        // Audition every stop. Commit the resulting levels once on release.
+        if(!fader_.grabbed) saveRecord();
     }
 
     void bindControls() {
@@ -142,6 +144,8 @@ private:
         actions_.SetBinding(History, {{Key::L}, {Pad::Y}});
         actions_.SetBinding(ChangeLanguage, {{Key::L}, {Pad::RightThumb}});
         actions_.SetBinding(SkipRadio, {{Key::E}, {Pad::X}});
+        actions_.SetBinding(PreviousTape, {{Key::Z}, {Pad::LeftTrigger}});
+        actions_.SetBinding(NextTape, {{Key::X}, {Pad::RightTrigger}});
         actions_.SetBinding(PreviousBar, {{Key::Q}, {Pad::LeftShoulder}});
         actions_.SetBinding(NextBar, {{Key::E}, {Pad::RightShoulder}});
         actions_.SetBinding(RestartPractice, {{Key::R}, {Pad::X}});
@@ -223,6 +227,7 @@ private:
                                           .continueDistrict=game_.canContinueDistrict(),
                                           .tapeRows=neon::music::ListeningRoom::rows(game_.listening.tab()),
                                           .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns(),
+                                          .moreTapes=game_.listening.records.count()>1,
                                           .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0});
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
@@ -239,7 +244,10 @@ private:
                  !actions_.IsDown(input,Express) &&
                  !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
                  !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) && !actions_.IsDown(input,ChangeLanguage) &&
+                 (game_.screen!=Screen::ListeningRoom || (!actions_.IsDown(input, PreviousTape) && !actions_.IsDown(input, NextTape))) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
+        const bool holdingFader=configuring && focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
+        if(fader_.release(holdingFader)) saveRecord();
         const auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const bool atTitle=game_.screen==Screen::Title && focused && !configuring && !stopping;
         // A parked pointer or the initial mouse sample must not steal
@@ -270,7 +278,10 @@ private:
         if(game_.screen==Screen::ListeningRoom) {
             using Command=neon::MenuCommand;
             auto& menu=pending_.menu;
+            const int wind=int(pressed(NextTape) || clicked==Command::NextTape)
+                         - int(pressed(PreviousTape) || clicked==Command::PreviousTape);
             if(back || musicKey || (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) menu.back=true;
+            else if(wind) menu.tapeStep=wind;
             else if(pressed(Training) || clicked==Command::CoverArt) menu.showCover=true;
             else if(pressed(Practice) || clicked==Command::RepeatMode) menu.changeRepeat=true;
             else if(clicked>=Command::TapeTab && clicked<=Command::TapeTabLast)
@@ -368,8 +379,13 @@ private:
             } else if (clicked==neon::MenuCommand::CloseOptions || back || pressed(Options) || pressed(Launch) ||
                 (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) pending_.menu.back=true;
             else if (clicked!=neon::MenuCommand::None && optionHit.row) {
+                if(holdingFader) fader_.start(optionHit);
                 pending_.menu.setting=optionHit.row;
                 pending_.menu.horizontal=optionHit.step;
+                pending_.menu.settingNotch=optionHit.selection(game_.settings);
+            } else if(fader_.grabbed && mouseMoved) {
+                pending_.menu.setting=fader_.grabbed;
+                pending_.menu.settingNotch=fader_.position(mouseX,context_.window->GetWidth(),context_.window->GetHeight());
             } else {
                 const int vertical=int(pressed(Down))-int(pressed(Up));
                 const int horizontal=int(pressed(Right))-int(pressed(Left));
@@ -578,7 +594,8 @@ private:
         const bool sameMenu=screenAtInput==game_.screen && configuring==game_.options.open &&
                             bindings.mode==game_.options.bindings.mode &&
                             reviewing==game_.review.open() && stopping==game_.intermission.visible();
-        presentation_.setHover(pointerActive_ && sameMenu ? hover : neon::MenuCommand::None);
+        const auto cursor=fader_.grabbed?neon::settingCommand(*fader_.grabbed):hover;
+        presentation_.setHover(pointerActive_ && sameMenu ? cursor : neon::MenuCommand::None);
         if (menuHoverSound_.update(game_.screen, hover, focused && menuArmed_ && sameMenu,
                                    mouseMoved, menuAction, dt))
             sound_.previewEffects(.55f);

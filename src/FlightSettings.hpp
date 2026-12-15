@@ -40,12 +40,14 @@ struct SettingsMenu {
     Setting row{Setting::Music};
     BindingMenu bindings{};
 
-    bool step(FlightSettings& values, int vertical, int horizontal, std::optional<Setting> clicked) {
+    bool step(FlightSettings& values,int vertical,int horizontal,std::optional<Setting> clicked,
+              std::optional<int> notch=std::nullopt) {
         const auto previous = row;
-        if (clicked && *clicked >= Setting::Music && *clicked < Setting::Count) row = *clicked;
+        const bool direct=clicked && *clicked>=Setting::Music && *clicked<Setting::Count;
+        if (direct) row=*clicked;
         else row = static_cast<Setting>(std::clamp(static_cast<int>(row) + std::clamp(vertical,-1,1), 0, SettingCount - 1));
         const int value = values.get(row);
-        values.set(row, value + std::clamp(horizontal,-1,1));
+        values.set(row,direct && notch ? *notch : value+std::clamp(horizontal,-1,1));
         return previous != row || values.get(row) != value;
     }
 };

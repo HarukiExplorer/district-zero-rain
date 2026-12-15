@@ -67,47 +67,43 @@ void Presentation::Impl::listeningRoom(const Game& g,bool muted) {
     constexpr std::array<Phrase,3> sides{{
         {"道中","Districts"},{"ボス","Bosses"},{"エンディング","Endings"}
     }};
-    insignia(l+1,34,29,Red);
-    code("DISTRICT ZERO  /  SOUND ARCHIVE",l+40,55,14,Paper);
-    text(tr("音楽室","Music room"),l-2,119,english()?(view.compact?40.f:46.f):49.f,Paper,Type::Display);
-    const float countRight=view.compact?l+159:r-3;
-    const float countY=view.compact?173.f:116.f;
-    code("TRACKS",countRight-93,countY-1,13,Ice,1);
-    code(digits(room.records.count(),2)+" / "+digits(music::TrackCount),countRight,countY,19,Teal,1);
+    const bool compact=view.compact;
+    const float glow=g.settings.glow();
+    fitting(Fitting::Wing,l+43,34,86);
+    code("SOUND ARCHIVE",l+101,39,15,Champagne);
+    text(tr("音楽室","Music room"),l,compact?97:94,compact?38:46,Ivory,Type::Display);
+    const float countX=compact?l:r-157, countY=compact?113:61;
+    consolePlate(Finish::Glass,{countX,countY,157,40},1,0xffffff,6);
+    code("TRACKS",countX+12,countY+24,13,Champagne);
+    code(digits(room.records.count(),2)+" / "+digits(music::TrackCount),countX+142,countY+25,17,Paper,1);
+    const float y=layout.tab(0).y;
+    consolePlate(Finish::Case,{l-18,y-17,w+36,662-y},1.f,0xffffff,12);
     for(int i=0;i<music::ListeningRoom::tabs;++i) {
         const auto b=layout.tab(i);
         const bool chosen=room.tab()==i,hot=hover==musicTab(i);
-        rect(b.x,b.y,b.width,b.height,chosen?0x264449:hot?0x142d34:Ink,.91f);
-        rect(b.x,b.y+b.height-2,b.width,chosen?2:1,chosen||hot?Teal:Ice,chosen?.96f:hot?.7f:.29f);
-        text(sides[i].in(language),b.x+b.width*.5f,b.y+25,17,chosen?Paper:Ice,Type::Japanese,.5f);
-        if(chosen) {
-            for(int sign:{-1,1}) {
-                const float cx=b.x+b.width*.5f+sign*(b.width*.5f-10.f);
-                for(int a:{-1,1}) line(cx,b.y+19,cx-sign*4,b.y+19+a*4,1.4f,Teal);
-            }
-        }
+        consolePlate(chosen?Finish::Lacquer:Finish::Blue,b,1,chosen||hot?0xffffff:0xc7cfcd,6);
+        pilotLamp(chosen?Fitting::Amber:hot?Fitting::Turquoise:Fitting::Off,b.x+19,b.y+20,15,glow);
+        fitted(sides[i].in(language),b.x+b.width*.5f+9,b.y+26,b.width-44,17,chosen?Ivory:Paper,Type::Japanese,.5f);
     }
     const int rows=music::ListeningRoom::rows(room.tab());
     for(int i=0;i<rows;++i) {
         const auto track=music::Track(music::ListeningRoom::first(room.tab())+i);
-        const bool known=room.records.owns(track);
+        const bool known=room.records.owns(track),playing=track==room.playing;
         const bool selected=room.cursor==track,hot=hover==musicRow(i);
         const auto b=layout.row(i);
         const float cy=b.y+b.height*.5f;
-        const int accent=known?Teal:Gold;
-        rect(l,b.y,w,b.height,selected?0x18383f:hot?Navy:Ink,selected?.93f:hot?.98f:.79f);
-        rect(l,b.y+b.height-1,w,1,Ice,selected?.29f:.11f);
-        if(selected || hot) {
-            rect(l,b.y,3,b.height,accent,selected?1.f:.55f);
-            stroke(l,b.y,w,b.height,accent,selected?.59f:.31f);
-        }
-        code(digits(int(track)+1,2),l+18,cy+5,15,track==room.playing?Teal:selected?Paper:Muted);
+        if(selected || hot) consolePlate(selected?Finish::Ceramic:Finish::Blue,b,1,0xffffff,5);
+        else if(i>0) rect(l+14,b.y-1,w-28,1,Brass,.23f);
+        const int ink=selected?0x34180e:playing?Ivory:known?Paper:Ice;
+        code(digits(int(track)+1,2),l+17,cy+5,15,selected?0x884123:Champagne);
         if(known) {
-            fitted(titles[track].in(language),l+60,cy+6,w-154,18,selected?Paper:Ice);
-            if(track==room.playing) {
-                for(int sign:{-1,1}) line(r-26,cy,r-36,cy+sign*6,1.9f,Teal);
-                line(r-36,cy-6,r-36,cy+6,1.9f,Teal);
-            } else if(selected || hot) key(r-81,cy-11,68,"ENTER/A",Teal);
+            const bool cue=(selected || hot) && !playing;
+            fitted(titles[track].in(language),l+54,cy+6,w-(cue?143.f:111.f),18,ink);
+            if(playing) {
+                fitting(Fitting::Speaker,r-27,cy,29);
+                if(!muted && g.settings.music()>0)
+                    pilotLamp(Fitting::Turquoise,r-45,cy,11,glow);
+            } else if(cue) ivoryKey(r-77,cy-12,65,"ENTER/A",!selected);
         } else {
             const int district=room.tab()==1 ? i+1 : i;
             const auto name=district==ExtraSector ? std::string("Extra") :
@@ -115,53 +111,73 @@ void Presentation::Impl::listeningRoom(const Game& g,bool muted) {
             const std::string hint=room.tab()==2 ? tr("本編でこの結末を迎える","Reach this ending in the story") :
                 room.tab()==1 ? (english()?"Face the "+name+" boss":name+"のボスと交戦する") :
                 (english()?"Enter "+name:name+"を飛行する");
-            fitted(hint,l+60,cy+6,w-122,16,selected?Ice:Muted);
-            const float cx=r-31;
-            const int tint=selected?Gold:Muted;
+            fitted(hint,l+54,cy+6,w-106,16,ink);
+            const float cx=r-27;
+            const int tint=selected?0x67311a:Brass;
             shape(art::Ring,cx,cy-3,12,12,tint);
             rect(cx-7,cy-2,14,10,tint);
-            rect(cx-1,cy+1,2,4,Ink);
+            rect(cx-1,cy+1,2,4,selected?Ivory:Ink);
         }
     }
+    if(rows<7) panelEmblem(l+55,(layout.row(rows).y+503.f)*.5f,w-110.f,.73f);
     const auto& head=room.head;
     const bool ready=head.track==room.playing && head.end>0.0;
     const float time=ready ? float(head.seconds) : 0.f;
     const float progress=ready ? std::clamp(float(head.seconds/head.end),0.f,1.f) : 0.f;
-    const bool silent=muted || g.settings.music()==0;
+    const bool silent=muted || !g.settings.music();
     const int lamp=silent?Gold:Teal;
-    rect(l,550,w,84,Ink,.89f);
-    rect(l,550,w,1,Ice,.45f);
-    code(silent?"MUTED":ready?"NOW PLAYING":"LOADING",l+96,575,14,lamp);
-    if(ready) code(clockText(time)+" / "+clockText(float(head.end)),r-17,575,15,Ice,1);
-    fitted(titles[room.playing].in(language),l+96,609,w-112,21);
-    // A take-up reel fills as the other empties. The two spindles turn
-    // with the selected voice, including a repeat across its loop seam.
-    const float tape=l+15;
-    stroke(tape,570,64,39,Ice,.69f);
-    rect(tape+1,571,62,4,lamp,.85f);
-    rect(tape+7,603,50,2,Ice,.57f);
+    brassRule(l+4,r-4,506);
+    consolePlate(Finish::Glass,{l+2,513,156,80},1,0xffffff,7);
+    consolePlate(Finish::Glass,{l+163,513,w-164,121},1,0xffffff,7);
+    // Tape has a fixed thickness, so wound area (not radius) follows
+    // elapsed audio. Integrate inverse radius for constant tape speed.
+    const float hub=8.f,full=27.f;
     for(int spool=0;spool<2;++spool) {
-        const float cx=tape+17+30*spool,cy=589;
-        const float size=12+12*std::sqrt(spool?progress:1.f-progress);
-        shape(art::Disc,cx,cy,size,size,Ice,.36f);
-        shape(art::Disc,cx,cy,11,11,Ink);
-        shape(art::Ring,cx,cy,10,10,lamp);
-        for(int j=0;j<3;++j) {
-            const float a=time*1.5f+2*Pi*j/3;
-            line(cx+1.7f*std::cos(a),cy+1.7f*std::sin(a),cx+4.1f*std::cos(a),cy+4.1f*std::sin(a),1.45f,lamp);
-        }
+        const float cx=l+45+70*spool,cy=549;
+        const float radius=std::sqrt(hub*hub+(full*full-hub*hub)*(spool?progress:1.f-progress));
+        const float angle=37.f*time/(radius+(spool?hub:full));
+        const float edge=cx+(spool?radius:-radius);
+        const float roller=cx+(spool?21.f:-21.f);
+        shape(art::Disc,cx,cy,59,59,Ink);
+        shape(art::Disc,cx,cy,2*radius,2*radius,0x905139);
+        shape(art::Disc,cx,cy,2*radius-2,2*radius-2,0x402126);
+        line(edge,cy,roller,580,1.8f,0xb77a51);
+        fitting(Fitting::Spool,cx,cy,56,1,angle);
+        shape(art::Disc,roller,580,7,7,Champagne);
     }
-    rect(l,631,w,3,Ice,.34f);
-    if(ready) rect(l,631,w*progress,3,lamp);
-    const auto button=[&](int index,MenuCommand id,std::string_view hint,std::string_view caption) {
-        const auto b=layout.footer(index);
-        const bool hot=hover==id;
-        rect(b.x,b.y,b.width,b.height,hot?0x173841:Ink,.87f);
-        stroke(b.x,b.y,b.width,b.height,hot?Teal:Ice,hot?.88f:.33f);
-        key(b.x+9,b.y+9,51,hint,hot?Teal:Ice);
-        fitted(caption,b.x+65+(b.width-72)*.5f,b.y+26,b.width-73,16,hot?Teal:Paper,Type::Japanese,.5f);
-    };
-    button(0,MenuCommand::RepeatMode,"T / Y",room.records.sequence?tr("連続再生","Play all"):tr("一曲リピート","Repeat one"));
-    button(1,MenuCommand::CoverArt,"H / LB",tr("絵を見る","View art"));
-    button(2,MenuCommand::ReturnToTitle,"ESC/B",tr("戻る","Back"));
+    line(l+24,580,l+136,580,1.8f,0xb77a51);
+    rect(l+68,578,24,6,Brass);
+    const bool several=room.records.count()>1;
+    for(bool next:{false,true}) {
+        const auto b=layout.wind(next);
+        const bool hot=hover==(next?MenuCommand::NextTape:MenuCommand::PreviousTape);
+        consolePlate(hot?Finish::Lacquer:Finish::Blue,b,1,several?0xffffff:0x8a8a84,6);
+        const int ink=several?Ivory:Muted;
+        const float cx=b.x+(next?55.f:20.f);
+        const float sign=next?1.f:-1.f;
+        for(int i=0;i<8;++i) rect(cx+sign*(i-4),b.y+12+.7f*i,1.2f,12-1.4f*i,ink);
+        rect(cx+sign*7-1,b.y+12,2,12,ink);
+        code(next?"X/RT":"Z/LT",b.x+(next?26:49),b.y+22,13,ink,.5f);
+    }
+    const float x=l+179;
+    pilotLamp(silent?Fitting::Amber:ready?Fitting::Turquoise:Fitting::Off,x+6,537,14,glow);
+    code(silent?"MUTED":ready?"NOW PLAYING":"LOADING",x+21,542,13,lamp);
+    if(ready) code(clockText(time)+" / "+clockText(float(head.end)),r-17,542,14,Ice,1);
+    fitted(titles[room.playing].in(language),x,578,r-x-15,23,Ivory,Type::Display);
+    const float tapeWidth=r-18-x;
+    for(int k=0;k<=40;++k) {
+        const float tick=k%5?3.f:7.f;
+        rect(x+k*tapeWidth/40,598-tick,1,tick,Brass,.8f);
+    }
+    rect(x,603,tapeWidth,4,Ink);
+    if(ready) {
+        rect(x,604,tapeWidth*progress,2,lamp);
+        const float pointer=x+progress*tapeWidth;
+        rect(pointer-1,590,2,21,Red);
+        shape(art::Solid,pointer,611,6,6,Champagne,1,Pi*.25f);
+    }
+    consoleSwitch(layout.footer(0),MenuCommand::RepeatMode,
+                  room.records.sequence?tr("連続再生","Play all"):tr("一曲リピート","Repeat one"),"T / Y",false,16);
+    consoleSwitch(layout.footer(1),MenuCommand::CoverArt,tr("絵を見る","View art"),"H / LB",false,16);
+    consoleSwitch(layout.footer(2),MenuCommand::ReturnToTitle,tr("戻る","Back"),"ESC/B",false,16);
 }
