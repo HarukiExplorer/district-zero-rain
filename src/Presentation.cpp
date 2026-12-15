@@ -1361,13 +1361,7 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
 }
 
 void Presentation::Impl::techniqueButton(const MenuButton& b,std::string_view label) {
-    const bool hot=hover==MenuCommand::OpenTechniques;
-    rect(b.x,b.y,b.width,b.height,hot?0x213a43:Ink,.93f);
-    stroke(b.x,b.y,b.width,b.height,hot?Teal:Ice,hot?.86f:.42f);
-    code("T / Y",b.x+15,b.y+b.height*.63f,14,Teal);
-    const float measured=japanese ? float(japanese->MeasureString(label).x) : 0.f;
-    const float size=std::min(19.f,(b.width-87.f)*32.f/std::max(1.f,measured));
-    text(label,b.x+73,b.y+b.height*.5f+size*.36f,size,hot?Teal:Paper);
+    consoleSwitch(b,MenuCommand::OpenTechniques,label,"T / Y",false,19);
 }
 
 #include "PracticePreview.inl"
@@ -1398,19 +1392,14 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         studyPattern(g,view.compact,dt);
         return;
     }
-    insignia(73,51,26,Red);
+    fitting(Fitting::Wing,110,54,81);
     const bool observatory=g.screen==Screen::TechniqueSelect && g.observatoryPage;
-    code(observatory?"EXTRA  /  OBSERVATORY":"DISTRICT ZERO  /  TRAINING",111,72,15,observatory?Gold:Ice);
+    code(observatory?"EXTRA":g.screen==Screen::TechniqueSelect?"PATTERN LOG":"TRAINING",166,59,15,Champagne);
     if(g.screen==Screen::TechniqueSelect) {
-        fitted(tr("弾幕練習","Pattern drills"),70,147,g.hasBothJournals()?286.f:455.f,54,Paper,Type::Display);
+        fitted(tr("弾幕練習","Pattern drills"),70,147,g.hasBothJournals()?286.f:455.f,52,Ivory,Type::Display);
         if(g.hasBothJournals()) {
             const auto b=JournalVolumeButton;
-            const bool hot=hover==MenuCommand::OpenTechniques;
-            const int accent=observatory?Teal:Gold;
-            rect(b.x,b.y,b.width,b.height,hot?0x19333b:Ink,.93f);
-            stroke(b.x,b.y,b.width,b.height,accent,hot?.95f:.59f);
-            key(b.x+11,b.y+11,54,"T / Y",accent);
-            fitted(observatory?tr("本編","Story"):"Extra",b.x+78,b.y+29,b.width-86,18,hot?accent:Paper);
+            consoleSwitch(b,MenuCommand::OpenTechniques,observatory?tr("本編","Story"):"Extra","T / Y",false,18);
         }
         const auto recordingPart=[this](const TechniqueTake& take) {
             std::string part(take.part(language));
@@ -1425,9 +1414,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             const auto& take=g.practiceJournal()[g.techniqueAt(ordinal)];
             const auto& district=districts[take.sector-1];
             const auto b=journalRow(row+1);
-            rect(b.x,b.y,b.width,b.height,hot||selected?0x19333b:Ink,.94f);
-            stroke(b.x,b.y,b.width,b.height,hot||selected?district.accent:Ice,hot||selected?.83f:.3f);
-            if(selected) rect(b.x,b.y,4,b.height,district.accent);
+            consolePlate(selected?Finish::Lacquer:Finish::Blue,b,1,selected||hot?0xffffff:0xabb5b5,7);
             const auto part=recordingPart(take);
             fitted(take.name(language),b.x+17,b.y+(part.empty()?32.f:25.f),b.width*.405f,22,Paper);
             if(!part.empty()) fitted(part,b.x+18,b.y+43,b.width*.405f,13,Ice);
@@ -1443,9 +1430,8 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             techniquePreview.clear();
         }
         const auto pageButton=[&](MenuButton b,MenuCommand command,std::string_view label) {
-            rect(b.x,b.y,b.width,b.height,Ink,.9f);
-            stroke(b.x,b.y,b.width,b.height,Ice,.38f);
-            text(label,b.x+b.width*.5f,b.y+29,18,hover==command?Teal:Paper,Type::Japanese,.5f);
+            consolePlate(hover==command?Finish::Lacquer:Finish::Blue,b);
+            text(label,b.x+b.width*.5f,b.y+b.height*.5f+6.f,18,hover==command?Ivory:Paper,Type::Japanese,.5f);
         };
         if(page>0) pageButton(TechniquePreviousButton,MenuCommand::TechniquePrevious,tr("前へ","Prev"));
         if((page+1)*5<count) pageButton(TechniqueNextButton,MenuCommand::TechniqueNext,tr("次へ","Next"));
@@ -1453,29 +1439,25 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         pageButton(PracticeBackButton,MenuCommand::ReturnToTitle,tr("地区選択へ","Districts"));
         if(count) {
             const auto& b=StudyButton;
-            const bool hot=hover==MenuCommand::StudyTechnique;
-            rect(b.x,b.y,b.width,b.height,hot?0x19333b:Ink,.95f);
-            stroke(b.x,b.y,b.width,b.height,Teal,hot?.97f:.63f);
-            key(b.x+16,b.y+12,64,"H / LB",Teal);
-            text(tr("半速で観察","Slow preview"),b.x+97,b.y+30,18,hot?Teal:Paper);
+            consoleSwitch(b,MenuCommand::StudyTechnique,tr("半速で観察","Slow preview"),"H / LB",false,18);
         }
         text(tr("Enter / A  開始     T / Y  練習中にやり直す","Enter / A  Start     T / Y  Restart during drill"),74,677,16,Ice);
         drillMarks(97,697,5,TechniqueTake::CleanGoal);
         fitted(tr("被弾・ボムなしで3回連続回避","Dodge 3 times in a row without hits or bombs"),135,702,395,14,Ice);
         return;
     }
-    text(tr("ステージ練習","Practice"),70,132,48,Paper,Type::Display);
+    text(tr("ステージ練習","Practice"),72,123,47,Ivory,Type::Display);
+    consolePlate(Finish::Case,{55,136,493,322},1,0xffffff,13);
     if(g.practicePlan.direct()) barRecord(g,preview,preview==sector?g.practicePlan.firstBar:1,529,65,true);
     for(int i=1;i<=ExtraSector;++i) {
         const auto row=practiceRow(i);
         const bool selected=i==sector;
         const auto& entry=districts[i-1];
         const bool hot=i==hovered;
-        rect(row.x,row.y,row.width,row.height,hot?0x213a43:selected?0x19333b:Ink,.93f);
-        stroke(row.x,row.y,row.width,row.height,hot || selected?entry.accent:Ice,hot || selected?.87f:.25f);
-        if(selected) rect(row.x,row.y,4,row.height,entry.accent);
-        code(i==ExtraSector?"EX":digits(i,2),row.x+20,row.y+28,18,selected?entry.accent:Muted);
-        text(entry.name.in(language),row.x+77,row.y+29,21,selected?Paper:Ice);
+        consolePlate(selected?Finish::Lacquer:Finish::Blue,row,1,selected||hot?0xffffff:0xb2bbba,6);
+        pilotLamp(selected?Fitting::Amber:hot?Fitting::Turquoise:Fitting::Off,row.x+21,row.y+21,17,g.settings.glow());
+        code(i==ExtraSector?"EX":digits(i,2),row.x+40,row.y+27,16,selected?Champagne:entry.accent);
+        fitted(entry.name.in(language),row.x+76,row.y+28,i==ExtraSector?248.f:321.f,20,selected?Ivory:Paper);
         if(i==ExtraSector) text(tr("難易度固定","Fixed"),row.x+row.width-48,row.y+26,14,Gold,Type::Japanese,1);
         if(selected) {
             line(row.x+row.width-29,row.y+14,row.x+row.width-22,row.y+21,2,entry.accent);
@@ -1486,10 +1468,9 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const auto startOption=[&](const MenuButton& button,MenuCommand command,PracticeStart point,const char* label) {
         const bool selected=g.practicePlan.start==point;
         const bool hot=hover==command;
-        rect(button.x,button.y,button.width,button.height,selected?0x19333b:Ink,.93f);
-        stroke(button.x,button.y,button.width,button.height,selected?Teal:Ice,hot||selected?.85f:.32f);
-        if(selected) rect(button.x,button.y+button.height-3,button.width,3,Teal);
-        text(label,button.x+button.width*.5f,button.y+30,19,selected?Paper:Ice,Type::Japanese,.5f);
+        consolePlate(selected?Finish::Lacquer:Finish::Blue,button,1,selected||hot?0xffffff:0xc1c7c6,7);
+        pilotLamp(selected?Fitting::Amber:hot?Fitting::Turquoise:Fitting::Off,button.x+19,button.y+22,14,g.settings.glow());
+        fitted(label,button.x+button.width*.55f,button.y+29,button.width-48,19,selected?Ivory:Ice,Type::Japanese,.5f);
     };
     startOption(ApproachButton,MenuCommand::PracticeApproach,PracticeStart::Road,tr("道中から","Route"));
     startOption(InterceptButton,MenuCommand::PracticeIntercept,PracticeStart::Midboss,tr("中ボス","Midboss"));
@@ -1499,21 +1480,31 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         const int total=g.practicePlan.barCount(sector);
         const auto barStep=[&](MenuButton b,MenuCommand action,bool enabled,std::string_view label) {
             const bool hot=hover==action && enabled;
-            rect(b.x,b.y,b.width,b.height,hot?0x213a43:Ink,.89f);
-            stroke(b.x,b.y,b.width,b.height,hot?Teal:Ice,enabled?.46f:.13f);
+            consolePlate(hot?Finish::Lacquer:Finish::Blue,b,enabled?1.f:.51f,0xffffff,7);
             code(label,b.x+b.width*.5f,b.y+30,15,enabled?Paper:Muted,.5f);
         };
         barStep(PreviousBarButton,MenuCommand::PreviousBar,first>1,"< Q / LB");
         barStep(NextBarButton,MenuCommand::NextBar,first<total,"E / RB >");
-        text(tr("","Bar ")+digits(first)+tr("本目から  /  全","  /  ")+digits(total)+tr("本",""),301,550,19,Paper,Type::Japanese,.5f);
+        for(int i=1;i<=total;++i) {
+            const auto cap=practiceKey(i,total);
+            const bool on=first==i,hot=hover==practiceBarKey(i);
+            const float cx=cap.x+cap.width*.5f;
+            consolePlate(on?Finish::Lacquer:Finish::Ceramic,{cap.x+1,cap.y+(on?5.f:1.f),cap.width-2,on?40.f:42.f},
+                         1,hot||on?0xffffff:0xc1b098,4);
+            if(on) pilotLamp(Fitting::Amber,cx,cap.y+11,10,g.settings.glow());
+            fitted(digits(i),cx,cap.y+(on?34.f:28.f),cap.width-7,17,on?Ivory:0x28190e,Type::Mono,.5f);
+        }
+        const auto where=english()?"Start on bar "+digits(first)+" of "+digits(total):
+                         "全"+digits(total)+"本のうち "+digits(first)+"本目から";
+        fitted(where,301,587,426,17,Champagne,Type::Japanese,.5f);
     } else {
-        text(tr("道中から地区ボス撃破まで","From launch to the district boss"),74,550,18,Ice);
+        paperTicket({74,517,455,67});
+        fitted(tr("道中から地区ボス撃破まで","From launch to the district boss"),101,558,308,20,0x3e2017,Type::Display);
+        code(preview==ExtraSector?"EX":digits(preview,2),476,558,22,0x762b21,.5f);
     }
     text(tr("↑ ↓  地区     ← →  開始地点     Enter / A  決定","↑ ↓  District     ← →  Start point     Enter / A  OK"),74,677,16,Ice);
     const auto& back=PracticeBackButton;
-    rect(back.x,back.y,back.width,back.height,Ink,.82f);
-    stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.8f:.35f);
-    text(tr("Esc  タイトルへ","Esc  Title"),back.x+18,back.y+31,19,hover==MenuCommand::ReturnToTitle?Teal:Paper);
+    consoleSwitch(back,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC / B",false,18);
     if(g.knownTechniques()) techniqueButton(JournalButton,tr("弾幕練習","Pattern drills"));
 }
 

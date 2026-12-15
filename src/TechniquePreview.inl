@@ -78,8 +78,7 @@ void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& tak
     const int beats=std::max(1,take.beats);
     const int done=launched ? (boss.sequence.kind==BossSignature::None?beats:boss.nextBeat) : 0;
 
-    rect(left-13,top-49,b.width+26,b.height+(slow?57.f:110.f),Ink,.93f);
-    rect(left-13,top-49,3,31,accent);
+    consolePlate(Finish::Case,{left-17,top-59,b.width+34,b.height+(slow?70.f:134.f)},1,0xffffff,11);
     fitted(take.name(language),left,top-15,b.width-102,26,Paper,Type::Display);
     if(menu.studyPaused) code(digits(techniquePreview.frame(),3)+"  F",right,top-17,14,Gold,1.f);
     else code(slow?"1/2  SPEED":"PREVIEW",right,top-17,14,accent,1.f);
@@ -106,7 +105,7 @@ void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& tak
     camera=priorCamera;
     originX=oldX; originY=oldY; zoom=scale;
 
-    stroke(left,top,b.width,b.height,Ice,hot?.86f:.43f);
+    stroke(left,top,b.width,b.height,Champagne,hot?.91f:.62f);
     for(float side:{-1.f,1.f}) {
         const float x=cx+side*b.width*.5f;
         rect(x-1,top-1,2,22,accent);
@@ -138,8 +137,7 @@ void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
     patternSample(g,entry,layout.field,dt);
     const auto arrow=[&](const MenuButton& b,MenuCommand action,float side,bool enabled) {
         const bool hot=enabled && hover==action;
-        rect(b.x,b.y,b.width,b.height,hot?0x19333b:Ink,.84f);
-        stroke(b.x,b.y,b.width,b.height,hot?Teal:Ice,enabled?.45f:.18f);
+        consolePlate(hot?Finish::Lacquer:Finish::Blue,b,enabled?1.f:.6f,0xffffff,7);
         const float center=b.x+b.width*.5f,cy=b.y+b.height*.5f;
         if(g.studyPaused) code("1 F",center,cy+39,13,enabled?Gold:Muted,.5f);
         for(float dir:{-1.f,1.f})
@@ -150,12 +148,7 @@ void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
         arrow(layout.next,MenuCommand::StudyNext,1.f,g.studyPaused || g.techniqueCursor+1<g.techniqueCount());
     }
     const auto action=[&](const MenuButton& b,MenuCommand command,std::string_view keys,std::string_view label) {
-        const bool hot=hover==command;
-        const int tint=command==MenuCommand::Launch?Teal:command==MenuCommand::StudyPlay && g.studyPaused?Gold:Ice;
-        rect(b.x,b.y,b.width,b.height,hot?0x19333b:Ink,.97f);
-        stroke(b.x,b.y,b.width,b.height,tint,hot?1.f:.59f);
-        key(b.x+15,b.y+12,68,keys,tint);
-        fitted(label,b.x+99,b.y+30,b.width-112,19,Paper);
+        consoleSwitch(b,command,label,keys,command==MenuCommand::Launch,18);
     };
     action(layout.back,MenuCommand::StudyTechnique,"H / LB",tr("一覧へ","List"));
     action(layout.play,MenuCommand::StudyPlay,"T / Y",g.studyPaused?tr("再生","Play"):tr("一時停止","Pause"));

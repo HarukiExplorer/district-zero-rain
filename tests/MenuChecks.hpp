@@ -16,6 +16,37 @@ inline void checkMenuFeedback() {
             (!expected && !game.events.empty()))
             throw std::runtime_error("Menu input produced a missing, duplicate or unsolicited sound cue");
     };
+    {
+        Game selector;
+        selector.screen=Screen::PracticeSelect;
+        selector.practice=true;
+        selector.practiceSector=ExtraSector;
+        selector.practicePlan={PracticeStart::Guardian,1};
+        Input key;
+        key.menu.practiceBar=PracticeKeyCount;
+        selector.update(1.f/60,key);
+        if(selector.practicePlan.firstBar!=observatoryGuardian.phases || selector.screen!=Screen::PracticeSelect ||
+           selector.events.size()!=1 || selector.events.front().kind!=EventKind::MenuMove)
+            throw std::runtime_error("Phase shortcut launched the stage instead of changing the entry point");
+        selector.update(1.f/60,key);
+        if(!selector.events.empty()) throw std::runtime_error("The same phase rang twice");
+        key.menu.practiceStart=PracticeStart::Midboss;
+        key.menu.practiceBar=2;
+        selector.update(1.f/60,key);
+        if(!selector.practicePlan.interceptor() || selector.practicePlan.firstBar!=1)
+            throw std::runtime_error("A stale click armed a different encounter");
+        key.menu.practiceStart.reset();
+        key.menu.practiceBar=6;
+        selector.update(1.f/60,key);
+        if(selector.practicePlan.firstBar!=1)
+            throw std::runtime_error("A nonexistent sixth midboss phase was selected");
+        key.menu.practiceBar=5;
+        selector.update(1.f/60,key);
+        key={};key.start=true;
+        selector.update(1.f/60,key);
+        if(selector.practicePlan.firstBar!=5 || selector.screen!=Screen::PilotSelect)
+            throw std::runtime_error("The selected approach was lost on the way to the hangar");
+    }
     Input confirm, previous, next, practice, back, row, level, card;
     confirm.start = true;
     previous.menu.direction = -1;
@@ -274,6 +305,20 @@ inline void checkMenuGeometry() {
         for (int i = 1; i <= ExtraSector; ++i) {
             if (practiceStageFor(hit(Screen::PracticeSelect, select, practiceRow(i))) != i)
                 throw std::runtime_error("Practice selection opened a different sector");
+        }
+        for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) {
+            const int count=(mid?midbossFor(sector):bossFor(sector)).phases;
+            for(int i=1;i<=count;++i) for(bool onPortrait:{false,true}) {
+                const auto b=onPortrait?practiceLamp(i,count):practiceKey(i,count);
+                const int mx=std::lround(select.x+(b.x+b.width*.5f)*select.scale);
+                const int my=std::lround(select.y+(b.y+b.height*.5f)*select.scale);
+                const auto bar=[&](bool direct) {
+                    return practiceBarFor(menuAt(Screen::PracticeSelect,mx,my,w,h,true,true,0,false,false,
+                                                direct,false,false,false,false,{.practiceBars=count}));
+                };
+                if(bar(false) || bar(true)!=(onPortrait && select.compact?0:i))
+                    throw std::runtime_error("An HP selector lamp is clipped, aliased or active on the route");
+            }
         }
         if (hit(Screen::PracticeSelect, select, PracticeBackButton) != Command::ReturnToTitle ||
             hit(Screen::PracticeClear, select, RetryButton) != Command::Launch ||
