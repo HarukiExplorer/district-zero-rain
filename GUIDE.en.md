@@ -160,7 +160,13 @@ Highlight a pattern and press **H / LB** to study its openings at half speed. Th
 
 **Match a cue to a salvo.** The teal lamps on the left mark warnings. The gold lamps on the right mark volleys. Click a number to stop on that frame, or press Z / X (LT / RT) to move between marks. For a single warning, the needle measures the time until the first volley. Every 60 frames is one second.
 
-When three warnings appear in sequence, try **02** on the left. Remember where the second gap opens, then choose **02** on the right to see where the shots come from. Use the arrow keys or mouse wheel to step one frame at a time. Press **T / Y** to play or pause.
+When three cues follow one another, count the lit bars by each opening. Choose **02** on the left to find the two bars, then **02** on the right to see the same gap as the shots arrive.
+
+| Cue 02 · Frame 47 | Salvo 02 · Frame 179 |
+| --- | --- |
+| ![The second cue in Three Relays lights two teal bars to the right of the fighter.](media/Study-Cue.en.jpg) | ![The second volley passes the same opening, now marked by two amber bars.](media/Study-Salvo.en.jpg) |
+
+Use the arrow keys or mouse wheel to step one frame at a time. Press **T / Y** to play or pause.
 
 Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, press **T / Y** on the practice pause screen or the results screen to drill that attack. With a mouse, click **Drill** followed by the name of the attack.
 
