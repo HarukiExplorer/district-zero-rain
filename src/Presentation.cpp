@@ -292,6 +292,7 @@ struct Presentation::Impl {
     int layer{};
     int musicLevel{10}, effectsLevel{10};
     MenuCommand hover{MenuCommand::None},resultSelection{MenuCommand::None};
+    int hoverMark{-1};
     PromptDevice device{PromptDevice::Keyboard};
     int dialogueScene{}, lastDialogueLine{-1};
     float dialogueOpacity{};
@@ -623,7 +624,11 @@ struct Presentation::Impl {
     void pause(const Game& game,bool muted);
     void reentry(const Game& game);
     void dialogue(const Game& game,float dt,float entrance);
+    Art speakerArt(Speaker speaker) const;
+    void radioPhoto(const Game& game,Speaker who,MenuButton bounds,bool compact);
+    void radioTape(const Game& game,const RadioLayout& layout,int cursor,int latest);
     void transmissionLog(const Game& game,const RadioLayout& layout);
+    float tapePosition{};
     void radioControls(const Game& game,const RadioLayout& layout,bool finalLine,bool revealed,int tint);
     void dawnBackdrop(float opacity);
     void observatoryBackdrop(float opacity,bool sunrise);
@@ -1656,18 +1661,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         image(im,cx,top+height*.5f,width,height,speaking?0xffffff:0x8ea3ae,opacity);
     };
     const float left=narrow?stageWidth*.25f:333.f, right=narrow?stageWidth*.75f:955.f;
-    const auto portrait=[&](Speaker speaker) {
-        if (const int sector=bossSpeakerSector(speaker)) return enemyPilots[sector-1];
-        if (const int sector=midbossSpeakerSector(speaker)) return midbossPilots[sector-1];
-        switch (speaker) {
-        case Speaker::Nagi:   return NagiStanding;
-        case Speaker::Kohaku: return KohakuStanding;
-        case Speaker::Shion:  return ShionStanding;
-        case Speaker::Iori:   return IoriStanding;
-        default:              return RitsuStanding;
-        }
-    };
-    if (cast.opponent) standing(portrait(*cast.opponent),right,script.speaker==*cast.opponent,1.f);
+    if (cast.opponent) standing(speakerArt(*cast.opponent),right,script.speaker==*cast.opponent,1.f);
     // Keep both faces to the left of the flight path; the caller joins over the pilot's inboard shoulder.
     const float join=cast.ally ? (previous.ally || index==0 ? 1.f : settled) : 0.f;
     const float pilotX=left-std::min(95.f,stageWidth*.075f)*join;
@@ -1675,10 +1669,10 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
     const bool allySpeaks=cast.ally==script.speaker;
     const auto drawAlly=[&] {
         if (index>0 && previous.ally!=cast.ally && previous.ally && lineAge<.075f) {
-            standing(portrait(*previous.ally),allyX,false,1.f-ease(lineAge/.075f),.83f);
+            standing(speakerArt(*previous.ally),allyX,false,1.f-ease(lineAge/.075f),.83f);
         } else if (cast.ally) {
             const float opacity=previous.ally && previous.ally!=cast.ally ? ease((lineAge-.075f)/.105f) : join;
-            standing(portrait(*cast.ally),allyX,allySpeaks,opacity,.83f);
+            standing(speakerArt(*cast.ally),allyX,allySpeaks,opacity,.83f);
         }
     };
     if (!allySpeaks) drawAlly();
@@ -5828,6 +5822,9 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
     if(w<=0 || h<=0) return;
     dt=std::clamp(dt,0.f,.1f);
     clock+=dt;
+    if(game.onRadio())
+        tapePosition=game.radio.history && game.settings.shake()>0.f?
+            std::lerp(tapePosition,float(game.radio.cursor),1.f-std::exp(-dt*18.f)):float(game.dialogueLine);
     reportAge=game.screen==renderedScreen?std::min(game.screen==Screen::SectorClear?10.f:1.f,reportAge+dt):0.f;
     if(game.screen==Screen::Title || game.screen==Screen::DifficultySelect) {
         const float target=game.screen==Screen::DifficultySelect?1.f:0.f;
@@ -5945,9 +5942,10 @@ bool Presentation::graphicsReady() const {
         std::all_of(impl_->airframeMeshes.begin(),impl_->airframeMeshes.end(),[](const auto& mesh){return bool(mesh.gpu);});
 }
 void Presentation::onEvent(const Event& event) { if(impl_) impl_->event(event); }
-void Presentation::setHover(MenuCommand command,MenuCommand resultSelection) {
+void Presentation::setHover(MenuCommand command,MenuCommand resultSelection,int point) {
     if(!impl_) return;
     impl_->hover=command;
+    impl_->hoverMark=command==MenuCommand::None?-1:point;
     impl_->resultSelection=resultSelection;
 }
 void Presentation::setPromptDevice(PromptDevice device) {
