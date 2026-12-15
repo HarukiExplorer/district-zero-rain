@@ -157,7 +157,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     const float mid=left+w*.5f,end=right+w;
     const float glow=g.settings.glow();
     const bool slim=w<211.f;
-    fitting(Fitting::Wing,mid,75,106);
+    serviceWings(TitleAction::Training,mid,75,106);
     fitted(relay?tr("反撃訓練","Relay drill"):testing?tr("試験飛行","Test flight"):tr("飛行訓練","Flight school"),
            mid,128,w-4,35,Ivory,Type::Display,.5f);
     const auto sign=relay?"R E L A Y   /   R E T U R N":testing?"F R E E   R A N G E":"F L I G H T   S C H O O L";
@@ -402,7 +402,7 @@ void Presentation::Impl::trainingReport(const Game& g) {
     }
     shape(art::FadeX,300,360,758,h/zoom,Ink,.96f);
     rain(left,top,w/zoom,h/zoom,view.compact?24:54,clock,.12f);
-    fitting(Fitting::Wing,118,85,92);
+    serviceWings(TitleAction::Training,118,85,92);
     code("FLIGHT SCHOOL   /   "+std::string(pilotInfo(g.pilot,language).callsign),187,91,16,Champagne);
     const bool relay=g.training.course.started;
     const auto& labels=relay?relayLessons:lessonNames;

@@ -177,7 +177,7 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
         rect(left,top,SettingsEdge-left,h,Ink);
         rect(SettingsEdge,top,1.f,h,Brass,.57f);
     }
-    fitting(Fitting::Wing,first.x+44,45,90);
+    serviceWings(TitleAction::Settings,first.x+44,45,90);
     text("F L I G H T    S E T U P",first.x+106,51,15,Champagne,Type::Display);
     if(g.options.bindings.visible()) {
         bindingPanel(g,view.compact);
