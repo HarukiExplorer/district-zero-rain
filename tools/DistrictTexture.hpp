@@ -21,5 +21,7 @@ inline Tsukino::Asset::TextureImporter districtTextureImporter() {
     rules->Add("Assets/Art/console-controls",painted);
     rules->Add("Assets/Art/console-wireless",painted);
     rules->Add("Assets/Art/station-badges",painted);
+    rules->Add("Assets/Art/navigation-bezel",painted);
+    rules->Add("Assets/Art/flight-logbook",painted);
     return Tsukino::Asset::TextureImporter{rules};
 }

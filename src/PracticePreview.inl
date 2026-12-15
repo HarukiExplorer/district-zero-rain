@@ -6,30 +6,24 @@ void Presentation::Impl::practicePortrait(const Game& g,bool cleared) {
     const bool complete=cleared && g.phaseSeal.taken>0 && g.phaseSeal.taken==g.phaseSeal.attempted;
     const int ink=!cleared?Red:complete?Gold:pilot.accent;
     shape(art::Halo,x,y,762,762,Ink,.70f);
-    shape(art::Halo,x,y,641,641,ink,cleared?.46f:.21f);
-    for(int i=0;i<4;++i) {
-        const float angle=i*Pi*.5f;
-        arc(x,y,249,249,angle+.05f+clock*.07f,Pi*.46f,1.3f,ink,.65f);
-        arc(x,y,237,237,angle+.42f-clock*.05f,Pi*.24f,2.7f,ink,.28f);
-    }
-    // A partial practice run only owns the bars the player challenged.
-    const int count=g.phaseSeal.attempted;
-    for(int i=0;i<count;++i) {
-        const float a=Pi-(i-(count-1)*.5f)*.125f;
-        const float cx=x+std::cos(a)*274,cy=y+std::sin(a)*274;
-        const bool decoded=g.phaseSeal.decoded.test(i);
-        if(decoded) shape(art::Halo,cx,cy,35,35,ink,.52f);
-        sealMark(cx,cy,8,decoded,ink,.96f);
-    }
+    shape(art::Halo,x,y,641,641,ink,cleared?.42f:.19f);
+    // A quarter turn into the detent. The completed course is engraved on
+    // paper once; the bezel frames the pilot without a second row of seals.
+    const float lock=ease(reportAge/.84f);
+    const float angle=(lock-1.f)*Pi*.5f;
+    const auto bezel=artwork(NavigationBezel);
+    image(bezel,x+2,y+5,518,518,Ink,.63f,angle);
+    image(bezel,x,y,518,518,complete?0xfdecdc:0xb7ad9f,cleared?.91f:.71f,angle);
     const float scale=std::min(593.f/figure.area.right,1230.f/figure.area.bottom);
     const float h=figure.area.bottom*scale,w=figure.area.right*scale;
     image(figure,x+4,59+h*.5f,w,h,Ink,.54f,0,g.pilot!=Pilot::Nagi);
     image(figure,x,51+h*.5f,w,h,cleared?0xffffff:0xc9ccdc,cleared?1.f:.87f,0,g.pilot!=Pilot::Nagi);
     const float bottom=360.f+context->window->GetHeight()*.5f/zoom;
     shape(art::FadeY,640,(bottom+486)*.5f,context->window->GetWidth()/zoom,bottom-486,Ink,.96f,Pi);
-    rect(700,614,4,48,ink);
-    code(pilot.callsign,719,625,15,ink);
-    text(pilot.name,716,662,32,Paper,Type::Display);
+    consolePlate(Finish::Glass,{684,598,174,83},1,0xffffff,10);
+    pilotLamp(complete?Fitting::Amber:cleared?Fitting::Turquoise:Fitting::Ruby,710,639,22,g.settings.glow());
+    code(pilot.callsign,733,627,13,ink);
+    fitted(pilot.name,731,661,110,30,Ivory,Type::Display);
     if(complete) {
         const bool partial=g.practicePlan.firstBar>1;
         code(partial?"NO MISS / NO BOMB":"ALL SEALS",1190,626,17,ink,1);

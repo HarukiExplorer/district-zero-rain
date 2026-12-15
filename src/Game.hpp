@@ -240,7 +240,7 @@ struct MenuInput {
     bool training{}, campaign{}, relayCourse{};
     std::optional<TitleAction> titleFocus{};
     int practiceBarStep{},practiceBar{};
-    bool restartPractice{};
+    bool restartPractice{},nextPractice{};
     bool review{}, toggleReview{};
     int reviewFrame{-1};
     bool suspend{},continueDistrict{};
@@ -610,6 +610,16 @@ public:
     }
     bool canRestartPractice() const { return practice && !training.active() && drillIndex<0 && !express.entered(); }
     bool canRestart() const { return canRestartPractice() || express.flying(); }
+    struct NextPractice { int district; PracticeStart start; };
+    std::optional<NextPractice> nextPractice() const {
+        if(screen!=Screen::PracticeClear || !canRestartPractice() || training.lesson!=Lesson::Off ||
+           review.open() || intermission.visible()) return {};
+        if(practicePlan.interceptor()) return NextPractice{sector,PracticeStart::Guardian};
+        // The observatory is its own route. Never switch the player's
+        // difficulty or move between a story district and Extra here.
+        if(extra || sector>=FinalSector) return {};
+        return NextPractice{sector+1,practicePlan.direct()?PracticeStart::Midboss:PracticeStart::Road};
+    }
     bool canRetryContact() const {
         return canRestartPractice() && canReview() && practiceMemory_.contact && practiceMemory_.lead>0.f;
     }
@@ -670,6 +680,12 @@ public:
     int bossPhase{};           // 0 during the approach and pre-boss dialogue.
     int midbossPhase{};        // Kept separate so the interception can resume the same road and music.
     PhaseSeal phaseSeal{};
+    // Within each station the midboss comes before the guardian. A road
+    // rehearsal and Extra each use their own, single-station page.
+    int stationBar(int district,bool interceptor,int bar) const {
+        const int start=practice || extra?0:PilotRecord::available(false,district-1);
+        return start+(interceptor?0:midbossFor(district).phases)+bar-1;
+    }
     float elapsed{}, sectorTime{}, phaseBreak{}, bombFlash{};
     std::vector<BombAttack> bombsInFlight;
     std::vector<Enemy> enemies;

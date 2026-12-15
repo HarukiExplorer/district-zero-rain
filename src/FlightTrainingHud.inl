@@ -392,34 +392,30 @@ void Presentation::Impl::trainingReport(const Game& g) {
     }
     shape(art::FadeX,300,360,758,h/zoom,Ink,.96f);
     rain(left,top,w/zoom,h/zoom,view.compact?24:54,clock,.12f);
-    insignia(72,68,30,Teal);
-    code("FLIGHT SCHOOL  /  "+std::string(pilotInfo(g.pilot,language).callsign),124,91,15,Ice);
+    fitting(Fitting::Wing,118,85,92);
+    code("FLIGHT SCHOOL   /   "+std::string(pilotInfo(g.pilot,language).callsign),187,91,16,Champagne);
     const bool relay=g.training.course.started;
     const auto& labels=relay?relayLessons:lessonNames;
-    fitted(relay?tr("反撃訓練 修了","Relay drill complete"):tr("訓練完了","Training complete"),71,204,544,64,Paper,Type::Display);
-    rect(74,236,457,1,Teal,.53f);
+    fitted(relay?tr("反撃訓練 修了","Relay drill complete"):tr("訓練完了","Training complete"),69,185,534,61,Ivory,Type::Display);
+    const auto page=flightLedger({6,213,627,282});
     for(int i=0;i<int(labels.size());++i) {
-        const float y=280+i*45.f;
-        code(digits(i+1,2),75,y,16,Teal);
-        text(i==4 && g.training.saved?tr("ボム　／　喰らいボム成功","Bomb  /  Last-second save"):labels[i].in(language),135,y,21,Paper);
-        line(508,y-8,514,y-2,2.4f,Teal);
-        line(514,y-2,528,y-16,2.4f,Teal);
+        const float y=page.y+22+i*38.f;
+        const float x=page.x;
+        code(digits(i+1,2),x,y,17,Sepia);
+        const auto name=i==4 && g.training.saved?tr("ボム　／　喰らいボム成功","Bomb  /  Last-second save"):labels[i].in(language);
+        fitted(name,x+58,y,page.width-122,21,Letterpress);
+        if(i<4) rect(x,y+11,page.width,1,Sepia,.27f);
+        const float stamp=x+page.width-18,t=ease((reportAge-i*.06f)/.23f);
+        const float d=26+5*(1.f-t);
+        shape(art::Ring,stamp,y-7,d,d,LacquerInk,.83f);
+        line(stamp-7,y-8,stamp-2,y-2,2.7f,LacquerInk);
+        line(stamp-2,y-2,stamp+8,y-14,2.7f,LacquerInk);
     }
     if(relay) {
-        code("RETURN   "+digits(g.training.course.pulses,2),74,533,19,Gold);
-        code("CUT   "+digits(g.training.course.rounds,2),530,533,19,Teal,1);
-    } else text(tr("準備は整った。七両目を迎えに行こう。","Ready. Let's bring Car Seven home."),74,533,20,Ice);
-    const auto& go=RetryButton;
-    rect(go.x,go.y,go.width,go.height,hover==MenuCommand::Launch?0x214551:Navy,.96f);
-    stroke(go.x,go.y,go.width,go.height,Teal,.87f);
-    key(go.x+15,go.y+15,79,"ENTER / A");
-    text(tr("本編へ","Campaign"),go.x+118,go.y+35,21,Paper);
-    const auto& extra=HitPracticeButton;
-    const bool hot=hover==MenuCommand::RelayCourse;
-    rect(extra.x,extra.y,extra.width,extra.height,hot?0x413425:Navy,.95f);
-    stroke(extra.x,extra.y,extra.width,extra.height,Gold,hot?1.f:.61f);
-    key(extra.x+15,extra.y+15,58,"T / Y",Gold);
-    fitted(relay?tr("もう一度","Retry drill"):tr("反撃訓練","Relay drill"),extra.x+90,extra.y+35,extra.width-105,21,Paper);
-    const auto& back=ResultReturnButton;
-    text(tr("Esc  タイトルへ","Esc  Title"),back.x+7,back.y+27,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+        code("RETURN   "+digits(g.training.course.pulses,2),74,540,19,Gold);
+        code("CUT   "+digits(g.training.course.rounds,2),608,540,19,Teal,1);
+    } else fitted(tr("準備は整った。七両目を迎えに行こう。","Ready. Let's bring Car Seven home."),74,540,533,20,Paper);
+    consoleSwitch(RetryButton,MenuCommand::Launch,tr("本編へ","Campaign"),"ENTER / A",true);
+    consoleSwitch(HitPracticeButton,MenuCommand::RelayCourse,relay?tr("もう一度","Retry drill"):tr("反撃訓練","Relay drill"),"T / Y");
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC",false,17);
 }

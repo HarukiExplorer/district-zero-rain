@@ -138,6 +138,10 @@ At the score screen after districts 1–4, choose **Save & quit** (Q / Back) to 
 
 In 「ステージ練習」 (Stage Practice), choose the approach (「道中から」), midboss (「中ボス」) or guardian (「ボス」) in any of the five districts or Extra. Pick a health bar to practice from there to the end of that fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
 
+In the flight log, each red diamond marks a bar you cleared on this run without getting hit or using a bomb. Slashes mark attempts without a seal. Dashes mark bars you skipped or never reached.
+
+After a clear, press **Enter / A** to repeat your starting point. When a next stop is shown, press **R / X** to keep your pilot and difficulty. Road practice moves to the next district. Midboss practice leads to the local guardian, then to the next district’s midboss. Extra stays on its own route.
+
 Press R or controller X while paused to restart at the same point. Practice scores are kept separate from campaign and Extra high scores.
 
 Empty a health bar to earn a check mark. Clear the whole bar without taking a hit or using a bomb to decode it. A blue diamond marks a clean run in Stage Practice. A gold diamond means you did it in the campaign or an Extra sortie. Your strongest result for each bar is saved separately by difficulty and shared across pilots.

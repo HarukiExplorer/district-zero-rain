@@ -885,7 +885,7 @@ void Game::launchBoss() {
         enemy.hp=enemy.maxHp=practicePlan.opponent(sector).phaseHp(first);
         enemy.shotTimer=std::max(.7f,warningTime(difficulty,enemy.kind,sector,first,0));
     }
-    phaseSeal.begin();
+    phaseSeal.begin(practice?stationBar(sector,midbossActive(),first):0);
 }
 
 void Game::update(float dt, const Input& input) {
@@ -1061,6 +1061,15 @@ void Game::stepFrame(float dt, const Input& input) {
         startHeld_=input.start;
         bombHeld_=input.bomb;
         return;
+    }
+    if(input.menu.nextPractice && !input.menu.back) {
+        if(const auto next=nextPractice()) {
+            startRun(next->district,true,{next->start,1});
+            startHeld_=input.start;
+            advanceHeld_=input.advance;
+            bombHeld_=input.bomb;
+            return;
+        }
     }
     if(screen==Screen::PracticeClear && express.entered() && input.menu.openExpress) {
         resetFlight();

@@ -234,7 +234,7 @@ struct Presentation::Impl {
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
         RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar,
         SidingClear, ViaductClear, ReceiverClear, BootsClear, GateClear, ChartClear,
-        ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, ConsoleHousing,
+        ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, NavigationBezel, FlightLogbook, ConsoleHousing,
         YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
@@ -482,7 +482,7 @@ struct Presentation::Impl {
                 "observatory-airframes","observatory-approach","horizon-observatory",
                 "interceptor-kite","interceptor-echo","listening-room","flight-hangar",
                 "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart",
-                "console-plates","console-instruments","console-columns","console-controls","console-wireless","station-badges","console-housing"};
+                "console-plates","console-instruments","console-columns","console-controls","console-wireless","station-badges","navigation-bezel","flight-logbook","console-housing"};
             static_assert(names.size()==ConsoleHousing-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
@@ -1511,39 +1511,60 @@ void Presentation::Impl::practiceResult(const Game& g) {
     if(!view.compact) practicePortrait(g,cleared);
     shape(art::FadeX,view.compact?300.f:370.f,360,view.compact?600.f:740.f,h,Ink,.99f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
-    insignia(74,48,27,accent);
+    stationBadge(index+1,109,67,75);
     code(g.extra?"STAGE PRACTICE  /  EXTRA":"STAGE PRACTICE  /  "+digits(index+1,2)+"  /  "+
-         std::string(difficultyName(g.difficulty)),116,70,16,Ice);
+         std::string(difficultyName(g.difficulty)),165,53,15,Champagne);
     std::string route(districts[index].name.in(language));
     if(g.practicePlan.direct()) route+="  /  "+std::string(g.practicePlan.opponent(g.sector).hull(language))+"  P"+digits(g.practicePlan.firstBar);
-    fitted(route,74,159,465.f,g.practicePlan.direct()?23.f:30.f,Ice);
-    text(cleared?tr("練習クリア","Cleared"):tr("練習終了","Flight over"),69,245,65,Paper,Type::Display);
-    rect(74,278,451,1,Ice,.42f);
-    code("SCORE",75,324,16,accent);
+    fitted(route,164,90,441.f,g.practicePlan.direct()?21.f:27.f,Paper,Type::Display);
+    brassRule(75,605,119);
+    text(cleared?tr("練習クリア","Cleared"):tr("練習終了","Flight over"),70,196,60,Ivory,Type::Display);
     if(g.phaseSeal.newDecodes>0) {
-        sealMark(382,317,6.5f,true,ArcBlue);
-        text(tr("新たに解読  ","Decoded  +")+digits(g.phaseSeal.newDecodes)+tr(" 本",""),525,324,17,ArcBlue,Type::Japanese,1);
+        const float end=602.f;
+        const std::string label=tr("新たに解読  ","Decoded  +")+digits(g.phaseSeal.newDecodes)+tr(" 本","");
+        sealMark(end-typeWidth(label,17)-18,184,7,true,accent);
+        text(label,end,190,17,accent,Type::Japanese,1);
     }
-    code(digits(g.player.score,8),71,390,68,Paper);
-    code("GRAZE",75,445,15,Ice);
-    code(digits(g.player.grazes),259,445,23,Paper,1);
-    code("MAX CHAIN",300,445,15,Ice);
-    code(digits(g.player.bestGrazeChain),525,445,23,Paper,1);
-    code("BEST LINK",75,490,15,ArcBlue);
-    code(digits(g.player.link.best),259,490,23,Paper,1);
-    text(tr("弾幕解読","Seals"),300,490,15,ArcBlue);
-    code(digits(g.phaseSeal.taken)+" / "+digits(g.phaseSeal.attempted),525,490,23,Paper,1);
-    const auto& retry=RetryButton;
-    rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x234149:Navy,.96f);
-    stroke(retry.x,retry.y,retry.width,retry.height,accent,.82f);
-    rect(retry.x,retry.y,3,retry.height,accent);
-    key(retry.x+13,retry.y+15,60,"ENTER");
-    text(g.practicePlan.direct()?tr("同じ地点から","Same start"):tr("この面を再挑戦","Try again"),retry.x+88,retry.y+35,20,Paper);
+    const auto page=flightLedger({6,213,627,293});
+    const float x=page.x,end=x+page.width,topY=page.y;
+    code("SCORE",x,topY+15,15,Sepia);
+    fitted(digits(g.player.score,8),x-1,topY+61,292,45,Letterpress,Type::Mono);
+    text(tr("弾幕解読","Seals"),end,topY+15,15,Sepia,Type::Japanese,1);
+    code(digits(g.phaseSeal.taken)+" / "+digits(g.phaseSeal.attempted),end,topY+55,26,LacquerInk,1);
+    rect(x,topY+76,page.width,1,Sepia,.51f);
+    const auto entry=[&](bool mid,float baseline) {
+        const int bars=(mid?midbossFor(g.sector):bossFor(g.sector)).phases;
+        text(mid?tr("中ボス","Midboss"):tr("ボス","Guardian"),x,baseline,16,Letterpress);
+        const float pitch=(page.width-108.f)/10;
+        for(int n=1;n<=bars;++n) {
+            const float at=x+107.f+pitch*(n-1);
+            const bool first=g.practicePlan.direct() && mid==g.practicePlan.interceptor() && g.practicePlan.firstBar==n;
+            code(digits(n),at,baseline,14,first?LacquerInk:Sepia);
+            if(first) rect(at-1,baseline+3,11,1,LacquerInk,.9f);
+        }
+        printBars(g,g.sector,mid,x+129.f,baseline-6,pitch,6.f);
+    };
+    entry(true,topY+103);
+    entry(false,topY+134);
+    rect(x,topY+150,page.width,1,Sepia,.51f);
+    const auto stat=[&](float at,std::string_view name,int number) {
+        code(name,at,topY+178,13,Sepia);
+        code(digits(number),at+137,topY+179,19,Letterpress,1);
+    };
+    stat(x,"GRAZE",g.player.grazes);
+    stat(x+168,"MAX CHAIN",g.player.bestGrazeChain);
+    stat(end-138,"BEST LINK",g.player.link.best);
+    if(const auto stop=g.nextPractice()) {
+        const auto part=stop->start==PracticeStart::Guardian?tr("ボス","Guardian"):
+                        stop->start==PracticeStart::Midboss?tr("中ボス","Midboss"):tr("道中から","Approach");
+        const std::string next=tr("次へ   ","Next   ")+std::string(districts[stop->district-1].name.in(language))+"   /   "+part;
+        consoleSwitch(NextPracticeButton,MenuCommand::NextPractice,next,"R / X",false,18);
+    }
+    consoleSwitch(RetryButton,MenuCommand::Launch,
+                  g.practicePlan.direct()?tr("同じ地点から","Same start"):tr("この面を再挑戦","Try again"),"ENTER / A",true);
     if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.practiceJournal()[g.hitTechnique]));
-    const auto& back=ResultReturnButton;
-    rect(back.x,back.y,back.width,back.height,Ink,.77f);
-    text(tr("Esc  面選択に戻る","Esc  Districts"),back.x+8,back.y+28,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("面選択に戻る","Districts"),"ESC",false,16);
 }
 
 #include "DistrictReportView.inl"
