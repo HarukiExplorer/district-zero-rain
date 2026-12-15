@@ -5216,14 +5216,16 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     originX=view.field.x; originY=view.field.y; zoom=view.scale();
     const float width=g.fieldWidth, middle=width*.5f;
     const int sector=std::clamp(g.sector,1,ExtraSector);
-    // Warm each new asset separately before it first appears on the radio or in the street.
-    if ((g.difficulty==Difficulty::Ultimate || g.express.entered()) && g.sectorTime>=1.f)
-        artwork(BlockadeWarden);
-    if(g.express.entered()) {
-        if(g.sectorTime>=8.f) artwork(SeventhCar);
-    } else {
-        if (g.sectorTime>=g.interceptionTime()-2.f) artwork(g.extra?ObservatoryAirframes:MidbossAirframes);
-        if (g.sectorTime>=g.interceptionTime()-1.f) artwork(midbossPilots[sector-1]);
+    // A recorded drill has no street waves or incoming radio call.
+    if(g.drillIndex<0) {
+        if ((g.difficulty==Difficulty::Ultimate || g.express.entered()) && g.sectorTime>=1.f)
+            artwork(BlockadeWarden);
+        if(g.express.entered()) {
+            if(g.sectorTime>=8.f) artwork(SeventhCar);
+        } else {
+            if(g.sectorTime>=g.interceptionTime()-2.f) artwork(g.extra?ObservatoryAirframes:MidbossAirframes);
+            if(g.sectorTime>=g.interceptionTime()-1.f) artwork(midbossPilots[sector-1]);
+        }
     }
     const auto& guardian=bossFor(sector);
     const float t=g.elapsed;
