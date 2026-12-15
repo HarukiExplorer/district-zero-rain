@@ -73,7 +73,7 @@ The campaign opens at Levee Station. Watch the seventh car pull away through Nag
 
 **Test Flight** · Press H or LB on the pilot screen to take the selected fighter for a spin. Hold Focus in the middle of the cyan strip. Once the wings light up, release Focus and fire. Bombs recharge in three seconds. Press Esc or Back to return to the same course and try another pilot.
 
-![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Chain Echo bomb](media/PilotSelect.png)
+![Shion on the pilot selection screen, with normal and focused seeker fire shown above her Chain Echo bomb](media/PilotSelect.en.png)
 
 | Pilot | Shot | Bomb |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ You fly through five districts, from the rainy Old Quarter to the Central Cathed
 
 | Cutting a relay over the Spire Network | Sentinel of the Central Cathedral |
 | --- | --- |
-| [![The fourth linked kill cuts 38 relay rounds. The escort's shots keep flying past Nagi.](media/Gameplay.jpg)](media/Gameplay.jpg) | [![The interceptor flies through an opening in the Sentinel's golden bullet curtains.](media/Sentinel.jpg)](media/Sentinel.jpg) |
+| [![CUT 34 lights up on the right as Nagi destroys a relay. The escort’s shots keep flying.](media/Gameplay.en.jpg)](media/Gameplay.en.jpg) | [![Shion approaches the Sentinel’s golden curtain. A single gap opens on the right.](media/Sentinel.en.jpg)](media/Sentinel.en.jpg) |
 
 ## Difficulty and stage progression
 
@@ -121,13 +121,13 @@ In the Old Quarter and at the Tide Gate, a dashed gold line can lock onto your p
 
 Each district's midboss carries three short HP bars. In the Old Quarter, Anzu calls first from her ticket-inspection craft, Clipper. Three patterns of crossing fire unfold over the last pedestrians at the tracks. You can revisit each technique in training once you have seen it fire. Hasegawa guards the crossing at the edge of the district.
 
-![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.jpg)
+![Anzu, the pilot of Clipper, calls Kohaku over the rainy Old Quarter.](media/OldQuarter-Midboss.en.jpg)
 
 When a pilot calls, the camera drops behind your interceptor and you can make out their craft through the rain up ahead. The street keeps slipping beneath both ships as the pilots talk. Click to advance the dialogue. Clicking while a line is appearing reveals the rest of it.
 
 Advance the last line and your interceptor accelerates to close the gap. The street races beneath your wings as the camera rises. You can open fire as soon as the overhead view returns. To shorten the return, click again, press Enter, or press A on a gamepad after the channel closes.
 
-![Kohaku’s interceptor accelerates in pursuit of the craft guarding the Old Quarter.](media/OldQuarter-Flyby.jpg)
+![Kohaku’s interceptor accelerates in pursuit of the craft guarding the Old Quarter.](media/OldQuarter-Flyby.en.jpg)
 
 When an arrow reaches the end of its warning line, the volley fires. In the Spire Network, detached drones can aim at you from either side. Shoot one down to silence that position until a replacement arrives.
 
@@ -143,7 +143,7 @@ At the score screen after districts 1–4, choose **Save & quit** (Q / Back) to 
 
 ### Practice modes
 
-In 「ステージ練習」 (Stage Practice), choose the approach (「道中から」), midboss (「中ボス」) or guardian (「ボス」) in any of the five districts or Extra. Pick a health bar to practice from there to the end of that fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
+Open **Practice** and choose a district or Extra. Start at **Route** to fly the whole district, or choose **Midboss** or **Boss** and pick the health bar where you want to enter the fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
 
 In the flight log, each red diamond marks a bar you cleared on this run without getting hit or using a bomb. Slashes mark attempts without a seal. Dashes mark bars you skipped or never reached.
 
@@ -157,7 +157,7 @@ When a midboss or guardian fires a signature attack, it appears under **Pattern 
 
 Highlight a pattern and press **H / LB** to study its openings at half speed. Pause with **T / Y** and tap left or right to step backward or forward one frame. A preview shows one possible sequence. Read the cues again when you fly.
 
-Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, 「被弾した技へ」 on the practice pause screen or the results screen takes you straight to that technique.
+Confirm from the list or the preview to start just before the warning with the pilot, difficulty, firepower and position from that encounter. The attack repeats after the last shots have passed. If a signature hits you, press **T / Y** on the practice pause screen or the results screen to drill that attack. With a mouse, click **Drill** followed by the name of the attack.
 
 Each dodge without a hit or a bomb lights a diamond. Three in a row turn the diamonds gold. Restarting mid-pattern or using a bomb breaks your streak. The best streak for each pattern stays in the list, separate from your story score and health bar awards.
 
@@ -189,11 +189,11 @@ Move left or right to switch lists, up or down to pick a track, and press **Ente
 
 ### Controls and visibility
 
-New to the cockpit? Open 「飛行訓練」 (Flight School) from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
+New to the cockpit? Open **Flight school** from the title and pick a pilot. Tune a signal, shoot a target, collect its power-up and fly through two shifting gaps. Try your pilot’s bomb against the last wave. Getting hit restarts just that exercise.
 
 **Relay drill** — Press **T / Y** on the Flight School pilot screen or after graduation. Hold Focus in the blue strip. Graze a round, then fire into the stream. When two paths cross, try taking down either side first.
 
-Open Settings from the title or pause screen, then choose **操作設定** (T / Y). Click a field or select it with the arrows or D-pad and confirm. Press the key or button you want. If another action uses it, the two trade places. Press Esc or the controller's Back button to cancel a pending assignment.
+Open Settings from the title or pause screen, then choose **Controls** (T / Y). Click a field or select it with the arrows or D-pad and confirm. Press the key or button you want. If another action uses it, the two trade places. Press Esc or the controller's Back button to cancel a pending assignment.
 
 If the controller you’re flying with disconnects during combat, the game pauses. Reconnecting it keeps the game paused until you press Start or Esc to resume.
 
@@ -205,7 +205,7 @@ Choose a setting on the title screen to compare the two views. Keep the white hi
 
 To adjust the volume with a mouse, drag a lever or trace the marks around either dial. The levers remember your levels while the sound is muted. Your settings carry over between sessions.
 
-Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set 「戦闘の再開カウント」 to 1.2 seconds, 2.4 seconds or off.
+Resuming in combat starts a three-beat countdown. Brackets draw your eye to your fighter while bullets and warnings stay frozen. Set **Resume countdown** to 1.2 seconds, 2.4 seconds or off.
 
 **Last-second bomb** — Gold diamonds beside your fighter mean you can still save a life. Press Bomb before the gold arcs run out. This costs one bomb. You have 30 frames in Flight School, 15 on Easy and 7 on Normal or higher. Contact replay shows which frame you pressed on.
 
@@ -260,7 +260,7 @@ On these bars, the guardian has a second move ready after the opening technique.
 - **Tomoe**'s ordinary pattern alternates a fast wall with one open gate and a pressure burst of triplets. From her second bar, slow needles drift down the alleys between the triplets: the undertow. Each bar adds a strand, and on the fifth they pull to one side of every alley, switching sides with each burst. Check where the last needles are before you cross to the next gate.
 - **Haruna** opens two stained-glass roses in succession. The petals change places, but a notch stays open. Her printing attack lays down dormant type, then lights and releases it in rows. Watch the columns as you clear the horizontal lines. The last stroke runs vertically.
 
-![Nagi lining up a shot on the glowing valve on Tomoe's right-hand side of the screen](media/Tideworks-Valve.jpg)
+![Nagi’s shots reach the glowing valve on the left side of Tomoe’s craft as seen from the cockpit.](media/Tideworks-Valve.en.jpg)
 
 P3/8 means you are fighting the third of eight bars. Empty Haruna's P8/8 bar to defeat her.
 
