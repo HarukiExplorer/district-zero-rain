@@ -87,6 +87,62 @@ void Presentation::Impl::contactChart(const Game& g,const MenuButton& chart) {
     }
 }
 
+// A paper chart of the observed approach. Its horizontal axis is the
+// existing frame transport. One horizontal ruling is one 24-unit square
+// of the plotting glass. Blank paper means no continuous sighting.
+void Presentation::Impl::contactStrip(const Game& g,const MenuButton& track) {
+    const auto& reel=g.review;
+    const int last=reel.lastIndex();
+    const int first=reel.traceStart();
+    const float a=track.x+7,b=track.x+track.width-7;
+    const float top=track.y+14,base=track.y+track.height-10;
+    const auto at=[&](int i){return last>0?std::lerp(a,b,float(i)/last):b;};
+    const float head=at(reel.index());
+    consolePlate(Finish::Case,{track.x-6,track.y,track.width+12,track.height},1,0xffffff,5);
+    auto paper=artwork(ConsoleWireless);
+    paper.area={118,435,1610,643};
+    if(paper.texture.IsValid())
+        image(paper,(a+b)*.5f,track.y+track.height*.5f,track.width+1.f,track.height-12.f);
+    else rect(a-7,track.y+6,track.width,track.height-12.f,Ivory);
+    std::array<float,ContactReview::Frames> gap{};
+    float peak=0;
+    for(int i=first;i<=last;++i) {
+        gap[i]=reel.clearance(i,PlayerHitRadius).value_or(-1.f);
+        peak=std::max(peak,gap[i]);
+    }
+    const int lines=std::max(2,int(std::ceil(peak/24.f)));
+    const auto ordinate=[&](int i){return std::lerp(base,top,gap[i]/(24.f*lines));};
+    for(int i=0;i<=lines;++i)
+        rect(a,std::lerp(base,top,float(i)/lines),b-a,1,Sepia,i?.25f:.6f);
+    for(int i=0;i<=last;++i) {
+        if(i%3==0)rect(at(i),top,1,base-top,Sepia,i%12?.15f:.36f);
+        if(i<last && reel.frame(i).shield)
+            rect(at(i),top-5,at(i+1)-at(i)+.4f,3,0x155484,.88f);
+    }
+    const float start=at(first);
+    rect(start,top-2,1,base-top+5,Sepia,.8f);
+    for(int i=first;i<=last;++i) {
+        if(gap[i]<0)continue;
+        const float x=at(i),y=ordinate(i);
+        if(i>first && gap[i-1]>=0)
+            line(at(i-1),ordinate(i-1),x,y,2.1f,LacquerInk,.96f);
+        if(i==first || i==last || i%6==0)
+            shape(art::Disc,x,y,i==last?7.f:4.f,i==last?7.f:4.f,LacquerInk);
+    }
+    if(hover==MenuCommand::SeekReview && hoverMark>=0 && hoverMark<=last && hoverMark!=reel.index()) {
+        const float x=at(hoverMark);
+        for(float y=top-3;y<base;y+=6.f) rect(x-.8f,y,1.6f,4,JadeInk);
+        if(hoverMark>=first && gap[hoverMark]>=0) shape(art::Ring,x,ordinate(hoverMark),10,10,JadeInk);
+    }
+    rect(head-1.f,top-6,2,base-top+11,Ink,.88f);
+    fitting(Fitting::Knob,head,track.y+6,16,1.f,.12f*reel.index());
+    if(reel.index()>=first && gap[reel.index()]>=0.f) {
+        const auto y=ordinate(reel.index());
+        shape(art::Disc,head,y,10,10,Ink);
+        shape(art::Disc,head,y,6,6,reel.index()==last?Vermilion:Teal);
+    }
+}
+
 void Presentation::Impl::contactReview(const Game& g) {
     const int width=context->window->GetWidth(),height=context->window->GetHeight();
     const auto area=reviewLayout(width,height);
@@ -97,7 +153,8 @@ void Presentation::Impl::contactReview(const Game& g) {
     const bool saved=reel.outcome()==ContactResult::Saved;
     const auto* source=reel.frame(reel.lastIndex()).find(reel.source());
     const auto kind=source?source->kind:ContactKind::Orb;
-    const auto cause=kind==ContactKind::Hull?tr("敵機との接触","Collision"):kind==ContactKind::Funnel?tr("子機との接触","Drone"):
+    const auto cause=kind==ContactKind::Hull?(small?tr("敵機","Hull"):tr("敵機との接触","Collision")):
+                     kind==ContactKind::Funnel?tr(small?"子機":"子機との接触","Drone"):
                      kind==ContactKind::Needle?tr("針弾","Needle"):kind==ContactKind::Diamond?tr("菱形弾","Diamond"):tr("丸弾","Orb");
     const auto& pilot=pilotInfo(g.pilot,language);
     const auto sector=std::clamp(g.sector,1,ExtraSector);
@@ -120,7 +177,9 @@ void Presentation::Impl::contactReview(const Game& g) {
     consoleSwitch(area.close,MenuCommand::CloseReview,tr("戻る","Back"),{"H","LB"},false,17);
     const auto& track=area.track;
     const float x=track.x,end=x+track.width;
-    const int ticks=static_cast<int>(std::round(1000.f*reel.timeLeft()));
+    // A swept contact can occur less than half a millisecond after the
+    // preceding frame. Only the actual impact lights the red indicator.
+    const int ticks=reel.index()==reel.lastIndex()?0:std::max(1,int(std::round(1000.f*reel.timeLeft())));
     const auto clock=digits(ticks/1000)+"."+digits(ticks%1000,3)+" s";
     const int allowed=reel.rescueFrames();
     const int used=reel.rescueInput();
@@ -148,8 +207,10 @@ void Presentation::Impl::contactReview(const Game& g) {
         code("1 / 4   S P E E D",end,355,14,Ice,1);
         text(timing,end,395,16,saved?Teal:Gold,Type::Japanese,1);
         brassRule(x,end,414);
-        text(ticks?tr("接触まで","To impact"):tr("接触の瞬間","Impact"),x,451,16,Ice);
-        code(clock,end,454,25,Paper,1);
+        shape(art::Disc,x+8,440,9,9,Vermilion);
+        text(tr("判定の間隔","Clearance"),x+23,447,17,Paper);
+        text(ticks?tr("接触まで","To impact"):tr("接触の瞬間","Impact"),end-143,447,16,Ice,Type::Japanese,1);
+        code(clock,end,449,23,Paper,1);
         code("REC    "+digits(reel.index()+1,2)+" / "+digits(reel.lastIndex()+1,2),123,671,17,Champagne);
     } else {
         fitting(Fitting::Spool,52,46,45,1.f,.115f*reel.index());
@@ -160,6 +221,7 @@ void Presentation::Impl::contactReview(const Game& g) {
         shape(art::Disc,549,89,12,12,Red);
         fitted(cause,562,95,59,16,Ivory);
         fitted(timing,320,85,367,16,saved?Teal:Gold,Type::Japanese,.5f);
+        fitted(tr("間隔","Gap"),54,520,60,16,Gold,Type::Japanese,.5f);
         code("1/4",54,480,20,Ice,.5f);
         code(digits(reel.index()+1,2),580,480,20,Champagne,.5f);
     }
@@ -178,25 +240,7 @@ void Presentation::Impl::contactReview(const Game& g) {
     };
     cue(area.trace,MenuCommand::TraceStart,reel.traceStart(),tr("追跡","Trace"),true);
     cue(area.impact,MenuCommand::TraceImpact,reel.lastIndex(),tr("接触","Impact"),false);
-    const float at=track.y+track.height*.5f;
-    const float length=track.width-14.f;
-    const float progress=reel.lastIndex()>0?float(reel.index())/reel.lastIndex():1.f;
-    consolePlate(Finish::Glass,{track.x-6,track.y,track.width+12,track.height},1,0xffffff,5);
-    rect(x+7,at-1,length,2,Ice,.36f);
-    rect(x+7,at-1,length*progress,2,Teal);
-    const float approach=reel.lastIndex()>0?float(reel.traceStart())/reel.lastIndex():1.f;
-    rect(x+7+length*approach,at+9,length*(1.f-approach)+1,2,Champagne);
-    shape(art::Solid,x+7+length*approach,at+10,5,5,Champagne,1.f,.25f*Pi);
-    for(int i=0;i<reel.lastIndex();++i) {
-        if(!reel.frame(i).shield) continue;
-        const float step=length/reel.lastIndex();
-        rect(x+7+step*i,at-10,step+.3f,3,ArcBlue,.80f);
-    }
-    for(int i=0;i<reel.lastIndex();i+=6)
-        rect(x+7+length*i/reel.lastIndex(),at-5,1,11,Ice,.7f);
-    rect(end-9,at-9,3,18,Gold);
-    fitting(Fitting::Knob,x+7+progress*length,at,20,1.f,Pi*(progress-.5f));
-    shape(art::Disc,x+7+progress*length,at,4,4,Ivory);
+    contactStrip(g,track);
     button(area.previous,MenuCommand::StepBack,tr("←   1コマ","←   1 f"),reel.index()>0);
     const auto action=reel.playing()?tr("停止","Pause"):reel.index()==reel.lastIndex()?tr("再生","Play"):tr("続き","Resume");
     button(area.play,MenuCommand::PlayReview,std::string(ConfirmKey.label(device))+"  "+action,reel.lastIndex()>0);
