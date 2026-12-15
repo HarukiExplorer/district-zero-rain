@@ -39,7 +39,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
 | Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
-| Read the current conversation | L, scroll up or click Radio log. Read with Up / Down or the wheel | Y, then D-pad up / down |
+| Read the current conversation | L, scroll up or click Radio log. Use Up / Down, the wheel or drag the tape | Y, then the D-pad |
 | Skip this conversation | Hold E or the on-screen skip button | Hold X |
 | Return to the pilot roster from the prologue | Esc | B / Back |
 | Move | Arrow keys / WASD | Left stick / D-pad |
@@ -69,7 +69,7 @@ Use the mouse wheel to browse districts, patterns and tracks, or to step through
 
 Choose one of three pilots before takeoff. Select a name to compare her normal and focused shots in two side-by-side previews. When Kohaku or Shion takes the controls, Nagi rides in the back seat to navigate and work the rescue radio.
 
-The campaign opens at Levee Station. Watch the seventh car pull away through Nagi's eyes, then follow it into the Old Quarter. Click, press Enter, or press A on a controller to read her opening narration and the conversations in flight at your own pace.
+The campaign opens at Levee Station. Watch the seventh car pull away through Nagi's eyes, then follow it into the Old Quarter. Click, press Enter, or press A on a controller to read her opening narration and the conversations in flight at your own pace. Select a number on the radio tape to see who spoke and read what came through. The two reels jump to the first and latest messages. Close the log to pick up where you left off.
 
 **Bomb test** · Press X to try a bomb at one-third speed. Switch pilots to see how the rails, blasts and chain react to the same targets. Press X again to compare gunfire or take off with your full stock.
 

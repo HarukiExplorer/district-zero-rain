@@ -1415,7 +1415,7 @@ void Game::stepFrame(float dt, const Input& input) {
             return;
         }
         if(radio.history) {
-            if(radio.scroll(input.radio.step,dialogueLine)) events.push_back({EventKind::MenuMove});
+            if(radio.scroll(input.radio.step,dialogueLine,input.radio.mark)) events.push_back({EventKind::MenuMove});
             return;
         }
         if(screen==Screen::Prologue && input.menu.back) {

@@ -75,6 +75,7 @@ private:
     neon::MenuDwell menuDwell_;
     neon::VolumeDrag fader_;
     neon::ReviewShuttle shuttle_;
+    neon::RadioShuttle tapeHead_;
     neon::MenuWheel wheel_;
     neon::ResultLever resultLever_;
     int previousMouseX_{}, previousMouseY_{};
@@ -264,6 +265,9 @@ private:
         const bool holdingFader=configuring && focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
         if(fader_.release(holdingFader && (!fader_.dial || dials))) saveRecord();
         auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
+        const auto radioMark=tapeHead_.update(clicked,game_.onRadio() && game_.radio.history &&
+            focused && menuArmed_ && input.IsKeyDown(Key::LButton),mouseX,
+            context_.window->GetWidth(),context_.window->GetHeight(),game_.dialogueLine+1);
         const auto seek=shuttle_.update(clicked,reviewing && focused && menuArmed_ && input.IsKeyDown(Key::LButton),
                                          mouseX,context_.window->GetWidth(),context_.window->GetHeight(),game_.review.lastIndex());
         const bool atTitle=game_.screen==Screen::Title && focused && !configuring && !stopping;
@@ -398,10 +402,11 @@ private:
             if(game_.radio.history) {
                 const int step=int(pressed(Down)||pressed(Right)||clicked==Command::NewerLine)-
                     int(pressed(Up)||pressed(Left)||clicked==Command::OlderLine);
-                if(step) pending_.radio.step=step;
+                if(radioMark>=0) pending_.radio.mark=radioMark;
+                else if(step) pending_.radio.step=step;
             }
             changedMenu=clicked!=Command::None || pending_.radio.history || pending_.radio.skipHeld ||
-                        pending_.radio.step || pending_.menu.back;
+                        pending_.radio.step || pending_.radio.mark>=0 || pending_.menu.back;
         } else if (configuring) {
             if(bindings.visible()) {
                 auto& edit=pending_.menu.bindings;
@@ -679,8 +684,10 @@ private:
         }
         const bool showLever=(result || screenAtInput==Screen::SectorClear) && game_.screen==screenAtInput &&
                              !game_.review.open() && !game_.intermission.visible() && !game_.options.open;
-        presentation_.setHover(pointerActive_ && sameMenu ? cursor : neon::MenuCommand::None,
-                               showLever ? resultLever_.selection() : neon::MenuCommand::None);
+        const auto over=pointerActive_ && sameMenu ? cursor : neon::MenuCommand::None;
+        const int point=over==neon::MenuCommand::SeekRadio ?
+            neon::radioIndex(mouseX,optionW,optionH,game_.dialogueLine+1) : reviewHit.frame;
+        presentation_.setHover(over,showLever ? resultLever_.selection() : neon::MenuCommand::None,point);
         const auto pointed=pointerActive_?hover:neon::MenuCommand::None;
         if(menuDwell_.update(game_.screen,pointed,focused && menuArmed_ && sameMenu,mouseMoved,menuAction,dt)) {
             // Let the card click into place before changing the loop. Crossing
