@@ -1855,19 +1855,47 @@ void Presentation::Impl::powerGauge(float x,float y,float width,float height,int
 
 void Presentation::Impl::linkGauge(const Game& game,float x,float baseline,float width,bool compact) {
     const auto& link=game.player.link;
-    // During the signature announcement the normally idle LINK row shows the
-    // conversion. It returns to the drone bonus as soon as the receipt fades.
+    // The road timer has no kills to link during a duel. Only borrow the
+    // heading for the instant a collection or a drone interception pays out.
+    const auto ticket=sealStrip(game);
     const auto& collection=game.collection;
-    if(collection.remaining>0.f) {
-        code(compact?"GET":"RAIN",x,baseline,compact?12.f:14.f,ArcBlue);
-        code("+"+digits(collection.points()),x+width,baseline,compact?15.f:21.f,Gold,1);
+    const int bonus=game.phaseSeal.interception;
+    const bool paid=ticket.count && bonus && std::any_of(effects.rbegin(),effects.rend(),[&](const FlightEffect& e){
+        return e.droneBreak && e.value==bonus && e.droneBreak->midboss==(game.midbossPhase>0);
+    });
+    if(ticket.count && !compact) {
+        punchRail(game,ticket,x,baseline+7,width);
+        baseline-=11.f;
+    }
+    if(collection.remaining>0.f || paid) {
+        const bool rain=collection.remaining>0.f;
+        const int tint=rain?ArcBlue:bonus==400?Gold:Teal;
+        code(rain?(compact?"GET":"RAIN"):(compact?"DRONE":"INTERCEPT"),x,baseline,compact?12.f:14.f,tint);
+        code("+"+digits(rain?collection.points():bonus),x+width,baseline,compact?15.f:21.f,rain?Gold:tint,1);
         return;
     }
-    const int bonus=game.phaseSeal.interception;
-    if(bonus && (game.bossPhase || game.midbossPhase)) {
-        const int tint=bonus==400 ? Gold : Teal;
-        code(compact ? "DRONE" : "INTERCEPT",x,baseline,compact ? 12.f : 14.f,tint);
-        code("+"+digits(bonus),x+width,baseline,compact ? 15.f : 21.f,tint,1);
+    if(ticket.count) {
+        const auto mark=ticket.stamp(game.phaseSeal,ticket.bar);
+        const bool stamped=mark==PhaseSeal::Mark::Decoded;
+        const int ink=ticket.open?Teal:stamped?Gold:0xe5a183;
+        if(compact) {
+            sealMark(x+7,baseline-4.f,5.f,ticket.open || stamped,ink);
+            const std::string readout=stamped?"+"+digits(ticket.potential):ticket.open?digits(ticket.potential):"--";
+            code(readout,x+width,baseline,15,ink,1);
+        } else {
+            const auto label=stamped?tr("解読済","SEALED"):tr("解読点","SEAL");
+            const std::string value=ticket.open?digits(ticket.potential):stamped?"+"+digits(ticket.potential):tr("対象外","VOID");
+            text(label,x,baseline,16,ink);
+            if(ticket.open || stamped) code(value,x+width,baseline,20,ticket.open?Ivory:Gold,1);
+            else text(value,x+width,baseline,16,ink,Type::Japanese,1);
+        }
+        return;
+    }
+    if(game.drillIndex>=0) {
+        const auto& take=game.practiceJournal()[game.drillIndex];
+        code("BEST",x,baseline,compact?12.f:14.f,Brass);
+        code(digits(take.perfectRun)+"/"+digits(TechniqueTake::CleanGoal),x+width,baseline,compact?14.f:20.f,
+             take.perfectRun==TechniqueTake::CleanGoal?Gold:Ivory,1);
         return;
     }
     const int ink=link.bridged?Gold:ArcBlue;
