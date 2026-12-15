@@ -141,11 +141,11 @@ inline constexpr MenuButton HitPracticeButton{350,587,260,51};
 inline constexpr MenuButton RestartPracticeButton{495,595,304,38};
 inline constexpr MenuButton PauseTechniqueButton{495,640,264,38};
 inline constexpr MenuButton sectorContinueButton(bool compact) {
-    return {(compact ? 320.f : 640.f) - 141.f, 432.f, 282.f, 52.f};
+    return compact ? MenuButton{42,591,272,54} : MenuButton{64,560,250,56};
 }
 
 inline constexpr MenuButton sectorSuspendButton(bool compact) {
-    return {(compact ? 320.f : 640.f) - 141.f, 496.f, 282.f, 46.f};
+    return compact ? MenuButton{328,591,270,54} : MenuButton{328,560,236,56};
 }
 
 inline constexpr int techniqueRowFor(MenuCommand command) {
