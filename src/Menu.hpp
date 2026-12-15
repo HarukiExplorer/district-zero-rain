@@ -37,7 +37,7 @@ enum class MenuCommand {
     OpenMusic, CoverArt, RepeatMode, PreviousTape, NextTape, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
     FirstPracticeBar, LastPracticeBar=FirstPracticeBar+PracticeKeyCount-1,
     StudyEarlier, StudyLater, FirstStudyMark, LastStudyMark=FirstStudyMark+15,
-    EarlierOpponent, LaterOpponent
+    EarlierOpponent, LaterOpponent, SeekRadio
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -103,7 +103,7 @@ public:
     bool apply(const Game& game,Input& input,float delta,bool enabled) {
         const auto& m=input.menu;
         const bool occupied=input.pause || input.start || input.advance || input.radio.history ||
-            input.radio.skipHeld || input.radio.step || m.back || m.direction || m.horizontal ||
+            input.radio.skipHeld || input.radio.step || input.radio.mark>=0 || m.back || m.direction || m.horizontal ||
             m.showCover || m.tapeStep || m.changeRepeat || m.techniques || m.studyTechnique || m.techniqueTurn || m.techniquePage ||
             m.practiceBarStep || m.reviewFrame>=0 || m.toggleReview || m.openPractice || m.restartPractice;
         const auto now=enabled && !occupied?surface(game):Surface::None;
@@ -548,6 +548,24 @@ struct RadioLayout {
     float width,margin,pad,bottom;
     bool shortLabels;
     MenuButton history,skip,panel,older,newer,close;
+    MenuButton tape() const { return {panel.x+pad,524,panel.width-2*pad,56}; }
+    // Each notch is centred in a clickable interval. The two spools
+    // wind to the first and last received messages.
+    MenuButton channel() const {
+        const auto b=tape();
+        const float rim=width<440.f?36.f:54.f;
+        return {b.x+rim,b.y,b.width-2*rim,b.height};
+    }
+    float mark(int i,int count) const {
+        const auto lane=channel();
+        return lane.x+lane.width*(i+.5f)/float(count);
+    }
+    int seek(float x,int count) const {
+        const auto lane=channel();
+        if(count<1 || lane.width<=0.f) return -1;
+        const float fraction=std::clamp((x-lane.x)/lane.width,0.f,1.f);
+        return std::min(count-1,int(fraction*count));
+    }
 };
 
 inline RadioLayout radioLayout(int width,int height) {
@@ -574,11 +592,27 @@ inline RadioLayout radioLayout(int width,int height) {
             {left+panelWidth-pad-button,601,button,42}};
 }
 
+inline int radioIndex(int px,int width,int height,int count) {
+    if(width<1 || height<1 || count<1) return -1;
+    const auto layout=radioLayout(width,height);
+    return layout.seek((px-layout.view.x)/layout.view.scale,count);
+}
+
+struct RadioShuttle {
+    bool grabbed{};
+    int update(MenuCommand clicked,bool holding,int px,int width,int height,int count) {
+        grabbed=holding && width>0 && height>0 && count>0 &&
+                (clicked==MenuCommand::SeekRadio || (clicked==MenuCommand::None && grabbed));
+        return grabbed?radioIndex(px,width,height,count):-1;
+    }
+};
+
 inline MenuCommand radioAt(int px,int py,int width,int height,bool inHistory) {
     if(width<=0 || height<=0) return MenuCommand::None;
     const auto boxes=radioLayout(width,height);
     const float x=(px-boxes.view.x)/boxes.view.scale,y=(py-boxes.view.y)/boxes.view.scale;
     if(inHistory) {
+        if(boxes.tape().contains(x,y)) return MenuCommand::SeekRadio;
         if(boxes.older.contains(x,y)) return MenuCommand::OlderLine;
         if(boxes.newer.contains(x,y)) return MenuCommand::NewerLine;
         if(boxes.close.contains(x,y)) return MenuCommand::History;

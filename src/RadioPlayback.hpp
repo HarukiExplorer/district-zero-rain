@@ -6,7 +6,7 @@ namespace neon {
 
 struct RadioInput {
     bool history{}, skipHeld{};
-    int step{};
+    int step{}, mark{-1};
 };
 
 // History is a view onto the received part of the current exchange. Moving
@@ -23,9 +23,9 @@ struct RadioPlayback {
         held=0.f;
         waitForRelease=skipHeld;
     }
-    bool scroll(int delta,int latest) {
+    bool scroll(int delta,int latest,int mark=-1) {
         const int previous=cursor;
-        cursor=std::clamp(cursor+std::clamp(delta,-1,1),0,latest);
+        cursor=mark>=0 ? std::min(mark,latest) : std::clamp(cursor+std::clamp(delta,-1,1),0,latest);
         return previous!=cursor;
     }
     bool skip(bool down,float dt) {
