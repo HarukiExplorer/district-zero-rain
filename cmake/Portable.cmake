@@ -59,7 +59,7 @@ install(FILES "${engine_dir}/LICENSE" DESTINATION Licenses COMPONENT ${runtime_c
 install(FILES "${engine_dir}/THIRD_PARTY_NOTICES.md" DESTINATION Licenses COMPONENT ${runtime_component})
 install(FILES "${assimp_native}/LICENSE.txt" DESTINATION Licenses COMPONENT ${runtime_component}
     RENAME Assimp-LICENSE.txt)
-install(FILES README.md README.en.md DESTINATION . COMPONENT ${runtime_component})
+install(FILES README.md README.en.md GUIDE.md GUIDE.en.md DESTINATION . COMPONENT ${runtime_component})
 install(FILES media/DistrictZeroRain-PV.mp4 media/DistrictZeroRain-Ultimate-60s.mp4 media/DistrictZeroRain-PV.jpg media/OldQuarter-Dialogue.png media/OldQuarter-Midboss.jpg media/OldQuarter-Flyby.jpg media/PilotSelect.png media/Gameplay.jpg media/Sentinel.jpg media/Tideworks-Valve.jpg
     DESTINATION media COMPONENT ${runtime_component})
 
