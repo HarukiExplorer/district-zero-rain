@@ -44,9 +44,12 @@ void Presentation::Impl::modal(const Game& g,int best) {
         rain(x0,y0,fillW,fillH,compact?28:66,clock,.13f);
     }
     if(compact) {
-        shape(art::FadeY,320,68,fillW,388,Ink,.68f);
-        rect(x0,216,fillW,fillH+y0-216,Ink,.91f);
-        rect(x0,y0,fillW,216-y0,Ink,victory?.66f:.46f);
+        // Fade over the entire crop. On tall windows the top of the
+        // backdrop extends far above the first line of the report.
+        rect(x0,y0,fillW,fillH,Ink,victory?.56f:.39f);
+        shape(art::FadeY,320,y0+(221.f-y0)*.5f,fillW,221.f-y0,Ink,.60f);
+        shape(art::FadeY,320,177,fillW,182,Ink,.77f,Pi);
+        rect(x0,268,fillW,fillH+y0-268,Ink,.77f);
     } else {
         shape(art::FadeX,459,360,918,fillH,Ink,.98f);
         const float shade=victory?.71f:.27f;
@@ -54,10 +57,12 @@ void Presentation::Impl::modal(const Game& g,int best) {
         shape(art::FadeX,x+570,360,324,fillH,Ink,shade);
         shape(art::FadeY,640,649,fillW,350,Ink,.85f,Pi);
     }
-    insignia(x-4,compact?20.f:42.f,compact?23.f:28.f,accent);
-    code(victory?"MISSION CLEAR":"SIGNAL LOST",x+34,compact?39.f:64.f,15,accent);
+    const float lead=compact?35.f:60.f;
+    fitting(Fitting::Wing,x+32,lead,compact?62.f:76.f);
+    code(victory?"MISSION CLEAR":"SIGNAL LOST",x+82,lead+5,15,victory?Champagne:accent);
     const auto location=g.extra?std::string("EXTRA"):digits(g.sector,2)+"  /  "+digits(FinalSector,2);
-    code(location,x+panel,compact?39.f:64.f,15,Ice,1);
+    brassRule(x+233,x+panel-108,lead);
+    code(location,x+panel,lead+5,15,Champagne,1);
     if(victory) {
         const auto ending=g.extra?(english()?observatoryDawn:observatoryEnding):endingFor(g.story,language);
         auto* face=display?display.get():japanese.get();
@@ -81,18 +86,17 @@ void Presentation::Impl::modal(const Game& g,int best) {
         if(retry) {
             const auto b=districtRetryButton(compact);
             const bool hot=hover==MenuCommand::ContinueDistrict;
-            rect(b.x,b.y,b.width,b.height,hot?0x214542:Navy,.96f);
-            stroke(b.x,b.y,b.width,b.height,Teal,hot?.94f:.57f);
-            key(b.x+13,b.y+(b.height-22.f)*.5f,66,"R / X",Teal);
+            consolePlate(Finish::Blue,b,1,hot?0xffffff:0xd8d5d0,7);
+            ivoryKey(b.x+14,b.y+(b.height-25.f)*.5f,66,"R / X",hot);
             const float baseline=b.y+b.height*.5f+7;
             fitted(tr("この地区から再開","Retry this district"),b.x+96,baseline,236,20,hot?Teal:Paper);
             fitted(tr("記録対象外","Unranked"),b.x+b.width-16,baseline-1,164,16,Ice,Type::Japanese,1);
         } else text(tr("まだ間に合う。もう一度、雨の中へ。","There’s still time. Back into the rain."),x,compact?198.f:295.f,compact?16.f:18.f,Ice);
     }
 
-    const bool chart=!g.extra && (victory || g.sector>1);
-    const float y=compact?241.f:361.f;
-    rect(x,y-26,panel,1,Ice,.38f);
+    const bool chart=victory || g.phaseSeal.attempted>0 || (!g.extra && g.sector>1);
+    const float y=compact?236.f:361.f;
+    brassRule(x,x+panel,y-(compact?19.f:26.f));
     code("SCORE  /  "+std::string(g.extra?"EXTRA":difficultyName(g.difficulty)),x,y,15,Ice);
     code(pilot.callsign,x+panel,y,15,pilot.accent,1);
     if(g.ranked()) {
@@ -105,7 +109,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
             code("PILOT BEST",x+panel*.52f,y,15,Gold,.5f);
         }
     }
-    code(digits(g.player.score,8),x-2,y+(compact?49.f:67.f),compact?47.f:64.f,Paper);
+    fitted(digits(g.player.score,8),x-2,y+(compact?49.f:67.f),panel-174,compact?47.f:64.f,Ivory,Type::Mono);
     const int old=g.report.previousBest;
     const bool improved=old>=0 && g.player.score>old;
     const float labelY=y+(compact?24.f:36.f);
@@ -123,40 +127,70 @@ void Presentation::Impl::modal(const Game& g,int best) {
     } else code("BEST   "+digits(std::max(best,g.player.score),8),x+panel,labelY,16,Ice,1);
 
     if(chart) {
-        const float left=compact?x:701.f,wide=compact?panel:510.f;
-        const float top=compact?305.f:420.f,lineH=compact?24.f:34.f;
-        if(!compact) {
-            rect(left-24,top-16,wide+48,244,Ink,.89f);
-            stroke(left-24,top-16,wide+48,244,Ice,.35f);
-        }
-        const float right=left+wide,scoreEnd=right-148;
-        text(tr("地区","District"),left,top+19,15,Ice);
-        text(tr("獲得スコア","Score"),scoreEnd,top+19,15,Ice,Type::Japanese,1);
-        text(tr("ベスト差","vs Best"),right,top+19,15,Ice,Type::Japanese,1);
-        rect(left,top+28,wide,1,Ice,.25f);
-        for(int i=0;i<FinalSector;++i) {
-            const auto row=g.report.districts[i];
-            const float baseline=top+(compact?49.f:57.f)+i*lineH;
-            const bool missed=!victory && i==g.sector-1;
-            const bool visible=row.points>0 || missed;
-            const int tint=visible?districts[i].accent:Muted;
-            const auto delta=row.points-row.previous;
-            code(digits(i+1,2),left,baseline,14,tint);
-            fitted(districts[i].name.in(language),left+37,baseline,scoreEnd-left-147,compact?16.f:18.f,visible?Paper:Muted);
-            if(!visible) {
-                code("--",scoreEnd,baseline,16,Muted,1);
-                continue;
+        // The compact page sits above the controls. A wider page keeps
+        // the rain and the pilot in view above the district entries.
+        const auto page=flightLedger(compact?MenuButton{2,294,631,193}:MenuButton{624,411,636,274});
+        const float left=page.x,wide=page.width,right=left+wide;
+        const float top=page.y,head=top+(compact?13.f:17.f);
+        const float lineH=(page.height-(compact?20.f:34.f))/5.f;
+        const float scoreEnd=right-102;
+        const float seals=left+wide*.335f;
+        const float midSpace=wide*.102f;
+        const float height=compact?14.f:16.f;
+        const auto header=[&](std::string_view caption,float column,float align=0.f) {
+            text(caption,column,head,height,Sepia,Type::Japanese,align);
+        };
+        if(g.extra) {
+            header(district.name.in(language),left);
+            header(tr("弾幕解読","Seals"),right,1);
+            rect(left,head+5,wide,1,Sepia,.57f);
+            const float pitch=(wide-130)/10.f;
+            for(int i=0;i<2;++i) {
+                const bool mid=i==0;
+                const int count=(mid?midbossFor(ExtraSector):bossFor(ExtraSector)).phases;
+                const float row=top+page.height*(mid?.41f:.79f);
+                text(mid?tr("中ボス","Midboss"):tr("ボス","Guardian"),left,row,height+2,Letterpress);
+                for(int n=1;n<=count;++n)
+                    code(digits(n),left+128+(n-1)*pitch,row-5,14,Sepia,.5f);
+                printBars(g,ExtraSector,mid,left+128,row+11,pitch,compact?5.f:7.f);
             }
-            code(digits(missed?g.sectorScore():row.points,8),scoreEnd,baseline,compact?17.f:19.f,Paper,1);
-            if(g.report.restarts && !missed && !row.previous) code("--",right,baseline,15,Muted,1);
-            else if(missed || !row.previous)
-                text(missed?tr("未完","Lost"):tr("初記録","First run"),right,baseline,15,missed?Ice:Gold,Type::Japanese,1);
-            else if(!delta) text(tr("同点","Tied"),right,baseline,15,Ice,Type::Japanese,1);
-            else code(scoreChange(delta),right,baseline,compact?17.f:19.f,delta>0?Gold:Ice,1);
+        } else {
+            header(tr("地区","District"),left);
+            header(tr("中","Mid"),seals+midSpace*.4f,.5f);
+            header(tr("ボス","Boss"),seals+midSpace+44,.5f);
+            header(tr("得点","Score"),scoreEnd,1);
+            header(tr("ベスト差","vs Best"),right,1);
+            rect(left,head+5,wide,1,Sepia,.56f);
+            for(int i=0;i<FinalSector;++i) {
+                const auto row=g.report.districts[i];
+                const float baseline=head+6.f+lineH*(i+.82f);
+                const bool missed=!victory && i==g.sector-1;
+                const bool visible=row.points>0 || missed;
+                const auto delta=row.points-row.previous;
+                const float fade=visible?1.f:.56f;
+                stationBadge(i+1,left+10,baseline-5,compact?18.f:26.f,fade);
+                fitted(districts[i].name.in(language),left+28,baseline,seals-left-40,
+                       compact?15.f:17.f,Letterpress,Type::Japanese,0,fade);
+                if(!visible) {
+                    code("--",scoreEnd,baseline,16,Sepia,1);
+                    continue;
+                }
+                const float pitch=wide*.021f;
+                printBars(g,i+1,true,seals,baseline-5,pitch,4.f);
+                printBars(g,i+1,false,seals+midSpace,baseline-5,pitch,4.f);
+                fitted(digits(missed?g.sectorScore():row.points,8),scoreEnd,baseline,87,
+                       compact?16.f:17.f,Letterpress,Type::Mono,1);
+                if(g.report.restarts && !missed && !row.previous) code("--",right,baseline,15,Sepia,1);
+                else if(missed || !row.previous)
+                    text(missed?tr("未完","Lost"):tr("初記録","First run"),right,baseline,height,
+                         missed?Sepia:JadeInk,Type::Japanese,1);
+                else if(!delta) text(tr("同点","Tied"),right,baseline,height,Sepia,Type::Japanese,1);
+                else fitted(scoreChange(delta),right,baseline,97,compact?16.f:17.f,delta>0?JadeInk:LacquerInk,Type::Mono,1);
+            }
         }
     }
-    const float stats=compact?(chart?468.f:410.f):455.f;
-    rect(x,stats,panel,1,Ice,.36f);
+    const float stats=compact?(chart?484.f:406.f):455.f;
+    if(!compact || !chart) brassRule(x,x+panel,stats);
     const float half=x+panel*.51f;
     const auto stat=[&](std::string_view name,std::string value,float left,float at) {
         code(name,left,at,14,Ice);
@@ -171,14 +205,8 @@ void Presentation::Impl::modal(const Game& g,int best) {
         sealMark(half+6,stats+75,6,true,Gold);
         text(tr("新たに解読  ","Decoded  +")+digits(g.phaseSeal.newDecodes)+tr(" 本",""),half+26,stats+81,16,Gold);
     }
-    const auto& retry=RetryButton;
-    rect(retry.x,retry.y,retry.width,retry.height,hover==MenuCommand::Launch?0x273d43:Navy,.94f);
-    stroke(retry.x,retry.y,retry.width,retry.height,accent,.74f);
-    rect(retry.x,retry.y,3,retry.height,accent);
-    key(retry.x+16,retry.y+15,78,"ENTER / A");
-    fitted(g.canContinueDistrict()?tr("最初から","New run"):tr("再出撃","Fly again"),retry.x+115,retry.y+34,136,21,Paper);
-    text(tr("ESC  タイトルへ","ESC  Title"),ResultReturnButton.x+7,ResultReturnButton.y+27,16,
-         hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    consoleSwitch(RetryButton,MenuCommand::Launch,g.canContinueDistrict()?tr("最初から","New run"):tr("再出撃","Fly again"),"ENTER / A",true);
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC",false,17);
     if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.practiceJournal()[g.hitTechnique]));
 }

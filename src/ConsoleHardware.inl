@@ -67,6 +67,39 @@ void stationBadge(int sector,float cx,float cy,float diameter,float alpha=1.f,fl
     image(sheet,cx,cy,diameter,diameter,0xffffff,alpha,roll);
 }
 
+// The register keeps the four leather corners, binding and lines outside
+// the live rectangle returned to the typesetter.
+static constexpr int Letterpress=0x39241b,Sepia=0x704229,LacquerInk=0x922612,JadeInk=0x065549;
+
+MenuButton flightLedger(MenuButton cover) {
+    auto sheet=artwork(FlightLogbook);
+    if(!sheet.texture.IsValid()) {
+        rect(cover.x,cover.y,cover.width,cover.height,Ivory);
+    } else {
+        sheet.area={1,90,1769,796};
+        image(sheet,cover.x+cover.width*.5f,cover.y+cover.height*.5f,cover.width,cover.height);
+    }
+    return {cover.x+cover.width*.145f,cover.y+cover.height*.15f,cover.width*.785f,cover.height*.70f};
+}
+
+// A red diamond is a clean bar, a slash is an attempt, and a small notch
+// reserves space for a bar the player never reached. No saved grades here.
+void printBars(const Game& g,int district,bool mid,float x,float y,float pitch,float radius) {
+    const auto count=(mid?midbossFor(district):bossFor(district)).phases;
+    for(int n=1;n<=count;++n) {
+        const auto mark=g.phaseSeal.mark(g.stationBar(district,mid,n));
+        const float cx=x+pitch*(n-1);
+        if(mark==PhaseSeal::Mark::Decoded) {
+            const float t=ease((reportAge-.025f*n)/.25f);
+            const float r=radius*(1.f+.22f*(1.f-t));
+            shape(art::Solid,cx,y,1.48f*r,1.48f*r,LacquerInk,1,.25f*Pi);
+            if(r>4.f) shape(art::Solid,cx,y,r*.48f,r*.48f,Ivory,1,.25f*Pi);
+        } else if(mark==PhaseSeal::Mark::Broken) {
+            line(cx-radius*.58f,y+radius*.74f,cx+radius*.58f,y-radius*.74f,1.85f,Letterpress,.88f);
+        } else rect(cx-radius*.5f,y-.8f,radius,1.6f,Sepia,.47f);
+    }
+}
+
 // A punched paper ticket. Keep its detachable stub near the right edge.
 void paperTicket(const MenuButton& b,float alpha=1.f,int tint=0xffffff) {
     auto sheet=artwork(ConsoleWireless);
@@ -125,7 +158,7 @@ void ivoryKey(float x,float y,float w,std::string_view label,bool lit=true) {
 void consoleSwitch(const MenuButton& b,MenuCommand cmd,std::string_view label,
                    std::string_view binding,bool primary=false,float size=20.f) {
     const bool hot=hover==cmd;
-    const float pad=b.height>45.f?15.f:12.f;
+    const float pad=std::min(b.width*.105f,b.height>45.f?21.f:17.f);
     const float cy=b.y+b.height*.5f;
     consolePlate(primary?Finish::Lacquer:Finish::Blue,b,1.f,hot || primary?0xffffff:0xc7c5c3);
     const float keyW=std::min(std::max(26.f,typeWidth(binding,12,Type::Mono)+16.f),b.width*.43f);
