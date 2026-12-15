@@ -24,6 +24,26 @@ inline void checkRadioPlayback() {
         game.update(tick,skip);
         check(!game.onRadio() && game.radio.held==0 && !game.radio.history,"Hold did not end exactly one conversation");
     };
+    {
+        int queries=0;
+        auto height=[&](int i) {
+            check(i>=0 && i<=5,"Log read an unreceived reply");
+            ++queries;
+            return i==3?3.f:1.f;
+        };
+        const auto first=RadioPlayback::window(0,5,4.f,height);
+        const auto middle=RadioPlayback::window(1,5,3.f,height);
+        const auto last=RadioPlayback::window(5,5,4.f,height);
+        const auto longLine=RadioPlayback::window(3,5,2.f,height);
+        check(first.first==0 && first.last==2 && middle.first==0 && middle.last==2 &&
+              last.first==4 && last.last==5 && longLine.first==3 && longLine.last==3 && queries>0,
+              "Tape lost the surrounding exchange or pushed the chosen line out of view");
+        const auto firstOnly=RadioPlayback::window(0,0,1000.f,[&](int i){
+            check(i==0,"Tape included a future speaker");
+            return 1.f;
+        });
+        check(firstOnly.first==0 && firstOnly.last==0,"First line was lost");
+    }
     for(bool extra:{false,true}) {
         Game g;
         g.pilot=Pilot::Shion;
