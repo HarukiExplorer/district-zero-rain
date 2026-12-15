@@ -46,6 +46,7 @@ struct TechniqueTake {
 
     bool operator==(const TechniqueTake&) const = default;
     bool midboss() const { return isMidbossSignature(kind); }
+    int cueCount() const { return std::max(1,score().orderedPreviewCount()); }
     std::string_view rankName() const { return isObservatoryArt(kind) ? "Extra" : difficultyName(difficulty); }
     bool sameExercise(const TechniqueTake& b) const {
         const auto aPlan=score(), bPlan=b.score();

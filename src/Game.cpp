@@ -1203,7 +1203,9 @@ void Game::stepFrame(float dt, const Input& input) {
             techniqueCursor=0;
             for(int row=0;row<techniqueCount();++row)
                 if(practiceJournal()[techniqueAt(row)].sector==practiceSector) { techniqueCursor=row; break; }
-            studyingTechnique=false;
+            studyingTechnique=studyPaused=false;
+            studyStep=0;
+            studySeek={};
             events.push_back({EventKind::MenuConfirm});
             return;
         }
@@ -1242,6 +1244,7 @@ void Game::stepFrame(float dt, const Input& input) {
             studyingTechnique=!studyingTechnique && techniqueCount()>0;
             studyPaused=false;
             studyStep=0;
+            studySeek={};
             events.push_back({studyingTechnique?EventKind::MenuConfirm:EventKind::MenuBack});
             return;
         }
@@ -1259,7 +1262,16 @@ void Game::stepFrame(float dt, const Input& input) {
         if(studyingTechnique && input.menu.techniques) {
             studyPaused=!studyPaused;
             studyStep=0;
+            studySeek={};
             events.push_back({EventKind::MenuConfirm});
+            return;
+        }
+        if(studyingTechnique && (input.menu.studyMark>=0 || input.menu.studyJump) && techniqueCount()>0) {
+            const auto& take=practiceJournal()[techniqueAt(techniqueCursor)];
+            if(input.menu.studyMark>=take.cueCount()+take.beats) return;
+            studyPaused=true;
+            studySeek={studySeek.serial+1,input.menu.studyMark,std::clamp(input.menu.studyJump,-1,1)};
+            events.push_back({EventKind::MenuMove});
             return;
         }
         if(studyPaused && input.menu.horizontal) {
@@ -1279,6 +1291,7 @@ void Game::stepFrame(float dt, const Input& input) {
         } else if(previous!=techniqueCursor) {
             studyPaused=false;
             studyStep=0;
+            studySeek={};
             events.push_back({EventKind::MenuMove});
         }
         return;
