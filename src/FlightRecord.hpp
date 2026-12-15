@@ -114,20 +114,15 @@ struct FlightRecord : FlightBests {
     bool operator==(const FlightRecord&) const = default;
 
     int displayedBest(const Game& game) const {
-        const int best = bestFor(game.difficulty,game.extra);
-        switch (game.screen) {
-        case Screen::Playing:
-        case Screen::Paused:
-        case Screen::Dialogue:
-        case Screen::SectorClear:
-        case Screen::GameOver:
-        case Screen::Victory: return std::max(best, game.recordScore());
-        default: return best;
-        }
+        return std::max(bestFor(game.difficulty,game.extra),game.recordScore());
     }
 
     void capture(const Game& game, bool silence, int music, int effects) {
-        credit(game.difficulty,game.extra,displayedBest(game));
+        game.bankFlight(*this);
+        // A save may be a pause, district landing, defeat or a later exit
+        // from the title. Only an active, ranked flight owns live points.
+        for(std::size_t r=0;r<careers.size();++r)
+            for(std::size_t p=0;p<pilots.size();++p) careers[r][p].include(game.bests.careers[r][p]);
         if(game.ranked() && !game.extra) {
             for(int i=1;i<=FinalSector;++i) {
                 auto& best=district(game.difficulty,i);
@@ -260,6 +255,15 @@ struct FlightRecord : FlightBests {
         while (std::getline(file,line)) {
             std::istringstream row(line);
             if(!(row>>format)) continue;
+            if(format=="pilot-score-v1") {
+                int r{},p{};
+                PilotRecord mark;
+                if(row>>r>>p>>mark.score>>mark.cleared>>mark.seals && r>=0 && r<int(result.careers.size()) &&
+                   p>=0 && p<int(pilots.size()) && mark.valid(r==int(allDifficulties.size())) &&
+                   (row>>std::ws).eof())
+                    result.careers[r][p].include(mark);
+                continue;
+            }
             if(format=="express-line-v1") {
                 int who{};
                 if(!(row>>who) || who<0 || who>=int(pilots.size())) continue;
@@ -406,6 +410,10 @@ struct FlightRecord : FlightBests {
         }
         file<<"extra-best-v1 "<<extraBest<<'\n';
         if(suspended) flight_save::write(file,*suspended);
+        for(std::size_t r=0;r<careers.size();++r) for(std::size_t p=0;p<pilots.size();++p) {
+            const auto& best=careers[r][p];
+            if(best.score>0) file<<"pilot-score-v1 "<<r<<' '<<p<<' '<<best.score<<' '<<best.cleared<<' '<<best.seals<<'\n';
+        }
         for(auto rank:allDifficulties) for(int i=0;i<FinalSector;++i) {
             const int pts=districtScores[difficultyIndex(rank)][i];
             if(pts>0) file<<"district-score-v1 "<<difficultyIndex(rank)<<' '<<i+1<<' '<<pts<<'\n';

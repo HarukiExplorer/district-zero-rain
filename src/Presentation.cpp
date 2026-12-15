@@ -651,6 +651,8 @@ struct Presentation::Impl {
     void bindingPanel(const Game& game,bool compact);
     void difficultySelect(const Game& game,int best);
     void pilotSelect(const Game& game,float dt);
+    void pilotWing(float x,float y,float scale,bool perfect,float reveal=1.f);
+    void pilotBest(const Game& game,float right,float room);
     void firingLane(bool focused,const MenuButton& bounds);
     void playerShot(const PlayerShot& shot,int accent);
     void pilotBomb(const BombAttack& attack);
@@ -1016,6 +1018,18 @@ void Presentation::Impl::difficultySelect(const Game& g,int best) {
     code(digits(best,8),firstRow.x+270,576,18,Paper,1);
     if(g.practice && g.practicePlan.direct())
         barRecord(g,g.practiceSector,g.practicePlan.firstBar,firstRow.x+firstRow.width,570,false);
+    if(!g.practice) {
+        float end=firstRow.x+firstRow.width;
+        for(int i=int(pilots.size())-1;i>=0;--i) {
+            const auto pilot=static_cast<Pilot>(i);
+            const auto& row=g.bests.personal(pilot,g.difficulty,false);
+            if(!row.finished(false)) continue;
+            rect(end-83,551,83,38,Ink,.90f);
+            pilotPortrait(pilot,end-81,553,34,34,1.f);
+            pilotWing(end-24,570,.88f,row.complete(false));
+            end-=88;
+        }
+    }
     const auto back=layout.back(),next=layout.next();
     rect(back.x,back.y,back.width,back.height,Ink,.90f);
     stroke(back.x,back.y,back.width,back.height,Ice,hover==MenuCommand::ReturnToTitle?.85f:.40f);
@@ -1115,6 +1129,45 @@ void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
     }
 }
 
+// A long outline wing is a single-credit clear. Filling its centre
+// and adding a third feather marks all seals in a single flight.
+void Presentation::Impl::pilotWing(float x,float y,float scale,bool perfect,float reveal) {
+    const float s=scale;
+    const int ink=perfect?Gold:Ice;
+    for(float side:{-1.f,1.f}) {
+        const float dx=side*s;
+        for(int i=0;i<(perfect?3:2);++i) {
+            const float t=ease(reveal*1.55f-.24f*i);
+            const float y0=y+(-2.f+3.2f*i)*s;
+            const float start=x+dx*(i==1?7:5);
+            line(start,y0,start+dx*(15.f-4.f*i)*t,y0-4*s*t,2.1f*s,ink,t);
+        }
+    }
+    sealMark(x,y,5.f*s,true,ink);
+    if(perfect) shape(art::Gem,x,y,8*s,10*s,Gold);
+}
+
+void Presentation::Impl::pilotBest(const Game& g,float right,float room) {
+    const auto& row=g.bests.personal(g.pilot,g.difficulty,g.extra);
+    if(!row.score) return;
+    const bool cleared=row.finished(g.extra),all=row.complete(g.extra);
+    const int tint=all?Gold:cleared?Paper:Ice;
+    const float w=std::min(room,286.f),left=right-w;
+    rect(left,79,w,43,Ink,.76f);
+    rect(left,81,2,39,pilotInfo(g.pilot).accent,.9f);
+    fitted(tr("機体ベスト","Pilot best"),left+12,96,w-129,15,Ice);
+    fitted(digits(row.score,8),right-10,96,105,17,Paper,Type::Mono,1);
+    if(cleared) {
+        pilotWing(left+30,111,.91f,all,ease(seatAge/.29f));
+        code("1CC",left+59,116,14,tint);
+    } else {
+        fitted(tr("突破","Clear"),left+12,116,49,14,Ice);
+        code(digits(row.cleared)+"/"+digits(PilotRecord::length(g.extra)),left+86,116,14,Paper,1);
+    }
+    fitted(tr("解読","Seals"),right-66,116,45,14,tint,Type::Japanese,1);
+    code(digits(row.seals,2)+"/"+digits(PilotRecord::total(g.extra)),right-10,116,14,tint,1);
+}
+
 void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     const int winW=context->window->GetWidth(), winH=context->window->GetHeight();
     const auto view=titleViewport(winW,winH);
@@ -1158,6 +1211,8 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     std::string mission=g.extra?"EXTRA  /  ":g.practice?(g.practicePlan.interceptor()?tr("中ボス練習  /  ","Midboss  /  "):
                         g.practicePlan.direct()?tr("ボス練習  /  ","Boss  /  "):tr("ステージ練習  /  ","Practice  /  ")):tr("本編  /  ","Campaign  /  ");
     mission+=district.name.in(language);
+    const bool career=!g.practice && !g.express.selected() && !g.canLearnReturns();
+    if(career && !g.extra) mission+="    /    "+std::string(difficultyName(g.difficulty));
     if(g.practice && g.practicePlan.direct()) mission+="   P"+digits(g.practicePlan.firstBar);
     if(g.training.lesson==Lesson::ChoosePilot) mission=tr("飛行訓練","Flight school");
     if(g.express.selected())
@@ -1199,6 +1254,8 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
     // Match the craft on the roster to both live firing lanes.
     const float cx=width-margin-layout.fit(41,78),cy=layout.fit(125,142);
     const float size=layout.fit(70,123);
+    const float edgeOfDial=cx-size*.64f;
+    if(career) pilotBest(g,edgeOfDial,edgeOfDial-detailX-layout.fit(113,148));
     fitted(pilot.weapon,weaponX,layout.fit(159,169),cx-size*.63f-weaponX,layout.fit(19,24),pilot.accent);
     const float light=.5f+.5f*wave(clock*2.4f);
     shape(art::Halo,cx,cy,size*1.7f,size*1.48f,pilot.accent,(.14f+.20f*(1.f-arrive))*light);
@@ -1247,6 +1304,12 @@ void Presentation::Impl::pilotSelect(const Game& g,float dt) {
         const bool selected=g.pilot==choice, hot=hover==pilotCommand(choice);
         rect(tab.x,tab.y,tab.width,tab.height,selected?0x243643:hot?Navy:Ink,.96f);
         pilotPortrait(choice,tab.x+2,tab.y+2,layout.fit(47,61),tab.height-4,selected?1.f:.69f);
+        const auto& row=g.bests.personal(choice,g.difficulty,g.extra);
+        if(career && row.finished(g.extra)) {
+            const float x=tab.x+layout.fit(25,33);
+            rect(x-21,tab.y+33,42,17,Ink,.86f);
+            pilotWing(x,tab.y+41.5f,.87f,row.complete(g.extra));
+        }
         const float tx=tab.x+layout.fit(59,80);
         code(member.callsign,tx,tab.y+17,layout.fit(10,12),selected?member.accent:Ice);
         const float craft=tab.x+tab.width-layout.fit(25,36);

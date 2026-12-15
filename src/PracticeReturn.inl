@@ -35,11 +35,13 @@ void Game::retryContact(const Input& input) {
     const float lead=practiceMemory_.lead;
     auto film=std::move(review);
     auto learned=std::move(journal);
+    auto sky=std::move(observatoryJournal);
+    const auto heard=listening.records;
     const auto log=encounters;
     const auto preferences=settings;
     const auto savedSlot=intermission.slot;
     auto book=bests;
-    if(!practice) book.credit(difficulty,extra,player.score);
+    bankFlight(book);
     *this=*state;
     // A defeat is a one-way transfer to the rehearsal deck. The copied
     // snapshot may itself be reused by R before a second contact happens.
@@ -65,6 +67,8 @@ void Game::retryContact(const Input& input) {
     // Recording another take only appends to the journal or updates the same
     // exercise in place. Indices held by shots in flight are still valid.
     journal=std::move(learned);
+    observatoryJournal=std::move(sky);
+    listening.records=heard;
     review=std::move(film);
     review.close();
     review.cut();

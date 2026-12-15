@@ -553,6 +553,17 @@ void Game::startPractice(int number) {
     startRun(std::clamp(number, 1, ExtraSector), true);
 }
 
+void Game::bankFlight(FlightBests& book) const {
+    const int points=recordScore();
+    if(points<=0) return;
+    // A lost flight still owns the seals earned in its last district.
+    // The final bar can fall before the departure animation is finished.
+    const bool landed=screen==Screen::SectorClear || screen==Screen::Victory || epilogue;
+    const int completed=extra?int(landed):std::clamp(sector-1+int(landed),0,FinalSector);
+    book.credit(difficulty,extra,points);
+    book.creditPilot(pilot,difficulty,extra,{points,completed,phaseSeal.taken});
+}
+
 void Game::resetFlight() {
     const float width = pendingFieldWidth_>0.f ? pendingFieldWidth_ : fieldWidth;
     const Pilot selected = drillIndex>=0 ? drillReturnPilot_ : pilot;
@@ -566,7 +577,7 @@ void Game::resetFlight() {
     const auto preferences=settings;
     const auto slot=intermission.slot;
     auto book=bests;
-    if(ranked()) book.credit(difficulty,extra,player.score);
+    bankFlight(book);
     *this = Game{};
     bests=book;
     intermission.slot=slot;

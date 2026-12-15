@@ -2,11 +2,43 @@
 
 #include "Difficulty.hpp"
 #include "DistrictBosses.hpp"
+#include "DistrictMidbosses.hpp"
+#include "Pilots.hpp"
 #include "ExpressRun.hpp"
 #include <algorithm>
 #include <array>
 
 namespace neon {
+
+// Scores and route marks belong to the pilot that earned them, even
+// after changing seats on the same difficulty. Seal counts compare
+// single flights. Decoding more techniques in drills cannot raise them.
+struct PilotRecord {
+    int score{},cleared{},seals{};
+    bool operator==(const PilotRecord&) const = default;
+
+    static constexpr int length(bool extra) { return extra?1:FinalSector; }
+    static constexpr int available(bool extra,int cleared) {
+        int count=0;
+        for(int i=1;i<=cleared;++i) {
+            const int stage=extra?ExtraSector:i;
+            count+=midbossFor(stage).phases+bossFor(stage).phases;
+        }
+        return count;
+    }
+    static constexpr int total(bool extra) { return available(extra,length(extra)); }
+    bool finished(bool extra) const { return cleared==length(extra); }
+    bool complete(bool extra) const { return finished(extra) && seals==total(extra); }
+    bool valid(bool extra) const {
+        return score>0 && cleared>=0 && cleared<=length(extra) && seals>=0 &&
+               seals<=available(extra,std::min(cleared+1,length(extra)));
+    }
+    void include(const PilotRecord& other) {
+        score=std::max(score,other.score);
+        cleared=std::max(cleared,other.cleared);
+        seals=std::max(seals,other.seals);
+    }
+};
 
 // A partial game can set an overall record. A district record, however,
 // always represents a completed district at the same difficulty.
@@ -15,6 +47,16 @@ struct FlightBests {
     int extraBest{};
     ExpressRecords express;
     std::array<std::array<int,FinalSector>,allDifficulties.size()> districtScores{};
+    std::array<std::array<PilotRecord,pilots.size()>,allDifficulties.size()+1> careers{};
+    static constexpr std::size_t route(Difficulty level,bool extra) {
+        return extra?allDifficulties.size():difficultyIndex(level);
+    }
+    const PilotRecord& personal(Pilot pilot,Difficulty level,bool extra) const {
+        return careers[route(level,extra)][static_cast<std::size_t>(pilot)];
+    }
+    void creditPilot(Pilot pilot,Difficulty level,bool extra,const PilotRecord& run) {
+        if(run.valid(extra)) careers[route(level,extra)][static_cast<std::size_t>(pilot)].include(run);
+    }
 
     bool operator==(const FlightBests&) const = default;
     int bestFor(Difficulty level,bool extra=false) const {
