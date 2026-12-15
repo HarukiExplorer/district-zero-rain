@@ -1,9 +1,10 @@
-﻿//-------------------------------------------------------------
+//-------------------------------------------------------------
 //! @file   FileSystem.cpp
 //! @brief  FileSystem の実装
 //! @author 山﨑愛
 //-------------------------------------------------------------
 #include <Tsukino/Core/IO/FileSystem.hpp>
+#include "AssetStream.hpp"
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
@@ -41,7 +42,7 @@
 
 // 名前空間 : Tsukino::IO
 namespace Tsukino::IO {
-    namespace {
+    namespace detail {
         SDL_IOStream* OpenForRead(const Tsukino::Core::Path& path) noexcept {
 #ifdef DISTRICT_ZERO_EMBEDDED_EFFECTS
             // Sound loads from the source tree in Debug and beside the executable in Release.
@@ -75,7 +76,9 @@ namespace Tsukino::IO {
 #endif
             return SDL_IOFromFile(path.string().c_str(), "rb");
         }
+    }    // namespace detail
 
+    namespace {
         //-------------------------------------------------------------
         //! SDL でファイルを丸ごと読みます。
         //! @param  [in]  path 読むファイルのパス（UTF-8）
@@ -84,7 +87,7 @@ namespace Tsukino::IO {
         //-------------------------------------------------------------
         void* LoadWholeFile(const Tsukino::Core::Path& path, std::size_t& size) noexcept {
             size = 0;
-            SDL_IOStream* stream = OpenForRead(path);
+            SDL_IOStream* stream = detail::OpenForRead(path);
             return stream ? SDL_LoadFile_IO(stream, &size, true) : nullptr;
         }
     }    // namespace
@@ -114,7 +117,7 @@ namespace Tsukino::IO {
     //-------------------------------------------------------------
     std::vector<std::uint8_t> FileSystem::ReadBinaryHead(const Tsukino::Core::Path& path, std::size_t maxBytes) noexcept {
         std::vector<std::uint8_t> buffer;
-        SDL_IOStream*             stream = OpenForRead(path);
+        SDL_IOStream*             stream = detail::OpenForRead(path);
         if(!stream)
             return buffer;
 
@@ -182,7 +185,7 @@ namespace Tsukino::IO {
             return true;
 
         // OS のファイルとしては見えないもの（Android の APK に同梱したアセット）は、SDL で開けるかで確かめる
-        if(SDL_IOStream* stream = OpenForRead(path)) {
+        if(SDL_IOStream* stream = detail::OpenForRead(path)) {
             SDL_CloseIO(stream);
             return true;
         }
