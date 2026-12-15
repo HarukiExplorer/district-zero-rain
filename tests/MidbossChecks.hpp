@@ -5,6 +5,7 @@
 #include "Game.hpp"
 #include "GuardianScore.hpp"
 #include "Music.hpp"
+#include "FlightLayout.hpp"
 
 #include <algorithm>
 #include <array>
@@ -118,6 +119,9 @@ inline void check() {
             game.update(tick, {});
             sawRounds |= !game.bullets.empty();
         }
+        const auto dial=routeDial(game);
+        require(dial.fromRoad && dial.stop==RouteDial::Intercept && dial.progress==.5f && dial.interception==dial.progress,
+                "Marker moved past the interception while scenery was moving");
         require(game.midbossActive() && game.enemies.size() == 1 && game.enemies.front().volley >= 1 &&
                 sawRounds && game.sectorTime == MidbossTime && game.sceneryTime() > game.sectorTime + 1.f,
                 "Midboss did not fight independently of the next formation and its flight scenery");
@@ -167,12 +171,16 @@ inline void check() {
         require(game.screen == Screen::Playing && game.scene() == sector && game.sectorTime > MidbossTime + 1.9f &&
                 std::none_of(game.enemies.begin(), game.enemies.end(), [](const auto& e) { return e.kind == EnemyKind::Midboss; }),
                 "The disabled interceptor did not leave the remaining road clear");
+        require(routeDial(game).progress>.5f && routeDial(game).stop==RouteDial::Inbound,
+                "Route did not reopen after clearing the interception");
         const double before = game.bossIntro.flightDistance();
         const float speed = game.bossIntro.flightSpeed();
         game.enemies.clear();
         game.bullets.clear();
         game.sectorTime = SectorDuration;
         game.update(tick, {});
+        require(routeDial(game).stop==RouteDial::Guardian && routeDial(game).progress==1.f,
+                "The route marker slipped beyond its end stop");
         require(game.screen == Screen::Dialogue && game.scene() == sector &&
                 game.enemies.front().kind == EnemyKind::Boss && game.enemies.front().hp == bossFor(sector).phaseHp(1) &&
                 game.bossIntro.flightDistance() >= before && std::abs(game.bossIntro.flightSpeed() - speed) < .5f,
