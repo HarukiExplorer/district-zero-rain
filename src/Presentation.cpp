@@ -234,7 +234,7 @@ struct Presentation::Impl {
         MidbossAirframes, BossDroneAirframes, LeveeStation, SeventhCar, EscortTrack, BlockadeWarden,
         RikkaStanding, SaeStanding, ObservatoryAirframes, ObservatoryRoad, ObservatoryHorizon, KiteHull, EchoHull, TapeSleeve, FlightHangar,
         SidingClear, ViaductClear, ReceiverClear, BootsClear, GateClear, ChartClear,
-        ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, ConsoleHousing,
+        ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, ConsoleHousing,
         YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
@@ -482,7 +482,7 @@ struct Presentation::Impl {
                 "observatory-airframes","observatory-approach","horizon-observatory",
                 "interceptor-kite","interceptor-echo","listening-room","flight-hangar",
                 "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart",
-                "console-plates","console-instruments","console-columns","console-controls","console-wireless","console-housing"};
+                "console-plates","console-instruments","console-columns","console-controls","console-wireless","station-badges","console-housing"};
             static_assert(names.size()==ConsoleHousing-KohakuPortrait+1);
             const auto index=id-KohakuPortrait;
             if (!artRequested[index]) {
@@ -682,7 +682,7 @@ struct Presentation::Impl {
     void reentry(const Game& game);
     void dialogue(const Game& game,float dt,float entrance);
     void transmissionLog(const Game& game,const RadioLayout& layout);
-    void radioControls(const Game& game,const RadioLayout& layout,bool takeoff,bool revealed,int tint);
+    void radioControls(const Game& game,const RadioLayout& layout,bool finalLine,bool revealed,int tint);
     void dawnBackdrop(float opacity);
     void observatoryBackdrop(float opacity,bool sunrise);
     void prologueBackdrop(float opacity);
@@ -1445,9 +1445,9 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         const auto& entry=districts[i-1];
         const bool hot=i==hovered;
         consolePlate(selected?Finish::Lacquer:Finish::Blue,row,1,selected||hot?0xffffff:0xb2bbba,6);
-        pilotLamp(selected?Fitting::Amber:hot?Fitting::Turquoise:Fitting::Off,row.x+21,row.y+21,17,g.settings.glow());
-        code(i==ExtraSector?"EX":digits(i,2),row.x+40,row.y+27,16,selected?Champagne:entry.accent);
-        fitted(entry.name.in(language),row.x+76,row.y+28,i==ExtraSector?248.f:321.f,20,selected?Ivory:Paper);
+        stationBadge(i,row.x+27,row.y+21,selected?33.f:30.f,hot || selected?1.f:.83f);
+        code(i==ExtraSector?"EX":digits(i,2),row.x+55,row.y+27,16,selected?Champagne:entry.accent);
+        fitted(entry.name.in(language),row.x+91,row.y+28,i==ExtraSector?233.f:306.f,20,selected?Ivory:Paper);
         if(i==ExtraSector) text(tr("難易度固定","Fixed"),row.x+row.width-48,row.y+26,14,Gold,Type::Japanese,1);
         if(selected) {
             line(row.x+row.width-29,row.y+14,row.x+row.width-22,row.y+21,2,entry.accent);
@@ -1698,31 +1698,42 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         originX=previousX; originY=previousY; zoom=previousZoom;
         return;
     }
-    const float badgeX=narrow?margin:52.f, badgeY=narrow?13.f:34.f;
-    rect(badgeX,badgeY,5,39,badgeInk,.95f);
-    const float badgeW=english()?std::min(326.f,stageWidth-2*badgeX-5.f):closing?248.f:218.f;
-    rect(badgeX+5,badgeY,badgeW,39,Ink,.83f);
-    if (opening) {
-        code("PROLOGUE",badgeX+17,badgeY+24,13,badgeInk);
-        fitted(g.extra?tr("翌朝・堤防駅","Levee Station at Dawn"):tr("堤防駅","Levee Station"),badgeX+103,badgeY+27,badgeW-108,20,Paper);
-    } else if (closing) {
-        code("EPILOGUE",badgeX+17,badgeY+24,13,badgeInk);
-        fitted(g.extra?tr("暁の観測環","Dawn Observatory"):tr("夜明けの零番街","Sunrise in District Zero"),badgeX+103,badgeY+27,badgeW-108,20,Paper);
-    } else {
-        code(g.extra?"EXTRA":digits(g.sector,2)+" / "+digits(FinalSector,2),badgeX+17,badgeY+24,13,badgeInk);
-        fitted(location.name.in(language),badgeX+83,badgeY+27,badgeW-88,20,Paper);
-    }
-    rect(margin,panelY,panelWidth,panelHeight,Ink,.96f);
-    rect(margin,panelY,panelWidth,1,Ice,.43f);
-    rect(margin,panelY,6,panelHeight,colorKey,.91f);
-    text(speakerName(script.speaker,language),margin+padding,panelY+36,22,colorKey);
-    if (const int craft=bossSpeakerSector(script.speaker))
-        code(bossFor(craft).callsign,margin+panelWidth-padding,panelY+35,13,colorKey,1);
-    else if (const int craft=midbossSpeakerSector(script.speaker))
-        code(midbossFor(craft).callsign,margin+panelWidth-padding,panelY+35,13,colorKey,1);
+    // Leave the upper corners free for the pilot and their wingmate, even
+    // when the longer English plate and the receiver are both visible.
+    const float badgeY=narrow?10.f:14.f;
+    const bool tiny=stageWidth<440;
+    const float badgeW=std::min(english()?361.f:closing?292.f:260.f,stageWidth-2*margin);
+    const float badgeX=opening?margin:(stageWidth-badgeW)*.5f;
+    consolePlate(Finish::Glass,{badgeX,badgeY,badgeW,45},1,0xffffff,6);
+    if(opening || closing) pilotLamp(Fitting::Amber,badgeX+20,badgeY+22,15,g.settings.glow());
+    else stationBadge(district+1,badgeX+27,badgeY+22,36);
+    const float stationX=badgeX+(opening || closing?117.f:127.f);
+    const auto prefix=opening?std::string("PROLOGUE"):closing?std::string("EPILOGUE"):
+                      g.extra?std::string("EXTRA"):digits(g.sector,2)+" / "+digits(FinalSector,2);
+    code(prefix,badgeX+(opening || closing?35.f:55.f),badgeY+27,13,opening || closing?Champagne:badgeInk);
+    const auto name=opening?(g.extra?tr("翌朝・堤防駅","Levee Station at Dawn"):tr("堤防駅","Levee Station")):
+        closing?(g.extra?tr("暁の観測環","Dawn Observatory"):tr("夜明けの零番街","Sunrise in District Zero")):
+        location.name.in(language);
+    fitted(name,stationX,badgeY+29,badgeX+badgeW-stationX-14,20,Ivory,Type::Display);
+
+    receiverPlate(layout,panelY);
+    const float from=margin+padding,to=stageWidth-from;
+    const int boss=bossSpeakerSector(script.speaker),mid=midbossSpeakerSector(script.speaker);
+    const bool inbound=boss || mid;
     // Characters appear at the pace the simulation reveals them, so a press always shows the whole line.
     const int shown=revealedCharacters(script.text,g.dialogueAge,language);
     const bool revealed=shown>=characterCount(script.text);
+    fitting(Fitting::Speaker,from+16,panelY+26,32);
+    pilotLamp(inbound?Fitting::Amber:Fitting::Turquoise,from+38,panelY+34,11,
+              g.settings.glow()*(revealed?.26f:1.f));
+    const auto sender=speakerName(script.speaker,language);
+    const float senderW=std::min(typeWidth(sender,23,Type::Display),to-from-(tiny?144.f:206.f));
+    fitted(sender,from+50,panelY+34,senderW,23,colorKey,Type::Display);
+    const std::string_view id=boss?bossFor(boss).callsign:mid?midbossFor(mid).callsign:
+                              cast.protagonist==script.speaker?pilotInfo(g.pilot).callsign:"RADIO";
+    const float idWidth=std::min(typeWidth(id,14,Type::Mono),tiny?83.f:142.f);
+    fitted(id,to,panelY+31,idWidth,14,colorKey,Type::Mono,1);
+    brassRule(from+senderW+67,to-idWidth-19,panelY+26,.49f);
     const float bodyWidth=panelWidth-2*padding-(narrow?12.f:34.f);
     // Fit the complete line so a long radio message cannot grow into
     // the controls or change font size halfway through the typewriter reveal.
@@ -1730,8 +1741,7 @@ void Presentation::Impl::dialogue(const Game& g,float dt,float entrance) {
         bodySize-=1.f;
     wrapped(script.text,margin+padding,panelY+78,
             bodyWidth,bodySize,bodySize+8,.86f+.14f*settled,Paper,firstCharacters(script.text,shown).size());
-    const bool takeoff=opening && index+1==static_cast<int>(lines.size());
-    radioControls(g,layout,takeoff,revealed,colorKey);
+    radioControls(g,layout,index+1==static_cast<int>(lines.size()),revealed,colorKey);
     // The closing transmission rises over the same skyline already revealed by the last blast.
     fadeSpritesFrom(firstRadio,entrance);
     originX=previousX; originY=previousY; zoom=previousZoom;
