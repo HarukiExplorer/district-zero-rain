@@ -61,6 +61,7 @@ install(FILES "${assimp_native}/LICENSE.txt" DESTINATION Licenses COMPONENT ${ru
     RENAME Assimp-LICENSE.txt)
 install(FILES README.md README.en.md GUIDE.md GUIDE.en.md DESTINATION . COMPONENT ${runtime_component})
 install(FILES media/DistrictZeroRain-Ultimate-60s.mp4 media/DistrictZeroRain-PV.jpg
+    media/Study-Cue.jpg media/Study-Cue.en.jpg media/Study-Salvo.jpg media/Study-Salvo.en.jpg
     media/DistrictZeroRain-Title.en.jpg media/Viaduct.jpg media/Viaduct.en.jpg media/SignalTower.jpg media/SignalTower.en.jpg
     media/OldQuarter-Midboss.jpg media/OldQuarter-Flyby.jpg media/PilotSelect.png media/Gameplay.jpg media/Sentinel.jpg media/Tideworks-Valve.jpg
     media/OldQuarter-Midboss.en.jpg media/OldQuarter-Flyby.en.jpg media/PilotSelect.en.png media/Gameplay.en.jpg media/Sentinel.en.jpg media/Tideworks-Valve.en.jpg
