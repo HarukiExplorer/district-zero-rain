@@ -25,7 +25,7 @@ enum class MenuCommand {
     SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
     StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict,
-    OpenMusic, CoverArt, RepeatMode, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
+    OpenMusic, CoverArt, RepeatMode, PreviousTape, NextTape, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
     FirstPracticeBar, LastPracticeBar=FirstPracticeBar+PracticeKeyCount-1
 };
 
@@ -81,10 +81,13 @@ struct TapeLayout {
     constexpr float width() const { return compact?560.f:484.f; }
     constexpr MenuButton tab(int i) const {
         const float step=(width()+9.f)/3.f;
-        return {left()+step*i,compact?206.f:154.f,step-9.f,38.f};
+        return {left()+step*i,compact?180.f:124.f,step-9.f,40.f};
     }
     constexpr MenuButton row(int i) const {
-        return {left(),compact?251.f+42.f*i:203.f+47.f*i,width(),compact?41.f:46.f};
+        return {left(),compact?226.f+39.f*i:170.f+47.f*i,width(),compact?38.f:46.f};
+    }
+    constexpr MenuButton wind(bool next) const {
+        return {left()+(next?82.f:3.f),598,75,36};
     }
     constexpr MenuButton footer(int i) const {
         const float step=(width()+8.f)/3.f;
@@ -523,7 +526,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
 struct MenuActions {
     bool express{},toggleGhost{},continueDistrict{};
     int tapeRows{};
-    bool cover{},relayCourse{};
+    bool cover{},relayCourse{},moreTapes{};
     int practiceBars{};
 };
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
@@ -545,6 +548,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         const TapeLayout layout{view.compact};
         for(int i=0;i<3;++i) if(layout.tab(i).contains(x,y)) return musicTab(i);
         for(int i=0;i<actions.tapeRows;++i) if(layout.row(i).contains(x,y)) return musicRow(i);
+        if(actions.moreTapes && layout.wind(false).contains(x,y)) return MenuCommand::PreviousTape;
+        if(actions.moreTapes && layout.wind(true).contains(x,y)) return MenuCommand::NextTape;
         if(layout.footer(0).contains(x,y)) return MenuCommand::RepeatMode;
         if(layout.footer(1).contains(x,y)) return MenuCommand::CoverArt;
         if(layout.footer(2).contains(x,y)) return MenuCommand::ReturnToTitle;

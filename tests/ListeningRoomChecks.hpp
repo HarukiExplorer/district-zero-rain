@@ -16,12 +16,12 @@ inline void check() {
     for(const int width:{540,900,1280,1680}) {
         const auto view=practiceViewport(width,720);
         const TapeLayout layout{view.compact};
-        const auto hit=[&](Screen screen,MenuButton b,int rows=7,bool cover=false) {
+        const auto hit=[&](Screen screen,MenuButton b,int rows=7,bool cover=false,bool several=true) {
             const auto canvas=screen==Screen::Title?titleViewport(width,720):view;
             const int x=int(canvas.x+canvas.scale*(b.x+b.width*.5f));
             const int y=int(canvas.y+canvas.scale*(b.y+b.height*.5f));
             return menuAt(screen,x,y,width,720,false,false,0,false,false,false,false,false,false,false,
-                          {.tapeRows=rows,.cover=cover});
+                          {.tapeRows=rows,.cover=cover,.moreTapes=several});
         };
         expect(hit(Screen::Title,MusicButton)==MenuCommand::OpenMusic,"Music room button not reachable");
         expect(hit(Screen::Title,LanguageButton)==MenuCommand::ChangeLanguage,"Music room stole language button");
@@ -32,6 +32,13 @@ inline void check() {
                 expect(hit(Screen::ListeningRoom,layout.row(row),rows)==(row<rows ? musicRow(row) : MenuCommand::None),
                        "Invisible music row can be clicked");
             }
+        }
+        for(bool next:{false,true}) {
+            const auto b=layout.wind(next);
+            expect(hit(Screen::ListeningRoom,b)==(next?MenuCommand::NextTape:MenuCommand::PreviousTape),
+                   "Tape transport did not line up with the key");
+            expect(hit(Screen::ListeningRoom,b,7,true)==MenuCommand::CoverArt,"Sleeve leaked the deck controls");
+            expect(hit(Screen::ListeningRoom,b,7,false,false)==MenuCommand::None,"Transport was active on the only tape");
         }
         for(int i=0;i<3;++i) {
             const auto action=i==0?MenuCommand::RepeatMode:i==1?MenuCommand::CoverArt:MenuCommand::ReturnToTitle;
@@ -44,6 +51,8 @@ inline void check() {
     g.update(tick,open);
     expect(g.screen==Screen::ListeningRoom && g.listening.records.count()==1 &&
            selectedTrack(g)==CelticDanmaku,"Fresh collection should contain the title");
+    g.update(tick,{.menu={.tapeStep=-1}});
+    expect(g.events.empty() && g.listening.playing==CelticDanmaku,"A one-track library played a phantom skip");
     for(int tab=0;tab<3;++tab) {
         g.update(tick,{.menu={.musicTab=tab}});
         for(int row=0;row<ListeningRoom::rows(tab);++row) {
@@ -104,6 +113,32 @@ inline void check() {
     deck.head={OldQuarter,97.,98.};
     room.update(tick,{});
     expect(deck.playing==CelticDanmaku,"Stale mixer readout advanced a different track");
+
+    deck.head={CelticDanmaku,97.,98.};
+    room.update(tick,{.menu={.tapeStep=-1}});
+    expect(deck.playing==BossCathedral && deck.cursor==BossCathedral && deck.head.track==TrackCount &&
+           room.events.size()==1 && room.events[0].kind==EventKind::MenuConfirm,
+           "Manual rewind raced auto-advance or skipped from the browsing cursor");
+    room.update(tick,{.menu={.showCover=true}});
+    room.update(tick,{.menu={.tapeStep=1}});
+    expect(deck.playing==CelticDanmaku && deck.cover && deck.records.sequence,"Transport opened the cover or lost repeat mode");
+    room.update(tick,back);
+    deck.head={CelticDanmaku,97.,98.};
+    room.update(tick,{.menu={.changeRepeat=true}});
+    expect(deck.playing==CelticDanmaku && !deck.records.sequence,"Switching to one-song repeat skipped the ending");
+    for(int i=0;i<int(TrackCount);++i) {
+        Collection one;
+        one.mask=0;
+        one.add(Track(i));
+        expect(one.following(Track(i),-1)==Track(i) && one.following(Track(i))==Track(i),"Singleton transport drift");
+        for(int j=i+1;j<int(TrackCount);++j) {
+            auto pair=one;
+            pair.add(Track(j));
+            expect(pair.following(Track(i),-1)==Track(j) && pair.following(Track(j))==Track(i) &&
+                   pair.following(Track(i))==Track(j) && pair.following(Track(j),-1)==Track(i),
+                   "Tape transport stopped inside a run of locked tracks");
+        }
+    }
 
     FlightRecord record;
     record.capture(room,false,10,10);

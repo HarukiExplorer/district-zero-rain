@@ -50,7 +50,7 @@ public:
 private:
     enum Action : Tsukino::u16 { Fire, Focus, Bomb, Launch, Pause, Mute, Fullscreen, AdvanceDialogue,
                                  Practice, Extra, Up, Down, Left, Right, Options, Training, History, SkipRadio,
-                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage, Express };
+                                 PreviousBar, NextBar, RestartPractice, ChangeLanguage, Express, PreviousTape, NextTape };
     static constexpr double Tick = 1.0 / 60.0;
     Tsukino::Input::InputAxisBinding movement_{};
     EngineContext& context_;
@@ -144,6 +144,8 @@ private:
         actions_.SetBinding(History, {{Key::L}, {Pad::Y}});
         actions_.SetBinding(ChangeLanguage, {{Key::L}, {Pad::RightThumb}});
         actions_.SetBinding(SkipRadio, {{Key::E}, {Pad::X}});
+        actions_.SetBinding(PreviousTape, {{Key::Z}, {Pad::LeftTrigger}});
+        actions_.SetBinding(NextTape, {{Key::X}, {Pad::RightTrigger}});
         actions_.SetBinding(PreviousBar, {{Key::Q}, {Pad::LeftShoulder}});
         actions_.SetBinding(NextBar, {{Key::E}, {Pad::RightShoulder}});
         actions_.SetBinding(RestartPractice, {{Key::R}, {Pad::X}});
@@ -225,6 +227,7 @@ private:
                                           .continueDistrict=game_.canContinueDistrict(),
                                           .tapeRows=neon::music::ListeningRoom::rows(game_.listening.tab()),
                                           .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns(),
+                                          .moreTapes=game_.listening.records.count()>1,
                                           .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0});
         const auto hover = neon::canAdjust(target, game_.settings.music(), game_.settings.effects()) ? target : neon::MenuCommand::None;
         const bool mouseMoved = mouseX != previousMouseX_ || mouseY != previousMouseY_;
@@ -241,6 +244,7 @@ private:
                  !actions_.IsDown(input,Express) &&
                  !actions_.IsDown(input, Options) && !actions_.IsDown(input,Training) &&
                  !actions_.IsDown(input,History) && !actions_.IsDown(input,SkipRadio) && !actions_.IsDown(input,ChangeLanguage) &&
+                 (game_.screen!=Screen::ListeningRoom || (!actions_.IsDown(input, PreviousTape) && !actions_.IsDown(input, NextTape))) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const bool holdingFader=configuring && focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
         if(fader_.release(holdingFader)) saveRecord();
@@ -274,7 +278,10 @@ private:
         if(game_.screen==Screen::ListeningRoom) {
             using Command=neon::MenuCommand;
             auto& menu=pending_.menu;
+            const int wind=int(pressed(NextTape) || clicked==Command::NextTape)
+                         - int(pressed(PreviousTape) || clicked==Command::PreviousTape);
             if(back || musicKey || (focused && menuArmed_ && input.IsButtonPressed(Pad::B))) menu.back=true;
+            else if(wind) menu.tapeStep=wind;
             else if(pressed(Training) || clicked==Command::CoverArt) menu.showCover=true;
             else if(pressed(Practice) || clicked==Command::RepeatMode) menu.changeRepeat=true;
             else if(clicked>=Command::TapeTab && clicked<=Command::TapeTabLast)
