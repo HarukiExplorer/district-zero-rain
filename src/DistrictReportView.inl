@@ -31,15 +31,29 @@ void Presentation::Impl::sectorResult(const Game& g) {
     const float frameY=narrow?y:360.f-frameHeight*.5f;
     const auto plate=artwork(frame).texture.IsValid()?frame:Key;
     rect(x,y,width,height,Ink,opacity);
-    cover(plate,frameX,frameY,frameWidth,frameHeight,focus.x,focus.y,lens,opacity);
+    if(plate==frame && stationPipeline && stationConstants.IsValid() && rainQuad) {
+        const auto sheet=artImages[plate];
+        const auto crop=coverCrop(sheet,frameWidth,frameHeight,focus.x,focus.y,lens).area;
+        const float sw=static_cast<float>(sheet.area.right),sh=static_cast<float>(sheet.area.bottom);
+        std::array<float,RainConstants> values{
+            -1.f+2.f*(frameX-x)/width,1.f-2.f*(frameY-y)/height,2.f*frameWidth/width,-2.f*frameHeight/height,
+            crop.left/sw,crop.top/sh,(crop.right-crop.left)/sw,(crop.bottom-crop.top)/sh,
+            0.f,0.f,opacity,0.f,
+            static_cast<float>(g.sector),reportAge,g.settings.glow(),narrow?1.f:0.f,
+            frameX,frameY,frameWidth,frameHeight
+        };
+        drawIllustration(sheet,stationPipeline.get(),stationConstants,values);
+    } else {
+        cover(plate,frameX,frameY,frameWidth,frameHeight,focus.x,focus.y,lens,opacity);
+    }
     const auto first=quads.size();
     if(g.sector==1 || g.sector==2 || g.sector==5)
         rain(frameX,frameY,frameWidth,frameHeight,42,clock,.17f);
     if(narrow) {
         shape(art::FadeY,320,367.f-88.f,width,176,Ink,1.f,Pi);
-        shape(art::FadeY,320,y+(265.f-y)*.5f,width,265.f-y,Ink,.89f);
+        shape(art::FadeY,320,y+(165.f-y)*.5f,width,165.f-y,Ink,.70f);
     } else {
-        const float dark=std::max(g.extra?492.f:405.f,frameX);
+        const float dark=std::max(g.extra?504.f:439.f,frameX);
         rect(x,y,dark-x,height,Ink,.89f);
         shape(art::FadeX,dark+159.f,360,318,height,Ink,.89f);
         const float edge=std::min(92.f,(frameY-y)*2.f);
