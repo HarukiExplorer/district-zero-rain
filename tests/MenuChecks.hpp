@@ -442,7 +442,7 @@ inline void checkMenuGeometry() {
                    settingsAt(x,y,w,h,{BindingMenu::Mode::Browse},true).dial)
                     throw std::runtime_error("Turnable dial disagreed with its visible graduations");
                 if(!v) turn.start(hit);
-                if(!turn.dial || turn.grabbed!=id || turn.position(x,y,w,h)!=v)
+                if(!turn.onDial() || turn.grabbed!=id || turn.position(x,y,w,h)!=v)
                     throw std::runtime_error("A captured dial lost its original channel or angle");
             }
             const int x=px(dial.centre.x);
@@ -451,7 +451,7 @@ inline void checkMenuGeometry() {
                 if(settingsAt(x,y,w,h,{},true).dial || turn.position(x,y,w,h))
                     throw std::runtime_error("The axle or the gap under the dial changed volume");
             }
-            if(!turn.release(false) || turn.grabbed || turn.dial)
+            if(!turn.release(false) || turn.grabbed || turn.onDial())
                 throw std::runtime_error("A hidden dial held the mouse");
         }
         const auto settingsHit=[&](MenuButton box,BindingMenu bindings) {
@@ -479,6 +479,10 @@ inline void checkMenuGeometry() {
                 throw std::runtime_error("Capture cannot be cancelled after resizing");
         const auto select = practiceViewport(w, h);
         const auto pause = pauseViewport(w, h);
+        if(pause.scale!=std::min(w/540.f,h/720.f) ||
+           std::abs(pause.x+640.f*pause.scale-w*.5f)>.001f ||
+           pause.x+401.f*pause.scale<0.f)
+            throw std::runtime_error("Pause controls jumped at a menu breakpoint");
         for(auto [b,expected]:std::array{
             std::pair{KeepFlightButton,Command::KeepFlight},std::pair{LeaveFlightButton,Command::LeaveFlight},
             std::pair{PauseOptionsButton,Command::None},std::pair{ResumeButton,Command::None},
@@ -573,6 +577,25 @@ inline void checkMenuGeometry() {
             hit(Screen::Victory, select, RetryButton) != Command::Launch ||
             hit(Screen::Victory, select, ResultReturnButton) != Command::ReturnToTitle)
             throw std::runtime_error("Practice retry or back is unreachable");
+        for(auto id:{Setting::Music,Setting::Effects}) {
+            const auto row=id==Setting::Music?MusicDownButton:EffectsDownButton;
+            const auto px=[&](float x){return int(std::lround(pause.x+x*pause.scale));};
+            const int y=int(std::lround(pause.y+(row.y+row.height*.5f)*pause.scale));
+            VolumeDrag drag;
+            drag.startPause(Command::EffectsUp);
+            if(drag.grabbed) throw std::runtime_error("The plus key grabbed a lever");
+            for(int n=0;n<=10;++n) {
+                const int x=px(PauseVolumeRail.at(n));
+                const auto command=menuAt(Screen::Paused,x,y,w,h);
+                drag.startPause(command);
+                if(command!=settingCommand(id) || !drag.onPause() || drag.grabbed!=id ||
+                   drag.position(x,y,w,h)!=n || drag.position(px(PauseVolumeRail.at(10-n)),0,w,h)!=10-n)
+                    throw std::runtime_error("Pause volume changed rows or missed a detent");
+            }
+            if(drag.release(true) || drag.position(w+50,-1,w,h)!=10 || drag.position(-50,h,w,h)!=0 ||
+               !drag.release(false) || drag.position(0,0,w,h) || drag.onPause())
+                throw std::runtime_error("A pause fader failed to clamp or kept the mouse");
+        }
         if (hit(Screen::Paused, pause, MusicDownButton) != Command::MusicDown ||
             hit(Screen::Paused, pause, MusicUpButton) != Command::MusicUp ||
             hit(Screen::Paused, pause, EffectsDownButton) != Command::EffectsDown ||

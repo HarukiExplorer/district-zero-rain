@@ -226,14 +226,7 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
         }
         if(volumeRow(id)) {
             const VolumeRail rail(row);
-            rect(rail.zero-1,mid,limit*rail.Pitch+2,6,Ink);
-            rect(rail.zero,mid+1,value*rail.Pitch,3,Teal,.91f);
-            for(int n=0;n<=limit;++n) {
-                const float height=n%5==0?7.f:4.f;
-                rect(rail.at(n)-.75f,mid-5-height,1.5f,height,n<=value?Ivory:Brass,.94f);
-            }
-            const float head=rail.at(value);
-            fitting(Fitting::Lever,head,mid+3,29);
+            volumeFader(rail,mid,value,selected);
             code(digits(value),right-55,mid+6,18,Ivory,1);
         } else {
             const float arc=(float(value)/limit-.5f)*Pi*1.34f;

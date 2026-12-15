@@ -111,11 +111,14 @@ private:
     }
 
     void setLevels(int music, int effects) {
+        // Options has already applied the notch and queued its own MenuMove.
+        // Pause auditions a change here, even when returning to the saved level.
+        const int previous=game_.settings.effects();
         game_.settings.set(neon::Setting::Music,music);
         game_.settings.set(neon::Setting::Effects,effects);
         music=game_.settings.music();
         effects=game_.settings.effects();
-        const bool preview = effects > 0 && effects != record_.settings.effects();
+        const bool preview = effects > 0 && effects != previous;
         sound_.setLevels(music, effects);
         if (preview) sound_.previewEffects();
         presentation_.setLevels(music, effects);
@@ -263,8 +266,10 @@ private:
                  ((game_.screen!=Screen::ListeningRoom && !techniqueSelect) ||
                   (!actions_.IsDown(input, PreviousTape) && !actions_.IsDown(input, NextTape))) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
-        const bool holdingFader=configuring && focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
-        if(fader_.release(holdingFader && (!fader_.dial || dials))) saveRecord();
+        const bool mixing=game_.screen==Screen::Paused && !configuring && !reviewing && !leaving && !stopping;
+        const bool holdingFader=focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
+        const bool samePanel=fader_.onPause()?mixing:configuring;
+        if(fader_.release(holdingFader && samePanel && (!fader_.onDial() || dials))) saveRecord();
         auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto radioMark=tapeHead_.update(clicked,game_.onRadio() && game_.radio.history &&
             focused && menuArmed_ && input.IsKeyDown(Key::LButton),mouseX,
@@ -580,7 +585,16 @@ private:
                                    int(pressed(Left) || clicked == Command::MusicDown);
             const int effectsDelta = int(pressed(Up) || clicked == Command::EffectsUp) -
                                      int(pressed(Down) || clicked == Command::EffectsDown);
-            if (musicDelta || effectsDelta) {
+            if(mixing && holdingFader && mousePressed) fader_.startPause(clicked);
+            if(fader_.onPause()) {
+                if(mouseMoved || mousePressed) {
+                    if(const auto value=fader_.position(mouseX,mouseY,optionW,optionH);
+                       value && *value!=game_.settings.get(*fader_.grabbed)) {
+                        const bool music=*fader_.grabbed==neon::Setting::Music;
+                        setLevels(music?*value:game_.settings.music(),music?game_.settings.effects():*value);
+                    }
+                }
+            } else if (musicDelta || effectsDelta) {
                 if (clicked == Command::None) pointerActive_ = false;
                 setLevels(game_.settings.music() + musicDelta, game_.settings.effects() + effectsDelta);
             }
