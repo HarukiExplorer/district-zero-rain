@@ -33,6 +33,19 @@ Desk instrumentDesks(float fieldLeft,float fieldRight,float side) {
     return {l+outer+pad,r+inner+pad,bay-outer-inner-2.f*pad};
 }
 
+void mountedPilot(const Game& g,float left,float w) {
+    const auto& pilot=pilotInfo(g.pilot,language);
+    constexpr float cardY=493.f,cardH=115.f;
+    consolePlate(Finish::Glass,{left,cardY,w,cardH},1,0xffffff,10);
+    const float pictureWidth=w*.54f;
+    const float pictureX=left+w-pictureWidth-8;
+    pilotPortrait(g.pilot,pictureX,cardY+8,pictureWidth,cardH-16);
+    shape(art::FadeX,pictureX+pictureWidth*.18f,cardY+cardH*.5f,pictureWidth*.36f,cardH-16,Ink,.98f);
+    code("PILOT "+digits(1+static_cast<int>(g.pilot),2),left+14,cardY+30,12,pilot.accent);
+    fitted(pilot.name,left+14,cardY+71,w*.50f,29,Ivory,Type::Display);
+    fitted(pilot.callsign,left+15,cardY+94,w*.46f,11,Ice,Type::Mono);
+}
+
 void pressureDial(float cx,float cy,float size,float amount,int needle,bool live) {
     fitting(Fitting::Dial,cx,cy,size,1,0,live?0xf1eddf:0xbaa792);
     // The first and last etched divisions on the plate are 240 degrees apart.
