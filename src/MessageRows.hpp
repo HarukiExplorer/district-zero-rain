@@ -2,6 +2,7 @@
 
 #include "Language.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <string_view>
 
@@ -15,6 +16,29 @@ void messageRows(std::string_view value, Language language, float width, Width a
     std::size_t start=0,at=0,word=0,space=0;
     float used=0;
     std::size_t legal=0;
+    // Keep a trailing quotation or answer together when it fits on the
+    // last row. Only consider breaks already legal for this language.
+    std::size_t clause=0;
+    float clauseAt=0;
+    const auto prefer=[&](std::size_t end) {
+        if(used>=width*.32f && used<=width*.83f &&
+           (clause<=start || std::abs(used-width*.55f)<std::abs(clauseAt-width*.55f))) {
+            clause=end;
+            clauseAt=used;
+        }
+    };
+    const auto finish=[&](std::size_t end) {
+        if(clause<=start || clause>=end) return end;
+        float remaining=0;
+        for(auto tail=value.substr(clause+(words?1:0));!tail.empty();) {
+            const auto c=firstGlyph(tail);
+            if(c=="\n") break;
+            remaining+=advance(c);
+            if(remaining>width) return end;
+            tail.remove_prefix(c.size());
+        }
+        return clause;
+    };
     std::string_view previous;
     const auto close=[](std::string_view c) {
         return !c.empty() && std::string_view("。、？！：；」』】）〉》”’").find(c)!=std::string_view::npos;
@@ -32,7 +56,11 @@ void messageRows(std::string_view value, Language language, float width, Width a
         if(words && glyph==" ") {
             if(at==start) start=next;
             else {
-                if(word!=at) space=at;
+                if(word!=at) {
+                    space=at;
+                    if(!previous.empty() && std::string_view(".?!,…”").find(previous)!=std::string_view::npos)
+                        prefer(at);
+                }
                 word=next;
                 used+=advance(glyph);
             }
@@ -50,15 +78,21 @@ void messageRows(std::string_view value, Language language, float width, Width a
         if(!words) {
             const bool open=!previous.empty() && std::string_view("「『【（〈《“‘").find(previous)!=std::string_view::npos;
             const bool tail=close(glyph) || std::string_view("ぁぃぅぇぉっゃゅょァィゥェォッャュョー々").find(glyph)!=std::string_view::npos;
-            if(!open && !tail && !(glyph=="…" && previous=="…")) legal=at;
+            if(!open && !tail && !(glyph=="…" && previous=="…")) {
+                legal=at;
+                if((!previous.empty() && std::string_view("。？！、」』").find(previous)!=std::string_view::npos)
+                   || glyph=="「" || glyph=="『") prefer(at);
+            }
             hang=close(glyph) && !close(firstGlyph(value.substr(next))) && used<=width;
         }
         if(at>start && used+dx>width && !hang) {
             if(words && word>start) {
-                emit(start,space);
-                start=at=word;
+                const auto end=finish(space);
+                emit(start,end);
+                start=at=word=end==space?word:end+1;
+                previous={};
             } else {
-                const auto end=!words && legal>start ? legal : at;
+                const auto end=!words && legal>start ? finish(legal) : at;
                 emit(start,end);
                 start=at=end;
                 legal=end;

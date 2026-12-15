@@ -144,6 +144,12 @@ inline void check() {
             rows(Japanese,"誰だ。」夜",2)==Lines{"誰","だ。」","夜"} &&
             rows(Japanese,"急いで。　朝だ",3)==Lines{"急いで。","朝だ"},
             "Japanese emphasis marks or a pair of stops broke across rows");
+    require(rows(Japanese,"伊織さんの娘が言った。「乗る人は、まだだよ」って。",22)==
+                Lines{"伊織さんの娘が言った。","「乗る人は、まだだよ」って。"} &&
+            rows(English,"See the light? I know the route.",26)==Lines{"See the light?","I know the route."} &&
+            rows(English,"A. No more today.",9)==Lines{"A. No","more","today."} &&
+            rows(Japanese,"扉を閉じた。明日も雨だ。\n……来る？",10)==Lines{"扉を閉じた。","明日も雨だ。","……来る？"},
+            "A short last reply was split from its sentence or crossed the author's line break");
     constexpr auto beat=revealSeconds("待って……");
     require(revealedCharacters("待って……今！",beat+.15f,Japanese)==5 &&
             revealedCharacters("待って……今！",beat+.24f,Japanese)==6 &&
