@@ -1,9 +1,12 @@
 #include "MusicLoopVoice.hpp"
+#include "AudioStream.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <limits>
 #include <thread>
 #include <vector>
 
@@ -70,8 +73,44 @@ bool check(ma_engine& engine, const char* path, ma_uint32 flags, bool isLoop, Lo
     return true;
 }
 
-bool testRate(const char* path, unsigned rate) {
+bool independentVoices(ma_vfs* fs, const char* path) {
+    ma_vfs_file intro{}, repeat{};
+    if (ma_vfs_open(fs, path, MA_OPEN_MODE_WRITE, &intro) != MA_NOT_IMPLEMENTED || intro)
+        return false;
+    if (ma_vfs_open(fs, path, MA_OPEN_MODE_READ, &intro) != MA_SUCCESS) return false;
+    if (ma_vfs_open(fs, path, MA_OPEN_MODE_READ, &repeat) != MA_SUCCESS) {
+        ma_vfs_close(fs, intro);
+        return false;
+    }
+    ma_file_info info{};
+    ma_int64 pos{};
+    size_t n{};
+    char data[4]{};
+    const bool ok =
+        ma_vfs_info(fs, intro, &info) == MA_SUCCESS && info.sizeInBytes > sizeof data &&
+        ma_vfs_read(fs, intro, data, sizeof data, &n) == MA_SUCCESS && n == sizeof data &&
+        std::memcmp(data, "fLaC", sizeof data) == 0 &&
+        ma_vfs_tell(fs, repeat, &pos) == MA_SUCCESS && pos == 0 &&
+        ma_vfs_seek(fs, repeat, -2, ma_seek_origin_end) == MA_SUCCESS &&
+        ma_vfs_read(fs, repeat, data, sizeof data, &n) == MA_SUCCESS && n == 2 &&
+        ma_vfs_read(fs, repeat, data, sizeof data, &n) == MA_AT_END && !n &&
+        ma_vfs_read(fs, repeat, data, 0, &n) == MA_SUCCESS && !n &&
+        ma_vfs_seek(fs, repeat, (std::numeric_limits<ma_int64>::max)(), ma_seek_origin_current) == MA_BAD_SEEK &&
+        ma_vfs_seek(fs, repeat, -1, ma_seek_origin_start) == MA_BAD_SEEK &&
+        ma_vfs_tell(fs, repeat, &pos) == MA_SUCCESS && pos == ma_int64(info.sizeInBytes) &&
+        ma_vfs_seek(fs, repeat, 0, ma_seek_origin_start) == MA_SUCCESS &&
+        ma_vfs_seek(fs, repeat, 1, ma_seek_origin_current) == MA_SUCCESS &&
+        ma_vfs_read(fs, repeat, data, 3, &n) == MA_SUCCESS && n == 3 &&
+        std::memcmp(data, "LaC", 3) == 0 &&
+        ma_vfs_tell(fs, intro, &pos) == MA_SUCCESS && pos == 4;
+    const auto first = ma_vfs_close(fs, intro);
+    const auto second = ma_vfs_close(fs, repeat);
+    return ok && first == MA_SUCCESS && second == MA_SUCCESS;
+}
+
+bool testRate(const char* path, unsigned rate, ma_vfs* fs) {
     auto setup = ma_engine_config_init();
+    setup.pResourceManagerVFS = fs;
     setup.noDevice = MA_TRUE;
     setup.channels = 1;
     setup.sampleRate = rate;
@@ -95,5 +134,11 @@ bool testRate(const char* path, unsigned rate) {
 }
 
 int main(int argc, char** argv) {
-    return argc == 2 && testRate(argv[1], fileRate) && testRate(argv[1], 44100) ? 0 : 1;
+    ma_vfs_callbacks streams{};
+    Tsukino::Audio::detail::InstallAudioStreams(streams);
+    if (argc != 2 || !independentVoices(&streams, argv[1])) {
+        std::fprintf(stderr, "Score streams failed independent read, seek or EOF checks\n");
+        return 1;
+    }
+    return testRate(argv[1], fileRate, &streams) && testRate(argv[1], 44100, &streams) ? 0 : 1;
 }
