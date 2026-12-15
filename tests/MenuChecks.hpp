@@ -204,6 +204,8 @@ inline void checkMenuFeedback() {
 
 inline void checkResultSelection() {
     using namespace neon;
+    static_assert(ConfirmKey.label(PromptDevice::Gamepad)=="A" && ConfirmKey.label(PromptDevice::Keyboard)=="ENTER");
+    static_assert(CancelKey.label(PromptDevice::Gamepad)=="B" && ReportBackKey.label(PromptDevice::Gamepad)=="BACK");
     using C=MenuCommand;
     // On a game over the upper key restarts this district. After a
     // rehearsal it advances to the next encounter. Never show both.
@@ -410,6 +412,11 @@ inline void checkMenuGeometry() {
             if(x<0 || x>=w || y<0 || y>=h) throw std::runtime_error("Flight input editor was clipped");
             return settingsAt(x,y,w,h,bindings).target;
         };
+        const auto mute=settingsMuteButton(config.compact);
+        if(settingsHit(mute,{})!=Command::ToggleMute ||
+           settingsHit(mute,{BindingMenu::Mode::Browse})!=Command::None ||
+           settingsHit(mute,{BindingMenu::Mode::Capture})!=Command::None)
+            throw std::runtime_error("Mute must only respond on the main settings panel");
         if(settingsHit(bindingsButton(config.compact),{})!=Command::OpenBindings)
             throw std::runtime_error("Control layout cannot be opened with the mouse");
         for(int slot=0;slot<=FlightControls::Count;++slot) {
@@ -441,6 +448,8 @@ inline void checkMenuGeometry() {
             if (x < 0 || x >= w || y < 0 || y >= h) throw std::runtime_error("Menu button outside the screen");
             return menuAt(screen, x, y, w, h, practice);
         };
+        if(hit(Screen::ListeningRoom,select,TapeLayout{select.compact}.mute())!=Command::ToggleMute)
+            throw std::runtime_error("Sound switch on the tape deck became unreachable");
         if (hit(Screen::SectorClear, select, sectorContinueButton(select.compact)) != Command::Launch)
             throw std::runtime_error("District clear confirmation is unreachable at this window size");
         const auto poster=titleViewport(w,h);

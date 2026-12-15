@@ -118,7 +118,7 @@ void Presentation::Impl::sectorResult(const Game& g) {
         const auto caption=next?(g.extra || g.sector==FinalSector ? tr("通信を開く","Open radio") : tr("次の地区へ","Next district"))
                                :tr("中断して戻る","Save & quit");
         consoleSwitch(b,next?MenuCommand::Launch:MenuCommand::SuspendFlight,caption,
-                      next?"ENTER / A":"Q / BACK",next,next?20.f:18.f);
+                      next?ConfirmKey:KeyLegend{"Q","BACK"},next,next?20.f:18.f);
     };
     action(sectorContinueButton(narrow),true);
     if(g.canSuspend()) {

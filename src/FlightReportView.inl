@@ -88,7 +88,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
             const bool selected=resultSelection==MenuCommand::ContinueDistrict;
             const bool hot=hover==MenuCommand::ContinueDistrict;
             consolePlate(selected?Finish::Lacquer:Finish::Blue,b,1,hot||selected?0xffffff:0xd8d5d0,7);
-            ivoryKey(b.x+14,b.y+(b.height-25.f)*.5f,74,selected?"ENTER / A":"R / X",hot || selected);
+            controlKey(b.x+14,b.y+(b.height-25.f)*.5f,74,(selected?ConfirmKey:KeyLegend{"R","X"}).label(device),hot || selected);
             const float baseline=b.y+b.height*.5f+7;
             fitted(tr("この地区から再開","Retry this district"),b.x+104,baseline,236,20,selected?Ivory:hot?Teal:Paper);
             fitted(tr("記録対象外","Unranked"),b.x+b.width-16,baseline-1,164,16,Ice,Type::Japanese,1);
@@ -206,8 +206,8 @@ void Presentation::Impl::modal(const Game& g,int best) {
         sealMark(half+6,stats+75,6,true,Gold);
         text(tr("新たに解読  ","Decoded  +")+digits(g.phaseSeal.newDecodes)+tr(" 本",""),half+26,stats+81,16,Gold);
     }
-    consoleSwitch(RetryButton,MenuCommand::Launch,g.canContinueDistrict()?tr("最初から","New run"):tr("再出撃","Fly again"),"ENTER / A",true);
-    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC",false,17);
+    consoleSwitch(RetryButton,MenuCommand::Launch,g.canContinueDistrict()?tr("最初から","New run"):tr("再出撃","Fly again"),ConfirmKey,true);
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),ReportBackKey,false,17);
     if(g.canReview()) reviewButton(g);
     if(g.canRevisitHit()) techniqueButton(HitPracticeButton,practiceLabel(g.practiceJournal()[g.hitTechnique]));
 }

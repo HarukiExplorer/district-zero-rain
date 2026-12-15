@@ -211,8 +211,8 @@ void Presentation::Impl::expressResult(const Game& g) {
         text(keys[i],l,521,16,i==1?Gold:Ice);
         code(digits(counters[i],2),l,558,26,Ivory);
     }
-    consoleSwitch(RetryButton,MenuCommand::Launch,tr("もう一度","Retry"),"ENTER / A",true);
-    consoleSwitch(HitPracticeButton,MenuCommand::OpenExpress,tr("機体を変更","Change pilot"),"T / Y");
-    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC",false,17);
+    consoleSwitch(RetryButton,MenuCommand::Launch,tr("もう一度","Retry"),ConfirmKey,true);
+    consoleSwitch(HitPracticeButton,MenuCommand::OpenExpress,tr("機体を変更","Change pilot"),{"T","Y"});
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),ReportBackKey,false,17);
     if(g.canReview()) reviewButton(g);
 }

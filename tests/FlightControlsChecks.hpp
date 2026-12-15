@@ -9,6 +9,9 @@ namespace neon::binding_tests {
 inline void check() {
     using C=FlightControls;
     const auto require=[](bool ok,const char* message) { if(!ok) throw std::runtime_error(message); };
+    constexpr auto keys=PromptDevice::Keyboard,pad=PromptDevice::Gamepad;
+    static_assert(promptDevice(false,true,false)==keys && promptDevice(true,true,false)==pad);
+    static_assert(promptDevice(true,false,false)==keys && promptDevice(true,true,true)==keys);
     const C defaults;
     require(defaults.valid() && defaults.hint(C::Shot,true)=="Z / SPACE  /  A" &&
             defaults.hint(C::Focus)=="SHIFT  /  LB" && defaults.hint(C::Bomb)=="X  /  B",
@@ -21,6 +24,12 @@ inline void check() {
             continue;
         }
         require(map.valid() && map.codes[slot]==i,"A binding left an action unreachable");
+        for(const auto action:{C::Shot,C::Focus,C::Bomb}) {
+            const auto caption=std::string(map.label(action))+
+                (action==C::Shot?" / "+std::string(map.label(C::Alternate)):"");
+            require(map.hint(action,keys,true)==caption && map.hint(action,pad,true)==map.label(C::PadShot+int(action)),
+                    "The key on the flight desk disagrees with the selected device or the active binding");
+        }
         for(int j=0;j<C::Count;++j) if(j!=slot) {
             const int expected=j==swap?defaults.codes[slot]:defaults.codes[j];
             require(map.codes[j]==expected,"Assigning a flight input changed an unrelated action");

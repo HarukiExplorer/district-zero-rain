@@ -15,7 +15,7 @@ constexpr std::array<Phrase,5> relayLessons{{
 }};
 struct LessonCaption { std::string_view prompt; std::string keys; std::string_view detail; };
 
-LessonCaption trainingCaption(const Game& game) {
+LessonCaption trainingCaption(const Game& game,PromptDevice device) {
     const auto tr=[&](const char* ja,const char* en) {
         return game.settings.language==Language::English ? en : ja;
     };
@@ -27,30 +27,30 @@ LessonCaption trainingCaption(const Game& game) {
         const auto& range=game.testFlight;
         const bool automatic=game.settings.get(Setting::AutoShot);
         if(game.player.deathbombTime>0.f)
-            return {tr("今ならボムで復帰","Bomb to recover"),map.hint(C::Bomb),
+            return {tr("今ならボムで復帰","Bomb to recover"),map.hint(C::Bomb,device),
                     tr("接触直後の金の目盛りが消えるまでに、ボムを押してみよう。","Press Bomb before the gold arc disappears to survive a hit.")};
         if(range.salute>0.f)
-            return {tr("試験飛行クリア","Test complete"),"ESC  /  BACK",
+            return {tr("試験飛行クリア","Test complete"),std::string(ReportBackKey.label(device)),
                     tr("このまま自由に飛べる。ほかの機体を試すときはパイロット選択に戻ろう。","Keep flying as long as you like. Return to pilot select to try another ship.")};
         if(game.player.wingsReady)
-            return {tr("低速を離して撃つ","Release focus & fire"),automatic?"AUTO":map.hint(C::Shot,true),
+            return {tr("低速を離して撃つ","Release focus & fire"),automatic?"AUTO":map.hint(C::Shot,device,true),
                     tr("水色の弧が消える前に、低速を解除して通常射撃。両翼からも弾が出る。","Release Focus and fire a bonus volley before the cyan arcs run out.")};
         if(!range.destroyed && !game.player.firing)
-            return {tr("正面の標的を撃つ","Fire at the target"),automatic?"AUTO":map.hint(C::Shot,true),
+            return {tr("正面の標的を撃つ","Fire at the target"),automatic?"AUTO":map.hint(C::Shot,device,true),
                     tr("通常と低速で攻撃が変わる。標的は何度でも戻ってくる。","Compare normal and focused shots. Targets keep coming back.")};
         if(!range.volleys)
-            return {tr("水色の帯で低速を維持","Focus in the blue lane"),map.hint(C::Focus),
+            return {tr("水色の帯で低速を維持","Focus in the blue lane"),map.hint(C::Focus,device),
                     tr("帯の中央で弾をかすめよう。自機の目盛りが3つ埋まれば充填完了。","Graze in the middle of the lane. Fill all three marks over your ship to charge the wings.")};
         if(!range.bombs)
-            return {tr("専用ボムを試す","Test your bomb"),map.hint(C::Bomb),
+            return {tr("専用ボムを試す","Test your bomb"),map.hint(C::Bomb,device),
                     tr("左右の標的が戻ったら、ボムの広がりを見てみよう。3秒ごとに補充される。","Watch the blast as both targets return. Bombs refill every three seconds.")};
-        return {tr("自由飛行","Free flight"),map.hint(C::Focus),
+        return {tr("自由飛行","Free flight"),map.hint(C::Focus,device),
                 tr("低速を押しながら弾をかすめ、離して撃つ。水色の帯が次の練習位置だ。","Graze in focus, then release it and fire. Follow the blue lane for another pass.")};
     }
     case Lesson::Relay: {
         const auto& course=drill.course;
         const bool automatic=game.settings.get(Setting::AutoShot);
-        const auto focus=map.hint(C::Focus);
+        const auto focus=map.hint(C::Focus,device);
         if(course.closing>0.f)
             return {tr("全機撃破","All relays down"),"CLEAR",
                     tr("金の印が出た弾は、発射元が落ちるまでは危険だ。","Even a marked round is dangerous until its relay falls.")};
@@ -61,7 +61,7 @@ LessonCaption trainingCaption(const Game& game) {
             return {tr("狙うのは敵弾","Fire into a round"),focus,
                     tr("今のは機体への直撃。次は水色の帯で低速を保ち、敵弾を通して倒そう。","You hit the hull directly. Hold Focus in the strip and hit the next relay through its rounds.")};
         if(std::any_of(game.enemies.begin(),game.enemies.end(),[](const auto& e){return e.relayWindow.lit();}))
-            return {tr("金の印の弾を撃つ","Shoot the gold marks"),automatic?"AUTO  +  "+focus:map.hint(C::Shot,true),
+            return {tr("金の印の弾を撃つ","Shoot the gold marks"),automatic?"AUTO  +  "+focus:map.hint(C::Shot,device,true),
                     tr("低速のまま連射。金の弧が消える前に中継機を落とすと、その機体の弾が消える。","Stay focused and keep firing. Drop the relay before its gold arcs fade to erase its rounds.")};
         if(course.cuts()==1)
             return {tr("左右どちらかの帯へ","Choose either strip"),focus,
@@ -74,17 +74,17 @@ LessonCaption trainingCaption(const Game& game) {
     }
     case Lesson::Receiver:
         if(game.signal.confirmed>0) return {tr("受信完了","Signal received"),"LINKED",tr("その調子。次は標的の下に回り込もう。","Good. Now get below the target.")};
-        if(game.signal.syncing) return {tr("そのまま低速を維持","Stay in focus"),map.hint(C::Focus),
+        if(game.signal.syncing) return {tr("そのまま低速を維持","Stay in focus"),map.hint(C::Focus,device),
                 tr("内側の水色の輪が一周すると受信完了。","Keep the ship inside until the blue ring fills.")};
-        return {tr("白い輪で低速を維持","Focus in the ring"),map.hint(C::Focus),
-                tr("矢印キーか左スティックで白い輪へ。低速にすると自機の当たり判定が見える。","Move into the white ring and hold Focus to see your hitbox.")};
+        return {tr("白い輪で低速を維持","Focus in the ring"),map.hint(C::Focus,device),
+                tr("白い輪に入って低速を保とう。自機の中央に当たり判定が見える。","Move into the white ring and hold Focus to see your hitbox.")};
     case Lesson::Target:
         if(game.settings.get(Setting::AutoShot))
             return {tr("標的の下から狙う","Aim from below"),"AUTO",tr("自動で連射中。ショットボタンを押す間だけ射撃が止まる。","Auto-fire is on. Hold Fire to pause it.")};
-        return {tr("標的の下から連射","Fire from below"),map.hint(C::Shot,true),
+        return {tr("標的の下から連射","Fire from below"),map.hint(C::Shot,device,true),
                 tr("ショットボタンを押し続けよう。低速に切り替えると正面を狙いやすい。","Hold Fire for a steady stream. Use Focus to tighten your aim.")};
     case Lesson::Pickup:
-        return {tr("緑のＰを回収","Collect the green P"),map.hint(C::Focus),
+        return {tr("緑のＰを回収","Collect the green P"),map.hint(C::Focus,device),
                 tr("低速で近づくと引き寄せられる。両端の水色の印まで上がれば、遠くの分も回収。","Focus draws in nearby items. Reach the blue side marks to collect across the screen.")};
     case Lesson::Gate:
         if(drill.retry>0) return {tr("同じ隙間でもう一度","Try the same gap"),"RETRY",
@@ -95,7 +95,7 @@ LessonCaption trainingCaption(const Game& game) {
             tr("上端に光る二本の印が弾の切れ目。印の間に入ったら、二列目も見送ろう。","The two marks above show the opening. Line up between them and let both rows pass.")};
     case Lesson::Bomb:
         if(game.player.deathbombTime>0.f)
-            return {tr("今、ボムで切り返す","Bomb to recover"),map.hint(C::Bomb),
+            return {tr("今、ボムで切り返す","Bomb to recover"),map.hint(C::Bomb,device),
                     tr("弾に触れた直後でも、金色の弧が消える前ならボムで助かる。","Even after a hit, you can survive if you bomb before the gold arc fades.")};
         if(drill.saved) return {tr("喰らいボム成功","Last-second save"),"SAVED",
                 tr("接触した瞬間にボムで切り返した。本編では猶予が短くなる。","Your bomb saved you after a hit. The campaign gives you less time.")};
@@ -107,10 +107,10 @@ LessonCaption trainingCaption(const Game& game) {
             if(!game.bullets.empty() && game.bullets.front().pos.y<game.player.pos.y-238.f)
                 return {tr("弾を引きつける","Let them close in"),"WAIT",
                         tr("自機に近づくまで待とう。ボムはパイロットごとに攻撃範囲が違う。","Wait until the rounds are near. Each pilot's bomb has a different reach.")};
-            return {tr("今、ボムで弾を消す","Bomb now"),map.hint(C::Bomb),
+            return {tr("今、ボムで弾を消す","Bomb now"),map.hint(C::Bomb,device),
                     tr("ボムはパイロットごとに違う。いずれも自機の近くの弾を消せる。","Bombs vary by pilot. All of them clear shots around your ship.")};
         }
-        return {tr("次はボムで突破","Get ready to bomb"),map.hint(C::Bomb),
+        return {tr("次はボムで突破","Get ready to bomb"),map.hint(C::Bomb,device),
                 tr("今度は隙間がない。弾の列が迫ってきたら、ボムを一度押そう。","There's no gap this time. Press Bomb once as the rows close in.")};
     default: return {};
     }
@@ -119,7 +119,7 @@ LessonCaption trainingCaption(const Game& game) {
 
 void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     const auto& drill=g.training;
-    const auto caption=trainingCaption(g);
+    const auto caption=trainingCaption(g,device);
     const bool testing=drill.testing();
     const bool relay=drill.returning();
     const auto& labels=relay?relayLessons:lessonNames;
@@ -140,10 +140,10 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
             const auto& test=g.testFlight;
             const int done=int(test.destroyed>0)+int(test.volleys>0)+int(test.bombs>0);
             code("TEST FLIGHT   "+digits(done)+" / 3",9,18,13,accent);
-            code("ESC / BACK",471,18,13,Ice,1);
+            code(ReportBackKey.label(device),471,18,13,Ice,1);
         } else code("TRAINING    "+digits(step+1,2)+" / 05",9,18,12,accent);
         fitted(caption.prompt,9,42,260,19,Paper);
-        if(!relay && step==0) text(tr("矢印 / スティックで移動","Move with arrows / stick"),471,18,13,Ice,Type::Japanese,1);
+        if(!relay && step==0) text(device==PromptDevice::Gamepad?tr("左スティックで移動","Move with left stick"):tr("矢印キーで移動","Move with arrows"),471,18,13,Ice,Type::Japanese,1);
         else if(drill.lesson==Lesson::Pickup)
             text(tr("左右の水色の印まで上がると一斉回収","Fly to the blue marks to collect all"),471,18,13,Ice,Type::Japanese,1);
         consolePlate(Finish::Ceramic,{277,23,199,29},1,0xffffff,4);
@@ -192,7 +192,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     }
     mountedPilot(g,left,w);
     brassRule(left+2,left+w-2,629);
-    fitted(testing?"ESC / BACK":"ESC / START",left,660,w*.48f,14,Champagne,Type::Mono);
+    fitted((testing?ReportBackKey:KeyLegend{"ESC","START"}).label(device),left,660,w*.48f,14,Champagne,Type::Mono);
     fitted(testing?tr("機体選択へ","Pilot select"):tr("一時停止","Pause"),left+w,662,w*.49f,17,Ice,Type::Japanese,1);
 
     const float cx=right+w*.5f;
@@ -249,9 +249,9 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
         if(!movement.empty() && !shortNames) movement+=" ";
         movement+=bindings.label(action);
     }
-    if(shortNames) movement+="  /  STICK";
+    if(device==PromptDevice::Gamepad) movement="D-PAD / STICK";
     const std::array<std::string,4> keys{movement,
-        bindings.hint(C::Focus),bindings.hint(C::Shot),bindings.hint(C::Bomb)};
+        bindings.hint(C::Focus,device),bindings.hint(C::Shot,device,true),bindings.hint(C::Bomb,device)};
     for(int i=0;i<(relay?3:4);++i) {
         const float y=509+46.f*i;
         const bool ready=i==3 && (testing?g.player.bombs>0:drill.bombLive() && caption.keys!="WAIT");
@@ -262,7 +262,8 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
         const float key=std::min(w*.61f,146.f);
         pilotLamp(ready?Fitting::Amber:down?Fitting::Turquoise:Fitting::Off,right+8,y-1,15,glow);
         fitted(controls[i],right+22,y+5,w-key-27,16,down||ready?Ivory:Ice);
-        ivoryKey(end-key,y-13,key,keys[i],down || ready);
+        if(i) controlKey(end-key,y-13,key,keys[i],down || ready);
+        else ivoryKey(end-key,y-13,key,keys[i],down);
     }
 }
 
@@ -423,7 +424,7 @@ void Presentation::Impl::trainingReport(const Game& g) {
         code("RETURN   "+digits(g.training.course.pulses,2),74,540,19,Gold);
         code("CUT   "+digits(g.training.course.rounds,2),608,540,19,Teal,1);
     } else fitted(tr("準備は整った。七両目を迎えに行こう。","Ready. Let's bring Car Seven home."),74,540,533,20,Paper);
-    consoleSwitch(RetryButton,MenuCommand::Launch,tr("本編へ","Campaign"),"ENTER / A",true);
-    consoleSwitch(HitPracticeButton,MenuCommand::RelayCourse,relay?tr("もう一度","Retry drill"):tr("反撃訓練","Relay drill"),"T / Y");
-    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC",false,17);
+    consoleSwitch(RetryButton,MenuCommand::Launch,tr("本編へ","Campaign"),ConfirmKey,true);
+    consoleSwitch(HitPracticeButton,MenuCommand::RelayCourse,relay?tr("もう一度","Retry drill"):tr("反撃訓練","Relay drill"),{"T","Y"});
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),ReportBackKey,false,17);
 }

@@ -184,29 +184,62 @@ void ivoryKey(float x,float y,float w,std::string_view label,bool lit=true) {
     fitted(label,x+w*.5f,y+17,w-10,13,lit?0x2d1b15:Champagne,Type::Mono,.5f);
 }
 
+// Pad buttons use the lamp's real brass bezel with a separate enamel
+// centre. Keep the letter shape as well as the colour cue.
+void controlKey(float x,float y,float w,std::string_view label,bool lit=true) {
+    if(label.empty()) return;
+    const float cx=x+w*.5f,cy=y+12.5f;
+    if(device==PromptDevice::Keyboard) {
+        const float cap=std::min(w,std::max(28.f,typeWidth(label,13,Type::Mono)+18.f));
+        ivoryKey(cx-cap*.5f,y,cap,label,lit);
+    } else if(label.size()==1) {
+        const int ink=label=="A"?0x155140:label=="B"?0x852615:label=="X"?0x224e72:0x855208;
+        fitting(Fitting::Off,cx,cy,29.f);
+        shape(art::Disc,cx,cy,20.f,20.f,lit?ink:Ink);
+        text(label,cx,cy+5.25f,15.f,lit?Ivory:Champagne,Type::Mono,.5f);
+    } else {
+        const float cap=std::min(w,std::max(36.f,typeWidth(label,13,Type::Mono)+20.f));
+        consolePlate(lit?Finish::Blue:Finish::Glass,{cx-cap*.5f,y,cap,25},1,0xffffff,5);
+        fitted(label,cx,cy+4.5f,cap-10,13,lit?Ivory:Champagne,Type::Mono,.5f);
+    }
+}
+
+void muteSwitch(MenuButton b,bool muted,float glow) {
+    const bool hot=hover==MenuCommand::ToggleMute;
+    const float cy=b.y+b.height*.5f;
+    consolePlate(hot?Finish::Blue:Finish::Glass,b,1,0xffffff,6);
+    pilotLamp(muted?Fitting::Amber:Fitting::Turquoise,b.x+19,cy,15,glow);
+    fitted(muted?tr("音声 OFF","Sound OFF"):tr("音声 ON","Sound ON"),b.x+30+(b.width-83)*.5f,cy+5.5f,b.width-83,16,
+           muted?Gold:hot?Ivory:Paper,Type::Japanese,.5f);
+    controlKey(b.x+b.width-49,cy-12.5f,40,KeyLegend{"M","L3"}.label(device),hot);
+}
+
 // The key and the legend share the same hit rectangle, including on the narrow poster.
 void consoleSwitch(const MenuButton& b,MenuCommand cmd,std::string_view label,
-                   std::string_view binding,bool primary=false,float size=20.f) {
+                   KeyLegend legend,bool primary=false,float size=20.f) {
     // The lit red switch is exactly what Enter/A will do. Moving
     // the lever transfers the key cap as well as the illuminated lamp.
     if(resultSelection!=MenuCommand::None) {
         primary=cmd==resultSelection;
-        if(primary) binding="ENTER / A";
-        else if(cmd==MenuCommand::Launch) binding={};
+        if(primary) legend=ConfirmKey;
+        else if(cmd==MenuCommand::Launch) legend={};
     }
+    const auto binding=legend.label(device);
     const bool hot=hover==cmd;
     const float pad=std::min(b.width*.105f,b.height>45.f?21.f:17.f);
     const float cy=b.y+b.height*.5f;
     consolePlate(primary?Finish::Lacquer:Finish::Blue,b,1.f,hot || primary?0xffffff:0xc7c5c3);
-    const float keyW=binding.empty()?0.f:std::min(std::max(26.f,typeWidth(binding,12,Type::Mono)+16.f),b.width*.43f);
+    // Reserve the wider of the two labels even if a different device
+    // becomes active while the cursor remains over the switch.
+    const float reserve=binding.empty()?0.f:std::max(typeWidth(legend.keyboard,13,Type::Mono),typeWidth(legend.gamepad,13,Type::Mono));
+    const float keyW=binding.empty()?0.f:std::min(std::max(30.f,reserve+20.f),b.width*.43f);
     const float keyX=b.x+b.width-pad-keyW;
     const bool lamp=primary && b.width>=212;
     const float nameX=b.x+pad+(lamp?25.f:0.f);
     if(lamp) pilotLamp(Fitting::Amber,b.x+pad+8,cy,18.f,hot?.91f:.52f);
     fitted(label,nameX,cy+size*.34f,keyX-nameX-7.f,size,primary||hot?Ivory:Paper,Type::Japanese);
     if(binding.empty()) return;
-    if(primary || hot) ivoryKey(keyX,cy-12.5f,keyW,binding);
-    else fitted(binding,keyX+keyW,cy+4.5f,keyW,13,Champagne,Type::Mono,1.f);
+    controlKey(keyX,cy-12.5f,keyW,binding,primary || hot);
 }
 
 void panelEmblem(float x,float y,float w,float alpha=1.f) {

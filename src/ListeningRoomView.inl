@@ -103,7 +103,7 @@ void Presentation::Impl::listeningRoom(const Game& g,bool muted) {
                 fitting(Fitting::Speaker,r-27,cy,29);
                 if(!muted && g.settings.music()>0)
                     pilotLamp(Fitting::Turquoise,r-45,cy,11,glow);
-            } else if(cue) ivoryKey(r-77,cy-12,65,"ENTER/A",!selected);
+            } else if(cue) controlKey(r-77,cy-12,65,ConfirmKey.label(device),!selected);
         } else {
             const int district=room.tab()==1 ? i+1 : i;
             const auto name=district==ExtraSector ? std::string("Extra") :
@@ -157,12 +157,13 @@ void Presentation::Impl::listeningRoom(const Game& g,bool muted) {
         const float sign=next?1.f:-1.f;
         for(int i=0;i<8;++i) rect(cx+sign*(i-4),b.y+12+.7f*i,1.2f,12-1.4f*i,ink);
         rect(cx+sign*7-1,b.y+12,2,12,ink);
-        code(next?"X/RT":"Z/LT",b.x+(next?26:49),b.y+22,13,ink,.5f);
+        code((next?KeyLegend{"X","RT"}:KeyLegend{"Z","LT"}).label(device),b.x+(next?26:49),b.y+22,13,ink,.5f);
     }
     const float x=l+179;
-    pilotLamp(silent?Fitting::Amber:ready?Fitting::Turquoise:Fitting::Off,x+6,537,14,glow);
-    code(silent?"MUTED":ready?"NOW PLAYING":"LOADING",x+21,542,13,lamp);
-    if(ready) code(clockText(time)+" / "+clockText(float(head.end)),r-17,542,14,Ice,1);
+    muteSwitch(layout.mute(),muted,glow);
+    if(!g.settings.music()) code("BGM  0",r-17,542,14,Gold,1);
+    else if(!ready) code("LOADING",r-17,542,13,Ice,1);
+    else code(clockText(time)+" / "+clockText(float(head.end)),r-17,542,14,Ice,1);
     fitted(titles[room.playing].in(language),x,578,r-x-15,23,Ivory,Type::Display);
     const float tapeWidth=r-18-x;
     for(int k=0;k<=40;++k) {
@@ -177,7 +178,7 @@ void Presentation::Impl::listeningRoom(const Game& g,bool muted) {
         shape(art::Solid,pointer,611,6,6,Champagne,1,Pi*.25f);
     }
     consoleSwitch(layout.footer(0),MenuCommand::RepeatMode,
-                  room.records.sequence?tr("連続再生","Play all"):tr("一曲リピート","Repeat one"),"T / Y",false,16);
-    consoleSwitch(layout.footer(1),MenuCommand::CoverArt,tr("絵を見る","View art"),"H / LB",false,16);
-    consoleSwitch(layout.footer(2),MenuCommand::ReturnToTitle,tr("戻る","Back"),"ESC/B",false,16);
+                  room.records.sequence?tr("連続再生","Play all"):tr("一曲リピート","Repeat one"),{"T","Y"},false,16);
+    consoleSwitch(layout.footer(1),MenuCommand::CoverArt,tr("絵を見る","View art"),{"H","LB"},false,16);
+    consoleSwitch(layout.footer(2),MenuCommand::ReturnToTitle,tr("戻る","Back"),CancelKey,false,16);
 }

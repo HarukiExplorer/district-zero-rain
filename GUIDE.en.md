@@ -6,6 +6,8 @@
 
 Extract the Windows ZIP and run `DistrictZeroRain.exe`. Choose the campaign on the title screen, select a difficulty, then pick your pilot and take off. You can steer and fire as the first district's name appears.
 
+On the title and results screens, press Enter or the A button to activate the red switch. The labels follow your last input. Flight school also shows your custom bindings.
+
 The combat field keeps a 3:4 portrait aspect ratio. Wider windows give the side panels more room. In narrow windows, the score and flight instruments sit above the field. Bullet paths and ship speed stay the same at every window size.
 
 Press **L** or click **English** on the title screen to switch the menus and dialogue to English. On a controller, press the right stick. The game remembers your choice.
@@ -50,6 +52,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Step back or forward one frame | Left, Right or the mouse wheel. Drag to scrub | D-pad left or right |
 | Jump to the final approach or the impact | Up / Down | D-pad up / down |
 | Return to title or stage selection | Q while paused, Esc on the results screen | Back while paused or on the results screen |
+| Toggle mute | M | Press the left stick (L3) in Setup, on pause or in the Music Room |
 | Music / effects volume | While paused, left and right for music, down and up for effects | Same directions on the D-pad while paused |
 | Open Settings | O on the title or pause screen | RB |
 | Change flight controls | T within Settings | Y |

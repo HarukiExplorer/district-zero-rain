@@ -2,7 +2,7 @@ void Presentation::Impl::reviewButton(const Game& g) {
     const bool paused=g.screen==Screen::Paused;
     const auto& b=paused?PauseReviewButton:ResultReviewButton;
     consoleSwitch(b,MenuCommand::OpenReview,paused?tr("接触を確認","Review"):tr("接触リプレイ","Hit replay"),
-                  "H / LB",false,paused?17.f:19.f);
+                  {"H","LB"},false,paused?17.f:19.f);
 }
 
 void Presentation::Impl::contactChart(const Game& g,const MenuButton& chart) {
@@ -117,7 +117,7 @@ void Presentation::Impl::contactReview(const Game& g) {
         fitted(label,b.x+b.width*.5f,b.y+b.height*.5f+6,b.width-24.f,small?18.f:17.f,
                !enabled?Muted:hot && !main?Ink:Ivory,Type::Japanese,.5f);
     };
-    consoleSwitch(area.close,MenuCommand::CloseReview,tr("戻る","Back"),"H / LB",false,17);
+    consoleSwitch(area.close,MenuCommand::CloseReview,tr("戻る","Back"),{"H","LB"},false,17);
     const auto& track=area.track;
     const float x=track.x,end=x+track.width;
     const int ticks=static_cast<int>(std::round(1000.f*reel.timeLeft()));
@@ -198,8 +198,8 @@ void Presentation::Impl::contactReview(const Game& g) {
     fitting(Fitting::Knob,x+7+progress*length,at,20,1.f,Pi*(progress-.5f));
     shape(art::Disc,x+7+progress*length,at,4,4,Ivory);
     button(area.previous,MenuCommand::StepBack,tr("←   1コマ","←   1 f"),reel.index()>0);
-    button(area.play,MenuCommand::PlayReview,reel.playing()?tr("Enter / A  停止","Enter / A  Pause"):
-           reel.index()==reel.lastIndex()?tr("Enter / A  再生","Enter / A  Play"):tr("Enter / A  続き","Enter / A  Resume"),reel.lastIndex()>0);
+    const auto action=reel.playing()?tr("停止","Pause"):reel.index()==reel.lastIndex()?tr("再生","Play"):tr("続き","Resume");
+    button(area.play,MenuCommand::PlayReview,std::string(ConfirmKey.label(device))+"  "+action,reel.lastIndex()>0);
     button(area.next,MenuCommand::StepForward,tr("1コマ   →","1 f   →"),reel.index()<reel.lastIndex());
     const bool study=g.canStudyDefeat();
     if(study || g.canRetryContact()) {
@@ -208,7 +208,7 @@ void Presentation::Impl::contactReview(const Game& g) {
         const int tenths=std::max(1,int(std::round(10.f*g.contactLead())));
         const auto offset=digits(tenths/10)+"."+digits(tenths%10);
         consolePlate(Finish::Blue,b,1,hot?0xffffff:0xd9d9d9,8);
-        ivoryKey(b.x+15,b.y+(b.height-25)*.5f,61,study?"T / Y":"R / X",hot);
+        controlKey(b.x+15,b.y+(b.height-25)*.5f,61,(study?KeyLegend{"T","Y"}:KeyLegend{"R","X"}).label(device),hot);
         fitted((english() ? (study?"Practice from ":"Rewind to ")+offset+" s before impact" :
               "接触の "+offset+(study?" 秒前から練習する":" 秒前からやり直す")),
              b.x+97,b.y+b.height*.5f+7,b.width-145.f,19,hot?Teal:Paper);
