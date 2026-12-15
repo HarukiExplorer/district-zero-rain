@@ -5,6 +5,7 @@ void Presentation::Impl::inspectionGlass(const Game& g,Setting row,MenuButton bo
     using enum Setting;
     const bool audio=volumeRow(row);
     const auto& settings=g.settings;
+    const bool newDials=audio && !volumeRow(inspection);
     if(inspection==Count) glassShownAt=clock;
     if(inspection!=row || inspectionStep!=settings.get(row)) {
         inspection=row;
@@ -19,8 +20,7 @@ void Presentation::Impl::inspectionGlass(const Game& g,Setting row,MenuButton bo
     consolePlate(Finish::Case,box,1,0xffffff,17.f);
     for(int i=0;i<2;++i) {
         const bool right=i!=0;
-        const float x=box.x+27.f+i*239.f,y=box.y+26.f;
-        constexpr float width=231.f,height=151.f;
+        const auto [x,y,width,height]=inspectionLens(box,right);
         const float cx=x+width*.5f,cy=y+height*.5f;
         const bool focused=row==Core && right;
         const bool firing=trigger && settings.firing(right);
@@ -32,7 +32,7 @@ void Presentation::Impl::inspectionGlass(const Game& g,Setting row,MenuButton bo
                            row==Reentry?(right?tr("再開カウント","Countdown"):tr("一時停止","Paused")):
                            right?tr("現在の設定","Your setting"):tr("標準","Default");
         consolePlate(Finish::Glass,{x,y,width,height},1,0xffffff,5.5f);
-        if(!audio) {
+        if(!audio && row!=Shake && row!=Rumble) {
             cover(CrossingFloor,x+5,y+5,width-10,height-10,.48f,.56f,1.35f);
             const float shade=row==Shade && !right?0.f:settings.shade();
             if(shade>0.f) rect(x+5,y+5,width-10,height-10,Ink,shade);
@@ -46,7 +46,15 @@ void Presentation::Impl::inspectionGlass(const Game& g,Setting row,MenuButton bo
                 const int value=muted?0:right?settings.effects():settings.music();
                 for(float side:{-1.f,1.f})
                     fitting(Fitting::Speaker,cx+72.f*side,cy,67,.66f);
-                pressureDial(cx,cy,126,value*.1f,right?0x14504d:0x951c0e,value>0);
+                auto& amount=pressureReadings[i];
+                amount=newDials || muted?value*.1f:std::lerp(amount,value*.1f,1.f-std::exp(-dt*30.f));
+                pressureDial(cx,cy,VolumeDial::Diameter,amount,right?0x14504d:0x951c0e,value>0);
+                if(!muted) for(int n=0;n<=10;++n) {
+                    const float a=VolumeDial::angle(n*.1f),dx=std::cos(a),dy=std::sin(a);
+                    const float inner=n%5==0?43.f:46.f;
+                    line(cx+inner*dx,cy+inner*dy,cx+49.f*dx,cy+49.f*dy,
+                         n==value?2.8f:1.6f,n==value?LacquerInk:Letterpress,.92f);
+                }
                 code(muted?"OFF":digits(value,2),cx,cy+35,17,value?Letterpress:LacquerInk,.5f);
                 return;
             }
@@ -206,11 +214,15 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
             fitted(label,right-107,mid+7,95,18,selected?Ivory:Paper,Type::Japanese,.5f);
         }
     }
-    if(g.screen==Screen::Title || view.compact || g.bossIntro.active())
-        inspectionGlass(g,Setting(description),settingsGlass(view.compact),dt,muted);
+    const bool glass=hasInspectionGlass(g,view.compact);
+    if(glass) inspectionGlass(g,g.options.row,settingsGlass(view.compact),dt,muted);
     else inspection=Setting::Count;
     consolePlate(Finish::Glass,{first.x,571,first.width,39},1.f,0xffffff,6);
-    fitted(captions[description].hint,first.x+14,596,first.width-28,16,Paper);
+    const bool turn=glass && volumeRow(g.options.row) && volumeRow(Setting(description)) &&
+                    device==PromptDevice::Keyboard && !muted;
+    const auto hint=turn?tr("矢印・レバーのほか、メーターの目盛りを直接なぞっても調整できます。",
+                            "Use the arrows, drag a lever or turn the dial along its scale."):captions[description].hint;
+    fitted(hint,first.x+14,596,first.width-28,16,Paper);
     const auto back=settingsBackButton(view.compact);
     consoleSwitch(back,MenuCommand::CloseOptions,tr("戻る","Back"),CancelKey);
     text(tr("↑ ↓  選択      ← →  変更","↑ ↓  Select      ← →  Adjust"),first.x+first.width,655,17,Paper,Type::Japanese,1);

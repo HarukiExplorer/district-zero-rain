@@ -119,7 +119,7 @@ void mountedPilot(const Game& g,float left,float w) {
 void pressureDial(float cx,float cy,float size,float amount,int needle,bool live) {
     fitting(Fitting::Dial,cx,cy,size,1,0,live?0xf1eddf:0xbaa792);
     // The first and last etched divisions on the plate are 240 degrees apart.
-    const float angle=Pi*(-7.f/6.f+std::clamp(amount,0.f,1.f)*4.f/3.f);
+    const float angle=VolumeDial::angle(amount);
     const Vec2 arm{size*std::cos(angle),size*std::sin(angle)};
     const float tipX=cx+arm.x*.34f,tipY=cy+arm.y*.34f;
     const float pivotX=cx-arm.x*.062f,pivotY=cy-arm.y*.062f;

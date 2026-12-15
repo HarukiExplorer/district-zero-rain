@@ -406,12 +406,39 @@ inline void checkMenuGeometry() {
                     throw std::runtime_error("Volume slider notch disagreed with its hit map");
                 drag.start(hit);
                 menu.step(mix,0,0,hit.row,hit.selection(mix));
-                if(mix.get(id)!=v || drag.release(true) || drag.position(pixel(rail.at(10-v)),w,h)!=10-v)
+                if(mix.get(id)!=v || drag.release(true) || drag.position(pixel(rail.at(10-v)),y,w,h)!=10-v)
                     throw std::runtime_error("Drag lost its original fader");
             }
-            if(drag.position(-500,w,h)!=0 || drag.position(w+500,w,h)!=10 ||
-               drag.position(1,0,h) || !drag.release(false) || drag.grabbed || drag.release(false))
+            if(drag.position(-500,y,w,h)!=0 || drag.position(w+500,y,w,h)!=10 ||
+               drag.position(1,y,0,h) || !drag.release(false) || drag.grabbed || drag.release(false))
                 throw std::runtime_error("Volume capture survived focus loss or failed to clamp");
+        }
+        for(Setting id:{Setting::Music,Setting::Effects}) {
+            const VolumeDial dial(config.compact,id);
+            const auto px=[&](float v){return int(std::lround(config.x+v*config.scale));};
+            const auto py=[&](float v){return int(std::lround(config.y+v*config.scale));};
+            VolumeDrag turn;
+            for(int v=0;v<=10;++v) {
+                const float a=VolumeDial::angle(v*.1f);
+                const int x=px(dial.centre.x+46.f*std::cos(a));
+                const int y=py(dial.centre.y+46.f*std::sin(a));
+                const auto hit=settingsAt(x,y,w,h,{},true);
+                if(!hit.dial || hit.row!=id || hit.notch!=v ||
+                   settingsAt(x,y,w,h).target!=Command::None ||
+                   settingsAt(x,y,w,h,{BindingMenu::Mode::Browse},true).dial)
+                    throw std::runtime_error("Turnable dial disagreed with its visible graduations");
+                if(!v) turn.start(hit);
+                if(!turn.dial || turn.grabbed!=id || turn.position(x,y,w,h)!=v)
+                    throw std::runtime_error("A captured dial lost its original channel or angle");
+            }
+            const int x=px(dial.centre.x);
+            for(float delta:{0.f,39.f}) {
+                const int y=py(dial.centre.y+delta);
+                if(settingsAt(x,y,w,h,{},true).dial || turn.position(x,y,w,h))
+                    throw std::runtime_error("The axle or the gap under the dial changed volume");
+            }
+            if(!turn.release(false) || turn.grabbed || turn.dial)
+                throw std::runtime_error("A hidden dial held the mouse");
         }
         const auto settingsHit=[&](MenuButton box,BindingMenu bindings) {
             const int x=std::lround(config.x+(box.x+.5f*box.width)*config.scale);

@@ -279,6 +279,7 @@ struct Presentation::Impl {
     Setting inspection{Setting::Count};
     int inspectionStep{-1};
     float inspectionAge{},glassShownAt{};
+    std::array<float,2> pressureReadings{};
     TitleAction lastLever{TitleAction::Campaign};
     float powerFlash{};
     float linkFlash{};

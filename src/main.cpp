@@ -219,8 +219,11 @@ private:
         const auto reviewHit=reviewing ? neon::reviewAt(mouseX,mouseY,context_.window->GetWidth(),
                                                        context_.window->GetHeight(),game_.review.lastIndex(),
                                                        game_.canRetryContact() || game_.canStudyDefeat()) : neon::ReviewHit{};
-        const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,context_.window->GetWidth(),
-                                                        context_.window->GetHeight(),bindings) : neon::SettingsHit{};
+        const int optionW=context_.window->GetWidth(),optionH=context_.window->GetHeight();
+        const bool dials=configuring && !sound_.muted() && neon::volumeRow(game_.options.row) &&
+                         neon::hasInspectionGlass(game_,neon::settingsViewport(optionW,optionH).compact);
+        const auto optionHit=configuring ? neon::settingsAt(mouseX,mouseY,optionW,optionH,bindings,dials) :
+                                           neon::SettingsHit{};
         const neon::MenuActions extras{.express=game_.express.entered(),.toggleGhost=game_.canCompareLine(),
             .continueDistrict=game_.canContinueDistrict(),
             .tapeRows=neon::music::ListeningRoom::rows(game_.listening.tab()),
@@ -254,7 +257,7 @@ private:
                  (game_.screen!=Screen::ListeningRoom || (!actions_.IsDown(input, PreviousTape) && !actions_.IsDown(input, NextTape))) &&
                  !input.IsKeyDown(Key::Q) && !input.IsButtonDown(Pad::Back) && !input.IsButtonDown(Pad::B)) menuArmed_ = true;
         const bool holdingFader=configuring && focused && menuArmed_ && !bindings.visible() && input.IsKeyDown(Key::LButton);
-        if(fader_.release(holdingFader)) saveRecord();
+        if(fader_.release(holdingFader && (!fader_.dial || dials))) saveRecord();
         auto clicked = focused && menuArmed_ && mousePressed ? hover : neon::MenuCommand::None;
         const auto seek=shuttle_.update(clicked,reviewing && focused && menuArmed_ && input.IsKeyDown(Key::LButton),
                                          mouseX,context_.window->GetWidth(),context_.window->GetHeight(),game_.review.lastIndex());
@@ -426,7 +429,7 @@ private:
                 pending_.menu.settingNotch=optionHit.selection(game_.settings);
             } else if(fader_.grabbed && mouseMoved) {
                 pending_.menu.setting=fader_.grabbed;
-                pending_.menu.settingNotch=fader_.position(mouseX,context_.window->GetWidth(),context_.window->GetHeight());
+                pending_.menu.settingNotch=fader_.position(mouseX,mouseY,optionW,optionH);
             } else {
                 const int vertical=int(pressed(Down))-int(pressed(Up));
                 const int horizontal=int(pressed(Right))-int(pressed(Left));
