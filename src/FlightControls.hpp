@@ -8,6 +8,13 @@
 
 namespace neon {
 
+enum class PromptDevice { Keyboard, Gamepad };
+
+// A parked cursor or a spare controller doesn't decide which label to show.
+constexpr PromptDevice promptDevice(bool lastWasPad,bool connected,bool clicked) {
+    return lastWasPad && connected && !clicked ? PromptDevice::Gamepad : PromptDevice::Keyboard;
+}
+
 // These are flight commands only. Arrows, the stick, D-pad and menu navigation
 // stay available even when a pilot experiments with a new layout.
 struct FlightControls {
@@ -36,11 +43,16 @@ struct FlightControls {
     std::string_view label(int slot) const {
         return slot<KeyCount ? Keys[codes[slot]] : Buttons[codes[slot]];
     }
+    std::string hint(Slot action,PromptDevice device,bool alternate=false) const {
+        if(action<=Bomb && device==PromptDevice::Gamepad) return std::string(label(PadShot+int(action)));
+        std::string keys(label(action));
+        if(action==Shot && alternate) keys.append(" / ").append(label(Alternate));
+        return keys;
+    }
     std::string hint(Slot action,bool alternate=false) const {
-        std::string s(label(action));
-        if(action>Bomb) return s;
-        if(action==Shot && alternate) s.append(" / ").append(label(Alternate));
-        return s.append("  /  ").append(label(PadShot+int(action)));
+        auto keys=hint(action,PromptDevice::Keyboard,alternate);
+        if(action>Bomb) return keys;
+        return keys.append("  /  ").append(label(PadShot+int(action)));
     }
     // Swapping within one device leaves every action reachable.
     int assign(int slot,int code) {

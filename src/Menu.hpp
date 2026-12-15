@@ -5,6 +5,14 @@
 #include <cmath>
 
 namespace neon {
+struct KeyLegend {
+    std::string_view keyboard,gamepad;
+    constexpr std::string_view label(PromptDevice device) const {
+        return device==PromptDevice::Gamepad?gamepad:keyboard;
+    }
+};
+inline constexpr KeyLegend ConfirmKey{"ENTER","A"},CancelKey{"ESC","B"},ReportBackKey{"ESC","BACK"};
+
 inline constexpr int PracticeKeyCount=[] {
     int count=0;
     for(int d=1;d<=ExtraSector;++d)

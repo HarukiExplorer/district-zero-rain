@@ -204,6 +204,8 @@ inline void checkMenuFeedback() {
 
 inline void checkResultSelection() {
     using namespace neon;
+    static_assert(ConfirmKey.label(PromptDevice::Gamepad)=="A" && ConfirmKey.label(PromptDevice::Keyboard)=="ENTER");
+    static_assert(CancelKey.label(PromptDevice::Gamepad)=="B" && ReportBackKey.label(PromptDevice::Gamepad)=="BACK");
     using C=MenuCommand;
     // On a game over the upper key restarts this district. After a
     // rehearsal it advances to the next encounter. Never show both.
