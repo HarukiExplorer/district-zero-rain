@@ -258,7 +258,14 @@ inline void check() {
     require(game.screen==Screen::Paused && music::selectedTrack(game)==music::Observatory,
             "Pausing the Extra retry lost its flight theme");
     game.update(tick,back);
-    require(game.screen==Screen::Title && !game.extra && game.difficulty==Difficulty::Hard,"Could not return from Extra");
+    require(game.confirmingExit() && game.extra && music::selectedTrack(game)==music::Observatory,
+            "Extra was lost or its theme interrupted when asking to quit");
+    game.update(tick,{.menu={.secondChoice=false}});
+    require(game.screen==Screen::Paused && !game.confirmingExit() && game.extra,"Cancel did not keep the Extra flight paused");
+    game.update(tick,back);
+    game.update(tick,{.menu={.secondChoice=true}});
+    require(game.screen==Screen::Title && !game.extra && game.difficulty==Difficulty::Hard &&
+            game.titleAction==TitleAction::Extra && !game.confirmingExit(),"Could not return from Extra");
 }
 
 } // namespace neon::extraFlightChecks

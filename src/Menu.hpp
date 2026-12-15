@@ -21,8 +21,8 @@ enum class MenuCommand {
     SettingFirst, SettingLast = SettingFirst + SettingCount - 1,
     History, HoldSkip, OlderLine, NewerLine,
     PracticeIntercept, PreviousBar, NextBar, RestartPractice,
-    OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview,
-    SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact,
+    OpenReview, CloseReview, PlayReview, StepBack, StepForward, SeekReview, TraceStart, TraceImpact,
+    SuspendFlight, RestPrimary, RestSecondary, RestBack, RetryContact, KeepFlight, LeaveFlight, ToggleMute,
     OpenBindings, BindingFirst, BindingLast=BindingFirst+FlightControls::Count, ChangeLanguage, StudyTechnique,
     StudyPrevious, StudyNext, StudyPlay, OpenExpress, ToggleGhost, ContinueDistrict,
     OpenMusic, CoverArt, RepeatMode, PreviousTape, NextTape, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
@@ -175,10 +175,12 @@ constexpr std::optional<TitleAction> titleFocus(MenuCommand command) {
     for(const auto& entry:titleEntries) if(entry.command==command) return entry.action;
     return {};
 }
-inline constexpr MenuButton PauseOptionsButton{651,304,155,39};
+inline constexpr MenuButton KeepFlightButton{440,406,193,52},LeaveFlightButton{647,406,193,52};
+inline constexpr MenuButton PauseMuteButton{530,490,220,40};
+inline constexpr MenuButton PauseOptionsButton{651,195,172,45};
 inline constexpr MenuButton RetryButton{74, 587, 262, 51};
-inline constexpr MenuButton ResumeButton{495, 380, 264, 38};
-inline constexpr MenuButton PauseReturnButton{495, 424, 264, 38};
+inline constexpr MenuButton ResumeButton{457,258,366,51};
+inline constexpr MenuButton PauseReturnButton{457,318,366,46};
 inline constexpr MenuButton ResultReturnButton{68, 657, 182, 40};
 inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
 inline constexpr MenuButton ApproachButton{74, 457, 145, 45};
@@ -220,8 +222,8 @@ inline constexpr PatternStudyLayout patternStudyLayout(bool compact) {
 }
 inline constexpr MenuButton TechniquePreviousButton{74,531,102,45}, TechniqueNextButton{427,531,102,45};
 inline constexpr MenuButton HitPracticeButton{350,587,260,51};
-inline constexpr MenuButton RestartPracticeButton{495,595,304,38};
-inline constexpr MenuButton PauseTechniqueButton{495,640,264,38};
+inline constexpr MenuButton RestartPracticeButton{457,542,366,47};
+inline constexpr MenuButton PauseTechniqueButton{457,598,366,47};
 inline constexpr MenuButton sectorContinueButton(bool compact) {
     return compact ? MenuButton{42,591,272,54} : MenuButton{64,560,250,56};
 }
@@ -234,10 +236,10 @@ inline constexpr int techniqueRowFor(MenuCommand command) {
     return command>=MenuCommand::Technique1 && command<=MenuCommand::Technique5 ?
         static_cast<int>(command)-static_cast<int>(MenuCommand::Technique1) : -1;
 }
-inline constexpr MenuButton MusicDownButton{622, 473, 45, 32};
-inline constexpr MenuButton MusicUpButton{731, 473, 45, 32};
-inline constexpr MenuButton EffectsDownButton{622, 511, 45, 32};
-inline constexpr MenuButton EffectsUpButton{731, 511, 45, 32};
+inline constexpr MenuButton MusicDownButton{623,394,53,38};
+inline constexpr MenuButton MusicUpButton{770,394,53,38};
+inline constexpr MenuButton EffectsDownButton{623,440,53,38};
+inline constexpr MenuButton EffectsUpButton{770,440,53,38};
 
 inline constexpr MenuButton practiceRow(int sector) {
     return {74, 154.f + 49.f * (sector - 1), 455, 42};
@@ -347,7 +349,7 @@ inline MenuViewport pauseViewport(int width, int height) {
     return view;
 }
 
-inline constexpr MenuButton PauseReviewButton{468,304,175,39};
+inline constexpr MenuButton PauseReviewButton{457,195,184,45};
 inline constexpr MenuButton districtRetryButton(bool compact) {
     return compact?MenuButton{44,171,552,40}:MenuButton{74,273,536,46};
 }
@@ -376,17 +378,19 @@ inline MenuCommand intermissionAt(int px,int py,int width,int height) {
 
 struct ReviewLayout {
     MenuViewport view;
-    MenuButton chart,track,previous,play,next,close;
+    MenuButton chart,track,previous,play,next,close,trace,impact;
 };
 
 inline ReviewLayout reviewLayout(int width,int height) {
     const auto view=practiceViewport(width,height);
     if(view.compact) {
-        return {view,{109,104,422,422},{62,545,516,40},
-                {62,601,139,54},{211,601,218,54},{439,601,139,54},{462,29,148,46}};
+        return {view,{117,113,406,406},{62,545,516,40},
+                {62,601,139,54},{211,601,218,54},{439,601,139,54},{462,29,148,46},
+                {13,279,81,66},{546,279,81,66}};
     }
     return {view,{123,109,500,500},{693,464,461,42},
-            {693,537,120,57},{823,537,201,57},{1034,537,120,57},{1006,49,148,45}};
+            {693,537,120,57},{823,537,201,57},{1034,537,120,57},{1006,49,148,45},
+            {365,642,124,45},{499,642,124,45}};
 }
 
 inline constexpr MenuButton reviewReturnButton(bool compact) {
@@ -398,19 +402,36 @@ struct ReviewHit {
     int frame{-1};
 };
 
+inline int reviewIndex(const ReviewLayout& area,int px,int last) {
+    if(last<0 || area.view.scale<=0.f) return -1;
+    const float x=(px-area.view.x)/area.view.scale;
+    const float ratio=std::clamp((x-area.track.x-7.f)/(area.track.width-14.f),0.f,1.f);
+    return static_cast<int>(ratio*last+.5f);
+}
+
+// Once the head has been grabbed, follow the horizontal position even if
+// the hand slips off the rail. A press on Play must never turn into a seek.
+struct ReviewShuttle {
+    bool grabbed{};
+    int update(MenuCommand clicked,bool holding,int x,int width,int height,int last) {
+        grabbed=holding && width>0 && height>0 && last>=0 &&
+                (clicked==MenuCommand::SeekReview || (clicked==MenuCommand::None && grabbed));
+        return grabbed?reviewIndex(reviewLayout(width,height),x,last):-1;
+    }
+};
+
 inline ReviewHit reviewAt(int px,int py,int width,int height,int last,bool retry=false) {
     if(width<=0 || height<=0) return {};
     const auto area=reviewLayout(width,height);
     const float x=(px-area.view.x)/area.view.scale,y=(py-area.view.y)/area.view.scale;
     if(retry && reviewReturnButton(area.view.compact).contains(x,y)) return {MenuCommand::RetryContact};
     if(area.close.contains(x,y)) return {MenuCommand::CloseReview};
+    if(area.trace.contains(x,y)) return {MenuCommand::TraceStart};
+    if(area.impact.contains(x,y)) return {MenuCommand::TraceImpact};
     if(area.play.contains(x,y)) return {MenuCommand::PlayReview};
     if(area.previous.contains(x,y)) return {MenuCommand::StepBack};
     if(area.next.contains(x,y)) return {MenuCommand::StepForward};
-    if(area.track.contains(x,y)) {
-        const float ratio=std::clamp((x-area.track.x-7.f)/(area.track.width-14.f),0.f,1.f);
-        return {MenuCommand::SeekReview,static_cast<int>(ratio*last+.5f)};
-    }
+    if(area.track.contains(x,y)) return {MenuCommand::SeekReview,reviewIndex(area,px,last)};
     return {};
 }
 
@@ -579,6 +600,7 @@ struct MenuActions {
     int tapeRows{};
     bool cover{},relayCourse{},moreTapes{};
     int practiceBars{};
+    bool confirmingExit{};
 };
 inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, bool /*practice*/ = false,
                           bool techniqueAction = false, int visibleRows = 0, bool previousPage=false, bool nextPage=false,
@@ -670,9 +692,15 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if(PracticeBackButton.contains(x,y)) return MenuCommand::ReturnToTitle;
         break;
     case Screen::Paused:
+        if(actions.confirmingExit) {
+            if(KeepFlightButton.contains(x,y)) return MenuCommand::KeepFlight;
+            if(LeaveFlightButton.contains(x,y)) return MenuCommand::LeaveFlight;
+            return MenuCommand::None;
+        }
         if(canReview && PauseReviewButton.contains(x,y)) return MenuCommand::OpenReview;
         if(actions.toggleGhost && PauseTechniqueButton.contains(x,y)) return MenuCommand::ToggleGhost;
         if (PauseOptionsButton.contains(x,y)) return MenuCommand::OpenOptions;
+        if (PauseMuteButton.contains(x,y)) return MenuCommand::ToggleMute;
         if(canRestart && RestartPracticeButton.contains(x,y)) return MenuCommand::RestartPractice;
         if(techniqueAction && PauseTechniqueButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ResumeButton.contains(x, y)) return MenuCommand::Resume;

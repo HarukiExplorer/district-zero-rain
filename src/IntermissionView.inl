@@ -27,32 +27,38 @@ void Presentation::Impl::intermissionPanel(const Game& g) {
     shape(art::FadeY,640.f,658,2600,206,Ink,.91f,Pi);
     rect(left,top,x-left+467.f,fillH,Ink,.90f);
     shape(art::FadeX,x+625,360,316,fillH,Ink,.90f);
-    insignia(x,54,27,accent);
-    code("DISTRICT ZERO  /  STORY",x+44,75,16,Ice);
-    code(clockText(stored.elapsed),x+540,75,20,Paper,1);
-    rect(x,99,540,1,Ice,.32f);
+    fitting(Fitting::Wing,x+37,67,76);
+    code("DISTRICT ZERO   /   STORY",x+90,72,15,Champagne);
+    code(clockText(stored.elapsed),x+540,73,20,Ivory,1);
+    brassRule(x,x+540,99);
     fitted(retry?tr("この地区から再開しますか？","Retry this district?"):
            replace?tr("中断データを上書きしますか？","Replace saved flight?"):tr("中断した飛行","Saved flight"),
-           x-2,164,540,replace || retry?33.f:40.f,Paper,Type::Display);
-    code("NEXT   /   "+digits(stored.nextSector,2)+"   "+std::string(difficultyName(stored.difficulty)),
-         x,221,17,accent);
-    fitted(district.name.in(language),x-3,288,view.compact?372.f:540.f,49,Paper,Type::Display);
+           x-2,161,540,replace || retry?33.f:40.f,Ivory,Type::Display);
+    // The front of the ticket always identifies the existing save. Only
+    // the small indicator below it describes the proposed replacement.
+    const auto caption=retry?"CONTINUE":replace?"ON FILE":"NEXT";
+    consolePlate(Finish::Glass,{x-4,188,548,107},1,0xffffff,9);
+    stationBadge(stored.nextSector,x+48,241,78);
+    code(std::string(caption)+"   /   "+digits(stored.nextSector,2)+"   "+std::string(difficultyName(stored.difficulty)),
+         x+103,225,15,accent);
+    fitted(district.name.in(language),x+102,270,view.compact?267.f:411.f,37,Ivory,Type::Display);
     if(view.compact) {
-        pilotPortrait(stored.pilot,x+388,195,152,99);
-        stroke(x+388,195,152,99,Ice,.56f);
+        pilotPortrait(stored.pilot,x+385,199,146,85);
+        stroke(x+385,199,146,85,Champagne,.56f);
     }
-    rect(x,315,540,1,Ice,.34f);
-    code("PILOT",x,346,14,Ice);
-    code("SCORE",x+121,346,14,Ice);
-    code("HULL",x+341,346,14,Ice);
-    code("BOMB",x+427,346,14,Ice);
-    code("PWR",x+506,346,14,Ice);
-    fitted(pilot.name,x,386,108,28,pilot.accent,Type::Display);
-    code(digits(stored.score,8),x+121,386,31,Paper);
-    code(digits(stored.lives),x+345,386,30,Paper);
-    code(digits(std::min(stored.bombs+1,MaxBombs)),x+431,386,30,Paper);
-    code(digits(stored.power),x+510,386,30,Paper);
-    rect(x,410,540,1,Ice,.34f);
+    paperTicket({x-4,311,549,97});
+    const int strike=0x43271d;
+    const int stamp=0x8c3c2b;
+    code("PILOT",x+24,342,14,stamp);
+    code("SCORE",x+136,342,14,stamp);
+    code("HULL",x+309,342,14,stamp);
+    code("BOMB",x+369,342,14,stamp);
+    code("POWER",x+480,342,14,stamp,.5f);
+    fitted(pilot.name,x+23,382,103,26,strike,Type::Display);
+    code(digits(stored.score,8),x+136,382,28,strike);
+    code(digits(stored.lives),x+325,382,28,strike,.5f);
+    code(digits(std::min(stored.bombs+1,MaxBombs)),x+385,382,28,strike,.5f);
+    code(digits(stored.power),x+480,382,28,stamp,.5f);
     if(retry) {
         fitted(tr("前の地区までの選択と得点を引き継ぎます。","Keep your choices and score from earlier districts."),
                x,445,540,18,Paper);
@@ -70,17 +76,14 @@ void Presentation::Impl::intermissionPanel(const Game& g) {
         fitted(tr("再開後は自己ベストの対象外です。","Continues do not set high scores."),x,477,540,18,Gold);
     else text(replace?tr("上書きすると、以前の飛行には戻れません。","Replacing the save erases the previous flight."):tr("「最初から」を選んでも、中断データは残ります。","A new flight keeps this save until you overwrite it."),x,477,17,Ice);
     const auto button=[&](MenuButton b,MenuCommand command,bool selected,std::string_view label) {
-        const bool hot=hover==command;
-        rect(b.x,b.y,b.width,b.height,selected?(replace && !rest.second?0x543026:0x1c3d42):Ink,.95f);
-        stroke(b.x,b.y,b.width,b.height,selected?accent:Ice,selected||hot?1.f:.45f);
-        if(selected) {
-            rect(b.x,b.y,4,b.height,accent);
-            key(b.x+19,b.y+19,72,"ENTER / A",Paper);
+        if(selected) consoleSwitch(b,command,label,"ENTER / A",true,20);
+        else {
+            const bool hot=hover==command;
+            consolePlate(hot?Finish::Ceramic:Finish::Blue,b);
+            fitted(label,b.x+b.width*.5f,b.y+37,b.width-38,20,hot?Ink:Paper,Type::Japanese,.5f);
         }
-        text(label,b.x+(selected?111:b.width*.5f),b.y+38,21,hot?accent:Paper,Type::Japanese,selected?0.f:.5f);
     };
     button(area.primary,MenuCommand::RestPrimary,!rest.second,retry?tr("再開する","Continue"):replace?tr("上書きする","Replace"):tr("続きから","Resume"));
     button(area.secondary,MenuCommand::RestSecondary,rest.second,replace || retry?tr("やめる","Cancel"):tr("最初から","New flight"));
-    key(area.back.x,area.back.y+11,69,"ESC / B");
-    text(tr("戻る","Back"),area.back.x+86,area.back.y+29,18,hover==MenuCommand::RestBack?Teal:Ice);
+    consoleSwitch(area.back,MenuCommand::RestBack,tr("戻る","Back"),"ESC / B",false,17);
 }

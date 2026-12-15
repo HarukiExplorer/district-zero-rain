@@ -20,11 +20,25 @@ inline void check() {
             return reviewAt(int(layout.view.x+layout.view.scale*(b.x+b.width*u)),
                             int(layout.view.y+layout.view.scale*(b.y+b.height*.5f)),width,height,54);
         };
-        expect(pick(layout.close).target==MenuCommand::CloseReview && pick(layout.next).target==MenuCommand::StepForward &&
+        expect(pick(layout.trace).target==MenuCommand::TraceStart && pick(layout.impact).target==MenuCommand::TraceImpact &&
+               pick(layout.close).target==MenuCommand::CloseReview && pick(layout.next).target==MenuCommand::StepForward &&
                pick(layout.previous).target==MenuCommand::StepBack && pick(layout.play).target==MenuCommand::PlayReview,
                "Review controls missed their visible buttons");
         expect(pick(layout.track,.01f).frame==0 && pick(layout.track).frame==27 && pick(layout.track,.99f).frame==54,
                "Timeline seek cannot reach both ends of the clip");
+        ReviewShuttle head;
+        const int middle=int(layout.view.x+layout.view.scale*(layout.track.x+layout.track.width*.5f));
+        expect(head.update(MenuCommand::PlayReview,true,middle,width,height,54)==-1 &&
+               head.update(MenuCommand::None,true,middle,width,height,54)==-1 &&
+               head.update(MenuCommand::SeekReview,true,middle,width,height,54)==27 &&
+               head.update(MenuCommand::None,true,-10,width,height,54)==0 &&
+               head.update(MenuCommand::None,true,width+10,width,height,54)==54 &&
+               head.update(MenuCommand::None,false,middle,width,height,54)==-1 &&
+               head.update(MenuCommand::None,true,middle,width,height,54)==-1 &&
+               head.update(MenuCommand::SeekReview,true,middle,width,height,0)==0 &&
+               head.update(MenuCommand::None,true,middle,0,height,0)==-1 &&
+               head.update(MenuCommand::None,true,middle,width,height,54)==-1,
+               "Dragging the replay head leaked across an unrelated click, focus loss or resize");
         for(auto screen:{Screen::Paused,Screen::GameOver,Screen::PracticeClear}) {
             const auto v=screen==Screen::Paused?pauseViewport(width,height):practiceViewport(width,height);
             const auto b=screen==Screen::Paused?PauseReviewButton:ResultReviewButton;
@@ -43,12 +57,39 @@ inline void check() {
             review.commit();
         }
         review.resolve(ContactResult::Miss);
-        review.show();
+        review.show(480,640);
         const auto start=review.viewCentre(480,640);
         review.seek(10);
         const auto end=review.viewCentre(480,640);
         expect(start.x<=405 && start.y<=565 && std::abs(start.x-end.x)<=1.f,
                "A small dodge at the corner was obscured by off-field space or camera motion");
+    }
+    {
+        // One bullet passes by, disappears from the chart and returns.
+        // The previous visit is visible on the tape but is not the start
+        // of the approach that actually hit the pilot.
+        Game g;
+        auto& reel=g.review;
+        std::uint32_t shot{};
+        for(int i=0;i<=10;++i) {
+            reel.begin({240,480},i*step);
+            if(i!=4) reel.plot(shot,{240,i==6?386.f:410.f+float(i*7)},4.f,ContactKind::Orb,i==10);
+            reel.commit();
+        }
+        reel.resolve(ContactResult::Miss);
+        reel.show(g.fieldWidth,FieldHeight);
+        expect(reel.traceStart()==7 && reel.index()==0 && reel.playing(),"Trace cue included a previous pass or changed playback");
+        g.update(step,{.menu={.direction=-1}});
+        expect(reel.index()==7 && !reel.playing(),"Approach cue missed the first visible frame");
+        g.update(step,{.menu={.direction=1}});
+        expect(reel.index()==10 && !reel.playing(),"Contact cue did not stop on impact");
+        reel.close();
+        reel.begin({10,20},0);
+        reel.plot(shot,{10,21},4.f,ContactKind::Orb,true);
+        reel.commit();
+        reel.resolve(ContactResult::Saved);
+        reel.show(g.fieldWidth,FieldHeight);
+        expect(reel.traceStart()==0 && !reel.playing(),"First-tick contact tried to seek into a previous recording");
     }
     const auto open=[](Game& g) {g.update(step,{.menu={.review=true}});};
     const auto setup=[](Game& g) {

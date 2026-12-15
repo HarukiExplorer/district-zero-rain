@@ -130,7 +130,27 @@ inline void checkMenuFeedback() {
             game.screen = screen;
             game.practice = training;
             game.practiceSector = 4;
-            action(back, EventKind::MenuBack);
+            if(screen==Screen::Paused && !training) {
+                game.player.score=75319;
+                const auto time=game.sectorTime;
+                action(back,EventKind::MenuConfirm);
+                if(game.exitPrompt!=Game::ExitPrompt::KeepFlying || game.screen!=Screen::Paused)
+                    throw std::runtime_error("Pause discarded the campaign on the first press");
+                action(previous, {});
+                action(next,EventKind::MenuMove);
+                action(next, {});
+                action(previous,EventKind::MenuMove);
+                action(confirm,EventKind::MenuBack);
+                if(game.confirmingExit() || game.screen!=Screen::Paused || game.player.score!=75319 || game.sectorTime!=time)
+                    throw std::runtime_error("Cancel resumed the scroll or lost this run");
+                action(back,EventKind::MenuConfirm);
+                action(next,EventKind::MenuMove);
+                action(back,EventKind::MenuBack);
+                action(back,EventKind::MenuConfirm);
+                if(game.exitPrompt!=Game::ExitPrompt::KeepFlying) throw std::runtime_error("Exit guard remembered a risky selection");
+                action(next, EventKind::MenuMove);
+                action(confirm,EventKind::MenuBack);
+            } else action(back, EventKind::MenuBack);
             if (game.screen != (training ? Screen::PracticeSelect : Screen::Title) || game.practice != training ||
                 (training && game.practiceSector != 4) || game.difficulty != Difficulty::Easy || game.pilot != Pilot::Kohaku)
                 throw std::runtime_error("Leaving a flight lost the selected menu, difficulty or pilot");
@@ -338,6 +358,17 @@ inline void checkMenuGeometry() {
                 throw std::runtime_error("Capture cannot be cancelled after resizing");
         const auto select = practiceViewport(w, h);
         const auto pause = pauseViewport(w, h);
+        for(auto [b,expected]:std::array{
+            std::pair{KeepFlightButton,Command::KeepFlight},std::pair{LeaveFlightButton,Command::LeaveFlight},
+            std::pair{PauseOptionsButton,Command::None},std::pair{ResumeButton,Command::None},
+            std::pair{PauseMuteButton,Command::None},
+            std::pair{PauseReturnButton,Command::None},std::pair{RestartPracticeButton,Command::None}}) {
+            const int x=int(pause.x+pause.scale*(b.x+b.width*.5f));
+            const int y=int(pause.y+pause.scale*(b.y+b.height*.5f));
+            if(menuAt(Screen::Paused,x,y,w,h,false,true,0,false,false,false,true,true,false,false,
+                      {.confirmingExit=true})!=expected)
+                throw std::runtime_error("Exit screen let a hidden pause action through");
+        }
         const auto hit = [=](Screen screen, const MenuViewport& view, const MenuButton& button, bool practice = false) {
             const int x = std::lround(view.x + (button.x + .5f * button.width) * view.scale);
             const int y = std::lround(view.y + (button.y + .5f * button.height) * view.scale);
@@ -347,7 +378,8 @@ inline void checkMenuGeometry() {
         if (hit(Screen::SectorClear, select, sectorContinueButton(select.compact)) != Command::Launch)
             throw std::runtime_error("District clear confirmation is unreachable at this window size");
         const auto poster=titleViewport(w,h);
-        if(hit(Screen::Paused,pause,PauseOptionsButton)!=Command::OpenOptions)
+        if(hit(Screen::Paused,pause,PauseOptionsButton)!=Command::OpenOptions ||
+           hit(Screen::Paused,pause,PauseMuteButton)!=Command::ToggleMute)
             throw std::runtime_error("Pause options lost their hit target");
         const auto titleAt=[&](float x,float y) {
             return menuAt(Screen::Title,std::lround(poster.x+x*poster.scale),std::lround(poster.y+y*poster.scale),w,h);

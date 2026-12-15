@@ -5573,13 +5573,20 @@ void Presentation::Impl::reentry(const Game& g) {
         line(x,y,x,y-v*8,1.7f,tone,.94f);
     }
     const auto [x,y]=reentryAnchor(g);
-    shape(art::Disc,x,y,70,70,Ink,.86f);
+    fitting(Fitting::Dial,x,y,71,.98f);
+    shape(art::Disc,x,y,60,60,Ink,.95f);
+    for(int i=0;i<24;++i) {
+        const float a=Pi*i/12.f,dx=std::cos(a),dy=std::sin(a);
+        const float inner=i%2?24.f:22.f;
+        line(x+inner*dx,y+inner*dy,x+26*dx,y+26*dy,1.f,Champagne,.80f);
+    }
     for(int i=0;i<3;++i) {
         const float start=-Pi*.5f+2*Pi*i/3.f+.046f,sweep=2*Pi/3.f-.092f;
-        arc(x,y,32,32,start,sweep,2.f,Ice,.26f);
-        if(beat>i) arc(x,y,32,32,start,sweep*(beat>i+1?1.f:phase),2.5f,tone,.96f);
+        if(beat>i) arc(x,y,28,28,start,sweep*(beat>i+1?1.f:phase),2.7f,tone,.96f);
     }
-    code(digits(beat),x,y+12.f,33.f,Paper,.5f);
+    const float hand=2*Pi*remaining-Pi*.5f;
+    shape(art::Solid,x+28*std::cos(hand),y+28*std::sin(hand),5,5,Ivory,1,hand+.25f*Pi);
+    code(digits(beat),x,y+11.f,31.f,Ivory,.5f);
 }
 
 void Presentation::Impl::pause(const Game& g,bool muted) {
@@ -5587,55 +5594,80 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     const auto view=pauseViewport(width,height);
     zoom=view.scale; originX=view.x; originY=view.y;
     rect(-originX/zoom,-originY/zoom,width/zoom,height/zoom,Ink,.71f);
-    constexpr float x=399,y=188,w=482;
+    if(g.confirmingExit()) {
+        const bool leave=g.exitPrompt==Game::ExitPrompt::Leave;
+        consolePlate(Finish::Case,{402,211,476,292},1,0xffffff,19);
+        panelEmblem(456,247,368);
+        text(tr("飛行を終了しますか？","End this flight?"),640,303,34,Ivory,Type::Display,.5f);
+        const auto& district=districts[std::clamp(g.sector,1,ExtraSector)-1];
+        fitted(district.name.in(language),446,344,225,20,Paper);
+        code(digits(g.player.score,8),832,344,23,Champagne,1);
+        fitted(tr("この飛行を中断保存せずにタイトルへ戻ります。","Return to the title without saving this flight."),
+               640,380,391,17,Paper,Type::Japanese,.5f);
+        const auto choice=[&](MenuButton b,MenuCommand type,bool active,std::string_view caption) {
+            consolePlate(active?Finish::Ceramic:hover==type?Finish::Lacquer:Finish::Blue,b);
+            if(active) ivoryKey(b.x+15,b.y+13,65,"ENTER/A",false);
+            fitted(caption,b.x+(b.width+(active?69:0))*.5f,b.y+33,b.width-(active?95:29),
+                   19,active?0x311a10:Ivory,Type::Japanese,.5f);
+        };
+        choice(KeepFlightButton,MenuCommand::KeepFlight,!leave,tr("取り消す","Cancel"));
+        choice(LeaveFlightButton,MenuCommand::LeaveFlight,leave,tr("終了する","Quit flight"));
+        return;
+    }
     const bool drillAction=g.drillIndex>=0 || (g.practice && g.canRevisitHit());
-    const float h=drillAction || g.canCompareLine()?510.f:g.canRestart()?464.f:420.f;
-    rect(x,y,w,h,Navy,.98f); stroke(x,y,w,h,Ice,.45f);
-    rect(x,y,63,3,g.pausedByDisconnect?Gold:Teal);
-    if(g.pausedByDisconnect) text(tr("ゲームパッドの接続が切れました","Controller disconnected"),640,233,17,Gold,Type::Japanese,.5f);
-    else code("F L I G H T   P A U S E D",640,233,13,Teal,.5f);
-    text(tr("一時停止","Paused"),640,299,49,Paper,Type::Display,.5f);
+    const float h=drillAction || g.canCompareLine()?588.f:g.canRestart()?532.f:473.f;
+    consolePlate(Finish::Case,{401,88,478,h},1,0xffffff,20);
+    if(g.pausedByDisconnect) {
+        pilotLamp(Fitting::Amber,471,129,21,g.settings.glow());
+        text(tr("ゲームパッドの接続が切れました","Controller disconnected"),650,135,17,Gold,Type::Japanese,.5f);
+    } else {
+        fitting(Fitting::Wing,517,124,80);
+        code("F L I G H T   P A U S E D",679,129,13,Champagne,.5f);
+    }
+    text(tr("一時停止","Paused"),640,176,40,Ivory,Type::Display,.5f);
     if(g.canReview()) reviewButton(g);
-    else text(g.express.entered()?tr("90秒特急","Express 90"):g.training.testing()?tr("試験飛行","Test flight"):g.training.active()?tr("飛行訓練","Flight school"):g.practice?tr("ステージ練習","Practice"):g.extra?"Extra":tr("作戦飛行","Campaign"),492,330,17,Ice);
-    const auto& opt=PauseOptionsButton;
-    const bool optionsHot=hover==MenuCommand::OpenOptions;
-    if(optionsHot) rect(opt.x,opt.y,opt.width,opt.height,Teal,.16f);
-    key(opt.x+8,opt.y+9,64,"O / RB");
-    fitted(tr("設定","Setup"),opt.x+87,opt.y+26,opt.width-92.f,17,optionsHot?Teal:Ice);
-    rect(463,355,354,1,Ice,.31f);
-    const auto action=[&](MenuButton button,MenuCommand command,std::string_view shortcut,std::string_view label) {
-        const bool hot=hover==command;
-        if(hot) rect(button.x,button.y,button.width,button.height,Teal,.16f);
-        key(button.x+13,button.y+8,78,shortcut);
-        text(label,button.x+108,button.y+26,19,hot?Teal:Paper);
-    };
-    action(ResumeButton,MenuCommand::Resume,"ESC / P",tr("戦闘に戻る","Resume"));
-    action(PauseReturnButton,MenuCommand::ReturnToTitle,"Q",g.training.testing()?tr("機体選択に戻る","Pilot select"):g.drillIndex>=0?tr("技選択に戻る","Pattern drills"):g.practice && !g.training.active() && !g.express.entered()?tr("面選択に戻る","Districts"):tr("タイトルへ","Title"));
-    if(g.canRestart()) action(RestartPracticeButton,MenuCommand::RestartPractice,"R / X",tr("同じ地点から再挑戦","Retry from start"));
-    if(g.canCompareLine()) action(PauseTechniqueButton,MenuCommand::ToggleGhost,"T / Y",
-                                  g.bests.express.showGhost?tr("ゴースト ON","Ghost ON"):tr("ゴースト OFF","Ghost OFF"));
-    else if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.practiceJournal()[g.hitTechnique]));
-    rect(463,465,354,1,Ice,.24f);
+    else {
+        consolePlate(Finish::Glass,PauseReviewButton,1,0xffffff,6);
+        const auto mode=g.express.entered()?tr("90秒特急","Express 90"):g.training.testing()?tr("試験飛行","Test flight"):
+                        g.training.active()?tr("飛行訓練","Flight school"):g.practice?tr("ステージ練習","Practice"):g.extra?"Extra":tr("本編","Campaign");
+        fitted(mode,549,224,156,17,Champagne,Type::Japanese,.5f);
+    }
+    consoleSwitch(PauseOptionsButton,MenuCommand::OpenOptions,tr("設定","Setup"),"O / RB",false,17);
+    consoleSwitch(ResumeButton,MenuCommand::Resume,tr("戦闘に戻る","Resume"),"ESC / START",true);
+    const auto dest=g.training.testing()?tr("機体選択に戻る","Pilot select"):g.drillIndex>=0?tr("技選択に戻る","Pattern drills"):
+        g.practice && !g.training.active() && !g.express.entered()?tr("面選択に戻る","Districts"):tr("タイトルへ","Title");
+    consoleSwitch(PauseReturnButton,MenuCommand::ReturnToTitle,dest,"Q / BACK",false,19);
+    brassRule(457,823,379);
     const auto stepper=[&](std::string_view label,std::string_view shortcut,int value,
                            MenuButton down,MenuButton up,MenuCommand less,MenuCommand more) {
-        code(label,506,down.y+22,20,Paper);
-        text(shortcut,562,down.y+22,16,Muted);
+        const float y=down.y+.5f*down.height;
+        fitting(Fitting::Knob,475,y,36,1,(value-5.f)*.13f*Pi);
+        code(label,508,y+6,18,Paper);
+        text(shortcut,562,y+6,16,Champagne);
         const auto step=[&](MenuButton b,MenuCommand command,bool plus,bool enabled) {
-            const int tint=enabled?Ice:Muted;
-            rect(b.x,b.y,b.width,b.height,enabled && hover==command?0x29444a:Ink,.91f);
-            stroke(b.x,b.y,b.width,b.height,tint,enabled?.5f:.22f);
+            const bool hot=enabled && hover==command;
+            consolePlate(hot?Finish::Ceramic:enabled?Finish::Blue:Finish::Glass,b,enabled?1.f:.65f,0xffffff,6);
+            const int tint=hot?Ink:enabled?Ivory:Muted;
             const float cx=b.x+b.width*.5f,cy=b.y+b.height*.5f;
-            rect(cx-5.5f,cy-1,11,2,tint,enabled?1.f:.4f);
-            if(plus) rect(cx-1,cy-5.5f,2,11,tint,enabled?1.f:.4f);
+            rect(cx-6,cy-1,12,2,tint);
+            if(plus) rect(cx-1,cy-6,2,12,tint);
         };
         step(down,less,false,value>0);
         step(up,more,true,value<10);
-        code(digits(value),699,down.y+23,22,Teal,.5f);
+        consolePlate(Finish::Glass,{down.x+60,down.y,up.x-down.x-67,down.height},1,0xffffff,6);
+        code(digits(value),723,y+7,22,Ivory,.5f);
     };
     stepper("BGM","← →",musicLevel,MusicDownButton,MusicUpButton,MenuCommand::MusicDown,MenuCommand::MusicUp);
     stepper("SE","↓ ↑",effectsLevel,EffectsDownButton,EffectsUpButton,MenuCommand::EffectsDown,MenuCommand::EffectsUp);
-    rect(463,556,354,1,Ice,.24f);
-    text(muted?tr("M  音声 OFF","M  Sound OFF"):tr("M  音声 ON","M  Sound ON"),640,581,15,Ice,Type::Japanese,.5f);
+    const bool onSwitch=hover==MenuCommand::ToggleMute;
+    consolePlate(onSwitch?Finish::Blue:Finish::Glass,PauseMuteButton,1,0xffffff,6);
+    pilotLamp(muted?Fitting::Off:Fitting::Turquoise,556,510,16,g.settings.glow());
+    text(muted?tr("音声 OFF","Sound OFF"):tr("音声 ON","Sound ON"),630,516,16,onSwitch?Ivory:Paper,Type::Japanese,.5f);
+    ivoryKey(698,497,32,"M",onSwitch);
+    if(g.canRestart()) consoleSwitch(RestartPracticeButton,MenuCommand::RestartPractice,tr("同じ地点から再挑戦","Retry from start"),"R / X");
+    if(g.canCompareLine()) consoleSwitch(PauseTechniqueButton,MenuCommand::ToggleGhost,
+                                  g.bests.express.showGhost?tr("ゴースト ON","Ghost ON"):tr("ゴースト OFF","Ghost OFF"),"T / Y");
+    else if(drillAction) techniqueButton(PauseTechniqueButton,g.drillIndex>=0 ? tr("技をやり直す","Retry drill") : practiceLabel(g.practiceJournal()[g.hitTechnique]));
 }
 
 void Presentation::Impl::districtCard(const Game& g) {
