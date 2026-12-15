@@ -603,6 +603,7 @@ struct Presentation::Impl {
     void expressTicket(const Game& g);
     void expressPanel(const Game& g,float x,float w);
     void expressResult(const Game& g);
+    void studyPilot(const TechniqueTake& take,float x,float y,float w);
     void drillCard(const Game& g,float x,float w);
     void drillMarks(float x,float y,float radius,int count,float pulse=0.f);
     void patternSample(const Game& menu,const TechniqueTake& take,const MenuButton& bounds,float dt);
