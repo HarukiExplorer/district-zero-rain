@@ -165,60 +165,54 @@ void Presentation::Impl::expressResult(const Game& g) {
         code("DISTRICT ZERO  /  "+std::string(pilot.callsign),700,678,16,Paper);
     }
     rain(x,y,w,h,view.compact?23:42,clock,.14f);
-    rect(52,34,578,531,Ink,.86f);
-    rect(52,34,5,60,pilot.accent);
-    insignia(78,52,24,pilot.accent);
-    code("THE VIADUCT  /  EXPRESS 90",115,69,15,Ice);
-    code(pilot.callsign,601,69,15,pilot.accent,1);
-    fitted(tr("90秒特急","Express 90"),74,140,392,54,Paper,Type::Display);
-    fitted(pilot.name,601,137,110,24,Ice,Type::Japanese,1);
-    rect(76,162,525,1,Ice,.35f);
-    code(digits(r.result.score(),8),73,226,54,Paper);
+    consolePlate(Finish::Case,{36,25,591,212},1,0xffffff,17);
+    stationBadge(2,109,97,77);
+    code("THE VIADUCT  /  EXPRESS 90",166,73,15,Champagne);
+    fitted(tr("90秒特急","Express 90"),164,131,316,47,Ivory,Type::Display);
+    code(pilot.callsign,584,73,15,pilot.accent,1);
+    fitted(pilot.name,584,126,107,24,Ice,Type::Display,1);
+    scoreCounter(70,150,314,r.result.score());
     const bool pb=r.newRecord();
-    fitted(pb?tr("自己ベスト","Personal best"):tr("最高得点","Best score"),601,199,191,19,pb?Gold:Ice,Type::Japanese,1);
-    code(digits(pb?r.result.score():r.record.score(),8),601,228,21,pb?Gold:Paper,1);
-    for(int i=0;i<15;++i) {
-        const float cx=91+35.4f*i;
-        if(r.stamps[i]>0) ticket(cx,268,.76f,r.stamps[i]);
-        else line(cx-5,268,cx+5,268,2,Muted,.68f);
-    }
-    rect(76,294,525,1,Ice,.33f);
-    code("TIME",76,321,13,Muted);
-    fitted(tr("切符","Stamps"),205,321,84,15,Muted,Type::Japanese,1);
-    fitted(tr("無傷加点","Clean"),311,321,92,15,Muted,Type::Japanese,1);
-    fitted(tr("累計","Total"),454,321,101,15,Muted,Type::Japanese,1);
-    fitted(tr("前記録との差","vs best"),601,321,128,15,Muted,Type::Japanese,1);
+    fitted(pb?tr("自己ベスト更新","New personal best"):tr("最高得点","Personal best"),584,170,190,18,pb?Gold:Ice,Type::Japanese,1);
+    code(digits(pb?r.result.score():r.record.score(),8),584,201,23,pb?Gold:Ivory,1);
+    if(pb) recordFlare(399,211,185,g.settings.glow());
+
+    // Each row owns exactly the five tickets that were available in its
+    // thirty-second section. Dashes preserve the positions of the misses.
+    const auto page=flightLedger({6,246,627,251});
+    const float left=page.x,top=page.y,end=page.x+page.width;
+    const int trim=Sepia;
+    text(tr("時刻","Time"),left,top+16,15,trim);
+    fitted(tr("切符","Tickets"),left+130,top+16,104,15,trim,Type::Japanese,.5f);
+    fitted(tr("無傷加点","Clean"),left+263,top+16,68,15,trim,Type::Japanese,1);
+    fitted(tr("累計","Total"),end-111,top+16,89,15,trim,Type::Japanese,1);
+    fitted(tr("前記録との差","vs best"),end,top+16,102,15,trim,Type::Japanese,1);
+    rect(left,top+30,page.width,1,trim,.60f);
     for(int i=0;i<3;++i) {
-        int count=0;
-        for(int j=0;j<5;++j) count+=int(r.stamps[i*5+j]>0);
-        const float v=357.f+39.f*i;
+        const float v=top+62+42*i;
         const int delta=r.result.splits[i]-r.record.splits[i];
-        code(clockText(30.f*(i+1)),76,v,17,Ice);
-        code(digits(count)+"/5",205,v,18,count==5?Gold:Paper,1);
-        code(r.hits[i]?"--":"+"+digits(ExpressRun::CleanBonus),311,v,17,r.hits[i]?Muted:Teal,1);
-        code(digits(r.result.splits[i],8),454,v,19,Paper,1);
-        code(!r.record.score()?"--":std::string(delta>=0?"+":"-")+digits(std::abs(delta)),
-             601,v,18,!r.record.score()?Muted:delta>=0?Teal:Red,1);
+        code(clockText(30.f*(i+1)),left,v,17,Letterpress);
+        for(int j=0;j<5;++j) {
+            const float at=left+78+25*j;
+            const int tier=r.stamps[i*5+j];
+            if(tier>0) ticket(at,v-6,.63f,tier);
+            else line(at-5,v-6,at+5,v-6,2,trim,.62f);
+        }
+        code(r.hits[i]?"--":"+"+digits(ExpressRun::CleanBonus),left+263,v,17,r.hits[i]?trim:JadeInk,1);
+        code(digits(r.result.splits[i],8),end-111,v,18,Letterpress,1);
+        fitted(!r.record.score()?"--":scoreChange(delta),end,v,104,18,
+               !r.record.score()?trim:delta>=0?JadeInk:LacquerInk,Type::Mono,1);
+        if(i<2) rect(left,v+13,page.width,1,trim,.24f);
     }
-    rect(76,461,525,1,Ice,.32f);
     const std::array<std::string_view,4> keys{tr("切符","Tickets"),tr("金の切符","Gold"),tr("被弾","Hits"),tr("グレイズ","Graze")};
     const std::array<int,4> counters{r.result.collected,r.result.gold,r.result.misses,r.result.grazes};
     for(int i=0;i<4;++i) {
-        const float l=77.f+137.f*i;
-        text(keys[i],l,493,16,i==1?Gold:Ice);
-        code(digits(counters[i],2),l,532,26,Paper);
+        const float l=78.f+137.f*i;
+        text(keys[i],l,521,16,i==1?Gold:Ice);
+        code(digits(counters[i],2),l,558,26,Ivory);
     }
-    const auto action=[&](const MenuButton& button,MenuCommand command,std::string_view hint,std::string_view label,int paint) {
-        const bool hot=hover==command;
-        rect(button.x,button.y,button.width,button.height,hot?0x213a43:Ink,.94f);
-        stroke(button.x,button.y,button.width,button.height,paint,hot?.96f:.6f);
-        key(button.x+12,button.y+14,74,hint,paint);
-        fitted(label,button.x+98,button.y+33,button.width-105,19,hot?paint:Paper);
-    };
-    action(RetryButton,MenuCommand::Launch,"ENTER / A",tr("もう一度","Retry"),Teal);
-    action(HitPracticeButton,MenuCommand::OpenExpress,"T / Y",tr("機体を変更","Change pilot"),Ice);
-    const auto b=ResultReturnButton;
-    rect(b.x,b.y,b.width,b.height,Ink,.84f);
-    text(tr("Esc  タイトルへ","Esc  Title"),b.x+12,b.y+27,17,hover==MenuCommand::ReturnToTitle?Teal:Ice);
+    consoleSwitch(RetryButton,MenuCommand::Launch,tr("もう一度","Retry"),"ENTER / A",true);
+    consoleSwitch(HitPracticeButton,MenuCommand::OpenExpress,tr("機体を変更","Change pilot"),"T / Y");
+    consoleSwitch(ResultReturnButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),"ESC",false,17);
     if(g.canReview()) reviewButton(g);
 }
