@@ -68,6 +68,57 @@ private:
     float remaining_{};
 };
 
+// The engine reports the wheel in detents, including fractions on
+// touchpads. Carry a fraction only on the surface that received it.
+class MenuWheel {
+    enum class Surface { None, Speech, Log, Tracks, Practice, Journal, Study, Replay };
+    Surface previous_{Surface::None};
+    float rest_{};
+
+    static Surface surface(const Game& game) {
+        if(game.options.open || game.intermission.visible()) return Surface::None;
+        if(game.review.open()) return Surface::Replay;
+        if(game.onRadio()) return game.radio.history?Surface::Log:Surface::Speech;
+        if(game.screen==Screen::ListeningRoom && !game.listening.cover) return Surface::Tracks;
+        if(game.screen==Screen::PracticeSelect) return Surface::Practice;
+        if(game.screen==Screen::TechniqueSelect) {
+            if(!game.studyingTechnique) return Surface::Journal;
+            if(game.studyPaused) return Surface::Study;
+        }
+        return Surface::None;
+    }
+
+public:
+    bool apply(const Game& game,Input& input,float delta,bool enabled) {
+        const auto& m=input.menu;
+        const bool occupied=input.pause || input.start || input.advance || input.radio.history ||
+            input.radio.skipHeld || input.radio.step || m.back || m.direction || m.horizontal ||
+            m.showCover || m.tapeStep || m.changeRepeat || m.techniques || m.studyTechnique ||
+            m.practiceBarStep || m.reviewFrame>=0 || m.toggleReview || m.openPractice || m.restartPractice;
+        const auto now=enabled && !occupied?surface(game):Surface::None;
+        if(now!=previous_ || (delta && rest_*delta<0.f)) rest_=0.f;
+        previous_=now;
+        if(now==Surface::None || !delta || !std::isfinite(delta)) return false;
+        rest_+=delta;
+        if(std::abs(rest_)<.99999f) return false;
+        // One physical gesture must not skip a whole menu or carry on
+        // scrolling after the user changes screens.
+        const int step=rest_>0.f?-1:1;
+        rest_=std::abs(rest_)<1.f?0.f:std::fmod(rest_,1.f);
+        switch(now) {
+        case Surface::Speech:
+            if(step>0 || game.radio.held>0.f) return false;
+            input.radio.history=true;
+            break;
+        case Surface::Log: input.radio.step=step; break;
+        case Surface::Replay: case Surface::Study: input.menu.horizontal=step; break;
+        case Surface::Tracks: case Surface::Practice: case Surface::Journal: input.menu.direction=step; break;
+        default: return false;
+        }
+        return true;
+    }
+};
+
 struct MenuButton {
     float x, y, width, height;
     constexpr bool contains(float px, float py) const {

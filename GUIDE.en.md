@@ -33,7 +33,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
 | Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
-| Read the current conversation | L or click Radio log, then Up / Down | Y, then D-pad up / down |
+| Read the current conversation | L, scroll up or click Radio log. Read with Up / Down or the wheel | Y, then D-pad up / down |
 | Skip this conversation | Hold E or the on-screen skip button | Hold X |
 | Return to the pilot roster from the prologue | Esc | B / Back |
 | Move | Arrow keys / WASD | Left stick / D-pad |
@@ -53,7 +53,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Change flight controls | T within Settings | Y |
 | Choose a setting and change its value | Up/down to select, left/right to adjust | Same directions on the D-pad |
 
-Menus can also be navigated with the mouse. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
+Use the mouse wheel to browse districts, patterns and tracks, or to step through a hit replay or a paused pattern preview. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
 
 ## Flying Through the Rain
 

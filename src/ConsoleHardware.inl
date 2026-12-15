@@ -49,6 +49,24 @@ void fitting(Fitting id,float x,float y,float width,float alpha=1.f,float rotati
     image(sheet,x,y,width,width*aspect,tint,alpha,rotation);
 }
 
+// Each die sits slightly off the centre of its atlas cell.
+void stationBadge(int sector,float cx,float cy,float diameter,float alpha=1.f,float roll=0.f) {
+    static constexpr std::array<TexelRect,6> faces{{
+        {20,8,500,488},{526,8,1006,488},{1032,8,1512,488},
+        {19,516,499,996},{523,516,1003,996},{1029,516,1509,996}
+    }};
+    static_assert(faces.size()==ExtraSector);
+    if(sector<1 || sector>ExtraSector || alpha<=0.f) return;
+    auto sheet=artwork(StationBadges);
+    if(!sheet.texture.IsValid()) {
+        fitting(Fitting::Gear,cx,cy,diameter,alpha,roll);
+        return;
+    }
+    sheet.area=faces[sector-1];
+    image(sheet,cx,cy+diameter*.027f,diameter,diameter,Ink,alpha*.64f,roll);
+    image(sheet,cx,cy,diameter,diameter,0xffffff,alpha,roll);
+}
+
 // A punched paper ticket. Keep its detachable stub near the right edge.
 void paperTicket(const MenuButton& b,float alpha=1.f,int tint=0xffffff) {
     auto sheet=artwork(ConsoleWireless);
@@ -58,6 +76,29 @@ void paperTicket(const MenuButton& b,float alpha=1.f,int tint=0xffffff) {
     }
     sheet.area={31,397,2141,696};
     image(sheet,b.x+b.width*.5f,b.y+b.height*.5f,b.width,b.height,tint,alpha);
+}
+
+// The glass is transparent enough for the track lights to travel behind
+// the receiver. Use the narrow casting when the side coils cannot fit.
+void receiverPlate(const RadioLayout& layout,float top) {
+    const float x=std::min(layout.margin*.42f,15.f);
+    const float end=layout.width-x;
+    const float side=layout.margin+layout.pad-x-8.f;
+    const float y=top-21.f,bottom=layout.bottom+14.f;
+    auto sheet=artwork(ConsoleWireless);
+    if(side<34.f || !sheet.texture.IsValid()) {
+        consolePlate(Finish::Case,{x,top-11,end-x,layout.bottom-top+21},.97f,0xffffff,
+                     std::min(11.f,layout.pad*.63f));
+        return;
+    }
+    const std::array<float,4> xs{x,x+side,end-side,end};
+    const std::array<float,4> ys{y,y+35,bottom-35,bottom};
+    constexpr std::array<int,4> u{26,254,1917,2145},v{37,126,268,355};
+    for(int i=0;i<3;++i) for(int j=0;j<3;++j) {
+        sheet.area={u[i],v[j],u[i+1],v[j+1]};
+        image(sheet,(xs[i]+xs[i+1])*.5f,(ys[j]+ys[j+1])*.5f,
+              xs[i+1]-xs[i],ys[j+1]-ys[j],0xffffff,i==1 && j==1?.92f:1.f);
+    }
 }
 
 void pilotLamp(Fitting lamp,float x,float y,float size,float strength,float alpha=1.f) {

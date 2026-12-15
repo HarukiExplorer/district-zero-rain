@@ -47,6 +47,30 @@ inline void checkMenuFeedback() {
         if(selector.practicePlan.firstBar!=5 || selector.screen!=Screen::PilotSelect)
             throw std::runtime_error("The selected approach was lost on the way to the hangar");
     }
+    {
+        Game menu;
+        MenuWheel wheel;
+        auto roll=[&](float amount) {
+            Input in;
+            const bool used=wheel.apply(menu,in,amount,true);
+            if(used) menu.update(1.f/60,in);
+            return used;
+        };
+        menu.screen=Screen::Playing;
+        if(roll(1)) throw std::runtime_error("Scrolling changed a flight");
+        menu.screen=Screen::ListeningRoom;
+        if(!roll(-1) || menu.listening.cursor!=music::OldQuarter || menu.listening.playing!=music::CelticDanmaku)
+            throw std::runtime_error("Wheel autoplayed a tape or skipped a track");
+        menu.listening.cover=true;
+        if(roll(-1)) throw std::runtime_error("Hidden album menu took a wheel event");
+        menu.screen=Screen::PracticeSelect;
+        menu.practice=true;
+        if(roll(-.6f) || roll(.6f) || roll(-.6f) || !roll(-.4f) ||
+           menu.practiceSector!=2 || menu.screen!=Screen::PracticeSelect)
+            throw std::runtime_error("Fractional wheel crossed a change of direction");
+        menu.options.open=true;
+        if(roll(1)) throw std::runtime_error("Settings allowed a wheel into the list below");
+    }
     Input confirm, previous, next, practice, back, row, level, card;
     confirm.start = true;
     previous.menu.direction = -1;

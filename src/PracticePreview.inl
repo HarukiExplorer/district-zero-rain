@@ -114,7 +114,8 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     }
     shape(art::FadeY,x+w*.5f,y+h-59,w,118,Ink,.92f,Pi);
     stroke(x,y,w,h,Brass,.78f);
-    code(preview==ExtraSector?"EXTRA":"SECTOR   "+digits(preview,2),x+24,y+33,16,accent);
+    stationBadge(preview,x+49,y+42,61);
+    code(preview==ExtraSector?"EXTRA":"SECTOR   "+digits(preview,2),x+90,y+35,16,accent);
     text(area.name.in(language),x+22,y+h-29,38,Paper,Type::Display);
     rect(x,y+h-3,w,3,Brass);
     if(plan.direct()) {

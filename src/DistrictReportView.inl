@@ -63,14 +63,14 @@ void Presentation::Impl::sectorResult(const Game& g) {
         }
         shape(art::FadeY,640,600-y*.5f,width,240-y,Ink,.34f,Pi);
     }
-    const float label=narrow?40.f:83.f;
-    insignia(left,label-19,31,ink);
-    code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",left+45,label,16,ink);
-    fitted(district.name.in(language),left-2,narrow?91.f:167.f,right-left,narrow?41.f:57.f,Paper,Type::Display);
+    const float label=narrow?37.f:73.f;
+    fitting(Fitting::Wing,left+37,label-4,74);
+    code(g.extra?"EXTRA  /  CLEAR":"DISTRICT "+digits(g.sector,2)+"  /  CLEAR",left+89,label,16,Champagne);
+    fitted(district.name.in(language),left-2,narrow?91.f:159.f,right-left,narrow?41.f:57.f,Ivory,Type::Display);
 
-    const float separator=narrow?317.f:209.f;
-    rect(left,separator,right-left,1,Ice,.36f);
-    rect(left,separator-1,46,3,ink);
+    const float separator=narrow?300.f:194.f;
+    brassRule(left,right,separator);
+    consolePlate(Finish::Glass,{left-10,separator+13,right-left+20,134},.91f,0xffffff,7);
     const float body=left+(english()?105.f:83.f);
     int i=0;
     for(const auto& line:dialogue::reports[index].afterBoss) {
@@ -87,32 +87,38 @@ void Presentation::Impl::sectorResult(const Game& g) {
         fadeSpritesFrom(start,alpha);
         ++i;
     }
-    rect(left,separator+150,right-left,1,Ice,.36f);
-    const float scoreRow=narrow?549.f:486.f;
-    code("STAGE SCORE",left,scoreRow-(narrow?53.f:65.f),14,Ice);
-    code(digits(g.sectorScore(),8),left-2,scoreRow,narrow?50.f:63.f,Paper);
+    // The score and its perforated stub share the same piece of paper.
+    // Only the badge seats against it, leaving all figures stable.
+    const float top=narrow?463.f:382.f;
+    const MenuButton ticket{left-4,top,right-left+8,112};
+    paperTicket(ticket);
+    const float tear=ticket.x+ticket.width*.778f;
+    const int dark=0x382118,stamp=0x852c1c;
+    code("STAGE SCORE",left+23,top+34,15,stamp);
+    fitted(digits(g.sectorScore(),8),left+20,top+85,tear-left-191,45,dark,Type::Mono);
     const int previous=g.extra?std::max(0,g.report.previousBest):g.report.districts[index].previous;
     const int delta=g.sectorScore()-previous;
+    const float edge=tear-16.f;
     if(g.report.restarts) {
-        fitted(tr("再開後の参考スコア","Continued flight  /  unranked"),right,scoreRow-8,175,16,Ice,Type::Japanese,1);
+        fitted(tr("再開後の参考スコア","Continued  /  Unranked"),edge,top+32,195,16,stamp,Type::Japanese,1.f);
     } else if(previous>0) {
         const auto comparison=delta>0?"NEW BEST  "+scoreChange(delta):delta?"DIFF  "+scoreChange(delta):"TIE";
-        code(comparison,right,scoreRow-10,16,delta>0?Gold:Ice,1);
-        code("BEST  "+digits(previous,8),right,scoreRow-38,14,Ice,1);
-        if(delta>0) recordFlare(right-168,scoreRow,168,g.settings.glow());
-    } else text(tr("初記録","First run"),right,scoreRow-8,18,Gold,Type::Japanese,1);
-
+        fitted(comparison,edge,top+79,137,16,delta>0?stamp:dark,Type::Mono,1);
+        code("BEST  "+digits(previous,8),edge,top+47,15,dark,1);
+        if(delta>0) {
+            rect(edge-130,top+87,130*ease(reportAge/.56f),1.4f,stamp,.81f);
+        }
+    } else text(tr("初記録","First run"),edge,top+71,20,stamp,Type::Display,1);
+    const float seat=ease((reportAge-.27f)/.26f);
+    const float badge=(tear+ticket.x+ticket.width)*.5f;
+    stationBadge(g.sector,badge,top+55-6.f*(1.f-seat),83+28*(1.f-seat),seat,(seat-1)*.45f);
+    const float flash=ease((reportAge-.49f)/.065f)*(1.f-ease((reportAge-.57f)/.35f));
+    shape(art::Halo,badge,top+55,114,114,Gold,flash*g.settings.glow()*.38f);
     const auto action=[&](MenuButton b,bool next) {
-        const bool active=hover==(next?MenuCommand::Launch:MenuCommand::SuspendFlight);
-        const int accent=next?ink:Ice;
         const auto caption=next?(g.extra || g.sector==FinalSector ? tr("通信を開く","Open radio") : tr("次の地区へ","Next district"))
                                :tr("中断して戻る","Save & quit");
-        const float mid=b.y+b.height*.5f;
-        rect(b.x,b.y,b.width,b.height,active?0x234149:Ink,.90f);
-        stroke(b.x,b.y,b.width,b.height,active?Paper:accent,next?.84f:active?.9f:.42f);
-        if(next || active) rect(b.x,b.y,4,b.height,accent);
-        key(b.x+16,mid-11,65,next?"ENTER / A":"Q / BACK");
-        fitted(caption,b.x+95,mid+7,b.width-108,next?20.f:18.f,active || next?Paper:Ice);
+        consoleSwitch(b,next?MenuCommand::Launch:MenuCommand::SuspendFlight,caption,
+                      next?"ENTER / A":"Q / BACK",next,next?20.f:18.f);
     };
     action(sectorContinueButton(narrow),true);
     if(g.canSuspend()) {
