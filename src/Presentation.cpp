@@ -243,7 +243,7 @@ struct Presentation::Impl {
         ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, NavigationBezel, FlightLogbook, StationSignals, ConsoleHousing,
         YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
-        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ReceiverCheck, ServiceCaps, ArtCount };
+        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ReceiverCheck, ServiceCaps, SupplyCaps, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
     struct DistrictScenery { Art floor, horizon; };
     static constexpr std::array<DistrictScenery,ExtraSector> scenery{{
@@ -283,7 +283,7 @@ struct Presentation::Impl {
     TitleAction lastLever{TitleAction::Campaign};
     float powerFlash{};
     float linkFlash{};
-    float extendFlash{},chipFlash{};
+    float extendFlash{},restockFlash{},chipFlash{};
     int chipValue{};
     float lastFlyTime{-1.f}, lastFieldWidth{}, bank{}, gunFlare{}, wingFlare{}, wingOpening{};
     Vec2 lastFlyPosition{}, exhaustDrift{};
@@ -636,7 +636,7 @@ struct Presentation::Impl {
     void prologueBackdrop(float opacity);
     void crewPortrait(Crew crew,float x,float y,float size,float opacity);
     float radio(const Game& game,float x,float top,float width,bool panel);
-    void powerBadge(float x,float y,float size,float flare);
+    void supplyBadge(PickupKind kind,float x,float y,float scale,float flare,bool charged=false);
     void pickupBadge(const Pickup& pickup,const Player& pilot,float width);
     void supplyMarkers(const Game& game);
     void collectionWisps(const Game& game);
@@ -1777,19 +1777,6 @@ float Presentation::Impl::radio(const Game& g,float x,float top,float w,bool pan
     return outgoing;
 }
 
-void Presentation::Impl::powerBadge(float x,float y,float size,float flare) {
-    const float u=size/20.f;
-    shape(art::Halo,x,y,size*1.65f,size*1.65f,PowerGreen,.18f+.13f*flare);
-    rect(x-9*u,y-10*u,18*u,20*u,Ink);
-    stroke(x-9*u,y-10*u,18*u,20*u,PowerGreen,.91f);
-    rect(x-6*u,y-12*u,6*u,2*u,PowerGreen,.85f);
-    rect(x+2*u,y+10*u,4*u,2*u,PowerGreen,.62f);
-    rect(x-3*u,y-5*u,2*u,11*u,Paper);
-    rect(x-1*u,y-5*u,4*u,2*u,Paper);
-    rect(x+2*u,y-3*u,2*u,4*u,Paper);
-    rect(x-1*u,y,4*u,2*u,Paper);
-}
-
 #include "CollectionVisuals.inl"
 
 void Presentation::Impl::pickupBadge(const Pickup& pickup,const Player& pilot,float width) {
@@ -1807,14 +1794,9 @@ void Presentation::Impl::pickupBadge(const Pickup& pickup,const Player& pilot,fl
             line(a,b,a+dx*tail,b+dy*tail,1.2f,Teal,.42f);
         }
     }
-    if (pickup.kind==PickupKind::Power) {
-        powerBadge(x,y,18.f,glow);
-        return;
-    }
-    const bool bomb=pickup.kind==PickupKind::Bomb;
     const int tier=pickup.scoreMultiplier;
-    const int ink=bomb?Gold:tier==4?Teal:ArcBlue;
-    if(!bomb && tier>=2) {
+    if(pickup.kind==PickupKind::Score && tier>=2) {
+        const int ink=tier==4?Teal:ArcBlue;
         const auto angle=std::atan2(y-pilot.pos.y,x-pilot.pos.x);
         const float c=std::cos(angle),s=std::sin(angle);
         for(int i=1;i<tier;++i) {
@@ -1824,22 +1806,7 @@ void Presentation::Impl::pickupBadge(const Pickup& pickup,const Player& pilot,fl
                 line(tx,ty,tx+c*4-s*3*side,ty+s*4+c*3*side,1.3f,ink,1.f-i*.19f);
         }
     }
-    shape(art::Halo,x,y,32,32,ink,.15f+.12f*glow);
-    if (bomb) {
-        // An ammunition case with brass end caps and a stencil B.
-        rect(x-10,y-8,20,16,Ink);
-        stroke(x-10,y-8,20,16,ink);
-        for (int s:{-1,1}) rect(x+s*10-1,y-5,2,10,ink);
-        rect(x-3,y-5,2,10,Paper);
-        for (int dy:{-5,-1,3}) rect(x-1,y+dy,4,2,Paper);
-        for (int dy:{-3,1}) rect(x+2,y+dy,2,2,Paper);
-    } else {
-        // A smaller, cyan score token with a cut-in plus; distinct even without colour.
-        shape(art::Solid,x,y,14,14,ink,1.f,Pi*.25f);
-        shape(art::Solid,x,y,11.6f,11.6f,Ink,1.f,Pi*.25f);
-        rect(x-3.5f,y-1.f,7,2,Paper);
-        rect(x-1.f,y-3.5f,2,7,Paper);
-    }
+    supplyBadge(pickup.kind,x,y,1.f,glow,tier==4);
 }
 
 void Presentation::Impl::powerGauge(float x,float y,float width,float height,int level) {
@@ -1989,6 +1956,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     const bool express=g.express.entered();
     const bool showNextExtend=p.lives<MaxLives && g.drillIndex<0 && !express;
     const int lifeInk=extendFlash>0.f?Teal:Paper;
+    const int bombInk=p.deathbombTime>0.f || restockFlash>0.f?Gold:Paper;
+    const float charge=ease(restockFlash/.48f);
     const int sector=std::clamp(g.sector,1,FinalSector);
     zoom=1; originX=originY=0;
     if(!view.sidePanels) {
@@ -2017,7 +1986,9 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         if(express) code(clockText(std::ceil(g.express.remaining())),55,first,16,g.express.remaining()<=10.f?Red:Gold);
         else if(extendFlash>0.f) code("1UP",55,first,13,Teal);
         else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":g.report.restarts?"CNT ":"STG ")+digits(sector,2),55,first,12,Champagne);
-        if(express) code("x"+digits(std::max(1,g.express.chain)),122,first,15,Teal);
+        if(chipFlash>0.f)
+            fitted("+"+digits(chipValue),166,first,57,13,ArcBlue,Type::Mono,1.f,ease(chipFlash/.22f));
+        else if(express) code("x"+digits(std::max(1,g.express.chain)),122,first,15,Teal);
         else if(g.extra) code(g.bossPhase?"ORRERY":g.midbossActive()?"ASTROLABE":"ORBIT",111,first,12,Gold);
         else code(difficultyName(g.difficulty),111,first,13,difficultyCaptions[difficultyIndex(g.difficulty)].accent);
         scoreDrums(54,thin?15.f:23.f,112,thin?14.f:22.f,p.score,thin?16.f:21.f,.75f);
@@ -2035,8 +2006,8 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
             fighter(g.pilot,193,thin?9.f:16.f,thin?.32f:.42f);
             code(digits(p.lives)+"/"+digits(MaxLives),236,thin?14.f:22.f,stock,lifeInk,1);
         }
-        shape(art::Gem,193,second-5,thin?10.f:12.f,thin?12.f:15.f,pilot.accent);
-        code(digits(p.bombs)+"/"+digits(MaxBombs),236,second+2,stock,p.deathbombTime>0?Gold:Paper,1);
+        supplyBadge(PickupKind::Bomb,193,second-5,thin?.70f:.85f,charge);
+        code(digits(p.bombs)+"/"+digits(MaxBombs),236,second+2,stock,bombInk,1);
         code("POWER",246,first,13,PowerGreen);
         code(digits(p.power)+"/"+digits(MaxPower),332,first,14,Paper,1);
         powerGauge(247,thin?14.f:23.f,84,thin?2.f:3.f,p.power);
@@ -2056,9 +2027,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         if(p.grazeChain || p.wingsReady || wingFlare>0.f)
             wingIndicator(g,390.f+room*.5f,first-4,std::min(thin?28.f:37.f,room));
         code(grazes,473,first+1,size,Paper,1);
-        if(chipFlash>0.f)
-            text("+"+digits(chipValue),352,second-1,12,ArcBlue,Type::Mono,0.f,ease(chipFlash/.22f));
-        else code(p.collectionTier()>=2?"CATCH":"CHAIN",352,second-1,12,p.collectionTier()>=2?ArcBlue:Muted);
+        code(p.collectionTier()>=2?"CATCH":"CHAIN",352,second-1,12,p.collectionTier()>=2?ArcBlue:Muted);
         code(digits(p.grazeChain)+" x"+digits(p.grazeMultiplier()),473,second+1,thin?14.f:16.f,p.grazeChain?Gold:Ice,1);
         if(view.hasRouteShelf()) portraitRoute(g,view.routeShelf(encounter));
         fadeSpritesFrom(firstInstrument,instruments);
@@ -2155,20 +2124,23 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         const float step=std::min(19.f,(w-140.f)/total);
         if(step>=10.f) {
             const float origin=end-64.f-total*step;
-            for(int i=0;i<total;++i)
+            const float loaded=bomb?charge:ease((extendFlash-1.12f)/.48f);
+            for(int i=0;i<total;++i) {
+                const float strike=i+1==count?loaded:0.f;
                 pilotLamp(i>=count?Fitting::Off:bomb?Fitting::Amber:Fitting::Turquoise,
-                          origin+(i+.5f)*step,y-7,step-1.f,.36f*g.settings.glow());
+                          origin+(i+.5f)*step,y-7,step-1.f+2.f*strike,(.36f+strike)*g.settings.glow());
+            }
         } else {
             if(!bomb) fighter(g.pilot,end-69,y-7,.49f);
-            else shape(art::Gem,end-69,y-7,14,18,count>0?Gold:Muted);
+            else supplyBadge(PickupKind::Bomb,end-72,y-7,.9f,charge);
         }
-        code(digits(count)+"/"+digits(total),end,y,23,bomb?(p.deathbombTime>0?Gold:Paper):lifeInk,1);
+        code(digits(count)+"/"+digits(total),end,y,23,bomb?bombInk:lifeInk,1);
     };
     stock(218,false);
     stock(267,true);
     if(p.deathbombTime>0) rect(right,278,w*g.rescueRemaining(),3,Gold);
     brassRule(right+2,end-2,293);
-    powerBadge(right+10,323,17.f,powerFlash/.50f);
+    supplyBadge(PickupKind::Power,right+10,323,.94f,powerFlash/.50f);
     code("POWER",right+29,329,16,PowerGreen);
     code(digits(p.power)+"/"+digits(MaxPower),end,330,23,Ivory,1);
     consolePlate(Finish::Glass,{right,342,w,22},1,0xffffff,5);
@@ -2256,7 +2228,7 @@ void Presentation::Impl::event(const Event& e) {
         effects.clear(); powerFlash=linkFlash=extendFlash=0; alarm=0; bank=0; lastFlyTime=-1; gunFlare=wingFlare=wingOpening=0; shake=shakePower=0;
         damageTrace={};
         seenRounds.clear(); withdrawn.clear();
-        chipFlash=0; chipValue=0;
+        restockFlash=chipFlash=0; chipValue=0;
         counterFace.clear(); reelStrike.fill(-1.f);
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
@@ -2269,6 +2241,7 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::ShotImpact: duration=.15f; break;
     case EventKind::ShieldDeflect: duration=.21f; break;
     case EventKind::PlayerHit:
+        restockFlash=extendFlash=0.f;
         duration=.82f; alarm=.42f; bank=0; lastFlyTime=-1; kick(.38f,7.f);
         withdrawRounds(e.pos,false);
         break;
@@ -2289,16 +2262,17 @@ void Presentation::Impl::event(const Event& e) {
     case EventKind::PhaseDecoded: duration=1.42f; break;
     case EventKind::TechniqueShift: duration=.64f; withdrawRounds(e.pos,true); break;
     case EventKind::PowerCollected: duration=.37f; powerFlash=.50f; break;
-    case EventKind::PowerMaxBonus: duration=.22f; break;
-    case EventKind::BombCollected: duration=.39f; break;
+    case EventKind::BombCollected: duration=.39f; restockFlash=.48f; break;
+    case EventKind::PowerMaxBonus:
     case EventKind::ScoreCollected:
-        if(e.value>ScorePickupValue) {
+        // Full supplies and multiplied chips can land on the same tick.
+        if(e.kind==EventKind::PowerMaxBonus || e.value>ScorePickupValue) {
             chipValue=(chipFlash>.56f?chipValue:0)+e.value;
             chipFlash=.75f;
         }
-        duration=.26f; break;
-    case EventKind::Bomb: kick(.20f,2.8f); return;
-    case EventKind::Deathbomb: duration=.39f; kick(.24f,3.5f); break;
+        duration=e.kind==EventKind::PowerMaxBonus?.22f:.26f; break;
+    case EventKind::Bomb: restockFlash=0.f; kick(.20f,2.8f); return;
+    case EventKind::Deathbomb: restockFlash=0.f; duration=.39f; kick(.24f,3.5f); break;
     case EventKind::BossPhase:
         duration=.95f;
         if(e.impactTarget==EnemyKind::Midboss) kick(.17f,2.3f); else kick(.55f,7.f);
@@ -5851,6 +5825,7 @@ void Presentation::Impl::render(const Game& game,float dt,int best,bool muted) {
         powerFlash=std::max(0.f,powerFlash-dt);
         linkFlash=std::max(0.f,linkFlash-dt);
         extendFlash=std::max(0.f,extendFlash-dt);
+        restockFlash=std::max(0.f,restockFlash-dt);
         chipFlash=std::max(0.f,chipFlash-dt);
         shake=std::max(0.f,shake-dt);
         bossClock+=dt;

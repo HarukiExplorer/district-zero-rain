@@ -81,6 +81,7 @@ static constexpr auto artFiles=[] {
     name[ObservatoryFloor]="arena-observatory";
     name[ReceiverCheck]="receiver-check";
     name[ServiceCaps]="service-caps";
+    name[SupplyCaps]="supply-caps";
     return name;
 }();
 static_assert(std::all_of(artFiles.begin(),artFiles.end(),[](const char* name){return name!=nullptr;}));
@@ -145,7 +146,7 @@ void loadArtwork(Art id,Painting asset) {
     if(texture && texture->width && texture->height) {
         // Direct PNG launches can have an older one-level local cache.
         // The packaged atlases already contain the filtered levels.
-        if(id==RoofSheet || id==FacadeSheet || id==ServiceCaps || (id>=ConsolePlates && id<=ConsoleHousing))
+        if(id==RoofSheet || id==FacadeSheet || id==ServiceCaps || id==SupplyCaps || (id>=ConsolePlates && id<=ConsoleHousing))
             texture->generateMips=true;
         artImages[id]={resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
         if(artImages[id].texture.IsValid()) return;
@@ -183,7 +184,7 @@ void prepareArtwork(const Game& g) {
                       Ship,KiteHull,EchoHull,LancerArt});
     };
     const auto district=[&](int d) {
-        return stage({ConsoleColumns,backgrounds[d],scenery[d].floor,scenery[d].horizon,
+        return stage({ConsoleColumns,SupplyCaps,backgrounds[d],scenery[d].floor,scenery[d].horizon,
                       FacadeSheet,RoofSheet,YardPavement});
     };
     if(g.intermission.visible() || g.options.open) return;

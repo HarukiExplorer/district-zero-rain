@@ -91,7 +91,7 @@ Some destroyed enemies drop a core marked P. Fly close to pull it in, or hold sl
 
 You launch with three lives and three bombs. Earn an extra life every 50,000 points, up to eight lives. A milestone passed with eight lives in stock is spent.
 
-Blue diamond chips are worth 200 points each. Relays and Wardens drop a green P core, and every eighth one also drops a gold B case. Midbosses drop one of each. A B case restores one bomb, or awards 600 points if you already have eight.
+Blue diamond chips are worth 200 points each. Relays and Wardens drop a green P core, and every eighth one also drops a gold B case. Midbosses drop one of each. A B case restores one bomb, or awards 600 points if you already have eight. Collect both together at full power with eight bombs and the counter shows +850.
 
 **Wing volleys** reward close passes. Fill the white marks around your ship while focused. Your wings light up at 3, 6 and 10 grazes, then every ten after that. The small wings by GRAZE glow amber one pass before the next mark. They open and turn turquoise when a volley is ready. Fire at normal speed before the two cyan arcs run out to release two crossing shots with Nagi, four rounds between the spokes of Kohaku’s fan, or two homing needles from Shion’s outer rails. You can hold one volley until the chain breaks.
 
