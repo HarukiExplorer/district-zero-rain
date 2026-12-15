@@ -562,6 +562,12 @@ struct Sound::Impl {
     music::Readout advanceMusic(const Game& game, float dt) {
         const auto desired = music::selectedTrack(game);
         if (game.extra) queueMusic(music::Observatory);
+        // Direct practice skips the usual approach. Start preparing the
+        // chosen stream in the hangar, keeping the title track audible.
+        if (game.screen==Screen::PilotSelect && game.practice && game.practicePlan.direct()) {
+            if (!game.practicePlan.interceptor()) queueMusic(music::BossTracks.at(game.practiceSector-1));
+            else if (game.practiceSector==ExtraSector) queueMusic(music::BossRelay);
+        }
         if (game.screen==Screen::ListeningRoom || isBossMusic(desired)) {
             queueMusic(desired);
         } else if (desired >= music::OldQuarter && desired <= music::Observatory) {

@@ -16,9 +16,9 @@ void Presentation::Impl::exhaustWake(Pilot pilot,int nozzle,float gain,float lif
 }
 
 // Keep the breakup pose and the live hull on exactly the same sprite and pivot.
-Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank,int sector) const {
+Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind,float bank,int sector) {
     if(kind==EnemyKind::Warden) {
-        const auto& hull=artImages[BlockadeWarden];
+        const auto hull=artwork(BlockadeWarden);
         return {hull.texture.IsValid()?hull:tile(art::Lancer),67.f,bank,0,{.153f,-.316f}};
     }
     if(kind!=EnemyKind::Relay) {
@@ -34,7 +34,7 @@ Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind
             {262,719,30,554}, {767,718,29,549}, {1273,738,29,549}
         }};
         const bool scout=kind==EnemyKind::Scout;
-        auto cell=artImages[scout?ScoutArt:LancerArt];
+        auto cell=artwork(scout?ScoutArt:LancerArt);
         const float span=scout?43.f:53.f;
         if(!cell.texture.IsValid())
             return {tile(scout?art::Scout:art::Lancer),span,bank,0,{.12f,-.37f}};
@@ -46,7 +46,7 @@ Presentation::Impl::FormationArt Presentation::Impl::formationArt(EnemyKind kind
         return {cell,span,bank,(y-port)*uv,{dx*uv,(top-port)*uv}};
     }
 
-    auto cell=artImages[RelayArt];
+    auto cell=artwork(RelayArt);
     if(!cell.texture.IsValid()) return {tile(art::Relay),61.f,bank};
     // These pivots are the centres of the six painted shutters. Keeping
     // each crop square makes the silhouette turn about the true emitter.

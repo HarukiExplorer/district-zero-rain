@@ -152,7 +152,7 @@ void Presentation::Impl::expressResult(const Game& g) {
     const float x=-originX/zoom,y=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
     rect(x,y,w,h,Ink);
-    cover(districtArt(1).horizon,x,y,w,h,.54f,.51f,1.02f,.91f);
+    cover(scenery[1].horizon,x,y,w,h,.54f,.51f,1.02f,.91f);
     shape(art::FadeX,320,360,1020,h,Ink,.97f);
     if(!view.compact) {
         auto hero=artwork(standingFor(g.pilot));

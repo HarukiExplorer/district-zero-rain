@@ -32,7 +32,7 @@ void Presentation::Impl::sectorResult(const Game& g) {
     const auto plate=artwork(frame).texture.IsValid()?frame:Key;
     rect(x,y,width,height,Ink,opacity);
     if(plate==frame && stationPipeline && stationConstants.IsValid() && rainQuad) {
-        const auto sheet=artImages[plate];
+        const auto sheet=artwork(plate);
         const auto crop=coverCrop(sheet,frameWidth,frameHeight,focus.x,focus.y,lens).area;
         const float sw=static_cast<float>(sheet.area.right),sh=static_cast<float>(sheet.area.bottom);
         std::array<float,RainConstants> values{
