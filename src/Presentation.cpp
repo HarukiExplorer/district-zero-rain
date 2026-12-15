@@ -725,7 +725,17 @@ struct Presentation::Impl {
     void enemyCraft(const Enemy& enemy,int sector,int phase,float recoil,float glow);
     void guardianGlass(const Enemy& hull,float left,float glow);
     void shotImpact(const FlightEffect& e,int ink,float glow);
-    struct FormationArt { Image cell; float span, bank; };
+    struct FormationArt {
+        Image cell;
+        float span,bank;
+        // Measured in fractions of the drawn span from the firing port.
+        float centreY{};
+        Vec2 jet{};
+        Vec2 centre(float x,float y) const {
+            if(centreY==0.f) return {x,y};
+            return {x-span*centreY*std::sin(bank),y+span*centreY*std::cos(bank)};
+        }
+    };
     FormationArt formationArt(EnemyKind kind,float bank,int sector) const;
     void drawFormation(const FormationArt& craft,float x,float y,int ink=0xffffff,float alpha=1.f);
     void patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,int sector,float charge,float flash);
@@ -1091,7 +1101,9 @@ void Presentation::Impl::firingLane(bool focused,const MenuButton& bounds) {
         const float tx=target.pos.x,ty=target.pos.y;
         const float hit=ease(target.flash/.07f);
         shape(art::Halo,tx,ty,63,63,pilot.accent,.10f+.38f*hit);
-        fitArt(LancerArt,art::Lancer,tx,ty,39,39,.94f);
+        auto practiceTarget=formationArt(EnemyKind::Lancer,0.f,demo.sector);
+        practiceTarget.span=39.f;
+        drawFormation(practiceTarget,tx,ty,0xffffff,.94f);
         shape(art::Ring,tx,ty,46,46,pilot.accent,.25f+.6f*hit);
         for(float side:{-1.f,1.f}) {
             line(tx+side*16,ty,tx+side*28,ty,2,Ice,.58f);
@@ -2610,9 +2622,8 @@ Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
     const int cell=sector-1;
     Image hull=artwork(midboss?MidbossAirframes:DistrictWardens);
     if (!hull.texture.IsValid()) {
-        constexpr std::array<Art,FinalSector> fallback{ScoutArt,LancerArt,RelayArt,Sentinel,RelayArt};
-        const auto kind=fallback[cell];
-        Image spare=kind==RelayArt ? formationArt(EnemyKind::Relay,0,sector).cell : artImages[kind];
+        const auto unit=sector==1 ? EnemyKind::Scout : sector==2 ? EnemyKind::Lancer : EnemyKind::Relay;
+        Image spare=sector==4 ? artImages[Sentinel] : formationArt(unit,0,sector).cell;
         return spare.texture.IsValid()?spare:tile(art::Crown);
     }
     const int columns=midboss?3:2;

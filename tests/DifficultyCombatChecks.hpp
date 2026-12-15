@@ -64,18 +64,27 @@ inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
                 if (game.midbossCleared()) ++traffic.afterInterception;
             }
             if (enemy.pos.y >= 0.f && enemy.pos.y <= FieldHeight && !enemy.retreat) ++visible;
+            if(enemy.tell.pattern!=AttackPattern::None) {
+                require(enemy.pos.x>=enemy.radius && enemy.pos.x<=game.fieldWidth-enemy.radius,
+                        "A firing patrol has drifted out of sight");
+                for(const auto& other:game.enemies) {
+                    if(&enemy==&other || other.pos.y<0.f) continue;
+                    require(std::hypot(enemy.pos.x-other.pos.x,enemy.pos.y-other.pos.y)>
+                            enemy.radius+other.radius-7.f,"A patrol is aiming from inside another hull");
+                }
+            }
             if (enemy.kind != EnemyKind::Warden) continue;
             ++wardensInFlight;
             require(enemy.maxHp == 24 + 4*sector && enemy.radius == 23.f, "Warden lost its armored hull");
             if (enemy.age == tick) {
-                require((traffic.wardens == 0 && !game.midbossCleared() && enemy.origin.x < game.fieldWidth / 2.f) ||
+                if(sector!=ExtraSector) require((traffic.wardens == 0 && !game.midbossCleared() && enemy.origin.x < game.fieldWidth / 2.f) ||
                         (traffic.wardens == 1 && game.midbossCleared() && enemy.origin.x > game.fieldWidth / 2.f),
                         "Armored patrols should bracket the interception and enter from opposite sides");
                 ++traffic.wardens;
             }
         }
         traffic.peakVisible = std::max(traffic.peakVisible, visible);
-        require(wardensInFlight <= 1, "One district dispatched overlapping Warden patrols");
+        if(sector!=ExtraSector) require(wardensInFlight <= 1, "One district dispatched overlapping Warden patrols");
     }
     throw std::runtime_error("Road formations did not lead to the district guardian");
 }
@@ -478,6 +487,9 @@ inline void check() {
             previous = current;
         }
     }
+
+    const auto survey=roadTraffic(ExtraSector,Difficulty::Ultimate);
+    require(survey.wardens>2 && survey.afterInterception>0,"Survey flights lost the paired outer guards");
 
     for (int beat : {0, 1}) {
         Game ward = encounter(Difficulty::Ultimate, EnemyKind::Warden, 3, 1, beat, 480.f);

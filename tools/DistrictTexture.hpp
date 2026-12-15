@@ -12,5 +12,7 @@ inline Tsukino::Asset::TextureImporter districtTextureImporter() {
     rules->Add("Assets/Art/district-roofs",painted);
     rules->Add("Assets/Art/flyby-facade",painted);
     rules->Add("Assets/Art/district-relays",painted);
+    rules->Add("Assets/Art/scout",painted);
+    rules->Add("Assets/Art/lancer",painted);
     return Tsukino::Asset::TextureImporter{rules};
 }

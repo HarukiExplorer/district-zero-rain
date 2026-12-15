@@ -132,7 +132,9 @@ struct ExpressRun {
         constexpr float pi=3.14159265359f;
         float x=home;
         if(lap()==1) x=std::lerp(home,1.f-home,.5f-.5f*std::cos(pi*u));
-        if(lap()==2) x=home+(index()%2?-1.f:1.f)*.18f*std::sin(2.f*pi*u);
+        // Cross the centre in the gold band and separate on the way out.
+        // Four consecutive late seals used to run straight over the respawn.
+        if(lap()==2) x=home+(home>.5f?-1.f:1.f)*.18f*std::sin(2.f*pi*u);
         return {x*width,130.f+474.f*u};
     }
     // The story hands this track to a radio camera. Here the pilot keeps
