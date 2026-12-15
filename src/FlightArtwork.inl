@@ -80,6 +80,7 @@ static constexpr auto artFiles=[] {
     name[CathedralHorizon]="horizon-cathedral";
     name[ObservatoryFloor]="arena-observatory";
     name[ReceiverCheck]="receiver-check";
+    name[ServiceCaps]="service-caps";
     return name;
 }();
 static_assert(std::all_of(artFiles.begin(),artFiles.end(),[](const char* name){return name!=nullptr;}));
@@ -144,7 +145,7 @@ void loadArtwork(Art id,Painting asset) {
     if(texture && texture->width && texture->height) {
         // Direct PNG launches can have an older one-level local cache.
         // The packaged atlases already contain the filtered levels.
-        if(id==RoofSheet || id==FacadeSheet || (id>=ConsolePlates && id<=ConsoleHousing))
+        if(id==RoofSheet || id==FacadeSheet || id==ServiceCaps || (id>=ConsolePlates && id<=ConsoleHousing))
             texture->generateMips=true;
         artImages[id]={resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
         if(artImages[id].texture.IsValid()) return;

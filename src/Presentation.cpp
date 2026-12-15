@@ -243,7 +243,7 @@ struct Presentation::Impl {
         ConsolePlates, ConsoleInstruments, ConsoleColumns, ConsoleControls, ConsoleWireless, StationBadges, NavigationBezel, FlightLogbook, StationSignals, ConsoleHousing,
         YardPavement,
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
-        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ReceiverCheck, ArtCount };
+        QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ReceiverCheck, ServiceCaps, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
     struct DistrictScenery { Art floor, horizon; };
     static constexpr std::array<DistrictScenery,ExtraSector> scenery{{
@@ -831,37 +831,6 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     mark(0,0,Ivory,1.f);
     text("D I S T R I C T   Z E R O   R A I N",centre,371,19*titleScale,Champagne,Type::Display,.5f);
     using enum TitleAction;
-    const auto utilityGlyph=[&](TitleAction action,float x,float y,bool hot) {
-        const int ink=hot?Ivory:Brass;
-        constexpr float pen=1.65f;
-        if(action==Music) {
-            stroke(x-10,y-7,20,14,ink,.96f);
-            rect(x-7,y-5,14,7,ink,.23f);
-            rect(x-4,y-2,8,1,ink,.64f);
-            for(int side:{-1,1}) {
-                const float cx=x+side*5.f;
-                shape(art::Ring,cx,y-1.5f,5,5,ink);
-                line(x+side*6,y+6,x+side*4.5f,y+3.8f,pen,ink);
-            }
-        } else if(action==Language) {
-            arc(x,y,8.5f,8.5f,0,2*Pi,1.45f,ink,1.f);
-            arc(x,y,3.3f,8.5f,0,2*Pi,1.25f,ink,1.f);
-            line(x-8,y,x+8,y,1.2f,ink);
-        } else if(action==Training) {
-            for(int side:{-1,1}) {
-                line(x+side*10,y-5,x,y+1,2,ink);
-                line(x+side*6,y+1,x,y+5,2,ink);
-            }
-            shape(art::Gem,x,y-4,4,5,ink);
-        } else if(action==Settings) {
-            for(int n:{-1,0,1}) {
-                const float row=y+6*n;
-                const float dx=n==0?4.f:-4.f;
-                line(x-9,row,x+9,row,1.3f,ink);
-                rect(x+dx-1.6f,row-2.15f,3.2f,4.3f,ink);
-            }
-        }
-    };
     const std::array names{tr("本編","Story"),tr("ステージ練習","Practice"),"EXTRA",tr("90秒特急","Express 90"),
                            tr("音楽室","Music room"),tr("ENGLISH","日本語"),tr("飛行訓練","Flight school"),tr("設定","Settings")};
     constexpr std::array<KeyLegend,8> keys{{
@@ -874,7 +843,7 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     const float press=std::clamp((clock-leverAt)/.18f,0.f,1.f);
     const float plunge=std::sin(Pi*press)*(1.0f-press*.6f);
     const float pulse=.5f+.5f*wave(clock*2.2f);
-    // Four enamel route levers above four etched service switches. The
+    // Four lacquered levers above four enamel service keys. The
     // fixed outer box is also the hit target when a lever travels inward.
     consolePlate(Finish::Case,{37,395,572,282},1,0xffffff,21);
     brassRule(78.f,568.f,550.f,.62f);
@@ -890,7 +859,10 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
         if(trip || hot) consolePlate(hot?Finish::Lacquer:Finish::Blue,face);
         if(trip) {
             pilotLamp(hot?Fitting::Amber:Fitting::Off,b.x+26,h,19.f,(.62f+.32f*pulse)*g.settings.glow());
-        } else utilityGlyph(action,b.x+25.f,h,hot);
+        } else {
+            if(hot) shape(art::Halo,b.x+26,h,60,43,Gold,.53f*g.settings.glow());
+            serviceCap(action,b.x+25,h,hot?32.f-1.5f*plunge:30.f,hot?1.f:.93f);
+        }
         const float keyWidth=56.f;
         const float stop=right-keyWidth-9.f;
         if(action==Extra) {

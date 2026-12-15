@@ -69,7 +69,7 @@ void Presentation::Impl::listeningRoom(const Game& g,bool muted) {
     }};
     const bool compact=view.compact;
     const float glow=g.settings.glow();
-    fitting(Fitting::Wing,l+43,34,86);
+    serviceWings(TitleAction::Music,l+43,32,86);
     code("SOUND ARCHIVE",l+101,39,15,Champagne);
     text(tr("音楽室","Music room"),l,compact?97:94,compact?38:46,Ivory,Type::Display);
     const float countX=compact?l:r-157, countY=compact?113:61;
