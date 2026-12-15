@@ -131,6 +131,31 @@ void Presentation::Impl::inspectionGlass(const Game& g,Setting row,MenuButton bo
     if(clock-glassShownAt<.14f) fadeSpritesFrom(start,ease((clock-glassShownAt)/.14f));
 }
 
+// The title's second cockpit view looks down towards the real controls.
+// Let the lamp respond to the selected dial, even while it is being dragged.
+void Presentation::Impl::receiverWindow(const Game& g,bool muted,float left,float top,float w,float h) {
+    const auto scene=artwork(ReceiverCheck);
+    const float fx=.80f,fy=.35f;
+    if(!scene.texture.IsValid() || !canopyPipeline || !rainConstants.IsValid() || !rainQuad) {
+        cover(scene.texture.IsValid()?ReceiverCheck:Key,left,top,w,h,fx,fy);
+        return;
+    }
+    const float sw=float(scene.area.right),sh=float(scene.area.bottom);
+    const float fit=std::max(w/sw,h/sh);
+    const float rx=w/(sw*fit),ry=h/(sh*fit);
+    const auto row=g.options.row;
+    const bool tuning=volumeRow(row) && !g.options.bindings.visible();
+    const int value=tuning?g.settings.get(row):std::max(g.settings.music(),g.settings.effects());
+    const float level=muted?0.f:float(value)*.1f;
+    const float age=inspection==row && inspectionStep==value?inspectionAge:0.f;
+    const float contact=tuning && level>0.f?1.f-ease(age/.38f):0.f;
+    const std::array<float,RainConstants> values{
+        -1.f,1.f,2.f,-2.f,fx*(1.f-rx),fy*(1.f-ry),rx,ry,
+        clock,g.settings.glow(),3.f,level,contact
+    };
+    drawIllustration(scene,canopyPipeline.get(),rainConstants,values);
+}
+
 void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
     const int ww=context->window->GetWidth(),wh=context->window->GetHeight();
     const auto view=settingsViewport(ww,wh);
@@ -138,8 +163,11 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted,float dt) {
     const float left=-originX/zoom,top=-originY/zoom,w=ww/zoom,h=wh/zoom;
     const auto first=settingRow(Setting::Music,view.compact);
     if(g.screen==Screen::Title || view.compact || g.bossIntro.active()) {
-        cover(Key,left,top,w,h,.72f,.42f,1.06f,.81f);
-        rain(left,top,w,h,view.compact?36:60,clock,.14f);
+        if(g.screen==Screen::Title) receiverWindow(g,muted,left,top,w,h);
+        else {
+            cover(Key,left,top,w,h,.72f,.42f,1.06f,.81f);
+            rain(left,top,w,h,view.compact?36:60,clock,.14f);
+        }
         shape(art::FadeX,first.x+first.width*.44f,360,first.width*1.74f,h,Ink,.98f);
         if(view.compact) rect(left,top,w,h,Ink,.47f);
     } else {

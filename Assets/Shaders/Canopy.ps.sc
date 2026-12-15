@@ -121,6 +121,37 @@ void main()
     float t=u_user0[2].x;
     float glow=u_user0[2].y;
 
+    // The pilot is listening at the setup desk. Both panes terminate
+    // behind metal and hair. Keep refraction off the glove and the face.
+    if(u_user0[2].z>2.5) {
+        float edge=931.0-p.y*0.393;
+        float pane=1.0-smoothstep(edge-31.0,edge,p.x);
+        float hair=1043.0-p.y*0.10-166.0*smoothstep(384.0,655.0,p.y);
+        pane+=smoothstep(edge+95.0,edge+122.0,p.x)*(1.0-smoothstep(hair-35.0,hair,p.x));
+        pane*=1.0-smoothstep(883.0,910.0,p.y+p.x*0.21);
+        vec4 water=vec4(0.0,0.0,0.0,0.0);
+        if(pane>0.0) water=pane*bead(p,t*0.84);
+        vec3 paint=texture2D(s_albedo,(p+water.xy)/sheet).rgb;
+        paint=paint*(1.0-water.w)+vec3(0.51,0.78,0.86)*water.z*(0.54+0.46*glow);
+
+        // Filter the illustration's own cyan highlight. Muting extinguishes
+        // the earpiece, never the bay lamp. Turning a dial wakes it briefly.
+        float level=u_user0[2].w;
+        float contact=u_user0[3].x;
+        vec2 ear=p-vec2(1425.0,236.0);
+        float enamel=softSpot(ear/vec2(42.0,34.0));
+        float enamelBlue=smoothstep(0.035,0.22,paint.b-paint.r);
+        paint*=1.0-enamel*enamelBlue*(1.0-level)*0.77;
+        float halo=softSpot(ear/vec2(71.0,61.0));
+        float power=glow*(0.16+0.84*level)*(0.53+0.47*contact);
+        paint+=vec3(0.02,0.30,0.36)*(enamel*0.44+halo*0.37)*power*level;
+        vec2 bulb=p-vec2(1632.0,81.0);
+        float lamp=0.72+0.07*sin(1.7*t)+0.21*contact;
+        paint+=vec3(0.23,0.091,0.02)*softSpot(bulb/vec2(99.0,110.0))*lamp*glow;
+        gl_FragColor=vec4(paint,1.0);
+        return;
+    }
+
     if(u_user0[2].z>1.5) {
         vec3 paint=texture2D(s_albedo,uv).rgb;
         gl_FragColor=vec4(launchBay(p,paint,t,glow,u_user0[3].xyz),1.0);

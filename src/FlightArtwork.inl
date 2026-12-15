@@ -79,6 +79,7 @@ static constexpr auto artFiles=[] {
     name[SluiceHorizon]="horizon-tideworks";
     name[CathedralHorizon]="horizon-cathedral";
     name[ObservatoryFloor]="arena-observatory";
+    name[ReceiverCheck]="receiver-check";
     return name;
 }();
 static_assert(std::all_of(artFiles.begin(),artFiles.end(),[](const char* name){return name!=nullptr;}));
@@ -188,11 +189,11 @@ void prepareArtwork(const Game& g) {
     const auto selected=std::clamp(g.practiceSector,1,ExtraSector)-1;
     if(g.screen==Screen::Title) {
         if(g.titleAction==TitleAction::Music && stage({TapeSleeve,ConsoleControls})) return;
-        if(g.titleAction==TitleAction::Settings && requestArtwork(ConsoleControls)) return;
+        if(g.titleAction==TitleAction::Settings && stage({ReceiverCheck,ConsoleControls})) return;
         if(g.titleAction==TitleAction::Practice && requestArtwork(backgrounds[selected])) return;
         if(stage({ConsoleWireless,StationBadges,Ship,KiteHull,EchoHull}) || hangar()) return;
         // Keyboard and pad shortcuts can bypass the highlighted lever.
-        stage({backgrounds[selected],ConsoleControls,TapeSleeve});
+        stage({backgrounds[selected],ConsoleControls,TapeSleeve,ReceiverCheck});
         return;
     }
     if(g.screen==Screen::PracticeSelect) {
