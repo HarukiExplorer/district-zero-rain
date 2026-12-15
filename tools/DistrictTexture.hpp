@@ -20,5 +20,6 @@ inline Tsukino::Asset::TextureImporter districtTextureImporter() {
     rules->Add("Assets/Art/console-columns",painted);
     rules->Add("Assets/Art/console-controls",painted);
     rules->Add("Assets/Art/console-wireless",painted);
+    rules->Add("Assets/Art/station-badges",painted);
     return Tsukino::Asset::TextureImporter{rules};
 }
