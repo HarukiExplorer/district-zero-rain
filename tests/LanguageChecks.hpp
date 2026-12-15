@@ -43,6 +43,23 @@ inline void storyChecks() {
                     compare(pilotDialogueLine(scene,story,pilot,i),pilotDialogueLine(scene,story,pilot,i,English));
                 }
             }
+            for(int sector=1;sector<=ExtraSector;++sector) for(bool escort:{false,true}) {
+                const int bars=(escort?midbossFor(sector):bossFor(sector)).phases;
+                int count=0;
+                for(int bar=0;bar<=bars+1;++bar) {
+                    const auto ja=watchCall(sector,escort,bar,story,pilot,Japanese);
+                    const auto en=watchCall(sector,escort,bar,story,pilot,English);
+                    require(bool(ja)==bool(en),"Missing translated response between bars");
+                    if(!ja) continue;
+                    ++count;
+                    require(bar>1 && bar<=bars,"Call before launch or after the airframe left");
+                    require(!escort || midbossSpeakerSector(ja->speaker)==sector,"Wrong interception channel");
+                    if(!escort && sector==1 && bar==bars)
+                        require(speakerName(ja->speaker)==pilotInfo(pilot).name,"Wrong pilot signals the siding");
+                    compare(*ja,*en);
+                }
+                require(count==(escort?1:sector==FinalSector?0:2),"Radio overlapped the final approach or lost a call");
+            }
             for(int i=0;i<int(std::size(dialogue::bossLines));++i)
                 compare(bossLineFor(i,story,pilot),bossLineFor(i,story,pilot,English));
         }
@@ -121,6 +138,18 @@ inline void check() {
             rows(English,"七両目",1)==Lines{"七","両","目"} &&
             rows(Japanese,"堤防駅。雨の朝",3)==Lines{"堤防駅。","雨の朝"},
             "A message broke a word, a UTF-8 character or Japanese punctuation");
+    require(rows(Japanese,"駅で「雨」",3)==Lines{"駅で","「雨」"} &&
+            rows(Japanese,"白線……雨",3)==Lines{"白線","……雨"} &&
+            rows(Japanese,"今、待って",3)==Lines{"今、","待って"} &&
+            rows(Japanese,"誰だ。」夜",2)==Lines{"誰","だ。」","夜"} &&
+            rows(Japanese,"急いで。　朝だ",3)==Lines{"急いで。","朝だ"},
+            "Japanese emphasis marks or a pair of stops broke across rows");
+    constexpr auto beat=revealSeconds("待って……");
+    require(revealedCharacters("待って……今！",beat+.15f,Japanese)==5 &&
+            revealedCharacters("待って……今！",beat+.24f,Japanese)==6 &&
+            revealedCharacters("No. Go!",revealSeconds("No.",English)+.1f,English)==3 &&
+            revealSeconds("待って……今！")>revealSeconds("待ってすぐ今！")+.15f,
+            "Loss of a reading beat or a pause on an already-complete line");
     for(const int width:{432,540,921,922,1280,2048}) {
         for(bool setting:{true,false}) {
             const auto v=setting?practiceViewport(width,720):titleViewport(width,720);

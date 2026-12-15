@@ -1010,14 +1010,95 @@ inline constexpr float characterTime(Language language) {
     return language==Language::English ? .016f : DialogueCharacterSeconds;
 }
 
+// Wait *before the next word*. The last stop never leaves a finished
+// message waiting for an invisible character, even in the radio history.
+inline constexpr float readingBeat(std::string_view previous,std::string_view current) {
+    if(previous.empty() || current=="」" || current=="』" || current=="”") return 0.f;
+    if(previous=="…") return current=="…" ? 0.f : .19f;
+    if(previous==".") return current=="." ? 0.f : .12f;
+    if(previous=="。" || previous=="？" || previous=="！" || previous=="!" || previous=="?")
+        return current=="…" || current=="!" || current=="?" ? 0.f : .12f;
+    if(previous=="、" || previous==",") return .057f;
+    if(previous=="—") return .09f;
+    return 0.f;
+}
+
+struct TextReveal { int count{}; float seconds{}; };
+
+inline constexpr TextReveal readLine(std::string_view text,Language language,float age) {
+    TextReveal reveal;
+    std::string_view previous;
+    while(!text.empty()) {
+        const auto glyph=firstGlyph(text);
+        const float time=reveal.seconds+(characterTime(language)+readingBeat(previous,glyph));
+        if(time>age) break;
+        ++reveal.count;
+        reveal.seconds=time;
+        text.remove_prefix(glyph.size());
+        previous=glyph;
+    }
+    return reveal;
+}
+
 inline constexpr float revealSeconds(std::string_view text,Language language=Language::Japanese) {
-    return characterCount(text)*characterTime(language);
+    // Every glyph including its longest possible pause takes less than a second.
+    return readLine(text,language,static_cast<float>(text.size())).seconds;
 }
 
 inline constexpr int revealedCharacters(std::string_view text,float age,Language language) {
-    const int total=characterCount(text);
-    if(age>=total*characterTime(language)) return total;
-    return age>0.f ? static_cast<int>(age/characterTime(language)) : 0;
+    return readLine(text,language,age).count;
+}
+
+// Short calls in the silence between bars. The press, measurement and
+// question on the radio precede their answers on the arrival board.
+inline constexpr std::optional<DialogueLine> watchCall(int sector,bool escort,int bar,
+                                                        StoryState route,Pilot pilot,Language language) {
+    using enum Speaker;
+    using dialogue::say;
+    if(bar<2 || sector<1 || sector>ExtraSector) return {};
+    const auto& which=escort?midbossFor(sector):bossFor(sector);
+    const bool last=bar==which.phases;
+    if(bar>which.phases || (!last && bar!=(which.phases+1)/2)) return {};
+    const auto reply=[&](DialogueLine d) {
+        const auto line=d.in(language);
+        if(pilot==Pilot::Kohaku && !line.kohaku.empty()) return DialogueLine{Kohaku,line.kohaku};
+        if(pilot==Pilot::Shion && !line.shion.empty()) return DialogueLine{Shion,line.shion};
+        return line;
+    };
+    if(escort) {
+        if(!last) return {};
+        switch(sector) {
+        case 1: return reply(say(Anzu,{"もう一歩。ほら、そこに灯りを置くよ。","One more step. Follow my light."}));
+        case 2: return reply(say(Gen,{"よし、線が屋根から浮いたぞ！","The wire’s clear of the roof!"}));
+        case 3: return reply(say(Toko,{"今の「こちら」……昨日にはなかった。","That “hello” wasn’t there yesterday."}));
+        case 4: return reply(say(Migiwa,{"指が触れた！　あと、ほんの少し。","Our fingers touched! Just a little closer."}));
+        case 5: return reply(say(Suzuri,{"律さん。二行とも、ここにあるよ。","Ritsu. Both entries are safe."}));
+        case ExtraSector: return reply(say(Rikka,{"青い灯は外輪を離れた。残り一枚！","Blue light clear of the rim. One to go!"}));
+        }
+    }
+    switch(sector) {
+    case 1:
+        if(!last) return reply(say(Hasegawa,{"ここからじゃ、最後尾が見えん！","I can’t see the tail from here!"}));
+        return reply(say(Nagi,{"私には見える。合図、見逃さないで。","I can. Watch for my signal."},
+                              {"車止めが見えた。ここなら任せて。","I see the buffer. Leave it to me."},
+                              {"継ぎ目の音、そっちにも送るよ。","I’ll patch you in to the rails."}));
+    case 2:
+        if(!last) return reply(say(Tsubame,{"一人。……あと二人。","One down. Two to go."}));
+        if(route.carriageVoice) return reply(say(Tsubame,{"二人。澪、電話はそのまま！","Two. Hold the line, Mio!"}));
+        return reply(say(Tsubame,{"二人。最後の靴がまだ見えない。","Two. Still waiting for that last boot."}));
+    case 3:
+        if(!last) return reply(say(Saku,{"塔の向こう、誰かが笛を吹いてる。","There’s a whistle beyond the tower."}));
+        if(route.carriageVoice) return reply(say(Saku,{"澪さん、もうすぐ声が届きます。","Mio, get ready to take the call!"}));
+        return reply(say(Saku,{"汀さん！　もう一度、ゆっくり！","Migiwa! Say it again, slowly!"}));
+    case 4:
+        if(!last) return reply(say(Tomoe,{"親父の名前のとこまで、水が来た。","The water’s up to Dad’s name."}));
+        if(route.gateLink) return reply(say(Tomoe,{"所長、あの子が一歩、踏み出したよ。","Chief! The kid just took a step."}));
+        return reply(say(Tomoe,{"あの子が一歩、踏み出したよ！","The kid just took a step!"}));
+    case ExtraSector:
+        if(!last) return reply(say(Sae,{"四枚、晴れ。五枚目、まだ雨。","Four clear. Rain in the fifth."}));
+        return reply(say(Sae,{"最後の鏡よ。橋を渡る音がする。","Last mirror. I can hear the bridge."}));
+    default: return {}; // The Sentinel uses its own four-beat call.
+    }
 }
 
 inline constexpr DialogueLine bossLineFor(int index, StoryState story, Pilot pilot = Pilot::Nagi,

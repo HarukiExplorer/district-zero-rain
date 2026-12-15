@@ -14,13 +14,18 @@ void messageRows(std::string_view value, Language language, float width, Width a
     const bool words=language==Language::English;
     std::size_t start=0,at=0,word=0,space=0;
     float used=0;
+    std::size_t legal=0;
+    std::string_view previous;
+    const auto close=[](std::string_view c) {
+        return !c.empty() && std::string_view("。、？！：；」』】）〉》”’").find(c)!=std::string_view::npos;
+    };
     while(at<value.size()) {
-        auto next=at+1;
-        while(next<value.size() && (static_cast<unsigned char>(value[next])&0xc0)==0x80)++next;
-        const auto glyph=value.substr(at,next-at);
+        const auto glyph=firstGlyph(value.substr(at));
+        const auto next=at+glyph.size();
         if(glyph=="\n") {
             emit(start,at);
-            start=at=word=space=next;
+            start=at=word=space=legal=next;
+            previous={};
             used=0;
             continue;
         }
@@ -34,20 +39,35 @@ void messageRows(std::string_view value, Language language, float width, Width a
             at=next;
             continue;
         }
-        const bool hang=!words && (glyph=="。" || glyph=="、" || glyph=="？" ||
-                                   glyph=="！" || glyph=="」" || glyph=="』");
+        if(!words && at==start && glyph=="　") {
+            start=at=next;
+            continue;
+        }
         const float dx=advance(glyph);
+        // Keep an opening quote with its word, paired ellipses together and
+        // small kana off the left margin. Hang at most one closing mark.
+        bool hang=false;
+        if(!words) {
+            const bool open=!previous.empty() && std::string_view("「『【（〈《“‘").find(previous)!=std::string_view::npos;
+            const bool tail=close(glyph) || std::string_view("ぁぃぅぇぉっゃゅょァィゥェォッャュョー々").find(glyph)!=std::string_view::npos;
+            if(!open && !tail && !(glyph=="…" && previous=="…")) legal=at;
+            hang=close(glyph) && !close(firstGlyph(value.substr(next))) && used<=width;
+        }
         if(at>start && used+dx>width && !hang) {
             if(words && word>start) {
                 emit(start,space);
                 start=at=word;
             } else {
-                emit(start,at);
-                start=at;
+                const auto end=!words && legal>start ? legal : at;
+                emit(start,end);
+                start=at=end;
+                legal=end;
+                previous={};
             }
             used=0;
             continue;
         }
+        previous=glyph;
         used+=dx;
         at=next;
     }
