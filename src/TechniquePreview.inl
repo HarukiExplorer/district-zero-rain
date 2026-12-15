@@ -247,7 +247,7 @@ void Presentation::Impl::studyPattern(const Game& g,bool compact,float dt) {
         for(float dir:{-1.f,1.f})
             line(center-side*5,cy+dir*11,center+side*5,cy,2.f,hot?Teal:Ice,enabled?1.f:.22f);
     };
-    if(g.studyPaused || g.techniqueCount()>1) {
+    if(layout.showSteps(g.techniqueCount()>1,g.studyPaused)) {
         arrow(layout.previous,MenuCommand::StudyPrevious,-1.f,g.studyPaused?techniquePreview.frame()>0:g.techniqueCursor>0);
         arrow(layout.next,MenuCommand::StudyNext,1.f,g.studyPaused?!techniquePreview.atEnd():g.techniqueCursor+1<g.techniqueCount());
     }

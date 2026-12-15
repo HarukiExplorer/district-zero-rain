@@ -269,12 +269,15 @@ inline void checkPreview(const TechniqueTake& saved) {
                 at(layout.next,true)==StudyNext && at(layout.field,true)==None &&
                 (list.compact || at(InlinePattern,false)==StudyTechnique),
                 "Study controls overlapped hidden journal rows");
-        const auto consoleAt=[&](MenuButton b,int cues,int shots) {
+        const auto consoleAt=[&](MenuButton b,int cues,int shots,bool paused=false) {
             const int x=int(view.x+view.scale*(b.x+b.width*.5f));
             const int y=int(view.y+view.scale*(b.y+b.height*.5f));
-            return menuAt(Screen::TechniqueSelect,x,y,width,720,true,true,0,false,false,false,false,false,false,true,
-                          {.studyCues=cues,.studySalvos=shots});
+            return menuAt(Screen::TechniqueSelect,x,y,width,720,true,true,1,false,false,false,false,false,false,true,
+                          {.studyCues=cues,.studySalvos=shots,.studyPaused=paused});
         };
+        require(consoleAt(layout.previous,1,1)==None && consoleAt(layout.next,1,1)==None &&
+                consoleAt(layout.previous,1,1,true)==StudyPrevious && consoleAt(layout.next,1,1,true)==StudyNext,
+                "A lone running reel had invisible step switches or lost its paused controls");
         for(int cues:{1,3}) for(int shots=1;shots<=5;++shots) {
             for(int mark=0;mark<cues+shots;++mark) {
                 const bool fired=mark>=cues;

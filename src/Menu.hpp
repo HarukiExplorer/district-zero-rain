@@ -229,6 +229,7 @@ struct PatternStudyLayout {
     bool compact;
     float casing;
 
+    static constexpr bool showSteps(bool multiple,bool paused) { return paused || multiple; }
     constexpr MenuButton cabinet(bool shots) const {
         if(compact) return {shots?558.f:82.f-casing,66,casing,554};
         return {shots?961.f:319.f-casing,84,casing,548};
@@ -730,6 +731,7 @@ struct MenuActions {
     int practiceBars{};
     bool confirmingExit{},nextPractice{};
     int studyCues{},studySalvos{};
+    bool studyPaused{};
 };
 // One layout for hit testing and directional focus. The wide action
 // above the grid spans both columns. Only add switches visible on paper.
@@ -884,8 +886,10 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             if(study.back.contains(x,y)) return MenuCommand::StudyTechnique;
             if(study.start.contains(x,y)) return MenuCommand::Launch;
             if(study.play.contains(x,y)) return MenuCommand::StudyPlay;
-            if(study.previous.contains(x,y)) return MenuCommand::StudyPrevious;
-            if(study.next.contains(x,y)) return MenuCommand::StudyNext;
+            if(study.showSteps(visibleRows>1 || previousPage || nextPage,actions.studyPaused)) {
+                if(study.previous.contains(x,y)) return MenuCommand::StudyPrevious;
+                if(study.next.contains(x,y)) return MenuCommand::StudyNext;
+            }
             if(study.jump(false).contains(x,y)) return MenuCommand::StudyEarlier;
             if(study.jump(true).contains(x,y)) return MenuCommand::StudyLater;
             for(bool shots:{false,true}) {
