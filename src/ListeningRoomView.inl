@@ -160,9 +160,10 @@ void Presentation::Impl::listeningRoom(const Game& g,bool muted) {
         code((next?KeyLegend{"X","RT"}:KeyLegend{"Z","LT"}).label(device),b.x+(next?26:49),b.y+22,13,ink,.5f);
     }
     const float x=l+179;
-    pilotLamp(silent?Fitting::Amber:ready?Fitting::Turquoise:Fitting::Off,x+6,537,14,glow);
-    code(silent?"MUTED":ready?"NOW PLAYING":"LOADING",x+21,542,13,lamp);
-    if(ready) code(clockText(time)+" / "+clockText(float(head.end)),r-17,542,14,Ice,1);
+    muteSwitch(layout.mute(),muted,glow);
+    if(!g.settings.music()) code("BGM  0",r-17,542,14,Gold,1);
+    else if(!ready) code("LOADING",r-17,542,13,Ice,1);
+    else code(clockText(time)+" / "+clockText(float(head.end)),r-17,542,14,Ice,1);
     fitted(titles[room.playing].in(language),x,578,r-x-15,23,Ivory,Type::Display);
     const float tapeWidth=r-18-x;
     for(int k=0;k<=40;++k) {

@@ -971,8 +971,11 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
                                     digits(g.bests.express.best(g.pilot).score(),8);
     if(g.titleAction==Music) record="TRACKS   "+digits(g.listening.records.count(),2)+" / "+digits(music::TrackCount,2);
     fitted(record,69,693,std::min(450.f,width-426.f),14,Champagne,Type::Mono);
-    fitted(tr("F11  全画面     M  音声 ","F11  Fullscreen     M  Sound ")+std::string(muted?"OFF":"ON")+
-           tr("     ESC  終了","     Esc  Quit"),width-70,693,std::min(520.f,width-371.f),14,Paper,Type::Japanese,1);
+    const auto shortcuts=device==PromptDevice::Gamepad ?
+        tr("十字キー  選択     A  決定     音声 ","D-pad  Select     A  Confirm     Sound ")+std::string(muted?"OFF":"ON") :
+        tr("F11  全画面     M  音声 ","F11  Fullscreen     M  Sound ")+std::string(muted?"OFF":"ON")+
+        tr("     ESC  終了","     Esc  Quit");
+    fitted(shortcuts,width-70,693,std::min(520.f,width-371.f),14,Paper,Type::Japanese,1);
 }
 
 #include "ListeningRoomView.inl"
@@ -5678,11 +5681,7 @@ void Presentation::Impl::pause(const Game& g,bool muted) {
     };
     stepper("BGM","← →",musicLevel,MusicDownButton,MusicUpButton,MenuCommand::MusicDown,MenuCommand::MusicUp);
     stepper("SE","↓ ↑",effectsLevel,EffectsDownButton,EffectsUpButton,MenuCommand::EffectsDown,MenuCommand::EffectsUp);
-    const bool onSwitch=hover==MenuCommand::ToggleMute;
-    consolePlate(onSwitch?Finish::Blue:Finish::Glass,PauseMuteButton,1,0xffffff,6);
-    pilotLamp(muted?Fitting::Off:Fitting::Turquoise,556,510,16,g.settings.glow());
-    text(muted?tr("音声 OFF","Sound OFF"):tr("音声 ON","Sound ON"),630,516,16,onSwitch?Ivory:Paper,Type::Japanese,.5f);
-    ivoryKey(698,497,32,"M",onSwitch);
+    muteSwitch(PauseMuteButton,muted,g.settings.glow());
     if(g.canRestart()) consoleSwitch(RestartPracticeButton,MenuCommand::RestartPractice,tr("同じ地点から再挑戦","Retry from start"),{"R","X"});
     if(g.canCompareLine()) consoleSwitch(PauseTechniqueButton,MenuCommand::ToggleGhost,
                                   g.bests.express.showGhost?tr("ゴースト ON","Ghost ON"):tr("ゴースト OFF","Ghost OFF"),{"T","Y"});

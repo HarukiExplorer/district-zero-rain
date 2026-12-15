@@ -145,6 +145,7 @@ struct TapeLayout {
     constexpr MenuButton row(int i) const {
         return {left(),compact?226.f+39.f*i:170.f+47.f*i,width(),compact?38.f:46.f};
     }
+    constexpr MenuButton mute() const { return {left()+173,520,154,35}; }
     constexpr MenuButton wind(bool next) const {
         return {left()+(next?82.f:3.f),598,75,36};
     }
@@ -501,6 +502,10 @@ inline constexpr MenuButton setupLanguageButton(bool compact) {
 inline constexpr MenuButton settingsBackButton(bool compact) {
     return {compact?26.f:68.f,620.f,177.f,55.f};
 }
+inline constexpr MenuButton settingsMuteButton(bool compact) {
+    const auto table=settingRow(Setting::Music,compact);
+    return {table.x+table.width-192,68,192,37};
+}
 inline constexpr MenuButton bindingsButton(bool compact) {
     const auto table=settingRow(Setting::Music,compact);
     return {table.x+125.f,65.f,201.f,40.f};
@@ -588,6 +593,7 @@ inline SettingsHit settingsAt(int px, int py, int width, int height,BindingMenu 
     }
     if(setupLanguageButton(view.compact).contains(x,y)) return {MenuCommand::ChangeLanguage};
     if(bindingsButton(view.compact).contains(x,y)) return {MenuCommand::OpenBindings};
+    if(settingsMuteButton(view.compact).contains(x,y)) return {MenuCommand::ToggleMute};
     for (int i=0;i<SettingCount;++i) {
         const auto row=static_cast<Setting>(i);
         const auto bounds=settingRow(row,view.compact);
@@ -704,6 +710,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         const TapeLayout layout{view.compact};
         for(int i=0;i<3;++i) if(layout.tab(i).contains(x,y)) return musicTab(i);
         for(int i=0;i<actions.tapeRows;++i) if(layout.row(i).contains(x,y)) return musicRow(i);
+        if(layout.mute().contains(x,y)) return MenuCommand::ToggleMute;
         if(actions.moreTapes && layout.wind(false).contains(x,y)) return MenuCommand::PreviousTape;
         if(actions.moreTapes && layout.wind(true).contains(x,y)) return MenuCommand::NextTape;
         if(layout.footer(0).contains(x,y)) return MenuCommand::RepeatMode;

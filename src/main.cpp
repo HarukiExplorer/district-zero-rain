@@ -541,7 +541,13 @@ private:
                 setLevels(game_.settings.music() + musicDelta, game_.settings.effects() + effectsDelta);
             }
         }
-        if (focused && !bindings.capturing() && (actions_.IsPressed(input, Mute) || clicked==neon::MenuCommand::ToggleMute)) {
+        // L3 selects Express on the title and can fire a remapped shot in flight.
+        // Only the three consoles which expose the audio switch may consume it.
+        const bool deskMute=menuArmed_ && !bindings.visible() && !leaving && !stopping && !reviewing &&
+                            (configuring || screenAtInput==Screen::Paused || screenAtInput==Screen::ListeningRoom) &&
+                            input.IsButtonPressed(Pad::LeftThumb);
+        if (focused && !bindings.capturing() && (deskMute || actions_.IsPressed(input, Mute) ||
+                                                 clicked==neon::MenuCommand::ToggleMute)) {
             sound_.toggleMute();
             saveRecord();
         }

@@ -204,6 +204,16 @@ void controlKey(float x,float y,float w,std::string_view label,bool lit=true) {
     }
 }
 
+void muteSwitch(MenuButton b,bool muted,float glow) {
+    const bool hot=hover==MenuCommand::ToggleMute;
+    const float cy=b.y+b.height*.5f;
+    consolePlate(hot?Finish::Blue:Finish::Glass,b,1,0xffffff,6);
+    pilotLamp(muted?Fitting::Amber:Fitting::Turquoise,b.x+19,cy,15,glow);
+    fitted(muted?tr("音声 OFF","Sound OFF"):tr("音声 ON","Sound ON"),b.x+30+(b.width-83)*.5f,cy+5.5f,b.width-83,16,
+           muted?Gold:hot?Ivory:Paper,Type::Japanese,.5f);
+    controlKey(b.x+b.width-49,cy-12.5f,40,KeyLegend{"M","L3"}.label(device),hot);
+}
+
 // The key and the legend share the same hit rectangle, including on the narrow poster.
 void consoleSwitch(const MenuButton& b,MenuCommand cmd,std::string_view label,
                    KeyLegend legend,bool primary=false,float size=20.f) {

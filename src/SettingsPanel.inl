@@ -23,11 +23,13 @@ void Presentation::Impl::settingsPanel(const Game& g,bool muted) {
     fitted(tr("設定","Setup"),first.x,100,114,39,Ivory,Type::Display);
     const auto controls=bindingsButton(view.compact);
     consoleSwitch(controls,MenuCommand::OpenBindings,tr("操作設定","Controls"),{"T","Y"},false,18);
-    if(muted) text(tr("M  ミュート中","M  Muted"),first.x+first.width,102,17,Gold,Type::Japanese,1);
+    muteSwitch(settingsMuteButton(view.compact),muted,g.settings.glow());
 
     struct Caption { std::string_view label,hint; };
     const std::array<Caption,SettingCount> captions{{
-        {"BGM",tr("音楽の音量を調整します。レバーをドラッグしても変更できます。","Adjust the music volume with the arrows or drag the lever.")},
+        {"BGM",device==PromptDevice::Gamepad ?
+            tr("左右で音楽の音量を調整します。","Move left or right to adjust music volume.") :
+            tr("音楽の音量を調整します。レバーをドラッグしても変更できます。","Adjust the music volume with the arrows or drag the lever.")},
         {tr("効果音","Sound effects"),tr("通信音、射撃音、操作音の音量を調整します。","Adjust radio, combat and menu sounds.")},
         {tr("オートショット","Auto fire"),tr("ON では自動で連射。ショットボタンを押す間だけ止まります。","Fire continuously. Hold the fire button to stop.")},
         {tr("当たり判定の表示","Hitbox"),tr("機体の中心にある白い点が、自機の当たり判定です。","Only the white core of your ship can be hit.")},
