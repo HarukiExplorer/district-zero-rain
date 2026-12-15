@@ -125,10 +125,12 @@ std::unique_ptr<DynamicFontAtlas> systemFont(RenderResources& resources, const c
     if (_wdupenv_s(&windows, &length, L"WINDIR") != 0 || !windows) return {};
     std::filesystem::path path(windows);
     std::free(windows);
-    std::ifstream input(path / L"Fonts" / name, std::ios::binary);
-    if (input) {
-        std::vector<std::uint8_t> data{std::istreambuf_iterator<char>(input), {}};
-        if (!data.empty()) return std::make_unique<DynamicFontAtlas>(resources,data.data(),data.size(),32.f);
+    std::ifstream input(path / L"Fonts" / name, std::ios::binary | std::ios::ate);
+    const auto bytes=static_cast<std::streamoff>(input.tellg());
+    if(bytes>0 && input.seekg(0)) {
+        std::vector<std::uint8_t> data(static_cast<std::size_t>(bytes));
+        if(input.read(reinterpret_cast<char*>(data.data()),bytes))
+            return std::make_unique<DynamicFontAtlas>(resources,data.data(),data.size(),32.f);
     }
 #endif
     return {};
@@ -239,20 +241,16 @@ struct Presentation::Impl {
         CrossingFloor, ViaductFloor, RelayFloor, SluiceFloor, NaveFloor,
         QuarterHorizon, ViaductHorizon, RelayHorizon, SluiceHorizon, CathedralHorizon, ObservatoryFloor, ArtCount };
     static constexpr std::array<Art,ExtraSector> backgrounds{RainQuarter,Bridge,City,Tideworks,Spire,ObservatoryRoad};
-    struct DistrictScenery { Art floor, horizon; const char* floorFile; const char* horizonFile; };
+    struct DistrictScenery { Art floor, horizon; };
     static constexpr std::array<DistrictScenery,ExtraSector> scenery{{
-        {CrossingFloor, QuarterHorizon, "arena-crossing", "horizon-old-quarter"},
-        {ViaductFloor, ViaductHorizon, "arena-viaduct", "horizon-viaduct"},
-        {RelayFloor, RelayHorizon, "arena-relay", "horizon-spire-network"},
-        {SluiceFloor, SluiceHorizon, "arena-sluice", "horizon-tideworks"},
-        {NaveFloor, CathedralHorizon, "arena-nave", "horizon-cathedral"},
-        {ObservatoryFloor, ObservatoryHorizon, "arena-observatory", "horizon-observatory"}
+        {CrossingFloor,QuarterHorizon},{ViaductFloor,ViaductHorizon},{RelayFloor,RelayHorizon},
+        {SluiceFloor,SluiceHorizon},{NaveFloor,CathedralHorizon},{ObservatoryFloor,ObservatoryHorizon}
     }};
     static constexpr std::array<Art,ExtraSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot,SaeStanding};
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,ExtraSector> sceneryRequested{}, texturesRequested{};
-    std::array<bool,ConsoleHousing-KohakuPortrait+1> artRequested{};
+    std::array<bool,ExtraSector> sceneryRequested{};
+    std::array<bool,ArtCount> artRequested{};
     Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
     std::vector<SpriteQuad> quads;
@@ -333,34 +331,8 @@ struct Presentation::Impl {
         if (resources && airframeConstants.IsValid()) resources->DestroyBuffer(airframeConstants);
     }
 
-    void loadArtwork(Art id,const char* name,const Tsukino::Core::Path& assetRoot) {
-        const std::string stem=std::string("Assets/Art/")+name;
-        const std::string cooked=stem+".ktx";
-        Tsukino::Asset::AssetHandle handle;
-        if(Tsukino::IO::FileSystem::Exists(assetRoot/cooked)) {
-            auto asset=Tsukino::Asset::TextureLoader{}.Load(assetRoot/cooked);
-            if(asset) {
-                handle=Tsukino::Asset::AssetHandleGenerator::GenerateFromKey(cooked);
-                asset->SetHandle(handle);
-                context->assetManager->RegisterAsset(handle,asset);
-            }
-        } else {
-            // Absolute game keys would put the importer's KTX beside the PNG,
-            // where the next launch would mistake it for a packaged asset.
-            handle=context->assetManager->Load(Tsukino::Core::Path(stem+".png"));
-        }
-        auto texture=std::static_pointer_cast<Tsukino::Asset::TextureAsset>(context->assetManager->Get(handle));
-        if(texture && texture->width && texture->height) {
-            // Direct PNG launches can have an older one-level local cache.
-            // The packaged atlases already contain the filtered levels.
-            if(id==RoofSheet || id==FacadeSheet || (id>=ConsolePlates && id<=ConsoleHousing))
-                texture->generateMips=true;
-            artImages[id]={resources->GetTexture(*texture),{0,0,static_cast<int>(texture->width),static_cast<int>(texture->height)}};
-            if(artImages[id].texture.IsValid()) return;
-        }
-        artworkFailed=true;
-        Tsukino::Core::Log::Error("Unable to load game artwork: "+stem);
-    }
+    #include "FlightArtwork.inl"
+
 
     void init(Tsukino::ECS::Scene& scene) {
         context = &Tsukino::EngineIntegration::GetEngineContext(scene);
@@ -375,15 +347,6 @@ struct Presentation::Impl {
             japanese = std::make_unique<DynamicFontAtlas>(*resources,font->fontFileData.data(),font->fontFileData.size(),32.f);
         display = systemFont(*resources,"yumindb.ttf");
         mono = systemFont(*resources,"consola.ttf");
-        constexpr std::array paths{
-            "keyart","rain-quarter","district","viaduct","spire","interceptor","sentinel","finale","scout","lancer","district-relays",
-            "tideworks","RelayFaces","nagi-standing","ritsu-standing","iori-standing",
-            "distant-skyline","flyby-facade","district-roofs"
-        };
-        static_assert(paths.size()==KohakuPortrait);
-        const auto assetRoot = Tsukino::IO::FileSystem::GetAssetRootPath();
-        for(std::size_t i=0;i<paths.size();++i) loadArtwork(static_cast<Art>(i),paths[i],assetRoot);
-        loadArtwork(YardPavement,"yard-pavement",assetRoot);
         const auto shader = [&](const char* name) {
             const auto handle = context->assetManager->Load(Tsukino::IO::FileSystem::GetAssetRootPath() / "Assets/Shaders" / name);
             return std::static_pointer_cast<Tsukino::Asset::ShaderAsset>(context->assetManager->Get(handle));
@@ -465,45 +428,6 @@ struct Presentation::Impl {
     }
     void cover(Art id,float x,float y,float w,float h,float fx=.5f,float fy=.5f,float cropZoom=1,float opacity=1) {
         image(coverCrop(artwork(id),w,h,fx,fy,cropZoom),x+w*.5f,y+h*.5f,w,h,0xffffff,opacity);
-    }
-    void fitArt(Art id,art::Tile fallback,float x,float y,float w,float h,float alpha=1,float rotation=0,
-                float squeeze=1.f,int tint=0xffffff) {
-        const Image img=artImages[id];
-        if (!img.texture.IsValid()) { image(tile(fallback),x,y,w*squeeze,h,tint,alpha,rotation); return; }
-        const float scale=std::min(w/img.area.right,h/img.area.bottom);
-        image(img,x,y,img.area.right*scale*squeeze,img.area.bottom*scale,tint,alpha,rotation);
-    }
-    Image artwork(Art id) {
-        if (id>=KohakuPortrait && id<=ConsoleHousing) {
-            constexpr std::array names{"pilot-kohaku","pilot-shion","kohaku-standing","shion-standing",
-                "hound-pilot-standing","raven-pilot-standing","reverb-pilot-standing","undertow-pilot-standing",
-                "sentinel-pilot-standing","district-wardens","midboss-01-standing","midboss-02-standing",
-                "midboss-03-standing","midboss-04-standing","midboss-05-standing","midboss-airframes","boss-drone-airframes","levee-station",
-                "seventh-car","escort-track","blockade-warden","rikka-standing","sae-standing",
-                "observatory-airframes","observatory-approach","horizon-observatory",
-                "interceptor-kite","interceptor-echo","listening-room","flight-hangar",
-                "clear-siding","clear-viaduct","clear-receiver","clear-bootsteps","clear-gate","clear-chart",
-                "console-plates","console-instruments","console-columns","console-controls","console-wireless","station-badges","navigation-bezel","flight-logbook","station-signals","console-housing"};
-            static_assert(names.size()==ConsoleHousing-KohakuPortrait+1);
-            const auto index=id-KohakuPortrait;
-            if (!artRequested[index]) {
-                artRequested[index]=true;
-                loadArtwork(id,names[index],Tsukino::IO::FileSystem::GetAssetRootPath());
-            }
-        }
-        return artImages[id];
-    }
-    // Browsing the journal only needs the two paintings. Leave street
-    // meshes to the first fly-through, reusing these textures on entry.
-    const DistrictScenery& districtArt(int district) {
-        const auto& location=scenery[district];
-        if(!texturesRequested[district]) {
-            const auto root=Tsukino::IO::FileSystem::GetAssetRootPath();
-            if(!artwork(location.horizon).texture.IsValid()) loadArtwork(location.horizon,location.horizonFile,root);
-            if(!artwork(location.floor).texture.IsValid()) loadArtwork(location.floor,location.floorFile,root);
-            texturesRequested[district]=true;
-        }
-        return location;
     }
     static Art shipFor(Pilot pilot) {
         return pilot==Pilot::Kohaku?KiteHull:pilot==Pilot::Shion?EchoHull:Ship;
@@ -737,7 +661,7 @@ struct Presentation::Impl {
             return {x-span*centreY*std::sin(bank),y+span*centreY*std::cos(bank)};
         }
     };
-    FormationArt formationArt(EnemyKind kind,float bank,int sector) const;
+    FormationArt formationArt(EnemyKind kind,float bank,int sector);
     void drawFormation(const FormationArt& craft,float x,float y,int ink=0xffffff,float alpha=1.f);
     void patrolLights(Vec2 mount,const PatrolLamps& banks,std::uint32_t relay,int sector,float charge,float flash);
     void formationJets(const Enemy& enemy,const FormationArt& hull);
@@ -831,7 +755,7 @@ void Presentation::Impl::canopy(const Game& g,float left,float top,float span,fl
     const float fx=std::lerp(.55f+.15f*focus,.77f,narrow);
     const float fy=std::lerp(.48f,.26f,wide);
     const float scale=1.012f+.008f*wave(clock*.13f)+.029f*focus;
-    const auto& sheet=artImages[Key];
+    const auto sheet=artwork(Key);
     if(canopyPipeline && rainConstants.IsValid() && rainQuad && sheet.texture.IsValid()) {
         // A floating crop keeps a slow push-in from stepping in whole texels.
         const float sw=static_cast<float>(sheet.area.right),sh=static_cast<float>(sheet.area.bottom);
@@ -1380,7 +1304,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const int previewRow=hotRow>=0 && page*5+hotRow<count ? page*5+hotRow : g.techniqueCursor;
     if(g.screen==Screen::TechniqueSelect && count) {
         const auto& take=g.practiceJournal()[g.techniqueAt(previewRow)];
-        cover(districtArt(take.sector-1).horizon,left,top,w,h,.5f,.50f,1.03f,.75f);
+        cover(scenery[take.sector-1].horizon,left,top,w,h,.5f,.50f,1.03f,.75f);
     } else cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
     shape(art::FadeX,340,360,680,h,Ink,.96f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
@@ -1583,7 +1507,7 @@ void Presentation::Impl::dawnBackdrop(float opacity) {
     const float x=-originX/zoom,y=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
     rect(x,y,w,h,Ink);
-    const Art dawn=artImages[Dawn].texture.IsValid()?Dawn:Spire;
+    const Art dawn=artwork(Dawn).texture.IsValid()?Dawn:Spire;
     cover(dawn,x,y,w,h,.5f,.45f,1.08f,.78f);
     rect(x,y,w,h,Ink,.30f);
     rain(x,y,w,h,35,clock,.12f);
@@ -1604,7 +1528,7 @@ void Presentation::Impl::prologueBackdrop(float opacity) {
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
     const float age=clock-dialogueEnteredAt;
     const Art backdrop=artwork(LeveeStation).texture.IsValid()?LeveeStation:RainQuarter;
-    const auto sheet=artImages[backdrop];
+    const auto sheet=artwork(backdrop);
     // Frame the whole carriage and wet rails above the dialogue panel on tall screens.
     // The bottom of the shot falls into shadow behind the text.
     const float portrait=1.f-ease((w/h-.70f)/.55f);
@@ -1782,7 +1706,7 @@ void Presentation::Impl::crewPortrait(Crew crew,float x,float y,float size,float
         cover(Key,x,y,size,size,.85f,.32f,2.15f,opacity);
         return;
     }
-    Image face=artImages[RelayFaces];
+    Image face=artwork(RelayFaces);
     if (!face.texture.IsValid()) return;
     const int count=3, card=static_cast<int>(crew)-1;
     const int left=face.area.right*card/count, right=face.area.right*(card+1)/count;
@@ -2476,7 +2400,7 @@ void Presentation::Impl::escortCar(const Game& g,bool rainGlass) {
     const float x=g.fieldWidth*.5f+oldQuarterRail::CentreX;
     if(x+45.f<0.f) return;
     constexpr float span=oldQuarterRail::TileLength;
-    if(restored && !(rainGlass && artImages[ViaductFloor].texture.IsValid())) {
+    if(restored && !(rainGlass && artwork(ViaductFloor).texture.IsValid())) {
         const Image track=artwork(EscortTrack);
         constexpr float deck=oldQuarterRail::DeckWidth;
         rect(x-deck*.5f+4.f,0,deck+3.f,FieldHeight,Ink,.37f);
@@ -2564,7 +2488,7 @@ void Presentation::Impl::launch(const Game& g) {
     if(u>=1.f) return;
     const float w=g.fieldWidth,h=FieldHeight,travel=ease((u-.03f)/.84f)*w*.53f;
     const float alpha=1.f-ease((u-.18f)/.80f);
-    const Image source=artImages[Key];
+    const Image source=artwork(Key);
     if(source.texture.IsValid()) {
         // Split a single, correctly cropped view of the title artwork at the canopy seam.
         const float crop=std::max(w/source.area.right,h/source.area.bottom);
@@ -2598,13 +2522,14 @@ Image Presentation::Impl::bossArtwork(EnemyKind kind,int sector) {
         return hull;
     }
     if (!midboss && sector==FinalSector) {
-        return artImages[Sentinel].texture.IsValid()?artImages[Sentinel]:tile(art::Crown);
+        const auto hull=artwork(Sentinel);
+        return hull.texture.IsValid()?hull:tile(art::Crown);
     }
     const int cell=sector-1;
     Image hull=artwork(midboss?MidbossAirframes:DistrictWardens);
     if (!hull.texture.IsValid()) {
         const auto unit=sector==1 ? EnemyKind::Scout : sector==2 ? EnemyKind::Lancer : EnemyKind::Relay;
-        Image spare=sector==4 ? artImages[Sentinel] : formationArt(unit,0,sector).cell;
+        Image spare=sector==4 ? artwork(Sentinel) : formationArt(unit,0,sector).cell;
         return spare.texture.IsValid()?spare:tile(art::Crown);
     }
     const int columns=midboss?3:2;
@@ -4396,7 +4321,7 @@ void Presentation::Impl::drawAirframe(const Game& game,float alpha,float squeeze
     resources->UpdateUserConstantBuffer(airframeConstants,values.data(),sizeof(values));
     auto& queue=context->renderer->GetDrawQueue();
     auto& metal=queue.AllocMaterial();
-    metal.SetPipeline(airframePipeline.get()); metal.SetTexture(artImages[shipFor(game.pilot)].texture);
+    metal.SetPipeline(airframePipeline.get()); metal.SetTexture(artwork(shipFor(game.pilot)).texture);
     metal.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
     Tsukino::Renderer::DrawCommand cmd{};
     cmd.pass=Tsukino::Renderer::RenderPass::Overlay;
@@ -4603,7 +4528,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     constexpr std::array<float,ExtraSector> scrollSpeed{.115f,.153f,.13f,.084f,.057f,.174f};
     constexpr std::array<float,ExtraSector> lightPalette{1,2,3,2,4,3};
     const int district=std::clamp(g.sector,1,ExtraSector)-1;
-    const auto& location=districtArt(district);
+    const auto& location=scenery[district];
     if (!sceneryRequested[district]) {
         if (facadeConstants.IsValid()) {
             for(int i=0;i<YardSections;++i) {
@@ -4614,9 +4539,9 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         }
         sceneryRequested[district]=true;
     }
-    const auto floor=artImages[location.floor].texture;
-    const auto sky=artImages[location.horizon].texture.IsValid()
-        ? artImages[location.horizon].texture : artImages[DistantSkyline].texture;
+    const auto floor=artwork(location.floor).texture;
+    const auto horizon=artwork(location.horizon).texture;
+    const auto sky=horizon.IsValid()?horizon:artwork(DistantSkyline).texture;
     const float transit=(g.sceneryTime()+cinematicRainTime)*scrollSpeed[district]
         +.10f*(1.f-std::exp(-2.f*g.sectorTime));
     std::array<float,RainConstants> values{
@@ -4764,9 +4689,10 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         const auto accent=color(districts[district].accent,1.f);
         values[9]=YardPeriod;
         values[12]=float(accent.x); values[13]=float(accent.y); values[14]=float(accent.z);
-        const auto& facadeSheet=artImages[FacadeSheet];
+        const auto facadeSheet=artwork(FacadeSheet);
         const bool painted=facadeSheet.texture.IsValid() && facadeSheet.area.bottom>0;
-        const auto roofs=artImages[RoofSheet].texture;
+        const auto roofs=artwork(RoofSheet).texture;
+        const auto pavement=artwork(YardPavement).texture;
         values[34]=painted?(roofs.IsValid()?2.f:1.f):0.f;
         values[35]=painted?static_cast<float>(facadeSheet.area.right)/facadeSheet.area.bottom:1.f;
         // Use the same lots and the same view for both passes. The reflected
@@ -4787,7 +4713,7 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
             surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::MetallicRoughness,
                                 floor.IsValid()?floor:img.texture);
             surfaces.SetTexture(Tsukino::Renderer::MaterialTextureSlot::Emissive,
-                                artImages[YardPavement].texture.IsValid()?artImages[YardPavement].texture:img.texture);
+                                pavement.IsValid()?pavement:img.texture);
             surfaces.SetSampler(Tsukino::GraphicsCommon::SamplerType::LinearClamp);
             drawSections(surfaces);
         };
@@ -5266,7 +5192,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const float width=g.fieldWidth, middle=width*.5f;
     const int sector=std::clamp(g.sector,1,ExtraSector);
     // Warm each new asset separately before it first appears on the radio or in the street.
-    if ((g.difficulty==Difficulty::Ultimate || g.express.entered()) && g.sectorTime>=1.f && !artRequested[BlockadeWarden-KohakuPortrait])
+    if ((g.difficulty==Difficulty::Ultimate || g.express.entered()) && g.sectorTime>=1.f)
         artwork(BlockadeWarden);
     if(g.express.entered()) {
         if(g.sectorTime>=8.f) artwork(SeventhCar);
@@ -5282,7 +5208,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     const bool rainGlass=atmosphere(g,background,frame);
     if(!rainGlass) {
         rect(filmLeft,filmTop,filmWidth,filmHeight,0x112732);
-        cover(artImages[background].texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
+        cover(artwork(background).texture.IsValid()?background:City,filmLeft,filmTop,filmWidth,filmHeight,.49f+.16f*std::sin(t*.043f),
               .52f+.46f*std::cos(t*.085f),1.13f);
         rect(filmLeft,filmTop,filmWidth,filmHeight,sector==FinalSector?0x241020:Ink,.39f);
     }

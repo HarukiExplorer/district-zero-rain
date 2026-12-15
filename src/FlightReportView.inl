@@ -33,7 +33,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     const auto& district=districts[std::clamp(g.sector,1,ExtraSector)-1];
     rect(x0,y0,fillW,fillH,Ink);
     if(victory) {
-        const Art sky=g.extra?scenery[ExtraSector-1].horizon:artImages[Dawn].texture.IsValid()?Dawn:Key;
+        const Art sky=g.extra?scenery[ExtraSector-1].horizon:artwork(Dawn).texture.IsValid()?Dawn:Key;
         cover(sky,x0,y0,fillW,fillH,compact?.76f:.5f,.51f);
     } else {
         const float at=compact?x0:504.f;

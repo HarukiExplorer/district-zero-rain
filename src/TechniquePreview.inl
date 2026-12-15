@@ -28,7 +28,7 @@ void Presentation::Impl::drillCard(const Game& g,float x,float w) {
     constexpr float top=225.f,h=105.f;
     code("PATTERN",x,206,13,Champagne);
     code((take.midboss()?"MID  P":"BOSS  P")+digits(take.phase,2),x+w,206,14,target.accent,1);
-    cover(districtArt(district).horizon,port,top,width,h,.58f,.68f,1.32f,.57f);
+    cover(scenery[district].horizon,port,top,width,h,.58f,.68f,1.32f,.57f);
     auto face=artwork(take.midboss()?midbossPilots[district]:enemyPilots[district]);
     if(face.texture.IsValid()) {
         // Crop shoulders and sky consistently at every panel width.
@@ -84,7 +84,7 @@ void Presentation::Impl::patternSample(const Game& menu,const TechniqueTake& tak
     fitted(take.name(language),left,top-15,b.width-102,26,Paper,Type::Display);
     if(menu.studyPaused) code(digits(techniquePreview.frame(),3)+"  F",right,top-17,14,Gold,1.f);
     else code(slow?"1/2  SPEED":"PREVIEW",right,top-17,14,accent,1.f);
-    cover(districtArt(g.sector-1).floor,left,top,b.width,b.height,.5f,.5f);
+    cover(scenery[g.sector-1].floor,left,top,b.width,b.height,.5f,.5f);
     rect(left,top,b.width,b.height,Ink,std::min(.78f,.34f+menu.settings.shade()));
     flush();
 
