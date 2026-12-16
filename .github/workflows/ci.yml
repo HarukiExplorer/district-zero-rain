@@ -95,7 +95,7 @@ jobs:
           $cues = Join-Path $env:RUNNER_TEMP 'district-zero-effects'
           ./tools/restore_effects.ps1 -Destination $cues
           "DISTRICT_ZERO_PRIVATE_EFFECTS_DIR=$cues" >> $env:GITHUB_ENV
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         id: compiler-cache
         with:
           path: ~/.cache/district-zero-rain/ccache
@@ -106,7 +106,7 @@ jobs:
       - name: Build
         id: build
         run: cmake --build --preset macos-arm64-release --parallel 3
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') && steps.compiler-cache.outputs.cache-hit != 'true' }}
         with:
           path: ~/.cache/district-zero-rain/ccache
