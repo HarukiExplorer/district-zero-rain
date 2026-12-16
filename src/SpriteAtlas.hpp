@@ -49,7 +49,7 @@ constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket, Vapour, Jet,
             ShieldGlass, ShieldLip, GrazeLens, WingMark, RainLight, ForkLight,
-            Diffraction, Bloom, Pressure, Oscillation,
+            Diffraction, Bloom, Pressure, Oscillation, SplitCrest, GlassLeaf,
             FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
@@ -434,6 +434,34 @@ inline std::vector<std::uint8_t> pixels() {
                 const float dist=std::abs(std::abs(y)-.78f*s);
                 const float veil=std::max(0.f,1.f-5.4f*dist);
                 alpha=std::max(edge(.038f-dist),.65f*veil*veil);
+                break;
+            }
+            case SplitCrest: {
+                // Two thin, folded facets of a water drop. They separate
+                // along the wave tangent. No round centre survives.
+                const float s=(std::abs(x)-.13f)/.80f;
+                if(s<=0.f || s>=1.f) { alpha=0.f; break; }
+                const float mid=.12f-.36f*s+.54f*s*s;
+                const float spread=.68f*std::min(3.7f*s,1.29f*(1.f-s));
+                const float d=std::abs(y-mid);
+                const float keel=edge(.092f-std::abs(y-mid-.34f*spread));
+                const float lip=edge(.056f-std::abs(d-spread*.83f));
+                alpha=edge(spread-d)*std::max({keel,.80f*lip,.40f-.26f*s});
+                break;
+            }
+            case GlassLeaf: {
+                // One loose 60 degree plate. Local +X points away from
+                // the reactor. The milled edges catch more light than
+                // the bevel and the transparent, curved body of the glass.
+                const float v=std::abs(y);
+                const float outside=.87f-.89f*v*v;
+                const float inside=std::max(-.53f-1.13f*v*v,5.1f*v-4.04f);
+                const float d=std::min(outside-x,x-inside);
+                const float rail=edge(.042f-std::abs(d-.055f));
+                const float chamfer=edge(.04f-std::abs(outside-x-.30f));
+                const float flash=std::clamp(1.f-3.f*std::abs(y-.41f-.14f*x),0.f,1.f);
+                const float body=.13f+.21f*flash+.23f*flash*flash;
+                alpha=edge(d)*std::max({rail,chamfer*.74f,body});
                 break;
             }
             case GrazeLens: {
