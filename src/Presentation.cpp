@@ -812,7 +812,10 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     const float narrow=1.f-ease((width-705.f)/357.f);
     const float veil=710.f-130.f*narrow-left;
     shape(art::FadeX,left+veil*.5f,360,veil,height,Ink,.78f+.12f*narrow);
-    shape(art::FadeY,width*.5f,650-top*.5f,span,142-top,Ink,.85f,Pi);
+    // On tall windows, keep the darkest part under the digits and pad
+    // legend, then let the cockpit paint show through below the console.
+    shape(art::FadeY,width*.5f,650,span,142,Ink,.85f,Pi);
+    if(top < -1.f) shape(art::FadeY,width*.5f,811,span,180,Ink,.85f);
     rain(left,top,span,height,44+int(28.f*posterSpread(span)),clock,.16f);
     const float titleScale=std::lerp(.79f,1.f,ease((width-640.f)/400.f));
     const float centre=66.f+188.f*titleScale;
