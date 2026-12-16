@@ -45,6 +45,7 @@ public:
 
     void startPracticeCheck(neon::Pilot pilot) { game_.pilot=pilot; game_.startPractice(1); }
     bool playingScore() const { return sound_.playingScore(game_); }
+    bool effectsReady() const { return sound_.effectsReady(); }
     bool graphicsReady() const { return presentation_.graphicsReady(); }
 
 private:
@@ -773,13 +774,16 @@ int main(int argc, char* argv[]) {
                     return EXIT_FAILURE;
                 }
                 if (std::chrono::steady_clock::now() >= deadline) {
-                    Tsukino::Core::Log::Error("Launch check: the expected score did not start in time.");
+                    Tsukino::Core::Log::Error(scene->effectsReady()
+                        ? "Launch check: the expected score did not start in time."
+                        : "Launch check: missing or undecodable sound effects.");
                     return EXIT_FAILURE;
                 }
                 ++frames;
                 SDL_Delay(16);
-            } while (frames < 6 || !scene->playingScore());
+            } while (frames < 6 || !scene->playingScore() || !scene->effectsReady());
         }
+        Tsukino::Core::Log::Info("Launch check: prepared all embedded sound effects.");
         Tsukino::Core::Log::Info("Launch check: verified all three pilot airframes.");
         Tsukino::Core::Log::Info("Launch check: rendered the title and the Old Quarter.");
         return EXIT_SUCCESS;

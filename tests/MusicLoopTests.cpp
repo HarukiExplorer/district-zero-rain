@@ -108,18 +108,48 @@ bool independentVoices(ma_vfs* fs, const char* path) {
     return ok && first == MA_SUCCESS && second == MA_SUCCESS;
 }
 
+bool checkStereo(ma_engine& engine, const char* path) {
+    using Tsukino::Audio::detail::OpenMusicVoice;
+    for (float pan : {-.6f, .6f}) {
+        ma_sound hit{};
+        const auto pitch = 1.f + .03f * pan;
+        if (OpenMusicVoice(&engine, path, MA_SOUND_FLAG_DECODE, nullptr, false, {}, &hit, pan, pitch)
+            != MA_SUCCESS) return false;
+        float pcm[1024]{};
+        ma_uint64 count{};
+        const bool ok = ma_sound_start(&hit) == MA_SUCCESS &&
+                        ma_engine_read_pcm_frames(&engine, pcm, 512, &count) == MA_SUCCESS &&
+                        count == 512 && std::abs(ma_sound_get_pitch(&hit) - pitch) < .0001f;
+        ma_sound_uninit(&hit);
+        float left = 0.f, right = 0.f;
+        for (int i = 128; i < 512; ++i) {
+            left += std::abs(pcm[2 * i]);
+            right += std::abs(pcm[2 * i + 1]);
+        }
+        if (!ok || std::min(left, right) <= 0.f ||
+            (pan < 0.f ? left <= 1.5f * right : right <= 1.5f * left)) return false;
+    }
+    ma_sound loop{};
+    if (OpenMusicVoice(&engine, path, MA_SOUND_FLAG_DECODE, nullptr, true, {}, &loop, .5f, .78f)
+        != MA_SUCCESS) return false;
+    const bool unchanged = ma_sound_get_pan(&loop) == 0.f && ma_sound_get_pitch(&loop) == 1.f;
+    ma_sound_uninit(&loop);
+    return unchanged;
+}
+
 bool testRate(const char* path, unsigned rate, ma_vfs* fs) {
     auto setup = ma_engine_config_init();
     setup.pResourceManagerVFS = fs;
     setup.noDevice = MA_TRUE;
-    setup.channels = 1;
+    setup.channels = 2;
     setup.sampleRate = rate;
     ma_engine engine{};
     if (ma_engine_init(&setup, &engine) != MA_SUCCESS) return false;
-    bool ok = true;
+    bool ok = checkStereo(engine, path);
+    if (!ok) std::fprintf(stderr, "Stereo voice routing failed at %u Hz\n", rate);
     for (auto mode : {MA_SOUND_FLAG_DECODE, MA_SOUND_FLAG_STREAM}) {
         constexpr Loop marked{18000, 72000, fileRate};
-        ok = check(engine, path, mode, true, marked, 18000, 72000)
+        ok = ok && check(engine, path, mode, true, marked, 18000, 72000)
           && check(engine, path, mode, false, marked, 0, fileFrames)
           && check(engine, path, mode, true, {1200, fileFrames + 1000, fileRate}, 0, fileFrames)
           && check(engine, path, mode, true, {0, 100, 0}, 0, fileFrames);

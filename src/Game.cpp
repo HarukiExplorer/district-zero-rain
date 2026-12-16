@@ -3627,7 +3627,8 @@ void Game::advanceBomb(BombAttack& bomb, float dt) {
         if (i < bomb.fired) continue;
         ++bomb.fired;
         if(const int wave=bomb.wave(i); wave>=0)
-            events.push_back({EventKind::BombStrike, strike.to, wave});
+            events.push_back({.kind=EventKind::BombStrike, .pos=strike.to, .value=wave,
+                              .lastBombWave=strike.delay == bomb.strikes[bomb.count-1].delay});
         for (Enemy& enemy : enemies) {
             for (auto& f:enemy.funnels)
                 if (f.vulnerable() && strike.contains(f.bodyCentre(),RelayFunnel::Radius)) damageFunnel(f,f.hp);

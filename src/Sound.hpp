@@ -23,6 +23,7 @@ public:
     void toggleMute();
     bool muted() const;
     bool playingScore(const Game& game) const;
+    bool effectsReady() const;
 
 private:
     struct Impl;

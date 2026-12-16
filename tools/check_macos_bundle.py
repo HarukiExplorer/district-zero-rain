@@ -1,12 +1,10 @@
 """Check the arm64 app's portable assets and its embedded effect bank before signing."""
 
-import hashlib
 import os
 import plistlib
 import re
 import subprocess
 import sys
-from collections import Counter
 from pathlib import Path
 
 
@@ -19,7 +17,37 @@ def verify_icon(app, root):
         raise ValueError("The app icon differs from the game artwork")
 
 
-def verify_bundle(app, effects):
+def effect_bank(effects, masters):
+    """Resolve only the files selected for this build, including new, derived cues."""
+    bank = {}
+    names = set()
+    sources = {"source": effects, "master": masters}
+    for row in (masters / "index.tsv").read_text(encoding="utf-8").splitlines():
+        key, name, origin = row.split("\t")
+        if key in bank or name in names or not re.fullmatch(r"[a-z0-9-]+\.wav", name) or origin not in sources:
+            raise ValueError(f"Invalid or duplicate effect entry: {row}")
+        names.add(name)
+        bank[key] = sources[origin] / name
+    if not bank or any(wave.name not in names for wave in effects.glob("*.wav")):
+        raise ValueError("The game effect index does not cover the private bank")
+    return bank
+
+
+def verify_effects(executable, sections, bank):
+    # Check each name, not just a bag of hashes. Swapping two perfectly
+    # valid recordings would otherwise play the wrong cue at both events.
+    if not sections or len(sections) != len(bank) or {key for key, _, _ in sections} != bank.keys():
+        raise ValueError(f"Effect bank mismatch: {len(sections)} sections for {len(bank)} files")
+    with executable.open("rb") as stream:
+        for key, size, offset in sections:
+            wave = bank[key]
+            length = int(size, 16)
+            stream.seek(int(offset))
+            if not length or wave.stat().st_size != length or stream.read(length) != wave.read_bytes():
+                raise ValueError(f"Embedded sound mismatch: {key} ({wave.name})")
+
+
+def verify_bundle(app, effects, masters=None):
     root = Path(__file__).resolve().parents[1]
     verify_icon(app, root)
     resources = app / "Contents/Resources"
@@ -52,22 +80,15 @@ def verify_bundle(app, effects):
     if any(app.rglob("*.wav")):
         raise ValueError("The bundle contains loose sound-effect files")
 
-    # Validate the actual linked Mach-O against the private source waveforms.
+    # The default matches the macos-arm64-release preset.
+    bank = effect_bank(effects, masters or root / "out/macos-arm64-release/district-effects")
     sections = subprocess.check_output(["otool", "-l", executable], text=True)
     sections = re.findall(
         r"sectname (__dzr_s\w+)\s+segname __TEXT\s+addr \S+\s+size (0x\w+)\s+offset (\d+)",
         sections,
     )
-    waveforms = list(effects.glob("*.wav"))
-    expected_hashes = Counter(hashlib.sha256(wav.read_bytes()).digest() for wav in waveforms)
-    actual_hashes = Counter()
-    with executable.open("rb") as stream:
-        for _, size, offset in sections:
-            stream.seek(int(offset))
-            actual_hashes[hashlib.sha256(stream.read(int(size, 16))).digest()] += 1
-    if not expected_hashes or expected_hashes != actual_hashes:
-        raise ValueError(f"Effect bank mismatch: {len(sections)} sections for {len(waveforms)} files")
-    print(f"Verified {len(expected)} assets and {len(waveforms)} embedded effects in {app.name}")
+    verify_effects(executable, sections, bank)
+    print(f"Verified {len(expected)} assets and {len(bank)} embedded effects in {app.name}")
 
 
 if __name__ == "__main__":

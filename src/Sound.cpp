@@ -1,4 +1,5 @@
 #include "Sound.hpp"
+#include "CombatAudio.hpp"
 #include "Music.hpp"
 #include "MusicLoop.hpp"
 #include "MusicTransition.hpp"
@@ -39,7 +40,9 @@ enum EffectClip : Clip {
     CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
     RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
     CrownRupture, CrownCore, SlacklineSnap, CarriageContactor,
-    ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren, ClipCount
+    ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren,
+    HeavyBreak, DroneBreakClip, PilotRail, PilotRack, PilotCenter, PilotPair, PilotWings,
+    PilotEcho, PilotLink1, PilotLink2, PilotLink3, MirrorCore, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "celtic-danmaku.flac",
@@ -68,8 +71,11 @@ constexpr std::array<const char*, ClipCount> Files{
     "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
     "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
     "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav",
-    "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav"
+    "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav",
+    "heavy-break.wav", "drone-break.wav", "pilot-rail.wav", "pilot-rack.wav", "pilot-center.wav", "pilot-pair.wav", "pilot-wings.wav",
+    "pilot-echo.wav", "pilot-link-1.wav", "pilot-link-2.wav", "pilot-link-3.wav", "wreck-mirror-core.wav"
 };
+static_assert(std::ranges::all_of(Files, [](const char* file) { return file != nullptr; }));
 
 bool isBossMusic(Clip clip) {
     return clip >= music::BossOldQuarter && clip <= music::BossObservatory;
@@ -81,7 +87,7 @@ enum class Priority { None, Weapon, Contact, Wing, EnemyVolley, WardenVolley, He
 struct Effect {
     Clip clip{ClipCount};
     Priority priority{Priority::None};
-    float volume{}, cooldown{}, quietTime{};
+    float volume{}, cooldown{}, quietTime{}, pan{};
 
     Clip cooldownKey() const {
         if (priority == Priority::Weapon) return Pulse;
@@ -104,7 +110,7 @@ constexpr std::array<GuardianSound, 6> GuardianSounds{{
 struct WreckSound { Clip rupture, core; };
 constexpr std::array<WreckSound, 6> WreckSounds{{
     {RailRupture,RailCore}, {WingRupture,WingCore}, {RelayRupture,RelayCore},
-    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {ObservatoryRingFall,CrownCore}
+    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {ObservatoryRingFall,MirrorCore}
 }};
 
 GuardianSound guardianSound(const Event& event) {
@@ -207,11 +213,11 @@ Effect enemyVolley(const Event& event) {
 
 Clip bombLaunch(Pilot pilot) {
     switch (pilot) {
-    case Pilot::Nagi:   return RailDischarge;
-    case Pilot::Kohaku: return FanRack;
-    case Pilot::Shion:  return EchoQuery;
+    case Pilot::Nagi:   return PilotRail;
+    case Pilot::Kohaku: return PilotRack;
+    case Pilot::Shion:  return PilotEcho;
     }
-    return RailDischarge;
+    return PilotRail;
 }
 
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
@@ -265,9 +271,12 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
     case EventKind::Destroy:
-        // Catching a drone in flight closes its circuit in two audible beats.
+        // Reserve the bright cutoff for the early interception bonus.
         if(event.droneBreak && event.value==400) return {RelayCutoff, Destroy, .67f, .11f};
-        return {Shatter, Destroy, .86f, .11f};
+        if(event.droneBreak) return {DroneBreakClip, Destroy, .76f, .15f};
+        if(event.impactTarget==EnemyKind::Warden || event.impactTarget==EnemyKind::Relay)
+            return {HeavyBreak, Destroy, .84f, .21f};
+        return {Shatter, Destroy, .78f, .12f};
     case EventKind::LinkStep:
         if (event.value == 3 || event.value == 6 || event.value == 9)
             return {EchoLink1 + Clip(event.value / 3 - 1), Destroy, .58f, .16f};
@@ -325,8 +334,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
     case EventKind::BombStrike:
-        if (pilot == Pilot::Kohaku) return {event.value == 0 ? FanCenter : FanWings, Notice, .79f, .05f, .055f};
-        if (pilot == Pilot::Shion) return {EchoLink1 + Clip(std::clamp(event.value, 0, 2)), Notice, .82f, .05f, .035f};
+        if (pilot == Pilot::Kohaku) return {PilotCenter + Clip(audio::bombBeat(event)), Notice, .74f, .05f, .075f};
+        if (pilot == Pilot::Shion) return {PilotLink1 + Clip(audio::bombBeat(event)), Notice, .79f, .05f, .075f};
         return {}; // The rail discharges and hits on the same tick.
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
@@ -363,6 +372,7 @@ struct Sound::Impl {
     std::array<double,music::TrackCount> played{};
     std::array<bool, music::TrackCount> musicQueued{};
     std::array<float, ClipCount> cooldowns{};
+    audio::ImpactEnvelope impact;
     float musicVolume{.86f};
     float quietTime{}, grazeQuietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
     bool ducking() const { return quietTime>0.f || grazeQuietTime>0.f; }
@@ -370,7 +380,7 @@ struct Sound::Impl {
     float sirenGain{};
     int musicLevel{10}, effectsLevel{10};
     music::Track lastTape{music::CelticDanmaku};
-    bool secondImpact{};
+    bool secondImpact{}, secondBarrel{};
     bool muted{};
 
     void setBusGains() const {
@@ -394,7 +404,18 @@ struct Sound::Impl {
         // it at its normal level when the main guns duck behind a charge.
         const auto bus = effect.priority < Priority::Notice && effect.priority != Priority::Wing
                        ? WeaponBus : EffectsBus;
-        mixer->Play(*clips[clip], false, gain * effect.volume, bus);
+        float pitch = 1.f;
+        if (effect.priority == Priority::Weapon) {
+            // Advance only when a shot survives the per-frame voice budget.
+            pitch = secondBarrel ? .981f : 1.019f;
+            secondBarrel = !secondBarrel;
+        }
+        mixer->Play(*clips[clip], false, gain * effect.volume, bus, {}, effect.pan, pitch);
+        if (effect.priority == Priority::Finale || effect.priority == Priority::Critical)
+            impact.trigger(effect.quietTime, clip == CanopyStrike ? .68f : 1.f);
+        else if (effect.quietTime > 0.f && ((clip >= PilotCenter && clip <= PilotWings) ||
+                                           (clip >= PilotLink1 && clip <= PilotLink3)))
+            impact.trigger(.14f, .84f);
         if (clip == DawnSiren) sirenGain = gain * effect.volume;
         cooldowns[effect.cooldownKey()] = effect.cooldown;
         if (effect.priority == Priority::MenuAction)
@@ -409,15 +430,15 @@ struct Sound::Impl {
     void pressSwitch(const Game& game,Effect key) {
         Clip click=CarriageContactor;
         float gain=.44f;
-        key.volume=.34f;
+        key.volume=.62f;
         if(game.screen==Screen::ListeningRoom && game.listening.playing!=lastTape) {
             click=ObservatoryGear;
             gain=.23f;
-            key.volume=.28f;
+            key.volume=.43f;
         } else if(game.onRadio() && game.radio.history) {
             click=CarriageReceiver;
             gain=.17f;
-            key.volume=.25f;
+            key.volume=.39f;
         } else if(game.options.open || game.screen==Screen::PilotSelect) {
             click=ValveUnlock;
             gain=.35f;
@@ -436,6 +457,7 @@ struct Sound::Impl {
             mixer->SetVolume(*clips[DawnSiren], sirenGain);
         }
         quietTime = std::max(0.f, quietTime - dt);
+        impact.advance(dt);
         grazeQuietTime = std::max(0.f, grazeQuietTime - dt);
         enemyVolleyCooldown = std::max(0.f, enemyVolleyCooldown - dt);
         for (float& cooldown : cooldowns) cooldown = std::max(0.f, cooldown - dt);
@@ -464,10 +486,10 @@ struct Sound::Impl {
                  event.kind == EventKind::CurtainWarning ||
                  event.kind == EventKind::InkRelease || event.kind == EventKind::ValveOpen) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
-            const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
+            auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
-            // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
             if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
+            effect.pan = audio::pan(event, game.fieldWidth, game.pilot);
             if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot ||
                 event.kind==EventKind::CounterShot || event.kind==EventKind::StellarShot) {
                 // The Warden cuts through ordinary fire. Guardians and gate releases still take precedence.
@@ -497,7 +519,7 @@ struct Sound::Impl {
         // enemy volley channels keep their place in a busy interception.
         if(first.clip==RelayCutoff && first.priority==Priority::Destroy && second.clip==ClipCount &&
            clips[Shatter] && cooldowns[Shatter]==0.f)
-            consider({Shatter,Priority::Destroy,.56f,.11f});
+            consider({Shatter,Priority::Destroy,.56f,.11f,0.f,first.pan});
         // A pilot can answer the charge as early as the next tick. Let
         // that response through the graze cue at its regular level,
         // while warnings, damage and other foreground holds still win.
@@ -670,6 +692,15 @@ bool Sound::playingScore(const Game& game) const {
     return impl_->mixer && track && impl_->mixer->IsPlaying(*track);
 }
 
+bool Sound::effectsReady() const {
+    if (!impl_->mixer) return false;
+    for (Clip i = Pulse; i < ClipCount; ++i) {
+        const auto& clip = impl_->clips[i];
+        if (!clip || !impl_->mixer->IsPrepared(*clip)) return false;
+    }
+    return true;
+}
+
 music::Readout Sound::update(const Game& game, float deltaTime) {
     if (!impl_->mixer) return {};
     const float dt = std::clamp(deltaTime, 0.0f, .25f);
@@ -680,8 +711,9 @@ music::Readout Sound::update(const Game& game, float deltaTime) {
     if (game.screen == Screen::Paused) target = .24f;
     else if (game.screen == Screen::Dialogue || game.screen == Screen::Prologue) target = .42f;
     else if (game.screen == Screen::PracticeClear) target = .68f;
-    else if (game.screen == Screen::Playing) target = impl_->ducking() ? .54f : .72f;
-    const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -8.f * dt, 1.15f * dt);
+    else if (game.screen == Screen::Playing) target = impl_->impact.target(impl_->ducking(), impl_->effectsLevel);
+    const float attack = impl_->impact.hold > 0.f ? 13.f : 8.f;
+    const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -attack * dt, 1.15f * dt);
     const float weaponTarget = impl_->ducking() ? .26f : .78f;
     const float weaponGain = impl_->weaponVolume + std::clamp(weaponTarget - impl_->weaponVolume, -18.f * dt, 3.5f * dt);
     if (gain != impl_->musicVolume || weaponGain != impl_->weaponVolume) {
