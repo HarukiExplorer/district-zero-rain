@@ -430,15 +430,15 @@ struct Sound::Impl {
     void pressSwitch(const Game& game,Effect key) {
         Clip click=CarriageContactor;
         float gain=.44f;
-        key.volume=.34f;
+        key.volume=.62f;
         if(game.screen==Screen::ListeningRoom && game.listening.playing!=lastTape) {
             click=ObservatoryGear;
             gain=.23f;
-            key.volume=.28f;
+            key.volume=.43f;
         } else if(game.onRadio() && game.radio.history) {
             click=CarriageReceiver;
             gain=.17f;
-            key.volume=.25f;
+            key.volume=.39f;
         } else if(game.options.open || game.screen==Screen::PilotSelect) {
             click=ValveUnlock;
             gain=.35f;

@@ -12,13 +12,15 @@ const Cue Score[] = {
         {"slackline-snap", 32, 5, 65, .75, 680, 3550, -6},
         {"boss-salvo", 29, 0, 83, 1.09, 134, 640, 0, 0, 41, .94}}},
     // Kohaku: the two chambers cycle in sequence and close up under focus.
-    {"fan-discharge", -22.7, -9, {
-        {"fan-discharge", 18, 0, 109, .77, 310, 4300, -3, -.45},
-        {"extra-gear", 282, 25, 67, .86, 390, 3500, -5, .56},
-        {"armor-boss", 50, 2, 115, .92, 86, 490, 0, 0, 55, .70}}},
+    {"fan-discharge", -23, -10, {
+        {"armor-seam", 13, 0, 87, .74, 430, 3710, -5, -.47},
+        {"slackline-snap", 19, 2, 111, .91, 740, 5400, -5, -.23},
+        {"extra-gear", 282, 26, 78, .77, 390, 3500, -3, .56},
+        {"armor-boss", 50, 2, 115, .92, 98, 520, 0, 0, 55, .70}}},
     {"fan-focused", -23.5, -10, {
-        {"fan-focused", 5, 0, 85, .85, 530, 5100, -2, -.25},
-        {"extra-gear", 277, 10, 69, .72, 600, 3800, -6, .27},
+        {"valve-strike", 3, 0, 91, .78, 450, 4450, -4, -.25},
+        {"extra-gear", 277, 10, 69, .72, 600, 3800, -4, .27},
+        {"pressure-reversal", 74, 4, 102, 1.13, 120, 1380, -4, 0, 49, .91},
         {"gate-knocks", 5, 2, 96, .96, 93, 620, 0, 0, 43}}},
     // Shion: a narrow pulse and its answer. The two sides close together
     // when focused. Leave the long sweep for a confirmed lock.
@@ -44,7 +46,7 @@ const Cue Score[] = {
         {"armor-plate", 4, 0, 149, .83, 260, 5600, -1},
         {"armor-boss", 50, 0, 135, .91, 112, 640, 0},
         {"shatter", 5, 37, 81, .70, 890, 4750, -6, .25}}},
-    {"armor-boss", -21.8, -7, {
+    {"armor-boss", -21.8, -8, {
         {"armor-boss", 2, 0, 193, .90, 75, 3800, 0},
         {"valve-strike", 9, 0, 107, .67, 400, 4150, -4},
         {"gate-knocks", 12, 12, 125, .70, 106, 1050, -3, 0, 56}}},
@@ -230,6 +232,18 @@ const Cue Score[] = {
         {"extra-gear", 280, 0, 155, .75, 340, 4320, -3, -.25},
         {"gate-knocks", 7, 3, 159, 1.10, 170, 1650, 0},
         {"armor-plate", 6, 282, 163, .71, 370, 3580, -5, .32}}},
+    // Keep the observatory ratchet in time with each lock. A short tooth
+    // at the start replaces the half-beat of empty travel in the recording.
+    {"extra-gear", -22.7, -8, {
+        {"extra-gear", 284, 0, 180, .69, 360, 4240, -3, -.26},
+        {"gate-knocks", 11, 0, 204, .86, 121, 1160, 0},
+        {"extra-gear", 52, 57, 406, .81, 330, 3420, -5, .27, 112},
+        {"spring-head", 137, 58, 355, .76, 140, 1710, -3, 0, 146, .96}}},
+    {"extra-focus", -23, -8, {
+        {"extra-focus", 8, 0, 462, .94, 510, 4720, -2},
+        {"extra-focus", 289, 1, 163, .79, 560, 3090, -6, -.35},
+        {"flyby-draft", 3647, 12, 412, .81, 151, 970, -1, 0, 145, 1.14},
+        {"valve-unlock", 12, 219, 221, .72, 430, 3640, -5, .35}}},
     {"return-scan", -23, -8, {
         {"return-scan", 6, 0, 590, .94, 690, 5380, -4},
         {"extra-focus", 277, 0, 213, .71, 490, 3910, -4, -.32},
@@ -285,15 +299,15 @@ const Cue Score[] = {
         {"reverb-transmit", 96, 892, 343, .40, 480, 3600, -13, -.54}}},
     // Short mechanical controls and a pressure seal on departure. Keep
     // deterministic pitch on repeated control feedback and warning tones.
-    {"menu-step", -31, -15, {
+    {"menu-step", -25.8, -10, {
         {"menu-step", 8, 0, 56, .77, 1050, 6800, -2},
         {"extra-gear", 274, 1, 67, .80, 380, 2800, 0},
         {"gate-knocks", 13, 3, 64, 1.13, 170, 630, -4}}},
-    {"menu-confirm", -23, -8, {
+    {"menu-confirm", -22, -7.5, {
         {"menu-confirm", 0, 1, 218, .81, 430, 5800, -4, -.17},
         {"gate-knocks", 7, 0, 211, .88, 92, 960, 0},
         {"carriage-contactor", 18, 35, 212, .71, 570, 4300, -5, .22}}},
-    {"menu-back", -25, -10, {
+    {"menu-back", -23.5, -9, {
         {"menu-back", 0, 0, 185, .75, 570, 3600, -2},
         {"extra-gear", 288, 16, 153, .88, 260, 2580, -2, 0, 72, .48},
         {"gate-knocks", 29, 1, 151, .78, 119, 615, -1}}},
