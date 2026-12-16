@@ -27,17 +27,19 @@ function(district_enable_music_loops)
 
         // Source PCM frames. Play the intro once, then repeat [begin, end).
         struct LoopRegion { u64 beginFrame; u64 endFrame; u32 sampleRate; };
-        void Play(const Tsukino::Asset::AudioAsset& audioAsset, bool isLoop, float volume, AudioBus bus, LoopRegion loop);" api "${api}")
+        void Play(const Tsukino::Asset::AudioAsset& audioAsset, bool isLoop, float volume, AudioBus bus,
+                  LoopRegion loop, float pan = 0.f, float pitch = 1.f);" api "${api}")
     string(REPLACE "#include <miniaudio.h>" "#include <miniaudio.h>\n#include \"MusicLoopVoice.hpp\"\n#include \"AudioStream.hpp\"" source "${source}")
     string(REPLACE "${install_vfs}" "detail::InstallAudioStreams(vfs.callbacks);\n            ${install_vfs}" source "${source}")
     string(REPLACE "${signature}" "${signature} {
         Play(audioAsset, isLoop, volume, bus, {});
     }
 
-    void AudioManager::Play(const Tsukino::Asset::AudioAsset& audioAsset, bool isLoop, float volume, AudioBus bus, LoopRegion loop)" source "${source}")
+    void AudioManager::Play(const Tsukino::Asset::AudioAsset& audioAsset, bool isLoop, float volume, AudioBus bus,
+                            LoopRegion loop, float pan, float pitch)" source "${source}")
     string(REPLACE "${open_sound}" "detail::OpenMusicVoice(
                &m_audioContext->engine, audioAsset.filePath.c_str(), SoundFlags(audioAsset.filePath),
-               &m_audioContext->buses[bus], isLoop, loop, sound.get())" source "${source}")
+               &m_audioContext->buses[bus], isLoop, loop, sound.get(), pan, pitch)" source "${source}")
     file(CONFIGURE OUTPUT "${output}/include/Tsukino/Audio/AudioManager.hpp" CONTENT "${api}" @ONLY)
     file(CONFIGURE OUTPUT "${output}/AudioManager.cpp" CONTENT "${source}" @ONLY)
     get_target_property(sources Tsukino.Audio SOURCES)

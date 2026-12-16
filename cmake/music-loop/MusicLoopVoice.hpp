@@ -2,12 +2,14 @@
 
 #include <Tsukino/Audio/AudioManager.hpp>
 #include <miniaudio.h>
+#include <algorithm>
 #include <limits>
 
 namespace Tsukino::Audio::detail {
 
 inline ma_result OpenMusicVoice(ma_engine* engine, const char* path, ma_uint32 flags, ma_sound_group* group,
-                                bool isLoop, AudioManager::LoopRegion loop, ma_sound* sound) {
+                                bool isLoop, AudioManager::LoopRegion loop, ma_sound* sound,
+                                float pan = 0.f, float pitch = 1.f) {
     auto config = ma_sound_config_init_2(engine);
     config.pFilePath = path;
     config.flags = flags;
@@ -15,7 +17,17 @@ inline ma_result OpenMusicVoice(ma_engine* engine, const char* path, ma_uint32 f
     // Interpolate score gain between game ticks on the audio device.
     if (isLoop && (flags & MA_SOUND_FLAG_STREAM))
         config.volumeSmoothTimeInPCMFrames = ma_engine_get_sample_rate(engine) / 125; // 8 ms
-    if (!isLoop || loop.sampleRate == 0 || loop.beginFrame >= loop.endFrame)
+    if (!isLoop) {
+        // Each trigger owns its voice. Never retune an earlier overlapping
+        // shot, a prepared source or either stream of a music crossfade.
+        const auto result = ma_sound_init_ex(engine, &config, sound);
+        if (result == MA_SUCCESS) {
+            if (pan != 0.f) ma_sound_set_pan(sound, std::clamp(pan, -.8f, .8f));
+            if (pitch != 1.f) ma_sound_set_pitch(sound, std::clamp(pitch, .75f, 1.25f));
+        }
+        return result;
+    }
+    if (loop.sampleRate == 0 || loop.beginFrame >= loop.endFrame)
         return ma_sound_init_ex(engine, &config, sound);
 
     // Tsukino uses the engine's built-in resource manager, which decodes at

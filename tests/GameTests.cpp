@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "CombatAudio.hpp"
 #include "BarrageLight.hpp"
 #include "MidbossExit.hpp"
 #include "WarningStroke.hpp"
@@ -77,6 +78,37 @@ constexpr std::array<music::Track, FinalSector> BossThemes{
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkCombatAudio() {
+    Event event{.kind=EventKind::Graze, .pos={FieldWidth - 8.f, 300.f}, .impactAngle=3.141593f};
+    const auto side = [&] { return audio::pan(event, FieldWidth, Pilot::Shion); };
+    require(side() < -.5f, "A graze on the left sounded right at the boundary");
+    event.impactAngle = 0.f;
+    require(side() > .5f, "The other side of the cockpit sounded the same");
+    event.kind = EventKind::ShotImpact;
+    const float hit = side();
+    event.pos.x = 8.f;
+    require(hit > .3f && std::abs(side() + hit) < .001f, "Mirrored hits lost their position");
+    event.kind = EventKind::BombStrike;
+    require(side() < 0.f && audio::pan(event, FieldWidth, Pilot::Kohaku) == 0.f,
+            "The paired wings and the single lock shared the same point source");
+    event.kind = EventKind::SignatureWarning;
+    require(side() == 0.f, "The attack warning moved out of the centre");
+
+    audio::ImpactEnvelope mix;
+    mix.trigger(.30f, 1.f);
+    mix.advance(.2f);
+    const float floor = mix.target(false, 10);
+    require(floor > .30f && floor < .4f && mix.target(true, 0) == .72f,
+            "The impact silenced the score or remained active with effects off");
+    mix.trigger(.14f, .84f);
+    require(mix.target(true, 10) == floor, "A second hit knocked the score level down again");
+    mix.advance(.35f);
+    require(mix.target(false, 10) > floor && mix.target(false, 10) < .72f, "Abrupt score recovery");
+    mix.advance(.25f);
+    require(mix.target(false, 10) == .72f && std::abs(mix.target(true, 10) - .54f) < .001f,
+            "The score or the alert gate failed to return after the tail");
 }
 
 void checkProjectileFilters(const std::vector<std::uint8_t>& atlas) {
@@ -2759,6 +2791,7 @@ int main() {
         checkResize();
         checkOpeningPace();
         checkEnemyAttackCues();
+        checkCombatAudio();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
         neon::districtBatteryTests::check();
