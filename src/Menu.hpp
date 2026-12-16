@@ -23,6 +23,7 @@ inline constexpr int PracticeKeyCount=[] {
 enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5, PracticeExtra,
+    QuickPractice, QuickPracticeLast=QuickPractice+ExtraSector-1,
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
@@ -221,7 +222,8 @@ inline constexpr int practiceBarFor(MenuCommand command) {
     if(command<MenuCommand::FirstPracticeBar || command>MenuCommand::LastPracticeBar) return 0;
     return int(command)-int(MenuCommand::FirstPracticeBar)+1;
 }
-inline constexpr MenuButton JournalButton{277,603,252,46};
+inline constexpr MenuButton PracticeConfirmButton{277,603,252,46};
+inline constexpr MenuButton JournalButton{277,656,252,46};
 inline constexpr MenuButton JournalVolumeButton{374,33,155,45};
 inline constexpr MenuButton EarlierOpponentButton{74,97,76,70},LaterOpponentButton{453,97,76,70};
 inline constexpr MenuButton OpponentPlate{158,94,287,76};
@@ -294,7 +296,14 @@ inline constexpr MenuButton EffectsDownButton{571,440,44,38};
 inline constexpr MenuButton EffectsUpButton{779,440,44,38};
 
 inline constexpr MenuButton practiceRow(int sector) {
-    return {74, 154.f + 49.f * (sector - 1), 455, 42};
+    return {74,154.f+49.f*(sector-1),402,42};
+}
+inline constexpr MenuButton practiceShortcutButton(int sector) {
+    const auto row=practiceRow(sector);
+    return {row.x+row.width+5,row.y,48,row.height};
+}
+inline constexpr MenuCommand practiceShortcut(int sector) {
+    return MenuCommand(int(MenuCommand::QuickPractice)+sector-1);
 }
 
 inline constexpr MenuButton journalRow(int sector) {
@@ -375,6 +384,15 @@ inline constexpr std::optional<Pilot> pilotForCommand(MenuCommand command) {
 inline constexpr int practiceStageFor(MenuCommand command) {
     if (command < MenuCommand::Practice1 || command > MenuCommand::PracticeExtra) return 0;
     return 1 + static_cast<int>(command) - static_cast<int>(MenuCommand::Practice1);
+}
+
+// The station name moves the selector. Only the separate double chevron
+// takes the one-click route, just like confirming a district immediately.
+inline constexpr void choosePracticeRow(MenuInput& menu,MenuCommand click,int current) {
+    if(const int sector=practiceStageFor(click))
+        menu.direction=sector-current;
+    else if(click>=MenuCommand::QuickPractice && click<=MenuCommand::QuickPracticeLast)
+        menu.practiceStage=1+int(click)-int(MenuCommand::QuickPractice);
 }
 
 struct MenuViewport {
@@ -1019,6 +1037,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         break;
     }
     case Screen::PracticeSelect:
+        if (PracticeConfirmButton.contains(x,y)) return MenuCommand::Launch;
         if (techniqueAction && JournalButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ApproachButton.contains(x, y)) return MenuCommand::PracticeApproach;
         if (InterceptButton.contains(x,y)) return MenuCommand::PracticeIntercept;
@@ -1033,6 +1052,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             }
         }
         for (int sector = 1; sector <= ExtraSector; ++sector) {
+            if (practiceShortcutButton(sector).contains(x,y)) return practiceShortcut(sector);
             if (practiceRow(sector).contains(x, y))
                 return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Practice1) + sector - 1);
         }

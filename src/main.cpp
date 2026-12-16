@@ -542,9 +542,9 @@ private:
                 pending_.menu.direction = direction;
                 pointerActive_ = false;
             }
-            if (const int sector = neon::practiceStageFor(clicked)) pending_.menu.practiceStage = sector;
             if (stageSelect) {
                 using Command=neon::MenuCommand;
+                neon::choosePracticeRow(pending_.menu,clicked,game_.practiceSector);
                 if(clicked==Command::PracticeApproach) pending_.menu.practiceStart=neon::PracticeStart::Road;
                 if(clicked==Command::PracticeIntercept) pending_.menu.practiceStart=neon::PracticeStart::Midboss;
                 if(clicked==Command::PracticeGuardian) pending_.menu.practiceStart=neon::PracticeStart::Guardian;

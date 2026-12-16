@@ -224,6 +224,38 @@ inline void check() {
             return menuAt(screen,int(v.x+(b.x+b.width*.5f)*v.scale),int(v.y+(b.y+b.height*.5f)*v.scale),
                           w,h,true,false,0,false,false,enabled,enabled);
         };
+        // Pick a different district, a boss and its last bar using
+        // only buttons. A second click on the same name must be harmless.
+        Game picked;
+        picked.update(dt,open);
+        const auto click=[&](MenuButton b) {
+            const auto view=practiceViewport(w,h);
+            const int n=picked.practicePlan.barCount(picked.practiceSector);
+            const auto button=menuAt(picked.screen,int(view.x+(b.x+b.width*.5f)*view.scale),
+                                     int(view.y+(b.y+b.height*.5f)*view.scale),w,h,true,true,0,false,false,
+                                     picked.practicePlan.direct(),false,false,false,false,{.practiceBars=n});
+            Input press;
+            choosePracticeRow(press.menu,button,picked.practiceSector);
+            if(button==MenuCommand::PracticeGuardian) press.menu.practiceStart=PracticeStart::Guardian;
+            press.menu.practiceBar=practiceBarFor(button);
+            press.start=button==MenuCommand::Launch;
+            picked.update(dt,press);
+            picked.update(dt,{});
+        };
+        click(practiceRow(ExtraSector));
+        click(GuardianButton);
+        const int last=bossFor(ExtraSector).phases;
+        click(practiceViewport(w,h).compact?practiceKey(last,last):practiceLamp(last,last));
+        click(practiceRow(ExtraSector));
+        require(picked.screen==Screen::PracticeSelect && picked.practiceSector==ExtraSector &&
+                picked.practicePlan==PracticePlan{PracticeStart::Guardian,last},"The practice ticket changed under the cursor");
+        click(PracticeConfirmButton);
+        require(picked.screen==Screen::PilotSelect,"The Extra practice lever did not go to the roster");
+        picked.update(dt,back);
+        click(practiceRow(2));
+        require(picked.practicePlan.firstBar==1 && picked.practiceSector==2,"A new district inherited a pinned bar");
+        click(PracticeConfirmButton);
+        require(picked.screen==Screen::DifficultySelect,"The story practice lever skipped difficulty");
         require(hit(Screen::PracticeSelect,practiceRow(ExtraSector),true)==MenuCommand::PracticeExtra &&
                 hit(Screen::PracticeSelect,InterceptButton,true)==MenuCommand::PracticeIntercept &&
                 hit(Screen::PracticeSelect,NextBarButton,true)==MenuCommand::NextBar &&

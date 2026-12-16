@@ -77,7 +77,7 @@ inline void checkMenuFeedback() {
     next.menu.direction = 1;
     practice.menu.openPractice = true;
     back.menu.back = true;
-    row.menu.practiceStage = 4;
+    choosePracticeRow(row.menu,practiceShortcut(4),2);
     level.menu.difficulty = Difficulty::Hard;
     card.menu.pilot = Pilot::Shion;
 
@@ -102,7 +102,7 @@ inline void checkMenuFeedback() {
     action(practice, EventKind::MenuConfirm);
     action(previous, {}); // Stage 1 is already at the top.
     action(next, EventKind::MenuMove);
-    action(row, EventKind::MenuConfirm); // A direct stage click selects and opens it in one action.
+    action(row, EventKind::MenuConfirm); // The double chevron still opens a district in one action.
     action(level, EventKind::MenuMove);
     action(level, {});
     action(confirm, EventKind::MenuConfirm);
@@ -597,8 +597,17 @@ inline void checkMenuGeometry() {
             hit(Screen::PilotSelect, poster, {270, 290, 30, 30}) != Command::None)
             throw std::runtime_error("Pilot selection controls are misplaced");
         for (int i = 1; i <= ExtraSector; ++i) {
-            if (practiceStageFor(hit(Screen::PracticeSelect, select, practiceRow(i))) != i)
-                throw std::runtime_error("Practice selection opened a different sector");
+            const auto name=hit(Screen::PracticeSelect,select,practiceRow(i));
+            const auto quick=hit(Screen::PracticeSelect,select,practiceShortcutButton(i));
+            if(practiceStageFor(name)!=i || quick!=practiceShortcut(i))
+                throw std::runtime_error("A district name or its quick arrow opened the wrong sector");
+            for(int current=1;current<=ExtraSector;++current) {
+                MenuInput pin,direct;
+                choosePracticeRow(pin,name,current);
+                choosePracticeRow(direct,quick,current);
+                if(pin.practiceStage || current+pin.direction!=i || direct.direction || direct.practiceStage!=i)
+                    throw std::runtime_error("The practice selector confused a choice with a shortcut");
+            }
         }
         for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) {
             const int count=(mid?midbossFor(sector):bossFor(sector)).phases;
@@ -615,6 +624,7 @@ inline void checkMenuGeometry() {
             }
         }
         if (hit(Screen::PracticeSelect, select, PracticeBackButton) != Command::ReturnToTitle ||
+            hit(Screen::PracticeSelect, select, PracticeConfirmButton) != Command::Launch ||
             hit(Screen::PracticeClear, select, RetryButton) != Command::Launch ||
             hit(Screen::PracticeClear, select, ResultReturnButton) != Command::ReturnToTitle ||
             hit(Screen::GameOver, select, RetryButton, true) != Command::Launch ||

@@ -59,7 +59,7 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     const auto& plan=g.practicePlan;
     const auto& target=plan.opponent(preview);
     const int accent=plan.direct()?target.accent:area.accent;
-    const int first=preview==g.practiceSector?plan.firstBar:1;
+    const int first=plan.firstBar;
     const bool mid=plan.interceptor();
     consolePlate(Finish::Case,{x-19,y-20,w+38,h+204},1,0xffffff,14);
     cover(backgrounds[preview-1],x,y,w,h,.53f,.43f,1.03f,plan.direct()?.74f:.92f);
@@ -135,7 +135,7 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
                 line(center,y+h+98,center+6,y+h+90,1.6f,Ice);
             }
         }
-        const auto goal=PracticePlan{plan.start,first}.sealGoal(preview);
+        const auto goal=plan.sealGoal(preview);
         sealMark(x+30,y+h+126,6,true,Champagne);
         fitted(sealTarget(goal),x+45,y+h+132,142,17,Champagne);
         fitted(tr("解読済  ","On record  ")+digits(marks.decodedCount())+" / "+digits(target.phases),
