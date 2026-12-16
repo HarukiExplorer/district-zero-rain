@@ -38,6 +38,8 @@ inline void check() {
     const auto require=[](bool ok,const char* message){ if(!ok) throw std::runtime_error(message); };
     for(int district=1;district<=ExtraSector;++district) {
         const bool extra=district==ExtraSector;
+        const int full=midbossFor(district).phases+bossFor(district).phases;
+        require(PracticePlan{}.sealGoal(district)==full,"Full practice omitted an encounter from its goal");
         for(const bool intercept:{true,false}) {
             const auto& target=intercept?midbossFor(district):bossFor(district);
             for(int bar=1;bar<=target.phases;++bar) {
@@ -51,6 +53,7 @@ inline void check() {
                 for(int i=1;i<bar;++i) g.update(dt,step);
                 if(bar==target.phases) g.update(dt,step);
                 const auto plan=g.practicePlan;
+                require(plan.sealGoal(district)==target.phases-bar+1,"The ticket counted bars outside the rehearsal");
                 require(plan.firstBar==bar && plan.interceptor()==intercept && g.practiceSector==district,
                         "The selected practice bar or district drifted");
                 g.update(dt,confirm);
@@ -65,6 +68,7 @@ inline void check() {
                 require(g.screen==Screen::PilotSelect,"Practice did not open the roster");
                 g.update(dt,confirm);
                 const auto ready=[&] {
+                    require(g.practiceSealGoal()==target.phases-bar+1,"The cockpit and the ticket used different goals");
                     require(g.screen==Screen::Playing && g.practice && g.sector==district && g.extra==extra &&
                             g.difficulty==(extra?Difficulty::Ultimate:Difficulty::Hard) &&
                             g.pilot==Pilot::Kohaku && g.player.power==(extra?4:intercept?2:3) &&
@@ -120,6 +124,8 @@ inline void check() {
                 }),"Half HP did not announce the chosen bar's technique");
                 g.shots.insert(g.shots.end(),enemy.hp+4,PlayerShot{enemy.pos,{}});
                 g.update(dt,{});
+                require(g.practicePlan.sealGoal(district)==plan.sealGoal(district),
+                        "Starting the next bar moved the practice goal");
                 require(g.phaseSeal.taken==1 && g.phaseSeal.newDecodes==1 && g.recordScore()==0,
                         "Practice counted skipped bars as earned seals");
                 for(bool mid:{true,false}) {
@@ -147,6 +153,8 @@ inline void check() {
                         require(g.enemies.size()<=1 && g.bullets.empty(),"Road formations interrupted a practice exit");
                     }
                     require(g.screen==Screen::PracticeClear && g.recordScore()==0,"A direct interception resumed the campaign");
+                    require(g.phaseSeal.taken==g.practiceSealGoal(),
+                            "A clean final bar did not complete a one-bar ticket");
                     const auto follow=g.nextPractice();
                     require(bool(follow)==(intercept || district<FinalSector),"Wrong final practice stop");
                     auto carry=g;
@@ -181,6 +189,8 @@ inline void check() {
         Game run;
         run.pilot=Pilot::Shion;
         run.startPractice(district);
+        require(run.practiceSealGoal()==midbossFor(district).phases+bossFor(district).phases,
+                "The cockpit skipped part of a full district");
         const Input following{.menu={.nextPractice=true}};
         for(auto screen:{Screen::Paused,Screen::GameOver}) {
             run.screen=screen;

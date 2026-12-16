@@ -125,9 +125,9 @@ MenuButton flightLedger(MenuButton cover) {
 
 // A red diamond is a clean bar, a slash is an attempt, and a small notch
 // reserves space for a bar the player never reached. No saved grades here.
-void printBars(const Game& g,int district,bool mid,float x,float y,float pitch,float radius) {
+void printBars(const Game& g,int district,bool mid,float x,float y,float pitch,float radius,int first=1) {
     const auto count=(mid?midbossFor(district):bossFor(district)).phases;
-    for(int n=1;n<=count;++n) {
+    for(int n=first;n<=count;++n) {
         const auto mark=g.phaseSeal.mark(g.stationBar(district,mid,n));
         const float cx=x+pitch*(n-1);
         if(mark==PhaseSeal::Mark::Decoded) {

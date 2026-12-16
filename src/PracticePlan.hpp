@@ -18,6 +18,13 @@ struct PracticePlan {
         return interceptor()?midbossFor(sector):bossFor(sector);
     }
     int barCount(int sector) const { return direct()?opponent(sector).phases:1; }
+    // One punch per playable bar. A direct interception ends before the
+    // guardian and a direct guardian fight skips the interception.
+    int sealGoal(int sector) const {
+        if(!direct()) return midbossFor(sector).phases+bossFor(sector).phases;
+        const int total=barCount(sector);
+        return total-std::clamp(firstBar,1,total)+1;
+    }
     void select(PracticeStart point,int sector,int delta=0) {
         if(start!=point) firstBar=1;
         start=point;

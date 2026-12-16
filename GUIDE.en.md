@@ -149,7 +149,9 @@ At the score screen after districts 1–4, choose **Save & quit** (Q / Back) to 
 
 Open **Practice** and choose a district or Extra. Start at **Route** to fly the whole district, or choose **Midboss** or **Boss** and pick the health bar where you want to enter the fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
 
-In the flight log, each red diamond marks a bar you cleared on this run without getting hit or using a bomb. Slashes mark attempts without a seal. Dashes mark bars you skipped or never reached.
+Your practice ticket shows how many seals you can earn. Starting on the second of three boss bars gives you two chances. Clear a bar without getting hit or using a bomb and the diamond counter reads **1 / 2**.
+
+In the flight log, a red diamond marks a seal, a slash marks a missed seal, and a dash marks a bar you never reached. Faded numbers are outside your chosen stretch.
 
 After a clear, press **Enter / A** to repeat your starting point. When a next stop is shown, press **R / X** to keep your pilot and difficulty. Road practice moves to the next district. Midboss practice leads to the local guardian, then to the next district’s midboss. Extra stays on its own route.
 
