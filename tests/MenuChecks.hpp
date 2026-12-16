@@ -607,6 +607,14 @@ inline void checkMenuGeometry() {
                hit(Screen::PracticeSelect,glass,PracticeGlass)!=Command::None)
                 throw std::runtime_error("A district photo took input or covered the station keys");
         }
+        for(float dx:{23.f,125.f,222.f}) for(float dy:{13.f,JournalButton.height-9.f}) {
+            const int x=std::lround(route.x+(JournalButton.x+dx)*route.scale);
+            const int y=std::lround(route.y+(JournalButton.y+dy)*route.scale);
+            if(x<0 || x>=w || y<0 || y>=h ||
+               menuAt(Screen::PracticeSelect,x,y,w,h,true,false)!=Command::None ||
+               menuAt(Screen::PracticeSelect,x,y,w,h,true,true)!=Command::OpenTechniques)
+                throw std::runtime_error("An empty reel took input or part of its recorded label was unreachable");
+        }
         for (int i = 1; i <= ExtraSector; ++i) {
             const auto name=hit(Screen::PracticeSelect,route,practiceRow(i));
             const auto quick=hit(Screen::PracticeSelect,route,practiceShortcutButton(i));

@@ -1,3 +1,25 @@
+void Presentation::Impl::practiceReel(const Game& g) {
+    constexpr auto b=JournalButton;
+    constexpr float cy=b.y+b.height*.5f,x=b.x+47;
+    const auto* take=g.journalCover();
+    const bool hot=take && hover==MenuCommand::OpenTechniques;
+    consolePlate(take?Finish::Blue:Finish::Glass,b,1,hot?0xffffff:0xc7c5c3,7);
+    fitted(tr("弾幕練習","Pattern drills"),x,cy-4,b.width-103,18,hot?Ivory:Paper);
+    if(!take) {
+        // The empty spool is behind glass, with no keycap or pointer action.
+        fitting(Fitting::Spool,b.x+25,cy,29,.8f);
+        fitted(tr("中ボス・ボスの技を自動で記録","Records boss signatures in battle"),
+               x,cy+15,b.width-60,14,Ice);
+        return;
+    }
+    stationBadge(take->sector,b.x+25,cy,31);
+    const auto district=take->sector==ExtraSector?"EX":digits(take->sector,2);
+    const auto part=take->midboss()?tr("中ボス","MID"):tr("ボス","BOSS");
+    fitted(district+"  "+part+" P"+digits(take->phase)+"  /  "+std::string(take->rankName()),
+           x,cy+15,b.width-99,14,Champagne);
+    controlKey(b.x+b.width-44,cy-12.5f,30,KeyLegend{"T","Y"}.label(device),hot);
+}
+
 void Presentation::Impl::practicePortrait(const Game& g,bool cleared) {
     auto figure=artwork(standingFor(g.pilot));
     if(!figure.texture.IsValid()) return;

@@ -240,9 +240,10 @@ void prepareArtwork(const Game& g) {
     if(g.screen==Screen::PracticeSelect) {
         if(!g.practicePlan.direct() &&
            stage({encounterSheet(selected,true),midbossPilots[selected]})) return;
-        const auto start=g.journalStart();
-        const auto& volume=start.observatory?g.observatoryJournal:g.journal;
-        if(start.index>=0 && card(volume[start.index],!TechniqueDirectory::canTurn(volume))) return;
+        if(const auto* recording=g.journalCover()) {
+            const auto& volume=recording->sector==ExtraSector?g.observatoryJournal:g.journal;
+            if(card(*recording,!TechniqueDirectory::canTurn(volume))) return;
+        }
         if(selected+1<ExtraSector && requestArtwork(backgrounds[selected+1])) return;
         hangar();
         return;

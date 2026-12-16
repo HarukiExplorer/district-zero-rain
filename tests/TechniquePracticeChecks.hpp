@@ -388,19 +388,25 @@ inline void checkDirectory() {
     require(g.journal==book && g.observatoryJournal==extra,"Browsing changed the recordings");
     g.update(dt,back);
     g.practicePlan={PracticeStart::Midboss,2};
-    require(g.journalStart().index==0,"Missing bar should still prefer the selected opponent");
+    require(g.journalStart().index==0 && g.journalCover()==&g.journal[0],
+            "Missing bar should still prefer the selected opponent");
     g.practiceSector=5; g.practicePlan={PracticeStart::Guardian,3};
+    const auto* cover=g.journalCover();
     g.update(dt,volume);
+    require(cover==&g.practiceJournal()[g.techniqueAt(g.techniqueCursor)],
+            "Turned to a different take than the district cover");
     require(g.techniqueAt(g.techniqueCursor)==3 && !g.directory.opponent && g.techniqueCount()==11,
             "District practice did not turn to the requested bar in the full index");
     g.update(dt,back);
     g.practiceSector=ExtraSector; g.practicePlan={PracticeStart::Midboss,1};
     const auto firstExtra=g.journalStart();
-    require(firstExtra.observatory && firstExtra.index==0,"Extra opened at the wrong pilot");
+    require(firstExtra.observatory && firstExtra.index==0 && g.journalCover()==&g.observatoryJournal[0],
+            "Extra opened at the wrong pilot");
     g.observatoryJournal.clear();
-    require(!g.journalStart().observatory && g.journalStart().index==10,"Empty volume did not fall back to story");
+    require(!g.journalStart().observatory && g.journalStart().index==10 && g.journalCover()==&g.journal[10],
+            "Empty volume did not fall back to story");
     g.journal.clear();
-    require(g.journalStart().index==-1,"Empty index advertised a hidden take");
+    require(g.journalStart().index==-1 && !g.journalCover(),"Empty index advertised a hidden take");
 }
 
 inline void check() {

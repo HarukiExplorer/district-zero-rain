@@ -161,7 +161,9 @@ Press R or controller X while paused to restart at the same point. Practice scor
 
 Empty a health bar to earn a check mark. Clear the whole bar without taking a hit or using a bomb to decode it. A blue diamond marks a clean run in Stage Practice. A gold diamond means you did it in the campaign or an Extra sortie. Your strongest result for each bar is saved separately by difficulty and shared across pilots.
 
-When a midboss or guardian fires a signature attack, it appears under **Pattern drills** on the district screen. Extra has its own list of five midboss and ten boss patterns. Press **T / Y** in the list to switch between Story and Extra once you have seen attacks from both.
+When a midboss or guardian first fires a signature attack, the empty reel under **Pattern drills** turns into a district badge. The label shows which district, opponent, health bar and difficulty will open when you press **T / Y**. If you haven't seen a move from the selected bar yet, the label points to another recording.
+
+Extra has its own list of five midboss and ten boss patterns. Press **T / Y** in the list to switch between Story and Extra once you have seen attacks from both.
 
 Once you have recordings from two opponents, use **Z / X** or **LT / RT** to browse by pilot. Each midboss and guardian has a separate page. With a mouse, hover until a card turns red, then click **Slow preview** or the moving picture on the right if visible. Click the card itself to fly immediately.
 
