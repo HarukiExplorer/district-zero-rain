@@ -200,7 +200,7 @@ void Presentation::Impl::modal(const Game& g,int best) {
     stat("GRAZE",digits(g.player.grazes,4),x,stats+25);
     stat("MAX CHAIN",digits(g.player.bestGrazeChain),half,stats+25);
     stat("BEST LINK",digits(g.player.link.best),x,stats+53);
-    stat("SEALS",digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted),half,stats+53);
+    stat("SEALS",g.phaseSeal.attempted?digits(g.phaseSeal.taken)+"/"+digits(g.phaseSeal.attempted):"--",half,stats+53);
     stat("TIME",clockText(g.elapsed),x,stats+81);
     if(g.phaseSeal.newDecodes>0) {
         sealMark(half+6,stats+75,6,true,Gold);

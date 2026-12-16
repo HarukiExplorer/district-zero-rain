@@ -659,6 +659,7 @@ public:
         if(screen==Screen::PilotSelect && express.selected()) return bests.express.best(pilot).line.complete();
         return screen==Screen::Paused && express.flying() && express.record.line.complete();
     }
+    int practiceSealGoal() const { return practicePlan.sealGoal(sector); }
     bool canRestartPractice() const { return practice && !training.active() && drillIndex<0 && !express.entered(); }
     bool canRestart() const { return canRestartPractice() || express.flying(); }
     struct NextPractice { int district; PracticeStart start; };

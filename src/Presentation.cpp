@@ -613,6 +613,9 @@ struct Presentation::Impl {
     void drillMarks(float x,float y,float radius,int count,float pulse=0.f);
     void patternSample(const Game& menu,const TechniqueTake& take,const MenuButton& bounds,float dt);
     void studyPattern(const Game& g,bool compact,float dt);
+    std::string sealTarget(int count) const {
+        return english()?"Goal  "+digits(count)+(count==1?" seal":" seals"):"解読対象 "+digits(count)+"本";
+    }
     void practiceEncounter(const Game& game,int preview);
     void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
@@ -1408,7 +1411,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     code("TRAINING",166,59,15,Champagne);
     text(tr("ステージ練習","Practice"),72,123,47,Ivory,Type::Display);
     consolePlate(Finish::Case,{55,136,493,322},1,0xffffff,13);
-    if(g.practicePlan.direct()) barRecord(g,preview,preview==sector?g.practicePlan.firstBar:1,529,65,true);
+    if(g.practicePlan.direct()) barRecord(g,preview,preview==sector?g.practicePlan.firstBar:1,529,54,true);
     for(int i=1;i<=ExtraSector;++i) {
         const auto row=practiceRow(i);
         const bool selected=i==sector;
@@ -1456,10 +1459,15 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         }
         const auto where=english()?"Start on bar "+digits(first)+" of "+digits(total):
                          "全"+digits(total)+"本のうち "+digits(first)+"本目から";
-        fitted(where,301,587,426,17,Champagne,Type::Japanese,.5f);
+        fitted(view.compact?where+"    /    "+sealTarget(g.practicePlan.sealGoal(sector)):where,
+               301,587,426,17,Champagne,Type::Japanese,.5f);
     } else {
         paperTicket({74,517,455,67});
-        fitted(tr("道中から地区ボス撃破まで","From launch to the district boss"),101,558,308,20,0x3e2017,Type::Display);
+        fitted(tr("道中から地区ボス撃破まで","From launch to the district boss"),101,547,308,19,Letterpress,Type::Display);
+        const auto goal=sealTarget(g.practicePlan.sealGoal(preview));
+        const auto parts=tr("中ボス ","Midboss ")+digits(midbossFor(preview).phases)+tr("  ＋  ボス ","  +  Boss ")+digits(bossFor(preview).phases);
+        sealMark(107,564,6,true,LacquerInk);
+        fitted(goal+"    /    "+parts,121,570,291,15,Sepia);
         code(preview==ExtraSector?"EX":digits(preview,2),476,558,22,0x762b21,.5f);
     }
     text(device==PromptDevice::Gamepad?tr("↑ ↓  地区     ← →  開始地点     A  決定","↑ ↓  District     ← →  Start point     A  OK"):
@@ -1501,19 +1509,25 @@ void Presentation::Impl::practiceResult(const Game& g) {
     code("SCORE",x,topY+15,15,Sepia);
     fitted(digits(g.player.score,8),x-1,topY+61,292,45,Letterpress,Type::Mono);
     text(tr("弾幕解読","Seals"),end,topY+15,15,Sepia,Type::Japanese,1);
-    code(digits(g.phaseSeal.taken)+" / "+digits(g.phaseSeal.attempted),end,topY+55,26,LacquerInk,1);
+    const int goal=g.practiceSealGoal();
+    code(digits(g.phaseSeal.taken)+" / "+digits(goal),end,topY+55,26,g.phaseSeal.taken==goal?JadeInk:LacquerInk,1);
     rect(x,topY+76,page.width,1,Sepia,.51f);
     const auto entry=[&](bool mid,float baseline) {
         const int bars=(mid?midbossFor(g.sector):bossFor(g.sector)).phases;
         text(mid?tr("中ボス","Midboss"):tr("ボス","Guardian"),x,baseline,16,Letterpress);
+        if(g.practicePlan.direct() && mid!=g.practicePlan.interceptor()) {
+            text(tr("区間外","Not selected"),x+107,baseline,15,Sepia);
+            return;
+        }
         const float pitch=(page.width-108.f)/10;
+        const int start=g.practicePlan.direct()?g.practicePlan.firstBar:1;
         for(int n=1;n<=bars;++n) {
             const float at=x+107.f+pitch*(n-1);
-            const bool first=g.practicePlan.direct() && mid==g.practicePlan.interceptor() && g.practicePlan.firstBar==n;
-            code(digits(n),at,baseline,14,first?LacquerInk:Sepia);
+            const bool first=g.practicePlan.direct() && n==start;
+            text(digits(n),at,baseline,14,first?LacquerInk:Sepia,Type::Mono,0,n<start?.38f:1.f);
             if(first) rect(at-1,baseline+3,11,1,LacquerInk,.9f);
         }
-        printBars(g,g.sector,mid,x+129.f,baseline-6,pitch,6.f);
+        printBars(g,g.sector,mid,x+129.f,baseline-6,pitch,6.f,start);
     };
     entry(true,topY+103);
     entry(false,topY+134);
@@ -1980,7 +1994,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     const int lifeInk=extendFlash>0.f?Teal:Paper;
     const int bombInk=p.deathbombTime>0.f || restockFlash>0.f?Gold:Paper;
     const float charge=ease(restockFlash/.48f);
-    const int sector=std::clamp(g.sector,1,FinalSector);
+    const int campaignSector=std::clamp(g.sector,1,FinalSector);
     zoom=1; originX=originY=0;
     if(!view.sidePanels) {
         const auto firstInstrument=quads.size();
@@ -2007,7 +2021,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         rect(46-face,photoY+face-2,13,2,pilot.accent);
         if(express) code(clockText(std::ceil(g.express.remaining())),55,first,16,g.express.remaining()<=10.f?Red:Gold);
         else if(extendFlash>0.f) code("1UP",55,first,13,Teal);
-        else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":g.report.restarts?"CNT ":"STG ")+digits(sector,2),55,first,12,Champagne);
+        else code(g.extra?(g.practice?"TRN EX":"EXTRA"):(g.practice?"TRN ":g.report.restarts?"CNT ":"STG ")+digits(campaignSector,2),55,first,12,Champagne);
         if(chipFlash>0.f)
             fitted("+"+digits(chipValue),166,first,57,13,ArcBlue,Type::Mono,1.f,ease(chipFlash/.22f));
         else if(express) code("x"+digits(std::max(1,g.express.chain)),122,first,15,Teal);
@@ -2069,7 +2083,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
     else if(g.drillIndex>=0) drillCard(g,left,w);
     else {
         code(g.practice?"PRACTICE":g.extra?"EXTRA":g.report.restarts?"CONTINUE":"FLIGHT ROUTE",left,206,13,Champagne);
-        code(g.extra?(w>=216.f?"DAWN OBSERVATORY":"OBSERVATORY"):digits(sector,2)+" / "+digits(FinalSector,2),
+        code(g.extra?(w>=216.f?"DAWN OBSERVATORY":"OBSERVATORY"):digits(campaignSector,2)+" / "+digits(FinalSector,2),
              left+w,206,13,Ice,1);
         constexpr std::array<std::string_view,FinalSector> routeNames{
             "OLD QUARTER","THE VIADUCT","SPIRE NETWORK","TIDEWORKS","CENTRAL CORE"
@@ -2077,7 +2091,7 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         constexpr std::array<std::string_view,4> orbitNames{"観測環外周","測星儀","観測環内周","天球儀"};
         constexpr std::array<std::string_view,4> orbitCalls{"OUTER RING","ASTROLABE","INNER RING","ORRERY"};
         const int stops=g.extra?int(orbitNames.size()):FinalSector;
-        const int current=g.extra?int(dial.stop):sector-1;
+        const int current=g.extra?int(dial.stop):campaignSector-1;
         const bool continuous=!g.practice || (g.extra && dial.fromRoad);
         const float axle=left+17.f;
         const auto station=[&](int index){return 242.f+47.f*index;};
@@ -2126,8 +2140,11 @@ void Presentation::Impl::flightHud(const Game& g,const FlightLayout& view,int be
         code("BEST",right,162,13,Brass);
         code(digits(express?g.express.record.score():best,8),end,162,18,Ice,1);
     } else if(g.drillIndex<0) {
-        code("SEALS",right,162,13,Brass);
-        code(digits(g.phaseSeal.taken,2)+" / "+digits(g.phaseSeal.attempted,2),end,162,18,Ice,1);
+        const int goal=g.practiceSealGoal();
+        const int ink=g.phaseSeal.taken==goal?Gold:g.phaseSeal.taken?Teal:Ice;
+        sealMark(right+7,156,6,true,ink);
+        fitted(tr("解読","SEALS"),right+21,162,w-100,15,Champagne,english()?Type::Mono:Type::Japanese);
+        code(digits(g.phaseSeal.taken,2)+" / "+digits(goal,2),end,162,18,ink,1);
     } else {
         code("PATTERN",right,162,13,Brass);
         code("P"+digits(g.practiceJournal()[g.drillIndex].phase,2),end,162,18,Ice,1);

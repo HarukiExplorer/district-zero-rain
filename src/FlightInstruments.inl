@@ -162,7 +162,13 @@ void portraitRoute(const Game& g,const FlightRect& shelf) {
         shape(art::Solid,218,cy,5,5,Brass,.93f,Pi*.25f);
         fitted(take.name(language),464,cy+6,233,18,Champagne,Type::Display,1.f);
     } else {
-        routeGauge(g,routeDial(g),219,cy,246);
+        routeGauge(g,routeDial(g),219,cy,g.practice?159.f:246.f);
+        if(g.practice) {
+            const int goal=g.practiceSealGoal();
+            const int ink=g.phaseSeal.taken==goal?Gold:g.phaseSeal.taken?Teal:Ice;
+            sealMark(398,cy,6,true,ink);
+            code(digits(g.phaseSeal.taken)+"/"+digits(goal),464,cy+6,16,ink,1);
+        }
     }
 }
 
@@ -270,8 +276,12 @@ void punchRail(const Game& g,const SealStrip& ticket,float x,float y,float w) {
             rect(cx-half+1.f,y-7.f,half*2.f-2.f,14.f,0x281910);
             rect(cx-half+1.f,y-6.f,half*2.f-2.f,12.f,ticket.open?0x144b51:hit?0x604619:0x562824);
         } else {
-            rect(cx-half,y-7.f,half*2.f,14.f,Brass,.20f);
-            rect(cx-half+.6f,y-6.f,half*2.f-1.2f,12.f,0x191a18);
+            // A skipped bar has an empty socket. Save the dash for an
+            // upcoming challenge, just as on the printed result slip.
+            const bool skipped=g.practice && i<g.practicePlan.firstBar;
+            rect(cx-half,y-7.f,half*2.f,14.f,Brass,skipped?.09f:.20f);
+            rect(cx-half+.6f,y-6.f,half*2.f-1.2f,12.f,skipped?Ink:0x191a18);
+            if(skipped) continue;
         }
         if(hit) {
             shape(art::Solid,cx,y,r*1.34f,r*1.34f,Gold,1.f,Pi*.25f);

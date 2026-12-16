@@ -68,6 +68,7 @@ inline void check() {
                 require(g.screen==Screen::PilotSelect,"Practice did not open the roster");
                 g.update(dt,confirm);
                 const auto ready=[&] {
+                    require(g.practiceSealGoal()==target.phases-bar+1,"The cockpit and the ticket used different goals");
                     require(g.screen==Screen::Playing && g.practice && g.sector==district && g.extra==extra &&
                             g.difficulty==(extra?Difficulty::Ultimate:Difficulty::Hard) &&
                             g.pilot==Pilot::Kohaku && g.player.power==(extra?4:intercept?2:3) &&
@@ -152,7 +153,7 @@ inline void check() {
                         require(g.enemies.size()<=1 && g.bullets.empty(),"Road formations interrupted a practice exit");
                     }
                     require(g.screen==Screen::PracticeClear && g.recordScore()==0,"A direct interception resumed the campaign");
-                    require(g.phaseSeal.taken==g.practicePlan.sealGoal(district),
+                    require(g.phaseSeal.taken==g.practiceSealGoal(),
                             "A clean final bar did not complete a one-bar ticket");
                     const auto follow=g.nextPractice();
                     require(bool(follow)==(intercept || district<FinalSector),"Wrong final practice stop");
@@ -188,6 +189,8 @@ inline void check() {
         Game run;
         run.pilot=Pilot::Shion;
         run.startPractice(district);
+        require(run.practiceSealGoal()==midbossFor(district).phases+bossFor(district).phases,
+                "The cockpit skipped part of a full district");
         const Input following{.menu={.nextPractice=true}};
         for(auto screen:{Screen::Paused,Screen::GameOver}) {
             run.screen=screen;
