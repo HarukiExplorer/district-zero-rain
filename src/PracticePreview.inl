@@ -53,15 +53,17 @@ void Presentation::Impl::barRecord(const Game& g,int district,int bar,float righ
     fitted(label,right-11,y+6,82,15,ink,Type::Japanese,1);
 }
 
-void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
+void Presentation::Impl::practiceEncounter(const Game& g,int preview,bool photograph) {
     const auto [x,y,w,h]=PracticeWindow;
     const auto& area=districts[preview-1];
     const auto& plan=g.practicePlan;
     const auto& target=plan.opponent(preview);
     const int accent=plan.direct()?target.accent:area.accent;
-    const int first=preview==g.practiceSector?plan.firstBar:1;
+    const int first=plan.firstBar;
     const bool mid=plan.interceptor();
-    consolePlate(Finish::Case,{x-19,y-20,w+38,h+204},1,0xffffff,14);
+    auto frame=PracticeGlass;
+    if(!photograph) frame.height+=164.f;
+    consolePlate(Finish::Case,frame,1,0xffffff,14);
     cover(backgrounds[preview-1],x,y,w,h,.53f,.43f,1.03f,plan.direct()?.74f:.92f);
     shape(art::FadeX,x+w*.5f,y+h*.5f,w,h,Ink,.88f);
     rain(x,y,w,h,29,clock,.16f);
@@ -112,6 +114,19 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
     stroke(x,y,w,h,Brass,.78f);
     stationBadge(preview,x+49,y+42,61);
     code(preview==ExtraSector?"EXTRA":"SECTOR   "+digits(preview,2),x+90,y+35,16,accent);
+    if(photograph) {
+        if(plan.direct()) {
+            // The pilot's coat or a platform lamp can be almost white here.
+            // Set the caption on smoked glass inside the existing rim.
+            rect(x+1,y+h-70,w-2,69,Ink,.76f);
+            rect(x+1,y+h-71,w-2,1.5f,Brass,.67f);
+            shape(art::Solid,x+w-178,y+h-36,6,6,Champagne,.84f,Pi*.25f);
+            fitted(std::string(target.hull(language))+"  /  "+std::string(target.pilot(language)),
+                   x+22,y+h-26,w-220,35,Paper,Type::Display);
+            code("POWER  "+digits(preview==ExtraSector?4:mid?2:3)+" / 4",x+w-24,y+h-29,20,Teal,1);
+        } else fitted(area.name.in(language),x+22,y+h-29,w-44,38,Paper,Type::Display);
+        return;
+    }
     text(area.name.in(language),x+22,y+h-29,38,Paper,Type::Display);
     rect(x,y+h-3,w,3,Brass);
     if(plan.direct()) {
@@ -135,7 +150,7 @@ void Presentation::Impl::practiceEncounter(const Game& g,int preview) {
                 line(center,y+h+98,center+6,y+h+90,1.6f,Ice);
             }
         }
-        const auto goal=PracticePlan{plan.start,first}.sealGoal(preview);
+        const auto goal=plan.sealGoal(preview);
         sealMark(x+30,y+h+126,6,true,Champagne);
         fitted(sealTarget(goal),x+45,y+h+132,142,17,Champagne);
         fitted(tr("解読済  ","On record  ")+digits(marks.decodedCount())+" / "+digits(target.phases),

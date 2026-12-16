@@ -733,7 +733,7 @@ inline void check() {
     for(const auto& size:{std::pair{1280,720},std::pair{540,720}}) {
         const auto hit=[&](MenuButton b,Screen s,int rows) {
             const auto view=s==Screen::TechniqueSelect?journalLayout(size.first,size.second).view:
-                                                      practiceViewport(size.first,size.second);
+                                                      practiceLayout(size.first,size.second).view;
             return menuAt(s,int(view.x+view.scale*(b.x+b.width/2)),int(view.y+view.scale*(b.y+b.height/2)),
                           size.first,size.second,true,true,rows);
         };

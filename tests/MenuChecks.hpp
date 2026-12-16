@@ -77,7 +77,7 @@ inline void checkMenuFeedback() {
     next.menu.direction = 1;
     practice.menu.openPractice = true;
     back.menu.back = true;
-    row.menu.practiceStage = 4;
+    choosePracticeRow(row.menu,practiceShortcut(4),2);
     level.menu.difficulty = Difficulty::Hard;
     card.menu.pilot = Pilot::Shion;
 
@@ -102,7 +102,7 @@ inline void checkMenuFeedback() {
     action(practice, EventKind::MenuConfirm);
     action(previous, {}); // Stage 1 is already at the top.
     action(next, EventKind::MenuMove);
-    action(row, EventKind::MenuConfirm); // A direct stage click selects and opens it in one action.
+    action(row, EventKind::MenuConfirm); // The double chevron still opens a district in one action.
     action(level, EventKind::MenuMove);
     action(level, {});
     action(confirm, EventKind::MenuConfirm);
@@ -596,25 +596,60 @@ inline void checkMenuGeometry() {
             hit(Screen::PilotSelect, poster, hangar.back()) != Command::ReturnToTitle ||
             hit(Screen::PilotSelect, poster, {270, 290, 30, 30}) != Command::None)
             throw std::runtime_error("Pilot selection controls are misplaced");
+        const auto rack=practiceLayout(w,h);
+        const auto& route=rack.view;
+        if(rack.lift>0.f) {
+            const auto glass=rack.photograph();
+            const float left=glass.x+glass.scale*PracticeGlass.x;
+            const float top=glass.y+glass.scale*PracticeGlass.y;
+            if(left<0.f || left+glass.scale*PracticeGlass.width>w || top<0.f ||
+               top+glass.scale*PracticeGlass.height>=route.y+PracticeRack.y*route.scale ||
+               hit(Screen::PracticeSelect,glass,PracticeGlass)!=Command::None)
+                throw std::runtime_error("A district photo took input or covered the station keys");
+        }
         for (int i = 1; i <= ExtraSector; ++i) {
-            if (practiceStageFor(hit(Screen::PracticeSelect, select, practiceRow(i))) != i)
-                throw std::runtime_error("Practice selection opened a different sector");
+            const auto name=hit(Screen::PracticeSelect,route,practiceRow(i));
+            const auto quick=hit(Screen::PracticeSelect,route,practiceShortcutButton(i));
+            if(practiceStageFor(name)!=i || quick!=practiceShortcut(i))
+                throw std::runtime_error("A district name or its quick arrow opened the wrong sector");
+            for(int current=1;current<=ExtraSector;++current) {
+                MenuInput pin,direct;
+                choosePracticeRow(pin,name,current);
+                choosePracticeRow(direct,quick,current);
+                if(pin.practiceStage || current+pin.direction!=i || direct.direction || direct.practiceStage!=i)
+                    throw std::runtime_error("The practice selector confused a choice with a shortcut");
+            }
         }
         for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) {
             const int count=(mid?midbossFor(sector):bossFor(sector)).phases;
+            if(practiceKey(1,count).width<32.f)
+                throw std::runtime_error("A high-bar district squeezed its last numbered key");
+            for(bool forward:{false,true}) {
+                const auto key=barStepButton(count,forward);
+                const int x=std::lround(route.x+(key.x+key.width*.5f)*route.scale);
+                const int y=std::lround(route.y+(key.y+key.height*.5f)*route.scale);
+                const auto stepAt=[&](int first) {
+                    return menuAt(Screen::PracticeSelect,x,y,w,h,true,false,0,false,false,true,false,false,
+                                  false,false,{.practiceBars=count,.practiceFirstBar=first});
+                };
+                if(stepAt(forward?count:1)!=Command::None ||
+                   stepAt(forward?1:count)!=(forward?Command::NextBar:Command::PreviousBar))
+                    throw std::runtime_error("A muted navigation key could still be pressed or its neighbour was lost");
+            }
             for(int i=1;i<=count;++i) for(bool onPortrait:{false,true}) {
                 const auto b=onPortrait?practiceLamp(i,count):practiceKey(i,count);
-                const int mx=std::lround(select.x+(b.x+b.width*.5f)*select.scale);
-                const int my=std::lround(select.y+(b.y+b.height*.5f)*select.scale);
+                const int mx=std::lround(route.x+(b.x+b.width*.5f)*route.scale);
+                const int my=std::lround(route.y+(b.y+b.height*.5f)*route.scale);
                 const auto bar=[&](bool direct) {
                     return practiceBarFor(menuAt(Screen::PracticeSelect,mx,my,w,h,true,true,0,false,false,
                                                 direct,false,false,false,false,{.practiceBars=count}));
                 };
-                if(bar(false) || bar(true)!=(onPortrait && select.compact?0:i))
+                if(bar(false) || bar(true)!=(onPortrait && route.compact?0:i))
                     throw std::runtime_error("An HP selector lamp is clipped, aliased or active on the route");
             }
         }
-        if (hit(Screen::PracticeSelect, select, PracticeBackButton) != Command::ReturnToTitle ||
+        if (hit(Screen::PracticeSelect, route, PracticeBackButton) != Command::ReturnToTitle ||
+            hit(Screen::PracticeSelect, route, PracticeConfirmButton) != Command::Launch ||
             hit(Screen::PracticeClear, select, RetryButton) != Command::Launch ||
             hit(Screen::PracticeClear, select, ResultReturnButton) != Command::ReturnToTitle ||
             hit(Screen::GameOver, select, RetryButton, true) != Command::Launch ||

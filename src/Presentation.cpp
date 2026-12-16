@@ -616,7 +616,7 @@ struct Presentation::Impl {
     std::string sealTarget(int count) const {
         return english()?"Goal  "+digits(count)+(count==1?" seal":" seals"):"解読対象 "+digits(count)+"本";
     }
-    void practiceEncounter(const Game& game,int preview);
+    void practiceEncounter(const Game& game,int preview,bool photograph=false);
     void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
     void reviewButton(const Game& game);
@@ -1317,14 +1317,16 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const bool study=g.screen==Screen::TechniqueSelect && g.studyingTechnique && g.techniqueCount()>0;
     const int pixels=context->window->GetWidth(),rows=context->window->GetHeight();
     const auto list=journalLayout(pixels,rows);
+    const auto rack=practiceLayout(pixels,rows);
     const auto view=study?studyViewport(pixels,rows):
-                    g.screen==Screen::TechniqueSelect?list.view:practiceViewport(pixels,rows);
+                    g.screen==Screen::TechniqueSelect?list.view:rack.view;
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
     const int sector=std::clamp(g.practiceSector,1,ExtraSector);
     const int hovered=practiceStageFor(hover);
-    const int preview=hovered?hovered:sector;
+    // Keep the portrait and numbered keys on the same ticket while the
+    // pointer crosses neighbouring rows on its way to a start position.
     rect(left,top,w,h,Ink);
     const int count=g.techniqueCount(), page=g.techniqueCursor/5;
     const int previewRow=g.techniqueCursor;
@@ -1334,7 +1336,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     } else cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
     // Start the vignette at the physical edge, including the space
     // beyond the centred console on square and ultrawide windows.
-    shape(art::FadeX,(680.f+left)*.5f,360,680.f-left,h,Ink,.96f);
+    shape(art::FadeX,(680.f+left)*.5f,top+h*.5f,680.f-left,h,Ink,.96f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
     if(study) {
         rect(left,top,w,h,Ink,.54f);
@@ -1407,27 +1409,40 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         fitted(tr("被弾・ボムなしで3回連続回避","Dodge 3 times in a row without hits or bombs"),157,702,358,14,Ice);
         return;
     }
+    originY-=rack.lift*zoom;
     fitting(Fitting::Wing,110,54,81);
     code("TRAINING",166,59,15,Champagne);
     text(tr("ステージ練習","Practice"),72,123,47,Ivory,Type::Display);
-    consolePlate(Finish::Case,{55,136,493,322},1,0xffffff,13);
-    if(g.practicePlan.direct()) barRecord(g,preview,preview==sector?g.practicePlan.firstBar:1,529,54,true);
+    if(g.practicePlan.direct()) barRecord(g,sector,g.practicePlan.firstBar,529,54,true);
+    if(rack.lift>0) {
+        const auto picture=rack.photograph();
+        zoom=picture.scale; originX=picture.x; originY=picture.y;
+        practiceEncounter(g,sector,true);
+        zoom=view.scale; originX=view.x; originY=view.y;
+    }
+    consolePlate(Finish::Case,PracticeRack,1,0xffffff,13);
     for(int i=1;i<=ExtraSector;++i) {
         const auto row=practiceRow(i);
         const bool selected=i==sector;
         const auto& entry=districts[i-1];
-        const bool hot=i==hovered;
+        const bool quick=hover==practiceShortcut(i),hot=i==hovered || quick;
         consolePlate(selected?Finish::Lacquer:Finish::Blue,row,1,selected||hot?0xffffff:0xb2bbba,6);
         stationBadge(i,row.x+27,row.y+21,selected?33.f:30.f,hot || selected?1.f:.83f);
         code(i==ExtraSector?"EX":digits(i,2),row.x+55,row.y+27,16,selected?Champagne:entry.accent);
-        fitted(entry.name.in(language),row.x+91,row.y+28,i==ExtraSector?233.f:306.f,20,selected?Ivory:Paper);
-        if(i==ExtraSector) text(tr("難易度固定","Fixed"),row.x+row.width-48,row.y+26,14,Gold,Type::Japanese,1);
-        if(selected) {
-            line(row.x+row.width-29,row.y+14,row.x+row.width-22,row.y+21,2,entry.accent);
-            line(row.x+row.width-22,row.y+21,row.x+row.width-29,row.y+28,2,entry.accent);
+        fitted(entry.name.in(language),row.x+91,row.y+28,i==ExtraSector?197.f:263.f,20,selected?Ivory:Paper);
+        const float lamp=row.x+row.width-22;
+        if(i==ExtraSector) text(tr("難易度固定","Fixed"),lamp-17,row.y+26,14,Gold,Type::Japanese,1);
+        pilotLamp(selected?Fitting::Amber:hot?Fitting::Turquoise:Fitting::Off,lamp,row.y+21,15,g.settings.glow());
+        const auto shortcut=practiceShortcutButton(i);
+        consolePlate(quick?Finish::Lacquer:Finish::Blue,shortcut,1.f,quick || selected?0xffffff:0xb8bbaa,6);
+        const int ink=quick?Ivory:selected?Gold:Champagne;
+        for(float dx:{15.f,25.f}) {
+            const float x=shortcut.x+dx+(quick?2.f:0.f);
+            line(x,row.y+14,x+7,row.y+21,2,ink);
+            line(x+7,row.y+21,x,row.y+28,2,ink);
         }
     }
-    if(!view.compact) practiceEncounter(g,preview);
+    if(!view.compact) practiceEncounter(g,sector);
     const auto startOption=[&](const MenuButton& button,MenuCommand command,PracticeStart point,const char* label) {
         const bool selected=g.practicePlan.start==point;
         const bool hot=hover==command;
@@ -1446,16 +1461,16 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             consolePlate(hot?Finish::Lacquer:Finish::Blue,b,enabled?1.f:.51f,0xffffff,7);
             code(label,b.x+b.width*.5f,b.y+30,15,enabled?Paper:Muted,.5f);
         };
-        barStep(PreviousBarButton,MenuCommand::PreviousBar,first>1,device==PromptDevice::Gamepad?"< LB":"< Q");
-        barStep(NextBarButton,MenuCommand::NextBar,first<total,device==PromptDevice::Gamepad?"RB >":"E >");
+        barStep(barStepButton(total,false),MenuCommand::PreviousBar,first>1,device==PromptDevice::Gamepad?"< LB":"< Q");
+        barStep(barStepButton(total,true),MenuCommand::NextBar,first<total,device==PromptDevice::Gamepad?"RB >":"E >");
         for(int i=1;i<=total;++i) {
             const auto cap=practiceKey(i,total);
             const bool on=first==i,hot=hover==practiceBarKey(i);
             const float cx=cap.x+cap.width*.5f;
             consolePlate(on?Finish::Lacquer:Finish::Ceramic,{cap.x+1,cap.y+(on?5.f:1.f),cap.width-2,on?40.f:42.f},
-                         1,hot||on?0xffffff:0xc1b098,4);
+                         1,hot||on?0xffffff:0xd7c5a9,4);
             if(on) pilotLamp(Fitting::Amber,cx,cap.y+11,10,g.settings.glow());
-            fitted(digits(i),cx,cap.y+(on?34.f:28.f),cap.width-7,17,on?Ivory:0x28190e,Type::Mono,.5f);
+            fitted(digits(i),cx,cap.y+(on?34.f:28.f),cap.width-7,18,on?Ivory:0x28190e,Type::Mono,.5f);
         }
         const auto where=english()?"Start on bar "+digits(first)+" of "+digits(total):
                          "全"+digits(total)+"本のうち "+digits(first)+"本目から";
@@ -1464,17 +1479,18 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     } else {
         paperTicket({74,517,455,67});
         fitted(tr("道中から地区ボス撃破まで","From launch to the district boss"),101,547,308,19,Letterpress,Type::Display);
-        const auto goal=sealTarget(g.practicePlan.sealGoal(preview));
-        const auto parts=tr("中ボス ","Midboss ")+digits(midbossFor(preview).phases)+tr("  ＋  ボス ","  +  Boss ")+digits(bossFor(preview).phases);
+        const auto goal=sealTarget(g.practicePlan.sealGoal(sector));
+        const auto parts=tr("中ボス ","Midboss ")+digits(midbossFor(sector).phases)+tr("  ＋  ボス ","  +  Boss ")+digits(bossFor(sector).phases);
         sealMark(107,564,6,true,LacquerInk);
         fitted(goal+"    /    "+parts,121,570,291,15,Sepia);
-        code(preview==ExtraSector?"EX":digits(preview,2),476,558,22,0x762b21,.5f);
+        code(sector==ExtraSector?"EX":digits(sector,2),476,558,22,0x762b21,.5f);
     }
-    text(device==PromptDevice::Gamepad?tr("↑ ↓  地区     ← →  開始地点     A  決定","↑ ↓  District     ← →  Start point     A  OK"):
-         tr("↑ ↓  地区     ← →  開始地点     Enter  決定","↑ ↓  District     ← →  Start point     Enter  OK"),74,677,16,Ice);
-    const auto& back=PracticeBackButton;
-    consoleSwitch(back,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),CancelKey,false,18);
+    consoleSwitch(PracticeBackButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),CancelKey,false,18);
+    consoleSwitch(PracticeConfirmButton,MenuCommand::Launch,
+                  sector==ExtraSector?tr("パイロットへ","Pilot select"):tr("難易度へ","Difficulty"),ConfirmKey,true,20);
     if(g.knownTechniques()) techniqueButton(JournalButton,tr("弾幕練習","Pattern drills"));
+    text(tr("↑ ↓  地区","↑ ↓  District"),76,674,16,Ice);
+    text(tr("← →  開始地点","← →  Start point"),76,699,16,Ice);
 }
 
 void Presentation::Impl::practiceResult(const Game& g) {

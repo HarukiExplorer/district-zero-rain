@@ -239,6 +239,7 @@ private:
             .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns(),
             .moreTapes=game_.listening.records.count()>1,
             .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0,
+            .practiceFirstBar=game_.practicePlan.firstBar,
             .confirmingExit=leaving,.nextPractice=game_.nextPractice().has_value(),
             .studyCues=study?study->cueCount():0,.studySalvos=study?study->beats:0,
             .studyPaused=game_.studyPaused,.changeOpponent=techniqueSelect && !study && game_.canTurnOpponent(),
@@ -542,9 +543,9 @@ private:
                 pending_.menu.direction = direction;
                 pointerActive_ = false;
             }
-            if (const int sector = neon::practiceStageFor(clicked)) pending_.menu.practiceStage = sector;
             if (stageSelect) {
                 using Command=neon::MenuCommand;
+                neon::choosePracticeRow(pending_.menu,clicked,game_.practiceSector);
                 if(clicked==Command::PracticeApproach) pending_.menu.practiceStart=neon::PracticeStart::Road;
                 if(clicked==Command::PracticeIntercept) pending_.menu.practiceStart=neon::PracticeStart::Midboss;
                 if(clicked==Command::PracticeGuardian) pending_.menu.practiceStart=neon::PracticeStart::Guardian;

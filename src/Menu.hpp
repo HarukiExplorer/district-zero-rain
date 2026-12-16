@@ -23,6 +23,7 @@ inline constexpr int PracticeKeyCount=[] {
 enum class MenuCommand {
     None, Launch, Resume, ReturnToTitle, OpenPractice,
     Practice1, Practice2, Practice3, Practice4, Practice5, PracticeExtra,
+    QuickPractice, QuickPracticeLast=QuickPractice+ExtraSector-1,
     MusicDown, MusicUp, EffectsDown, EffectsUp, PilotNagi, PilotKohaku, PilotShion,
     DifficultyEasy, DifficultyNormal, DifficultyHard, DifficultySavage, DifficultyUltimate,
     PracticeApproach, PracticeGuardian, OpenTechniques, Technique1, Technique2, Technique3, Technique4, Technique5,
@@ -199,15 +200,22 @@ inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
 inline constexpr MenuButton ApproachButton{74, 457, 145, 45};
 inline constexpr MenuButton InterceptButton{229, 457, 145, 45};
 inline constexpr MenuButton GuardianButton{384, 457, 145, 45};
-inline constexpr MenuButton PreviousBarButton{74, 517, 93, 49};
-inline constexpr MenuButton NextBarButton{436, 517, 93, 49};
+// Share the rail with the shoulder buttons. Give the numerals more
+// travel on eight- and ten-bar tickets, keeping room for both LB and RB.
+inline constexpr MenuButton PracticeKeyRail{74,517,455,49};
+inline constexpr MenuButton barStepButton(int count,bool next) {
+    const auto b=PracticeKeyRail;
+    const float side=std::clamp((b.width-14.f-count*41.f)*.5f,57.f,93.f);
+    return {b.x+(next?b.width-side:0.f),b.y,side,b.height};
+}
 // The little keys below the selector and the larger lights under the
 // portrait address the very same bar. Indices run from one to count.
 inline constexpr MenuButton PracticeWindow{598,100,610,376};
 inline constexpr MenuButton practiceKey(int index,int count) {
-    const float pitch=std::min(55.f,254.f/std::max(1,count));
-    const float centre=(PreviousBarButton.x+PreviousBarButton.width+NextBarButton.x)*.5f;
-    return {centre+(index-1-count*.5f)*pitch,517,pitch,45};
+    const auto b=PracticeKeyRail;
+    const float room=b.width-2.f*(barStepButton(count,false).width+7.f);
+    const float pitch=std::min(55.f,room/std::max(1,count));
+    return {b.x+b.width*.5f+(index-1-count*.5f)*pitch,b.y,pitch,45};
 }
 inline constexpr MenuButton practiceLamp(int index,int count) {
     const auto b=PracticeWindow;
@@ -221,7 +229,8 @@ inline constexpr int practiceBarFor(MenuCommand command) {
     if(command<MenuCommand::FirstPracticeBar || command>MenuCommand::LastPracticeBar) return 0;
     return int(command)-int(MenuCommand::FirstPracticeBar)+1;
 }
-inline constexpr MenuButton JournalButton{277,603,252,46};
+inline constexpr MenuButton PracticeConfirmButton{277,603,252,46};
+inline constexpr MenuButton JournalButton{277,656,252,46};
 inline constexpr MenuButton JournalVolumeButton{374,33,155,45};
 inline constexpr MenuButton EarlierOpponentButton{74,97,76,70},LaterOpponentButton{453,97,76,70};
 inline constexpr MenuButton OpponentPlate{158,94,287,76};
@@ -294,7 +303,14 @@ inline constexpr MenuButton EffectsDownButton{571,440,44,38};
 inline constexpr MenuButton EffectsUpButton{779,440,44,38};
 
 inline constexpr MenuButton practiceRow(int sector) {
-    return {74, 154.f + 49.f * (sector - 1), 455, 42};
+    return {74,154.f+49.f*(sector-1),402,42};
+}
+inline constexpr MenuButton practiceShortcutButton(int sector) {
+    const auto row=practiceRow(sector);
+    return {row.x+row.width+5,row.y,48,row.height};
+}
+inline constexpr MenuCommand practiceShortcut(int sector) {
+    return MenuCommand(int(MenuCommand::QuickPractice)+sector-1);
 }
 
 inline constexpr MenuButton journalRow(int sector) {
@@ -377,6 +393,15 @@ inline constexpr int practiceStageFor(MenuCommand command) {
     return 1 + static_cast<int>(command) - static_cast<int>(MenuCommand::Practice1);
 }
 
+// The station name moves the selector. Only the separate double chevron
+// takes the one-click route, just like confirming a district immediately.
+inline constexpr void choosePracticeRow(MenuInput& menu,MenuCommand click,int current) {
+    if(const int sector=practiceStageFor(click))
+        menu.direction=sector-current;
+    else if(click>=MenuCommand::QuickPractice && click<=MenuCommand::QuickPracticeLast)
+        menu.practiceStage=1+int(click)-int(MenuCommand::QuickPractice);
+}
+
 struct MenuViewport {
     float scale, x, y;
     bool compact;
@@ -456,6 +481,33 @@ inline MenuViewport studyViewport(int width,int height) {
 
 inline MenuViewport practiceViewport(int width, int height) {
     return menuViewport(width, height, width < 1.25f * height);
+}
+
+inline constexpr MenuButton PracticeRack{55,136,493,322};
+inline constexpr MenuButton PracticeGlass{PracticeWindow.x-19,PracticeWindow.y-20,
+                                         PracticeWindow.width+38,PracticeWindow.height+40};
+struct PracticeLayout {
+    MenuViewport view;  // The ticket and keys. Only this surface accepts input.
+    float lift{};       // Room above the selector for the district photograph.
+
+    MenuViewport photograph() const {
+        const float z=view.scale*PracticeRack.width/PracticeGlass.width;
+        return {z,view.x+PracticeRack.x*view.scale-PracticeGlass.x*z,
+                view.y+(PracticeRack.y-lift)*view.scale-PracticeGlass.y*z,true};
+    }
+};
+
+inline PracticeLayout practiceLayout(int width,int height) {
+    auto view=practiceViewport(width,height);
+    if(!view.compact || width<=0 || height<=0) return {view};
+    // In portrait the glazed picture fits above the levers. Keep the case
+    // at the width of the district rack and leave a gap below its rim.
+    constexpr float picture=PracticeGlass.height*PracticeRack.width/PracticeGlass.width+10.f;
+    const float lift=width*1.6f<=height?picture:0.f;
+    view.scale=std::min(width/540.f,height/(720.f+lift));
+    view.x=(width-PracticeRack.width*view.scale)*.5f-PracticeRack.x*view.scale;
+    view.y=(height-(720.f+lift)*view.scale)*.5f+lift*view.scale;
+    return {view,lift};
 }
 
 struct JournalLayout {
@@ -881,7 +933,7 @@ struct MenuActions {
     bool express{},toggleGhost{},continueDistrict{};
     int tapeRows{};
     bool cover{},relayCourse{},moreTapes{};
-    int practiceBars{};
+    int practiceBars{},practiceFirstBar{1};
     bool confirmingExit{},nextPractice{};
     int studyCues{},studySalvos{};
     bool studyPaused{},changeOpponent{},padTitle{};
@@ -968,7 +1020,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::DifficultySelect || screen == Screen::PilotSelect)
         view=titleViewport(width,height);
-    else if (screen == Screen::ListeningRoom || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
+    else if (screen == Screen::PracticeSelect) view=practiceLayout(width,height).view;
+    else if (screen == Screen::ListeningRoom || screen == Screen::PracticeClear ||
         screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
     MenuButton preview{};
     if(screen==Screen::TechniqueSelect) {
@@ -1019,13 +1072,16 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         break;
     }
     case Screen::PracticeSelect:
+        if (PracticeConfirmButton.contains(x,y)) return MenuCommand::Launch;
         if (techniqueAction && JournalButton.contains(x,y)) return MenuCommand::OpenTechniques;
         if (ApproachButton.contains(x, y)) return MenuCommand::PracticeApproach;
         if (InterceptButton.contains(x,y)) return MenuCommand::PracticeIntercept;
         if (GuardianButton.contains(x, y)) return MenuCommand::PracticeGuardian;
-        if (selectBar && PreviousBarButton.contains(x,y)) return MenuCommand::PreviousBar;
-        if (selectBar && NextBarButton.contains(x,y)) return MenuCommand::NextBar;
-        if(selectBar && actions.practiceBars<=PracticeKeyCount) {
+        if(selectBar && actions.practiceBars>0 && actions.practiceBars<=PracticeKeyCount) {
+            if(actions.practiceFirstBar>1 && barStepButton(actions.practiceBars,false).contains(x,y))
+                return MenuCommand::PreviousBar;
+            if(actions.practiceFirstBar<actions.practiceBars && barStepButton(actions.practiceBars,true).contains(x,y))
+                return MenuCommand::NextBar;
             for(int i=1;i<=actions.practiceBars;++i) {
                 if(practiceKey(i,actions.practiceBars).contains(x,y) ||
                    (!view.compact && practiceLamp(i,actions.practiceBars).contains(x,y)))
@@ -1033,6 +1089,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
             }
         }
         for (int sector = 1; sector <= ExtraSector; ++sector) {
+            if (practiceShortcutButton(sector).contains(x,y)) return practiceShortcut(sector);
             if (practiceRow(sector).contains(x, y))
                 return static_cast<MenuCommand>(static_cast<int>(MenuCommand::Practice1) + sector - 1);
         }
