@@ -325,27 +325,35 @@ void main()
     float ripples = sin(world.y*152.0+t*4.4) + sin(world.y*79.0-t*2.8+uv.x*21.0);
     world.x += ripples * canal * 0.0017;
     world += warp;
-    float glitch = damage * sin(uv.y*26.0+t*33.0)*0.008;
     float sweep = 1.0-smoothstep(0.0,0.052,abs(uv.y-fract(t*0.19)));
     world.x += sweep * boss * (sin(uv.y*229.0+t*7.0)*0.0017);
 
-    vec3 city = texture2D(s_albedo,cityUv(world)).rgb;
-    city.r = texture2D(s_albedo,cityUv(world + vec2(glitch,0.0))).r;
-    city.b = texture2D(s_albedo,cityUv(world - vec2(glitch,0.0))).b;
-    vec3 reflection = texture2D(s_albedo,cityUv(world + vec2(0.04+ripples*0.004,0.025))).rgb;
     vec3 cyan = vec3(0.10,0.62,0.76);
     vec3 sodium = vec3(0.92,0.29,0.095);
     vec3 violet = vec3(0.52,0.20,0.85);
     vec3 neon = zone<1.5 ? cyan : (zone<2.5 ? sodium : violet);
 
     float shimmer = 0.54 + 0.46*sin(world.y*137.0+t*2.2+sin(world.x*13.0));
-    vec3 wet = city * (0.67 + 0.15*(1.0-canal)) + reflection*canal*(0.12+0.19*shimmer);
-    float lamps = smoothstep(0.055,0.36,max(city.r,max(city.g,city.b)));
-    wet += neon*(lamps*(0.026+0.023*shimmer) + canal*shimmer*0.004);
-    // Warm reflected sky and cold window glass share the cockpit artwork's palette.
+    // The complete yard hides the canal, including during the low camera
+    // shot. Only the approach ever samples both paintings. Branch on a
+    // frame uniform so texture gradients agree within every 2x2 quad.
     float outer = smoothstep(0.16,0.49,abs(uv.x-0.5));
-    float redSky = 0.5+0.5*sin(world.y*8.0+world.x*4.0);
-    wet += outer*lamps*(vec3(0.13,0.013,0.007)*redSky + vec3(0.002,0.031,0.041)*(1.0-redSky));
+    vec3 wet = vec3(0.0,0.0,0.0);
+    if (!atYard || u_user0[8].y < -40.0) {
+        vec3 city = texture2D(s_albedo,cityUv(world)).rgb;
+        if (damage>0.0) {
+            float glitch = damage * sin(uv.y*26.0+t*33.0)*0.008;
+            city.r = texture2D(s_albedo,cityUv(world + vec2(glitch,0.0))).r;
+            city.b = texture2D(s_albedo,cityUv(world - vec2(glitch,0.0))).b;
+        }
+        vec3 reflection = texture2D(s_albedo,cityUv(world + vec2(0.04+ripples*0.004,0.025))).rgb;
+        wet = city * (0.67 + 0.15*(1.0-canal)) + reflection*canal*(0.12+0.19*shimmer);
+        float lamps = smoothstep(0.055,0.36,max(city.r,max(city.g,city.b)));
+        wet += neon*(lamps*(0.026+0.023*shimmer) + canal*shimmer*0.004);
+        // Warm reflected sky and cold window glass share the cockpit artwork's palette.
+        float redSky = 0.5+0.5*sin(world.y*8.0+world.x*4.0);
+        wet += outer*lamps*(vec3(0.13,0.013,0.007)*redSky + vec3(0.002,0.031,0.041)*(1.0-redSky));
+    }
     if (atYard) {
         // This strip enters through the far edge of the overhead playfield
         // before the first foundation. The yard stays in view after combat resumes.
