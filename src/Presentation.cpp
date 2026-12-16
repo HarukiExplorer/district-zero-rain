@@ -3843,6 +3843,40 @@ void Presentation::Impl::fieldCurtainGuide(const EncounterCurtain& curtain,float
     if(curtain.count()==0) return;
     const bool released=age>=0.f;
     const float alpha=.38f+.48f*ease(charge);
+    if(curtain.gallery!=EncounterCurtain::Gallery::None) {
+        // The rail is continuous only on the two occupied banks. The
+        // spacing of the teeth and the launch order come from the live
+        // rounds. After release each loaded sleeve stays with its own round.
+        const int lanes=curtain.count()/curtain.rows;
+        const auto& paths=curtainMounts[released].read(curtain);
+        const float fade=released ? 1.f-ease((age-paths.back().hold)/.12f) : alpha;
+        if(fade<=0.f) return;
+        const float lip=paths.front().origin.y;
+        for(bool left:{true,false}) {
+            const int first=left ? 0 : curtain.beforeGap;
+            const int last=left ? curtain.beforeGap : lanes;
+            if(first==last) continue;
+            const float x=paths[first].origin.x-4.f;
+            const float span=paths[last-1].origin.x+4.f-x;
+            rect(x,lip-7.f,span,6.f,Ink,.84f*fade);
+            rect(x,lip-6.f,span,1.4f,Gold,.68f*fade);
+            for(int j=first;j<last;++j) {
+                const auto& p=paths[j];
+                const int ink=bulletInk(p.kind,curtain.sector);
+                if(released) continue;
+                const float hot=ease((charge-.34f-p.hold*2.8f)/.47f);
+                weaponSocket(p.origin,p.velocity,ink,hot,0.f,fade);
+                // A perforated reflection of the leading contour under
+                // the rail previews which teeth are ahead on this stroke.
+                const auto head=p.pointAt(.137f);
+                const float dx=head.x-p.origin.x,dy=head.y-lip;
+                shape(art::Jet,p.origin.x+.5f*dx,lip+.5f*dy,4.2f,std::hypot(dx,dy),
+                      ink,.26f*hot,std::atan2(-dx,dy));
+                line(head.x-1.7f,head.y,head.x+1.7f,head.y,1.3f,ink,(.25f+.54f*hot)*fade);
+            }
+        }
+        if(released) return;
+    }
     if(curtain.figure!=OuterFigure::Columns) {
         const int active=curtain.beforeGap+curtain.columns-curtain.throughGap;
         const auto& paths=curtainMounts[released].read(curtain);
@@ -4959,6 +4993,18 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
     bool hasCurtain=false, hasCrossfire=false, hasSignature=false;
     for(const auto& b:game.bullets) {
+        if(b.fieldRound && b.concealUntilRelease && b.flight<.089f) {
+            const auto port=b.pastPosition(b.flight);
+            const int ink=art::projectileTileInk(tileFor(b));
+            if(b.holdTime>0.f) {
+                if(b.holdTime<=EncounterCurtain::RankDelay)
+                    weaponSocket(port,b.velocity,ink,1.f-ease(b.holdTime/EncounterCurtain::RankDelay),0.f,.92f);
+                continue;
+            }
+            const float flash=1.f-ease(b.flight/.089f);
+            shape(art::Halo,port.x,port.y,13,22,ink,.65f*glow*flash);
+            shape(art::Needle,port.x,port.y,6,1.8f,Paper,.82f*flash);
+        }
         if(b.holdTime>0.f && (b.crossfireRound || (b.fieldRound && !b.extinguishAtBend))) {
             const BarragePath path{b.pos,b.velocity,b.acceleration,b.curveTime,b.kind,b.turnRate};
             const auto at=exposedSocket(path,game.fieldWidth,FieldHeight);
