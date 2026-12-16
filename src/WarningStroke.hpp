@@ -33,6 +33,36 @@ inline Vec2 exposedSocket(const BarragePath& path,float width,float height) {
     return {std::clamp(origin.x,inset,width-inset),std::clamp(origin.y,44.f,height-3.f)};
 }
 
+// The surface banks start beyond one edge and always travel monotonically
+// along that axis. A sleeve fits inside the narrowest uncovered strip beside
+// the gauge (10 units). The light fires when the round reaches the lip.
+struct GunPort {
+    Vec2 at{},direction{};
+    float travel{};
+    static constexpr float Sleeve=8.f, Flash=.15f, Search=.64f;
+};
+inline GunPort streamPort(const BarragePath& path,float width,float height) {
+    const auto p=path.origin;
+    const bool vertical=p.y<0.f || p.y>height;
+    const float v=std::abs(vertical?path.velocity.y:path.velocity.x);
+    const float a=std::abs(vertical?path.acceleration.y:path.acceleration.x);
+    const float toEdge=vertical ? std::max(-p.y,p.y-height) : std::max(-p.x,p.x-width);
+    const auto arrival=[&](float inset) {
+        const float d=toEdge+inset,m=path.curveTime;
+        const float atBend=m*(v+.5f*a*m);
+        if(d>atBend) return m+(d-atBend)/(v+a*m);
+        // Positive root of v*t + a*t²/2 = d, stable at zero acceleration.
+        return 2.f*d/(v+std::sqrt(v*v+2.f*a*d));
+    };
+    float travel=arrival(GunPort::Sleeve);
+    if(p.y<0.f) {
+        const auto lip=path.pointAt(path.hold+travel);
+        const float gauge=std::max(std::min(410.f,width-32.f),std::min(396.f,width-24.f));
+        if(std::abs(lip.x-width*.5f)<=gauge*.5f+2.f) travel=arrival(44.f+GunPort::Sleeve);
+    }
+    return {path.pointAt(path.hold+travel),path.velocityAt(path.hold+travel),travel};
+}
+
 // Subpixel chord error in the final field viewport. Each seeded interval is
 // bounded independently, so rare extreme window sizes cannot flood the sprite queue.
 inline constexpr float WarningCurveErrorPixels=.28f;

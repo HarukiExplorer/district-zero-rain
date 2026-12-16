@@ -718,6 +718,7 @@ struct Presentation::Impl {
                            int sector=0,bool midboss=false,const InstrumentSet* instruments=nullptr);
     void counterGuide(const Enemy& enemy,float width);
     void apertureGuide(const Enemy& enemy);
+    void streamSocket(const GunPort& gun,int tint,float time);
     void openingNotch(Vec2 gap,float alpha,bool numbered=false);
     void signalRail(Vec2 center,float extent,float light);
     void orderCard(const SignaturePlan& plan,int beat,float progress,const InstrumentSet* devices,bool fired=false);
@@ -4197,6 +4198,27 @@ void Presentation::Impl::counterGuide(const Enemy& e,float width) {
     }
 }
 
+// One clock across the hand-off from the warning to the actual round.
+// A sleeve stays lit until the shell crosses its own visible lip,
+// even when the next score has already replaced the bank on the hull.
+void Presentation::Impl::streamSocket(const GunPort& gun,int tint,float time) {
+    const float age=time-gun.travel;
+    if(age>=GunPort::Flash) return;
+    const float charge=ease(1.f+age/.40f);
+    const float flash=age<0.f ? 0.f : 1.f-ease(age/GunPort::Flash);
+    const float opacity=age<0.f ? .62f+.38f*charge : flash;
+    const auto p=gun.at,v=gun.direction;
+    weaponSocket(p,v,tint,charge,flash,opacity);
+    const float heading=std::atan2(-v.x,v.y);
+    const float dx=std::sin(heading),dy=-std::cos(heading);
+    // The brass notch runs up the length of the sleeve as the gun charges.
+    const float n=6.8f-5.4f*charge;
+    line(p.x+n*dx-2.5f*dy,p.y+n*dy+2.5f*dx,p.x+n*dx+2.5f*dy,p.y+n*dy-2.5f*dx,
+         1.25f,Champagne,.87f*opacity);
+    shape(art::Halo,p.x,p.y,21.f,29.f,tint,(.17f+.31f*charge+.36f*flash)*opacity,heading);
+    if(flash>0.f) shape(art::Diffraction,p.x,p.y,21,25,Paper,flash,heading);
+}
+
 void Presentation::Impl::apertureGuide(const Enemy& e) {
     const auto& field=e.aperture;
     if(!field.active()) return;
@@ -4205,27 +4227,19 @@ void Presentation::Impl::apertureGuide(const Enemy& e) {
         const int teeth=field.edgeCount(edge);
         if(!teeth) continue;
         if(field.flowing) {
-            // The two open gun banks are mounted on the bezel. Every exposed
-            // lip follows the real splay as it enters the field.
+            if(field.fired) continue; // Ownership transfers to enemyBullets.
             Vec2 previous{};
-            bool havePrevious=false;
             for(int tooth=0;tooth<teeth;++tooth) {
                 const auto path=field.path(edge,tooth);
-                const float relative=field.age-field.windup-path.hold;
-                const float charge=ease(1.f+relative/.40f);
-                if(relative>=.18f) { havePrevious=false; continue; }
-                const float flash=relative<0.f ? 0.f : 1.f-relative/.18f;
-                const float light=relative<0.f ? .38f+.48f*charge : flash;
-                const auto at=exposedSocket(path,field.width,field.height);
-                const int ink=art::projectileInk(path.kind,field.kind);
-                if(havePrevious) {
+                const auto gun=streamPort(path,field.width,field.height);
+                const auto at=gun.at;
+                if(tooth) {
                     const float gap=std::hypot(at.x-previous.x,at.y-previous.y);
-                    if(gap<2.f) continue;
-                    if(gap<25.f) line(previous.x,previous.y,at.x,at.y,2.f,Muted,.70f*light);
+                    if(gap>2.f && gap<25.f)
+                        line(previous.x,previous.y,at.x,at.y,2.f,Muted,.55f);
                 }
-                if(!field.fired || relative>=0.f)
-                    weaponSocket(at,path.velocity,ink,charge,flash,light);
-                previous=at; havePrevious=true;
+                streamSocket(gun,art::projectileInk(path.kind,field.kind),field.age-field.windup-path.hold);
+                previous=at;
             }
             continue;
         }
@@ -4979,7 +4993,15 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
     bool hasCurtain=false, hasCrossfire=false, hasSignature=false;
     for(const auto& b:game.bullets) {
-        if(b.fieldRound && b.concealUntilRelease && b.flight<.089f) {
+        if(b.fieldRound && b.concealUntilRelease && b.signature!=BossSignature::None && !b.extinguishAtBend) {
+            // Flowing signature guns can wait much longer than one
+            // normal rank. A pending shell has no muzzle flash yet.
+            if(b.flight<GunPort::Search+GunPort::Flash) {
+                const auto gun=streamPort(b.launchPath(),game.fieldWidth,FieldHeight);
+                streamSocket(gun,art::projectileInk(b.kind,b.signature),b.flight-b.holdTime);
+            }
+            if(b.holdTime>0.f) continue;
+        } else if(b.fieldRound && b.concealUntilRelease && b.flight<.089f) {
             const auto port=b.pastPosition(b.flight);
             const int ink=art::projectileTileInk(tileFor(b));
             if(b.holdTime>0.f) {
