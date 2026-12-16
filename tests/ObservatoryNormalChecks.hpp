@@ -29,6 +29,77 @@ inline float missDistance(const BarragePath& shot,Vec2 target) {
     return std::hypot(x-time*v.x,y-time*v.y);
 }
 
+inline void checkWavefronts() {
+    using enum OpticalNormal::Figure;
+    for(const auto figure:{Wind,Balance,Rotor,Distance,Occulted,Horizon})
+        for(int beat:{0,1}) {
+            OpticalNormal opt{figure,beat,480.f,{208.f,540.f},{208.f,540.f}};
+            for(int i=0;i<23;++i) {
+                auto path=opt.ray(false,i,23,360.f,BulletKind::Diamond);
+                const auto speed=range(path.velocity,{});
+                require(speed>227.f && speed<505.f,"An optical wavefront folded back over its source");
+                if(i==11) {
+                    require(missDistance(path,opt.first)<.015f,"The central sight did not stay on the captured location");
+                    continue;
+                }
+                if(figure==Rotor) {
+                    const float turn=path.hold+path.curveTime;
+                    const auto tangent=path.velocityAt(turn);
+                    require(path.turnRate*opt.hand()>0.f && std::abs(range(tangent,{})-speed)<.002f &&
+                            range(tangent,path.velocityAt(turn+.2f))<.002f,
+                            "The rotor changed speed or kept steering beyond its arc");
+                }
+                if(figure==Wind || figure==Balance) {
+                    const float t=path.curveTime;
+                    const auto p=path.pointAt(t);
+                    const auto v=path.velocityAt(t);
+                    const Vec2 axis{(p.x-path.origin.x)/t,(p.y-path.origin.y)/t};
+                    require(t>.5f && range(v,path.velocity)>1.f &&
+                            range(axis,{(v.x+path.velocity.x)*.5f,(v.y+path.velocity.y)*.5f})<.003f,
+                            "An optical cross-current lost its equal and opposite transverse speeds");
+                }
+            }
+        }
+}
+
+// Compare every pair in the same pencil. A neighbour in the next
+// graduation can be closer than the next entry in firing order. The
+// hourglass primary intentionally converges at a single sight.
+inline void checkOpticalSeparation() {
+    for(bool mid:{false,true}) for(int bar=1;bar<=(mid?5:10);++bar) {
+        const int count=2*(mid ? 6+bar : 8+bar)+1;
+        const float speed=(mid ? 305.f : 331.f)+bar*5.f;
+        for(int pass=0;pass<4;++pass) for(float x:{55.f,230.f,423.f}) for(float y:{120.f,358.f,530.f}) {
+            const Vec2 sight{x,y};
+            OpticalNormal opt{OpticalNormal::chart(mid,bar),pass,480.f,sight,sight};
+            const auto resolve=[&](int n,float delay,const auto& ray) {
+                for(float t:{.58f,.76f}) {
+                    std::array<Vec2,48> samples{};
+                    int size=0;
+                    for(int i=0;i<n;++i) {
+                        const auto p=ray(i).pointAt(delay+t);
+                        if(p.x<5.f || p.x>475.f || p.y<5.f || p.y>635.f) continue;
+                        for(int j=0;j<size;++j)
+                            require(range(p,samples[j])>5.f,"Two optical rounds collapsed into a single point");
+                        samples.at(size++)=p;
+                    }
+                }
+            };
+            if(opt.figure!=OpticalNormal::Figure::Hourglass)
+                resolve(count,0.f,[&](int i) { return opt.ray(false,i,count,speed,BulletKind::Diamond); });
+            if(opt.twoSources() || opt.figure==OpticalNormal::Figure::Prism)
+                resolve(count-2,opt.echoDelay(),[&](int i) {
+                    const float pace=opt.figure==OpticalNormal::Figure::Sextant ? speed : speed*.86f;
+                    return opt.ray(true,i,count-2,pace,BulletKind::Orb);
+                });
+            for(int beat=0;beat<opt.relayBeats();++beat) for(int k=0;k<opt.relayPorts(beat);++k) {
+                const int n=opt.raysPerPort(beat,count);
+                resolve(n,opt.relayDelay(beat),[&](int i) { return opt.relayRay(beat,k,i,n,speed); });
+            }
+        }
+    }
+}
+
 inline void checkRimReflections() {
     OpticalNormal optics;
     optics.figure=OpticalNormal::Figure::Alignment;
@@ -390,6 +461,8 @@ inline void check() {
         require(id>0 && id<int(used.size()) && !used[id],"Two bars shared one optical instrument");
         used[id]=true;
     }
+    checkWavefronts();
+    checkOpticalSeparation();
     checkRimReflections();
     checkOppositeEdge();
     checkChangingCourse();
@@ -397,7 +470,8 @@ inline void check() {
     using enum OpticalNormal::Figure;
     for(bool mid:{true,false}) for(int phase=1;phase<=(mid?5:10);++phase) {
         live(mid,phase);
-        for(Vec2 start:{Vec2{240,537},Vec2{15,20},Vec2{460,315}}) for(int hand:{0,1}) {
+        for(Vec2 start:{Vec2{240,537},Vec2{15,20},Vec2{460,315},
+                        Vec2{11,11},Vec2{469,11},Vec2{11,629},Vec2{469,629}}) for(int hand:{0,1}) {
             OpticalNormal opt{OpticalNormal::chart(mid,phase),hand,480.f,start,start};
             checkReading(opt);
             if(opt.figure==Prism) {
@@ -407,7 +481,11 @@ inline void check() {
                             "A refracted ray sealed the announced seam");
             }
             const auto midShot=opt.ray(false,9,19,332.f,BulletKind::Diamond);
-            require(missDistance(midShot,start)<.015f,"A locked beam ignored the station it had sighted");
+            if(opt.rulers()) require(range(midShot.origin,start)>=72.f,
+                    "A horizontal scale opened on the cockpit at the field edge");
+            if(missDistance(midShot,start)>=.015f)
+                throw std::runtime_error("An optical sight missed its station on figure "+std::to_string(int(opt.figure))+
+                    " x "+std::to_string(start.x)+" y "+std::to_string(start.y));
             for(bool echo:{false,true}) {
                 const auto shot=opt.ray(echo,6,19,332.f,BulletKind::Diamond);
                 const auto lamp=opt.node(opt.emitter(echo));
