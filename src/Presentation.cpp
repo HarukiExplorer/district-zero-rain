@@ -649,6 +649,7 @@ struct Presentation::Impl {
     void powerGauge(float x,float y,float width,float height,int level);
     void linkGauge(const Game& game,float x,float baseline,float width,bool compact);
     void sealMark(float x,float y,float radius,bool whole,int ink,float alpha=1.f);
+    void projectileWake(const EnemyBullet& b,float age,int ink,float alpha);
     void enemyBullets(const Game& game);
     void rememberRounds(const Game& game);
     void enemyFormation(const Game& g,bool filming,bool returning,float glow);
@@ -4922,7 +4923,35 @@ void Presentation::Impl::playerShot(const PlayerShot& s,int shotInk) {
     }
 }
 
+// One strip for a straight round. Only a visibly turning shot needs
+// extra joints. Split the same strip, so a joint cannot read as a hit.
+void Presentation::Impl::projectileWake(const EnemyBullet& b,float age,int ink,float alpha) {
+    const auto end=b.pastPosition(age);
+    int parts=1;
+    if(b.coast<age) {
+        const auto mid=b.pastPosition(age*.5f);
+        const float dx=mid.x-.5f*(end.x+b.pos.x),dy=mid.y-.5f*(end.y+b.pos.y);
+        const float error=dx*dx+dy*dy;
+        parts=error>2.56f ? 4 : error>.16f ? 2 : 1;
+    }
+    const auto strip=tile(b.kind==BulletKind::Diamond ? art::ForkLight : art::RainLight);
+    const auto step=[&](int i) { return strip.area.bottom-(strip.area.bottom-strip.area.top)*i/parts; };
+    const float width=b.radius*(b.fieldRound ? 3.1f : 4.3f);
+    Vec2 at=b.pos;
+    for(int j=1;j<=parts;++j) {
+        const Vec2 to=j==parts ? end : b.pastPosition(age*j/parts);
+        const float dx=at.x-to.x,dy=at.y-to.y;
+        auto segment=strip;
+        segment.area.top=step(j);
+        segment.area.bottom=step(j-1);
+        image(segment,(at.x+to.x)*.5f,(at.y+to.y)*.5f,width,std::hypot(dx,dy),
+              ink,alpha,std::atan2(-dx,dy));
+        at=to;
+    }
+}
+
 void Presentation::Impl::enemyBullets(const Game& game) {
+    const float glow=game.settings.glow();
     const auto tileFor=[&](const EnemyBullet& b){
         return art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound,game.sector);
     };
@@ -4953,10 +4982,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
                 break;
             }
         }
-        if(b.fieldRound) {
-            hasCurtain=true;
-            if(b.holdTime<=0.f) continue;
-        }
+        hasCurtain|=b.fieldRound;
         hasCrossfire|=b.crossfireRound;
         hasSignature|=!b.fieldRound && !b.crossfireRound && b.signature!=BossSignature::None && b.holdTime<=0.f;
         const bool orb=b.kind==BulletKind::Orb;
@@ -4978,19 +5004,25 @@ void Presentation::Impl::enemyBullets(const Game& game) {
                 shape(art::Needle,x,y,r*.8f,r*2.3f,Paper,ready*.79f,angle-Pi*.5f);
             continue;
         }
-        if(!orb || b.crossfireRound || b.signature==BossSignature::Counterflow || b.signature==BossSignature::Spillway) {
-            const float vx=b.velocity.x,vy=b.velocity.y;
-            const float speed=std::hypot(vx,vy);
-            if(speed<=.001f) continue;
-            const float angle=std::atan2(vy,vx)-Pi*.5f;
-            const float tail=std::clamp(speed/33.f,5.f,51.f);
-            shape(art::Trail,x-vx/speed*tail*.49f,y-vy/speed*tail*.49f,
-                  r*1.65f,tail+2.f,ink,.46f*room,angle);
-            if(!b.crossfireRound && b.signature==BossSignature::WingDive)
-                shape(art::Chev,x-vx/speed*r*1.5f,y-vy/speed*r*1.5f,r*3.2f,r*2.2f,ink,.76f*room,angle);
-        } else if(b.signature==BossSignature::RelayEcho || b.signature==BossSignature::Backscatter) {
-            shape(art::Rim,x,y,r*4.05f,r*4.05f,ink,.62f*room);
+        const bool lead=!b.crossfireRound && !b.fieldRound;
+        const bool hook=lead && b.signature==BossSignature::WingDive;
+        const float speed=std::hypot(b.velocity.x,b.velocity.y);
+        if(speed>.01f) {
+            // The outside ranks leave short, quiet pinstripes. Keep the
+            // longer highlights on the answering figure and the dive.
+            const float shutter=b.fieldRound ? .050f : b.crossfireRound ? .068f : orb ? .086f : .101f;
+            const float age=std::min({b.flight,shutter,57.f/speed});
+            if(age*speed>r*1.35f) {
+                const int light=art::enamel(ink);
+                const float power=b.fieldRound ? .32f : lead ? (orb?.69f:.81f) : .58f;
+                projectileWake(b,age,light,power*room*(.31f+.69f*glow));
+            }
+            if(hook && b.flight*speed>r*2.f)
+                shape(art::Chev,x-b.velocity.x/speed*r*1.5f,y-b.velocity.y/speed*r*1.5f,
+                      r*3.2f,r*2.2f,ink,.76f*room,std::atan2(-b.velocity.x,b.velocity.y));
         }
+        if(orb && lead && (b.signature==BossSignature::RelayEcho || b.signature==BossSignature::Backscatter))
+            shape(art::Rim,x,y,r*4.05f,r*4.05f,ink,.62f*room);
     }
     const auto shell=[&](const EnemyBullet& b,int tint) {
         const bool orb=b.kind==BulletKind::Orb, gem=b.kind==BulletKind::Diamond;

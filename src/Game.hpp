@@ -468,6 +468,18 @@ struct EnemyBullet {
     bool opticalEchoMuzzle{}; // The first ray of the delayed receiver voices that physical muzzle once.
     int stellarEmitter{-1};  // Only the first grain of a delayed stellar pulse voices its source.
     std::uint32_t trace{};
+    // Only armed motion exposes the rain. After a bend, walk back along
+    // the tangent first, then rewind the original arc in its own aspect.
+    float flight{}, coast{};
+    Vec2 pastPosition(float seconds) const {
+        const float age=std::clamp(seconds,0.f,flight);
+        const float straight=std::min(age,coast);
+        const Vec2 join{pos.x-velocity.x*straight,pos.y-velocity.y*straight};
+        const float bend=age-straight;
+        if(bend<=0.f) return join;
+        return BarragePath{.origin=join,.velocity={-velocity.x,-velocity.y},.acceleration=acceleration,
+                          .curveTime=bend,.turnRate=-turnRate,.turnAspect=turnAspect}.pointAt(bend);
+    }
     bool carriesReturn(float width) const {
         return relayId && holdTime<=0.f && pos.x>=0 && pos.x<=width && pos.y>=0 && pos.y<=FieldHeight;
     }
