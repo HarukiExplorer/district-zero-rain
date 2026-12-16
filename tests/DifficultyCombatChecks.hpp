@@ -434,6 +434,44 @@ inline int framedPatrolFrames(int sector,Difficulty difficulty) {
     return longest;
 }
 
+// Lock from both flanks at every rank. The second row samples the
+// half steps of the first one, even when the budget was rounded.
+inline void checkLancePairs() {
+    for(int district=1;district<=ExtraSector;++district)
+        for(auto rank:allDifficulties) for(int side:{-1,1}) {
+            if(district==ExtraSector && rank!=Difficulty::Ultimate) continue;
+            Game g=encounter(rank,EnemyKind::Lancer,district,1,0,480.f);
+            auto& emitter=g.enemies.front();
+            emitter.pos.x=emitter.origin.x=240.f+side*64.f;
+            emitter.shotTimer=1.5f*tick;
+            g.update(tick,{});
+            const auto tell=g.enemies.front().tell;
+            const auto blades=tell.primary(), pearls=tell.echo;
+            require(tell.patrol.pairedLance && blades.count==pearls.count+1 &&
+                    std::abs(blades.spacing*(blades.count-1)-.16f*(2+2*district))<.0001f,
+                    "A paired lancer lost its authored opening or an answering pearl");
+            for(int i=0;i<pearls.count;++i)
+                require(std::abs(pearls.angleAt(i)-.5f*(blades.angleAt(i)+blades.angleAt(i+1)))<.0001f,
+                        "A return did not leave halfway between its two neighbours");
+            g.update(tick,{});
+            const Vec2 source=g.enemies.front().pos;
+            for(int frame=1;frame<=36;++frame) {
+                if(frame>1) g.update(tick,{});
+                if(frame!=1 && frame!=12 && frame!=36) continue;
+                require(g.bullets.size()==size_t(blades.count+pearls.count),
+                        "A lancer changed the size of a locked figure");
+                for(int i=0;i<blades.count+pearls.count;++i) {
+                    const bool echo=i>=blades.count;
+                    const auto path=tell.rayPath(source,echo,echo ? i-blades.count : i);
+                    const auto p=path.pointAt(frame*tick),q=g.bullets[i].pos;
+                    require(std::hypot(path.origin.x-source.x,path.origin.y-source.y)<12.f &&
+                            std::hypot(p.x-q.x,p.y-q.y)<.005f,
+                            "A live patrol round left its indicated port or curve");
+                }
+            }
+        }
+}
+
 inline void checkPatrolFigures() {
     for(int sector=1;sector<=ExtraSector;++sector) {
         const auto rank=sector==ExtraSector ? Difficulty::Ultimate : Difficulty::Normal;
@@ -522,6 +560,7 @@ inline void checkPatrolFigures() {
 
 inline void check() {
     checkPatrolFigures();
+    checkLancePairs();
     warning_curve_tests::check();
     checkShiftingGate();
     checkSkyGalleries();
