@@ -253,7 +253,7 @@ struct Presentation::Impl {
     static constexpr std::array<Art,ExtraSector> enemyPilots{HoundPilot,RavenPilot,ReverbPilot,UndertowPilot,SentinelPilot,SaeStanding};
     static constexpr std::array<Art,ExtraSector> midbossPilots{MidPilot1,MidPilot2,MidPilot3,MidPilot4,MidPilot5,RikkaStanding};
     std::array<Image, ArtCount> artImages{};
-    std::array<bool,ExtraSector> sceneryRequested{};
+    std::array<int,ExtraSector> streetsReady{};
     std::array<bool,ArtCount> artRequested{};
     Language language{Language::Japanese};
     std::unique_ptr<DynamicFontAtlas> japanese, display, mono;
@@ -4539,16 +4539,9 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
     constexpr std::array<float,ExtraSector> lightPalette{1,2,3,2,4,3};
     const int district=std::clamp(g.sector,1,ExtraSector)-1;
     const auto& location=scenery[district];
-    if (!sceneryRequested[district]) {
-        if (facadeConstants.IsValid()) {
-            for(int i=0;i<YardSections;++i) {
-                auto& section=facades[district][i];
-                section.mesh=resources->CreateMesh(districtArchitecture(district+1,i,section.extent));
-                if(!section.mesh.gpu) artworkFailed=true;
-            }
-        }
-        sceneryRequested[district]=true;
-    }
+    // Fast confirmation and raw-art builds can bypass all warm-up.
+    // Finish the remaining sections before submitting the first city.
+    while(prepareStreetSection(district)) {}
     const auto floor=artwork(location.floor).texture;
     const auto horizon=artwork(location.horizon).texture;
     const auto sky=horizon.IsValid()?horizon:artwork(DistantSkyline).texture;

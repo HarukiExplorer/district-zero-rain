@@ -182,6 +182,18 @@ static Art encounterSheet(int d,bool mid) {
     return d==FinalSector-1?Sentinel:DistrictWardens;
 }
 
+// Mesh creation stays on the render thread. A pilot can back out of a
+// district and come back later without rebuilding the finished sections.
+bool prepareStreetSection(int d) {
+    auto& next=streetsReady[d];
+    if(next>=YardSections || !facadeConstants.IsValid()) return false;
+    auto& section=facades[d][next];
+    section.mesh=resources->CreateMesh(districtArchitecture(d+1,next,section.extent));
+    if(!section.mesh.gpu) artworkFailed=true;
+    ++next;
+    return true;
+}
+
 // Only request one painting at a time. Re-evaluate the likely destination
 // each frame, so rapid taps never queue six districts or block a new route.
 void prepareArtwork(const Game& g) {
@@ -200,8 +212,12 @@ void prepareArtwork(const Game& g) {
                       Ship,KiteHull,EchoHull,LancerArt});
     };
     const auto district=[&](int d) {
-        return stage({ConsoleColumns,SupplyCaps,backgrounds[d],scenery[d].floor,scenery[d].horizon,
-                      FacadeSheet,RoofSheet,YardPavement});
+        // A regular departure uses the station sign on its very first frame.
+        if(g.training.lesson==Lesson::Off && !g.express.selected() && !g.express.entered() &&
+           stage({StationSignals,StationBadges})) return true;
+        if(stage({ConsoleColumns,SupplyCaps,backgrounds[d],scenery[d].floor,scenery[d].horizon,
+                  FacadeSheet,RoofSheet,YardPavement})) return true;
+        return g.screen!=Screen::Playing && prepareStreetSection(d);
     };
     if(g.intermission.visible() || g.options.open) return;
     const auto selected=std::clamp(g.practiceSector,1,ExtraSector)-1;
@@ -263,7 +279,7 @@ void prepareArtwork(const Game& g) {
            stage({g.extra?ObservatoryHorizon:LeveeStation,ConsoleWireless})) return;
         if(district(d)) return;
         if(g.practice && g.practicePlan.direct()) {
-            stage({encounterSheet(d,g.practicePlan.interceptor()),BossDroneAirframes,StationSignals,StationBadges});
+            stage({encounterSheet(d,g.practicePlan.interceptor()),BossDroneAirframes});
         }
         else stage({SeventhCar,EscortTrack,ScoutArt,RelayArt,BlockadeWarden});
         return;
