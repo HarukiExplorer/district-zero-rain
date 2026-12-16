@@ -288,6 +288,27 @@ inline void checkMenuGeometry() {
             throw std::runtime_error("Opponent switches overlap the volume, first entry or viewer");
     }
     static_assert(cyclePilot(Pilot::Nagi, -1) == Pilot::Shion && cyclePilot(Pilot::Shion, 1) == Pilot::Nagi);
+    {
+        TitlePress keys;
+        for(auto cmd:{Command::ToggleFullscreen,Command::ToggleMute,Command::QuitTitle}) {
+            constexpr auto idle=Command::None;
+            if(keys.update(true,cmd,cmd,true)!=idle || keys.update(true,cmd,idle,true)!=idle ||
+               keys.update(true,cmd,idle,false)!=cmd || keys.update(true,cmd,idle,false)!=idle ||
+               titleFocus(cmd))
+                throw std::runtime_error("Title switch replaced the active route or fired more than once");
+            keys.update(true,cmd,cmd,true);
+            keys.update(true,Command::Launch,idle,true);
+            if(keys.update(true,cmd,idle,false)!=idle)
+                throw std::runtime_error("Returning the pointer armed a cancelled title switch");
+            keys.update(true,cmd,cmd,true);
+            keys.update(false,cmd,idle,true);
+            if(keys.update(true,cmd,idle,false)!=idle)
+                throw std::runtime_error("An unfocused title kept a pressed switch");
+        }
+        if(keys.update(false,Command::ToggleMute,Command::ToggleMute,true)!=Command::ToggleMute ||
+           keys.update(true,Command::Launch,Command::Launch,true)!=Command::Launch)
+            throw std::runtime_error("Title footer swallowed a regular menu click");
+    }
     for(const auto& entry:titleEntries) {
         Game selection;
         selection.update(1.f/60.f,Input{.menu={.titleFocus=titleFocus(entry.command)}});
@@ -522,6 +543,20 @@ inline void checkMenuGeometry() {
         const auto titleAt=[&](float x,float y) {
             return menuAt(Screen::Title,std::lround(poster.x+x*poster.scale),std::lround(poster.y+y*poster.scale),w,h);
         };
+        const TitleFooter strip(w/poster.scale);
+        const auto switchAt=[&](MenuButton key,Command action) {
+            const float cx=key.x+key.width*.5f,cy=key.y+key.height*.5f;
+            const auto pad=menuAt(Screen::Title,std::lround(poster.x+cx*poster.scale),std::lround(poster.y+cy*poster.scale),
+                                  w,h,false,false,0,false,false,false,false,false,false,false,{.padTitle=true});
+            if(titleAt(cx,cy)!=action || titleAt(key.x+2,key.y+2)!=action ||
+               titleAt(key.x+key.width-2,key.y+key.height-2)!=action ||
+               titleAt(key.x-3,cy)!=Command::None || titleAt(cx,key.y-3)!=Command::None ||
+               pad!=Command::None)
+                throw std::runtime_error("Title footer missed a switch face, an inert gap or a pad hint");
+        };
+        switchAt(strip.display,Command::ToggleFullscreen);
+        switchAt(strip.sound,Command::ToggleMute);
+        switchAt(strip.quit,Command::QuitTitle);
         for(std::size_t i=0;i<titleEntries.size();++i) {
             const auto& [action,command,b]=titleEntries[i];
             if(i!=std::size_t(action) || titleFocus(command)!=action ||

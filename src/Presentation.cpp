@@ -294,6 +294,8 @@ struct Presentation::Impl {
     MenuCommand hover{MenuCommand::None},resultSelection{MenuCommand::None};
     int hoverMark{-1};
     PromptDevice device{PromptDevice::Keyboard};
+    bool fullscreen{};
+    MenuCommand pressedKey{};
     int dialogueScene{}, lastDialogueLine{-1};
     float dialogueOpacity{};
     float lineAge{}, dialogueEnteredAt{}, stationReversedAt{-1.f};
@@ -891,12 +893,29 @@ void Presentation::Impl::title(const Game& g,int best,bool muted) {
     if(g.titleAction==Express) record="90s  /  "+std::string(pilotInfo(g.pilot).callsign)+"   "+
                                     digits(g.bests.express.best(g.pilot).score(),8);
     if(g.titleAction==Music) record="TRACKS   "+digits(g.listening.records.count(),2)+" / "+digits(music::TrackCount,2);
-    fitted(record,69,693,std::min(450.f,width-426.f),14,Champagne,Type::Mono);
-    const auto shortcuts=device==PromptDevice::Gamepad ?
-        tr("十字キー  選択     A  決定     音声 ","D-pad  Select     A  Confirm     Sound ")+std::string(muted?"OFF":"ON") :
-        tr("F11  全画面     M  音声 ","F11  Fullscreen     M  Sound ")+std::string(muted?"OFF":"ON")+
-        tr("     ESC  終了","     Esc  Quit");
-    fitted(shortcuts,width-70,693,std::min(520.f,width-371.f),14,Paper,Type::Japanese,1);
+    const TitleFooter strip(width);
+    const float room=strip.display.x-strip.margin-11.f;
+    fitted(record,strip.margin+.7f,703.4f,room,14,Ink,Type::Mono);
+    fitted(record,strip.margin,702,room,14,Champagne,Type::Mono);
+    if(device==PromptDevice::Gamepad) {
+        const auto shortcuts=tr("十字キー  選択     A  決定     音声 ","D-pad  Select     A  Confirm     Sound ")+
+                             std::string(muted?"OFF":"ON");
+        fitted(shortcuts,width-strip.margin,702,width-strip.margin-strip.display.x,14,Paper,Type::Japanese,1);
+        return;
+    }
+    const auto contact=[&](MenuButton key,MenuCommand cmd,std::string_view cap,std::string_view label) {
+        const bool hot=hover==cmd;
+        if(pressedKey==cmd) key={key.x+1,key.y+1.5f,key.width-2,key.height-1.5f};
+        const float tab=cap.size()==1?27.f:37.f;
+        consolePlate(hot?Finish::Lacquer:Finish::Glass,key,1.f,0xffffff,4.f);
+        ivoryKey(key.x+5,key.y+3,tab,cap,hot);
+        const float gap=key.width-tab-17.f;
+        fitted(label,key.x+tab+10.f+gap*.5f,key.y+20,gap,14,hot?Ivory:Paper,Type::Japanese,.5f);
+    };
+    contact(strip.display,MenuCommand::ToggleFullscreen,"F11",
+            fullscreen?tr("ウィンドウ","Windowed"):tr("全画面","Fullscreen"));
+    contact(strip.sound,MenuCommand::ToggleMute,"M",muted?tr("音声 OFF","Sound OFF"):tr("音声 ON","Sound ON"));
+    contact(strip.quit,MenuCommand::QuitTitle,"ESC",tr("終了","Quit"));
 }
 
 #include "ListeningRoomView.inl"
@@ -5920,8 +5939,11 @@ void Presentation::setHover(MenuCommand command,MenuCommand resultSelection,int 
     impl_->hoverMark=command==MenuCommand::None?-1:point;
     impl_->resultSelection=resultSelection;
 }
-void Presentation::setPromptDevice(PromptDevice device) {
-    if(impl_) impl_->device=device;
+void Presentation::setControls(PromptDevice device,bool fullscreen,MenuCommand pressed) {
+    if(!impl_) return;
+    impl_->device=device;
+    impl_->fullscreen=fullscreen;
+    impl_->pressedKey=pressed;
 }
 void Presentation::setLevels(int music,int effects) {
     if(impl_) {
