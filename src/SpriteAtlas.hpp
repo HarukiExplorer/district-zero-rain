@@ -48,7 +48,8 @@ constexpr int FirstDistrictPalette = CrossfirePalette + 1;
 constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket, Vapour, Jet,
-            ShieldGlass, ShieldLip, GrazeLens, WingMark, FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
+            ShieldGlass, ShieldLip, GrazeLens, WingMark, RainLight, ForkLight,
+            FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
 // Each round owns five filtered patches in a 96 x 50 strip. One clear texel
@@ -439,6 +440,17 @@ inline std::vector<std::uint8_t> pixels() {
             case Ring: alpha = edge(.94f - r) * edge(r - .80f); break;
             case Rim: alpha = edge(.013f - std::abs(r-RimRadius)); break;
             case Halo: alpha = std::pow(std::max(0.f, 1.f - r*r), 3.4f); break;
+            case RainLight: case ForkLight: {
+                // A glass filament inside a softer refracted cone. Faceted
+                // rounds split the light into two grazing reflections.
+                const float u=(1.f+y)*.5f;
+                const float t=std::abs(x)/(.16f+.84f*u);
+                const float mist=std::max(0.f,1.f-t*t);
+                const float across=t-(tile==ForkLight ? .27f : 0.f);
+                const float filament=std::max(0.f,1.f-across*across*18.f);
+                alpha=(.40f*mist*mist+.60f*filament)*u*(1.27f-.27f*u);
+                break;
+            }
             case Jet: {
                 // The tip sits a tenth of a cell in from the top. Bright
                 // shoulders taper to a soft tail along the local +Y axis.
