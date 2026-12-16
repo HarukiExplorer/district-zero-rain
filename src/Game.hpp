@@ -480,6 +480,16 @@ struct EnemyBullet {
         return BarragePath{.origin=join,.velocity={-velocity.x,-velocity.y},.acceleration=acceleration,
                           .curveTime=bend,.turnRate=-turnRate,.turnAspect=turnAspect}.pointAt(bend);
     }
+    // Recover the firing path after the score has moved on. The flying
+    // shell owns its own lamp and never borrows the next gun's position.
+    BarragePath launchPath() const {
+        const float bend=flight-coast;
+        const auto reverse=BarragePath{.velocity={-velocity.x,-velocity.y},.acceleration=acceleration,
+            .curveTime=bend,.turnRate=-turnRate,.turnAspect=turnAspect}.velocityAt(bend);
+        return {.origin=pastPosition(flight),.velocity={-reverse.x,-reverse.y},
+                .acceleration=acceleration,.curveTime=curveTime+bend,.kind=kind,
+                .turnRate=turnRate,.turnAspect=turnAspect};
+    }
     bool carriesReturn(float width) const {
         return relayId && holdTime<=0.f && pos.x>=0 && pos.x<=width && pos.y>=0 && pos.y<=FieldHeight;
     }

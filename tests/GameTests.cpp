@@ -1,6 +1,7 @@
 #include "Game.hpp"
 #include "BarrageLight.hpp"
 #include "MidbossExit.hpp"
+#include "WarningStroke.hpp"
 #include "ExtraFlightChecks.hpp"
 #include "ExpressChecks.hpp"
 #include "DistrictContinueChecks.hpp"
@@ -1417,6 +1418,46 @@ void checkBarrageLight() {
     for(auto v:light.exposure) require(v>0.f && v==light.exposure[0],"Exposure jumped at a quadrant seam");
 }
 
+void checkStreamPorts() {
+    int checked=0,late=0;
+    for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true})
+    for(float width:{320.f,480.f,720.f}) for(int hand:{-1,1}) for(bool reply:{false,true}) {
+        SignaturePlan p;
+        p.kind=encounterTechnique(sector,1,0,mid);
+        p.side=hand; p.phase=1; p.width=width; p.height=FieldHeight;
+        p.beats=p.authoredBeats(); p.focus={width*.49f,491.f};
+        SignatureAperture bank;
+        bank.arm(p,sector,0,1.f,reply);
+        for(int edge=0;edge<4;++edge) for(int j=0;j<bank.edgeCount(edge);++j) {
+            const auto path=bank.path(edge,j);
+            const auto port=streamPort(path,width,p.height);
+            const float hit=path.hold+port.travel;
+            const auto head=path.pointAt(hit);
+            require(port.travel>0.f && port.travel<GunPort::Search &&
+                    std::hypot(head.x-port.at.x,head.y-port.at.y)<.01f,
+                    "A visible sleeve left its actual shot path");
+            const float inset=bank.alongHeight ? std::min(head.y,p.height-head.y) :
+                                                 std::min(head.x,width-head.x);
+            require(inset>=GunPort::Sleeve-.01f,"Exposure hid a loaded barrel under the bezel");
+            for(float time:{0.f,path.hold+.025f,hit,hit+.08f}) {
+                EnemyBullet b;
+                b.pos=path.pointAt(time); b.velocity=path.velocityAt(time);
+                b.flight=std::max(0.f,time-path.hold); b.holdTime=std::max(0.f,path.hold-time);
+                b.curveTime=std::max(0.f,path.curveTime-b.flight);
+                b.coast=std::max(0.f,b.flight-path.curveTime);
+                b.acceleration=path.acceleration;
+                const auto echoed=streamPort(b.launchPath(),width,p.height);
+                require(std::hypot(echoed.at.x-port.at.x,echoed.at.y-port.at.y)<.16f &&
+                        std::abs((b.flight-b.holdTime-echoed.travel)-(time-hit))<.0002f,
+                        "A delayed gun jumped or flashed on the wrong beat after hand-off");
+            }
+            ++checked;
+            if(path.hold>.18f) ++late;
+        }
+    }
+    require(checked>1000 && late>100,"The port sweep missed the long delays");
+}
+
 void checkProjectileWake() {
     // Include a partial tick at both the muzzle and the end of the bend.
     for(float turn:{0.f,5.7f,-8.1f}) for(int rate:{30,60,120}) {
@@ -1434,6 +1475,9 @@ void checkProjectileWake() {
             g.update(1.f/rate,{});
             require(g.bullets.size()==1,"Probe lost the projectile before the straight exit");
             const auto& b=g.bullets.front();
+            const auto start=b.launchPath();
+            require(std::hypot(start.velocity.x-path.velocity.x,start.velocity.y-path.velocity.y)<.003f &&
+                    std::abs(start.curveTime-path.curveTime)<.0001f,"Lost launch tangent while rewinding a bend");
             for(float lag:{0.f,.029f,.097f,.5f}) {
                 const auto at=b.pastPosition(lag), expected=path.pointAt(float(i)/rate-lag);
                 require(std::hypot(at.x-expected.x,at.y-expected.y)<.002f,
@@ -2646,6 +2690,7 @@ int main() {
         checkPilotBombs();
         checkMidbossExit();
         checkBarrageLight();
+        checkStreamPorts();
         checkProjectileWake();
         checkInterceptorWake();
         checkSweptShots();
