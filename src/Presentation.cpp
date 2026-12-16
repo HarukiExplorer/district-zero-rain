@@ -1365,7 +1365,8 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         }
         const auto recordingPart=[this](const TechniqueTake& take) {
             std::string part(take.part(language));
-            if(!take.legacy && (!take.phrasedBanks || !take.liveAmmunition || !take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
+            if(!take.legacy && ((!take.signatureBanks && take.kind!=BossSignature::BinaryStar) ||
+               !take.phrasedBanks || !take.liveAmmunition || !take.fieldControl || !take.mobileCounter || !take.distinctFigures || (take.score().hasActionVariant() && !take.authoredActions) ||
                take.archivedSteps() || !take.fullField || (take.difficulty==Difficulty::Ultimate && !take.crossfireEnabled)))
                 part+=part.empty()?tr("旧記録","Archive"):tr("  /  旧記録","  /  Archive");
             return part;

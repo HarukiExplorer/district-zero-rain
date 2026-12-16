@@ -37,6 +37,7 @@ struct TechniqueTake {
     // the same pilot, difficulty and rules. Never part of the shot plan.
     static constexpr int CleanGoal=3;
     int perfectRun{};
+    bool signatureBanks{true};
 
     bool hasStepVariants() const {
         using enum BossSignature;
@@ -57,6 +58,7 @@ struct TechniqueTake {
                aPlan.fieldControl==bPlan.fieldControl &&
                aPlan.liveAmmunition==bPlan.liveAmmunition &&
                aPlan.phrasedBanks==bPlan.phrasedBanks &&
+               (kind==BossSignature::BinaryStar || aPlan.signatureBanks==bPlan.signatureBanks) &&
                aPlan.relayTrio()==bPlan.relayTrio() &&
                aPlan.rulesMargin()==bPlan.rulesMargin() &&
                (!aPlan.rulesMargin() || aPlan.marginTips()==bPlan.marginTips()) &&
@@ -74,6 +76,7 @@ struct TechniqueTake {
         p.fieldControl=fieldControl && p.mobileCounter;
         p.liveAmmunition=liveAmmunition && p.fieldControl;
         p.phrasedBanks=phrasedBanks && p.liveAmmunition;
+        p.signatureBanks=signatureBanks && p.phrasedBanks && fullField;
         p.relayReplies=relayReplies && p.phrasedBanks;
         p.ruledSeal=ruledSeal && p.phrasedBanks;
         p.sealStroke=sealStroke;
