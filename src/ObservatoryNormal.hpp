@@ -1,7 +1,6 @@
 #pragma once
 
 #include "BossBarrage.hpp"
-#include "GuardianPhrasing.hpp"
 
 #include <array>
 
@@ -28,6 +27,9 @@ struct OpticalNormal {
     bool surveyor() const { return active() && figure<=Figure::Vernier; }
     bool twoSources() const { return figure==Figure::Parallax || figure==Figure::Distance || figure==Figure::Sextant; }
     bool rulers() const { return figure==Figure::Scales || figure==Figure::Vernier; }
+    bool graduated() const { return rulers() || figure==Figure::Transit; }
+    static constexpr float tickLag=.024f;
+    static constexpr int ticks=5;
     float hand() const { return volley%2 ? -1.f : 1.f; }
     Vec2 field(Vec2 p) const { return {p.x*(width/480.f),p.y}; }
     Vec2 plate(Vec2 p) const { return {p.x*(480.f/width),p.y}; }
@@ -108,7 +110,14 @@ struct OpticalNormal {
         }
     }
     int emitter(bool echo) const {
-        if(rulers()) return volley%2;
+        if(rulers()) {
+            // The scales sit three units inside the pilot limits. Near an
+            // edge, arm the far scale so the pilot cannot stand behind the
+            // gun, or have a burst start on top of the cockpit.
+            if(first.x<86.f) return 1;
+            if(first.x>394.f) return 0;
+            return volley%2;
+        }
         if(figure==Figure::Parallax) return int(echo);
         if(figure==Figure::Distance) return echo ? 2 : 1;
         if(figure==Figure::Sextant) return echo ? 2 : 0;
@@ -140,6 +149,13 @@ struct OpticalNormal {
         }
         if(figure==Figure::Sextant) return 1.f/3.f;
         return figure==Figure::Parallax ? .25f : 0.f;
+    }
+    // Both the pre-fire tell and the live discharge use seconds relative
+    // to the first flash. A delayed facet reaches the tip on its own beat.
+    float guideProgress(bool echo,float duration,float clock,float hold) const {
+        const float reveal=figure==Figure::Parallax && echo ? capture : .40f;
+        const float lead=(1.f-reveal)*duration;
+        return std::clamp((clock+lead)/std::max(.001f,hold+lead),0.f,1.f);
     }
     static float warningLength(bool surveyor,int phase) {
         if(surveyor) return phase==2 || phase==5 ? 1.32f : 1.10f;
@@ -218,10 +234,13 @@ struct OpticalNormal {
         const float along=vertical ? source.y : source.x;
         const float length=vertical ? 640.f : 480.f;
         const float direction=along<length*.5f ? 1.f : -1.f;
-        const float transit=1.04f+.32f*slot;
-        const float landing=along+direction*(15.f+slot*55.f);
+        // Give the rake a common arrival. Outer teeth travel farther
+        // along the edge, inner teeth leave with a faster tangent.
+        const float near=sign<0.f ? 7.f : (vertical?480.f:640.f)-7.f;
+        const float transit=std::max(1.12f,std::abs(near-(vertical ? source.x : source.y))/390.f);
+        const float landing=along+direction*(39.f+slot*179.f);
         const Vec2 end=vertical ? Vec2{across,landing} : Vec2{landing,across};
-        const float skim=direction*(.82f+.4f*slot)*speed;
+        const float skim=direction*(1.12f-.31f*slot)*speed;
         const Vec2 tangent=vertical ? Vec2{0,skim} : Vec2{skim,0};
         const Vec2 launch{2.f*(end.x-source.x)/transit-tangent.x,2.f*(end.y-source.y)/transit-tangent.y};
         return {.origin=field(source),.velocity=field(launch),
@@ -268,6 +287,99 @@ struct OpticalNormal {
                 .acceleration=field({(tangent.x-launch.x)/transit,(tangent.y-launch.y)/transit}),
                 .curveTime=transit,.kind=BulletKind::Needle,.hold=relayDelay(beat)};
     }
+    // Sample a single optical wavefront on the 480-wide plate. The
+    // longitudinal coordinate shapes the leading edge. The angular
+    // coordinate keeps each pencil of rays on its side of a passage.
+    BarragePath exposure(Vec2 origin,float axis,float spread,float bearing,float slot,
+                         float speed,float train,BulletKind ink,float delay,int row) const {
+        using enum Figure;
+        constexpr float pi=3.14159265f;
+        const float a=spread*bearing,side=hand()*(row%2 ? -1.f : 1.f);
+        const float w=std::abs(slot);
+        float radius=1.f,turn=0.f,shear=0.f;
+        switch(figure) {
+        case Scales:
+            // Each pair of graduations is equally far from the axis.
+            radius=row==0 ? .97f/std::cos(a) : 1.12f-.087f*std::floor(3.99f*w);
+            break;
+        case Parallax:
+            // The steep half of one reading meets the shallow half of the other.
+            radius=.96f+.18f*side*slot;
+            break;
+        case Transit:
+            radius=.98f+.07f*side*slot;
+            shear=-.16f*slot;
+            break;
+        case Prism:
+            radius=1.11f-.30f*w;
+            break;
+        case Vernier:
+            // A coarse ruler and a fine ruler slide past each other.
+            radius=.98f+(row==0 ? .046f : .17f)*std::cos((row%2 ? 2.f : 3.f)*pi*slot);
+            break;
+        case Relay:
+            radius=1.14f/(std::cos(a)+.90f*std::abs(std::sin(a)));
+            break;
+        case Occulted:
+            // A concave crescent, followed by its convex shadow.
+            radius=row%2 ? 1.10f-.30f*w*w : .82f/(1.f-.87f*(1.f-std::cos(a)));
+            break;
+        case Sextant:
+            radius=1.f-.15f*std::abs(std::remainder(6.f*slot,2.f));
+            break;
+        case Wind:
+            // A gust displaces the wings, returns them to the sight line,
+            // and releases them with the opposite lateral velocity.
+            radius=.96f+.15f*side*std::sin(pi*slot);
+            shear=.35f*side*w;
+            break;
+        case Balance:
+            radius=.97f+.19f*side*slot;
+            shear=-.17f*slot;
+            break;
+        case Distance:
+            // Constant axial speed creates two crossing straight chords.
+            radius=std::min(.91f,1.26f*std::cos(spread))/std::cos(a);
+            break;
+        case Rotor:
+            radius=.96f+.18f*side*slot;
+            // A narrow secondary pencil turns through a proportionally
+            // smaller angle so its falling wing cannot collapse into a line.
+            turn=side*(row ? .82f*spread : .72f)*w;
+            break;
+        case Alignment:
+            radius=.82f+.14f*std::floor(1.5f*(1.f+.99f*side*slot));
+            break;
+        case Hourglass:
+            radius=.84f+.25f*w;
+            break;
+        case Horizon: {
+            // A foreshortened half-ellipse follows the arc of the lens.
+            const float s=std::sin(a);
+            radius=1.13f/std::sqrt(1.f+1.62f*s*s);
+            break;
+        }
+        default: break;
+        }
+        const float pace=speed*(radius+.20f*train);
+        const Vec2 v{std::cos(axis+a)*pace,std::sin(axis+a)*pace};
+        if(shear!=0.f) {
+            // P(t) = origin + vt + normal * t(1-t/T). The plate transform
+            // must apply to both derivatives, including the exit tangent.
+            const Vec2 normal{-v.y*shear,v.x*shear};
+            const float t=figure==Transit ? .40f : .66f;
+            return {.origin=field(origin),.velocity=field({v.x+normal.x,v.y+normal.y}),
+                    .acceleration=field({-2.f*normal.x/t,-2.f*normal.y/t}),.curveTime=t,
+                    .kind=ink,.hold=delay};
+        }
+        return {.origin=field(origin),.velocity=field(v),.curveTime=turn==0.f ? 0.f : .68f,
+                .kind=ink,.turnRate=turn,.hold=delay,.turnAspect=width/480.f};
+    }
+    // Lengthen a train if the number of slivers per bearing rises.
+    // The cap preserves the next passage when the mirror is very close.
+    static float pitch(int count,int groups) {
+        return std::clamp(.12f*(count-1)/groups,1.12f,1.95f);
+    }
     BarragePath relayRay(int beat,int station,int index,int count,float speed) const {
         const auto source=port(relayPort(beat,station)),target=relayTarget(beat);
         if(skimsRim(station)) return rimReflection(beat,source,index,count,speed);
@@ -281,12 +393,10 @@ struct OpticalNormal {
         const float axis=std::atan2(y,x),spread=std::atan2(surveyor() ? 78.f : 108.f,std::max(58.f,distance));
         const int groups=std::clamp(int(distance*spread/24.f),1,std::max(1,count/4));
         const float lane=std::round(slot*groups),tooth=slot*groups-lane;
-        const float angle=axis+spread*(lane+.19f*tooth)/groups;
-        const float front=guardianFront(6,surveyor(),slot,station,beat);
-        const float pace=speed*(.91f+.075f*beat+.24f*tooth+.24f*front);
-        const Vec2 velocity=field({std::cos(angle)*pace,std::sin(angle)*pace});
-        return {.origin=field(source),.velocity=velocity,.kind=(beat+station)%2 ? BulletKind::Needle : BulletKind::Diamond,
-                .hold=relayDelay(beat)};
+        const float bearing=(lane+.25f*tooth)/groups;
+        const auto ink=(beat+station)%2 ? BulletKind::Needle : BulletKind::Diamond;
+        return exposure(source,axis,spread,bearing,lane/groups,speed*(1.04f+.075f*beat),
+                        tooth*pitch(count,groups),ink,relayDelay(beat),1+beat+station);
     }
     // The two arms sweep the same seven intervals. The second dial is
     // displaced half a graduation and sounds a third of a second later.
@@ -328,11 +438,14 @@ struct OpticalNormal {
         float azimuth=std::atan2(target.y-origin.y,target.x-origin.x);
         float hold=echo ? echoDelay() : 0.f;
         float splay=.81f;
-        if(rulers() || figure==Transit) {
+        if(graduated()) {
             const float direction=rulers() ? (emitter(false) ? -1.f : 1.f) : (target.x<origin.x ? -1.f : 1.f);
             azimuth=direction>0.f ? 0.f : 3.14159265f;
-            splay=.034f;
-            hold=.024f*(index%5);
+            // At the opposite corner the widest ruler reaches at most
+            // 456*tan(.13) units beyond its sight, leaving room for a
+            // focused 72-unit escape and both collision radii.
+            splay=figure==Scales ? .125f : figure==Vernier ? .13f : .117f;
+            hold=tickLag*(index%ticks);
         } else if(figure==Prism) {
             // One cone cuts through the original aim. The equally refracted
             // companion leaves both sides of the displaced seam visible.
@@ -350,7 +463,15 @@ struct OpticalNormal {
         }
         float bearing=slot;
         float train=0.f;
-        if(!rulers() && figure!=Transit && figure!=Prism) {
+        if(graduated()) {
+            // The earlier ticks also travel faster, so a later graduation
+            // never catches one that has already passed the scale.
+            train=.47f*(.5f*(ticks-1)-float(index%ticks));
+        } else if(figure==Prism) {
+            // Interleave five staggered rows to expose the two faces of
+            // the prism without narrowing the slit between them.
+            train=.46f*(float(index%5)-2.f);
+        } else {
             // Resolve each spoke into a short pencil of fast and slow slivers.
             // Keep distinct passages even beside a mirror, where filling the
             // entire fan evenly would turn it into an unavoidable solid cone.
@@ -358,14 +479,10 @@ struct OpticalNormal {
             const int groups=std::clamp(int(distance*splay/30.f),1,std::max(1,count/5));
             const float station=std::round(slot*groups);
             train=slot*groups-station;
-            bearing=(station+.20f*train)/groups;
+            bearing=(station+.24f*train)/groups;
+            train*=pitch(count,groups);
         }
-        const float angle=azimuth+bearing*splay;
-        const float front=guardianFront(6,surveyor(),slot,int(echo),volley);
-        const float pace=speed*(1.f-.16f*std::abs(slot)+.18f*train+
-                                (echo ? -.18f : .18f)*(front-.5f));
-        return {.origin=field(origin),.velocity=field({pace*std::cos(angle),pace*std::sin(angle)}),
-                .kind=ink,.hold=hold};
+        return exposure(origin,azimuth,splay,bearing,bearing,speed,train,ink,hold,int(echo));
     }
 };
 

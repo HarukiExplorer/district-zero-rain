@@ -226,15 +226,22 @@ void Presentation::Impl::opticalGuide(const AttackTell& tell,float charge,float 
     }
     // Mark the actual outgoing vectors. Keep the connecting optical feed
     // pale and reserve travelling arrowheads for the dangerous rays.
-    if(live) return;
+    const float clock=live ? age : (charge-1.f)*tell.duration;
     for(bool echo:{false,true}) {
         const auto bank=echo ? tell.echo : tell.primary();
         if(!bank.count || !intact(opt.emitter(echo))) continue;
-        const float reveal=opt.figure==Parallax && echo ? OpticalNormal::capture : .40f;
-        const float reading=std::clamp((charge-reveal)/(1.f-reveal),0.f,1.f);
-        if(reading==0.f) continue;
+        const float last=opt.graduated() ? OpticalNormal::tickLag*(OpticalNormal::ticks-1) :
+                         echo ? opt.echoDelay() : 0.f;
+        if(live && clock<last) {
+            const auto p=opt.field(opt.node(opt.emitter(echo)));
+            const float left=1.f-clock/last;
+            arc(p.x,p.y,17.f,17.f,-.5f*Pi,2.f*Pi*left,2.f,Teal,relayLight);
+        }
         for(int ray:{0,bank.count/2,bank.count-1}) {
             const auto path=tell.rayPath({},echo,ray);
+            if(clock>=path.hold) continue;
+            const float reading=opt.guideProgress(echo,tell.duration,clock,path.hold);
+            if(reading<=0.f) continue;
             if(opt.figure==Sextant || opt.figure==Hourglass) {
                 const float reach=opt.figure==Hourglass ? path.curveTime+.20f :
                                   (opt.first.y-path.origin.y)/path.velocity.y;
