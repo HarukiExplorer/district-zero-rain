@@ -100,6 +100,50 @@ inline void checkOpticalSeparation() {
     }
 }
 
+// Follow the real scale up from the bottom corner. When the next socket
+// lights, a change of course at focus speed must clear the return train.
+inline void checkScaleEscape() {
+    constexpr float dt=1.f/60.f;
+    for(int bar:{1,5}) for(int side:{-1,1}) {
+        Game g(2100);
+        g.screen=Screen::PilotSelect;
+        g.practice=true;
+        g.practiceSector=ExtraSector;
+        g.difficulty=Difficulty::Ultimate;
+        g.practicePlan={PracticeStart::Midboss,bar};
+        g.update(dt,Input{.start=true});
+        int step=0;
+        for(;step<176 && (g.enemies.empty() || g.enemies.front().tell.progress<.73f);++step) {
+            Input x{};
+            if(g.screen==Screen::Playing && !g.bossIntro.active()) {
+                x.moveX=float(side);
+                if(std::abs(g.player.pos.x-240.f)>224.f && g.player.pos.y<625.f) x.moveY=1.f;
+            }
+            g.update(dt,x);
+        }
+        require(step<176 && g.enemies.front().tell.optics.rulers() && g.player.pos.y>=625.f &&
+                std::abs(g.player.pos.x-240.f)>224.f,"A live scale did not take a reading at the edge");
+        const auto& ruler=g.enemies.front().tell.optics;
+        require((ruler.node(ruler.emitter(false)).x-240.f)*side<0.f,
+                "A horizontal scale selected the gun beneath the pilot");
+        bool route=false;
+        for(int turn:{25,20,30}) {
+            auto flight=g;
+            for(int i=0;i<129;++i) {
+                Input escape{};
+                escape.focus=true;
+                escape.moveY=-1.f;
+                if(i>=turn) escape.moveX=-float(side);
+                flight.update(dt,escape);
+                if(flight.player.lives<g.player.lives || flight.player.deathbombTime>0.f) break;
+                if(i==128) route=true;
+            }
+            if(route) break;
+        }
+        require(route,"Both scale banks closed off the focused turn from a corner");
+    }
+}
+
 inline void checkRimReflections() {
     OpticalNormal optics;
     optics.figure=OpticalNormal::Figure::Alignment;
@@ -463,6 +507,7 @@ inline void check() {
     }
     checkWavefronts();
     checkOpticalSeparation();
+    checkScaleEscape();
     checkRimReflections();
     checkOppositeEdge();
     checkChangingCourse();
