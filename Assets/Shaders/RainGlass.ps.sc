@@ -131,14 +131,20 @@ vec3 yardBanks(vec3 road,vec2 ground,float sector,float tilt)
     return mix(road,metal,slab*detail);
 }
 
-vec3 yardSurface(vec2 ground,float sector,float t)
+vec3 yardSurface(vec2 ground,float sector,float t,vec2 filmOffset)
 {
     // One painted location spans the flight corridor. Three mirror pairs in Z
     // make one full 3312-unit street loop, even through a long radio call.
     vec2 uv=streetTile(ground);
     vec3 paint=texture2D(s_metallicRoughness,uv).rgb;
-    vec3 surface=paint*.76+vec3(.006,.008,.010);
     float wetness=smoothstep(.04,.34,max(paint.r,max(paint.g,paint.b)));
+    // Only the water film refracts the second image. The first exposure,
+    // kerbs, footing lights and their meshes stay on surveyed coordinates.
+    if (u_user0[1].w>0.0 || (u_user0[20].w>.5 && u_user0[20].z>=0.0)) {
+        vec3 reflected=texture2D(s_metallicRoughness,streetTile(ground+filmOffset)).rgb;
+        paint+=(reflected-paint)*(.18+.65*wetness);
+    }
+    vec3 surface=paint*.76+vec3(.006,.008,.010);
     if (sector<1.5) {
         // Warm shopfronts beyond the crossing signals.
         float curb=exp(-abs(abs(ground.x)-149.0)*.030);
@@ -358,7 +364,25 @@ void main()
         // This strip enters through the far edge of the overhead playfield
         // before the first foundation. The yard stays in view after combat resumes.
         float yard=max(smoothstep(-580.0,-442.0,groundXZ.y),smoothstep(-140.0,-40.0,u_user0[8].y));
-        wet=mix(wet,yardSurface(groundXZ,u_user0[8].x,t),yard);
+        // A pressure trough follows the crest in the same clock as the
+        // reflected light below. At full tilt no offset may reach the skyline.
+        vec2 film=warp*vec2(aspect,1.0);
+        if (u_user0[20].w>.5 && u_user0[20].z>=0.0) {
+            bool breaking=u_user0[20].w>1.5;
+            vec2 delta=(screenUv-u_user0[20].xy)*vec2(aspect,1.0);
+            float radius=length(delta);
+            float age=u_user0[20].z;
+            float front=radius-age*(breaking ? u_user0[21].w : 1.34);
+            float crest=1.0-smoothstep(.0,.034,abs(front));
+            float trough=1.0-smoothstep(.0,.046,abs(front+.046));
+            vec3 lamp=u_user0[21].rgb;
+            float amplitude=max(lamp.r,max(lamp.g,lamp.b))*(breaking ? .0042 : .0075);
+            float decay=breaking ? 1.0-smoothstep(.16,.36,age) : 1.0-smoothstep(.22,.80,age);
+            film+=delta/max(.025,radius)*(crest-.54*trough)*amplitude*decay;
+        }
+        film*=.009/max(.009,length(film));
+        vec2 offset=film*vec2(640.0,-640.0)*(1.0-cameraMix);
+        wet=mix(wet,yardSurface(groundXZ,u_user0[8].x,t,offset),yard);
     }
     if (u_user0[22].z>0.0) {
         vec2 railGround=atYard ? groundXZ : vec2((screenUv.x-.5)*aspect*640.0,
