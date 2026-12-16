@@ -5,6 +5,7 @@
 #include <Tsukino/Engine/Asset/Font/DynamicFontLoader.hpp>
 
 #include <array>
+#include <bit>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -56,6 +57,16 @@ void checkJunctionImport() {
 
     require(FileSystem::ToEngineRelativePath(source).ToStdPath() == relative,
             "The junction did not retain its logical cache key");
+    require(FileSystem::ToCacheRelativePath(source).ToStdPath() == relative,
+            "Linked assets must retain their logical path under Cache");
+    const auto external = FileSystem::ToCacheRelativePath(sharedSource).ToStdPath();
+    require(FileSystem::ToEngineRelativePath(sharedSource).ToStdPath() == sharedSource.ToStdPath(),
+            "A sibling folder was misidentified as part of the engine");
+    require(!external.empty() && external.is_relative() && *external.begin() == "External",
+            "An external absolute path could escape the cache root");
+    const auto parent = FileSystem::ToCacheRelativePath(Path("../shared/Default.dfont")).ToStdPath().lexically_normal();
+    require(!parent.empty() && parent.is_relative() && *parent.begin() != "..",
+            "A parent path could escape the cache root");
     AssetManager assets;
     assets.Initialize();
     limitAllocations = true;
@@ -91,7 +102,9 @@ int main() {
         checkJunctionImport();
         const Path badCache = FileSystem::GetAssetRootPath() / "truncated.dfont";
         checkTruncatedLength(badCache, {declaredLength, 0, 0});
-        checkTruncatedLength(badCache, {0, 0, declaredLength});
+        // A valid point size reaches the data-length check even on engines
+        // that reject zero or non-finite sizes before reading that field.
+        checkTruncatedLength(badCache, {0, std::bit_cast<std::uint32_t>(24.f), declaredLength});
         std::cout << "Font cache checks passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
