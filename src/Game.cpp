@@ -642,6 +642,15 @@ Game::JournalStart Game::journalStart() const {
     return {observatory,pick};
 }
 
+// The reel on the district desk and its artwork must describe the same
+// page the shortcut opens, even if this district has no recordings yet.
+const TechniqueTake* Game::journalCover() const {
+    const auto start=journalStart();
+    if(start.index<0) return nullptr;
+    const auto& volume=start.observatory ? observatoryJournal : journal;
+    return &volume[start.index];
+}
+
 int Game::techniqueCount() const {
     return directory.count(practiceJournal());
 }
