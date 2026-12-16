@@ -36,7 +36,9 @@ set(effect_edits
     pulse pulse-focused fan-discharge fan-focused seeker-carrier seeker-focused
     armor-rivet armor-seam armor-plate armor-boss shield-deflect shatter heavy-break drone-break
     enemy-needle enemy-fan enemy-ring boss-salvo raven-wingbanks reverb-transmit tide-pressure
-    boss-spiral curtain-release pilot-rail pilot-rack pilot-center pilot-wings
+    boss-spiral curtain-release pilot-rail pilot-rack pilot-center pilot-pair pilot-wings
+    crossing-bell wire-tension relay-triplet valve-intake register-seal return-scan type-register
+    bomb-fan-rack bomb-fan-wings bomb-echo-query bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3
     pilot-echo pilot-link-1 pilot-link-2 pilot-link-3 near-miss canopy-strike breach
     curtain-coils redline reactor-trip wreck-rail-core wreck-wing-core wreck-relay-core
     wreck-sluice-core wreck-crown-core wreck-mirror-core

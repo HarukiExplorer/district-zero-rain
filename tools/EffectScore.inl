@@ -20,16 +20,19 @@ const Cue Score[] = {
         {"fan-focused", 5, 0, 85, .85, 530, 5100, -2, -.25},
         {"extra-gear", 277, 10, 69, .72, 600, 3800, -6, .27},
         {"gate-knocks", 5, 2, 96, .96, 93, 620, 0, 0, 43}}},
-    // Shion: a pitched return sweeps through the metal attack, with a short
-    // lower answer. Leave headroom for the three-step bomb and the graze.
-    {"seeker-carrier", -24, -10, {
-        {"seeker-carrier", 0, 0, 91, .91, 350, 2900, -5, .19, 37, .57},
-        {"wire-tension", 27, 2, 78, .57, 470, 4100, -3, -.28},
-        {"curtain-release", 17, 1, 102, .66, 105, 630, 0, 0, 48, .52}}},
+    // Shion: a narrow pulse and its answer. The two sides close together
+    // when focused. Leave the long sweep for a confirmed lock.
+    {"seeker-carrier", -23.8, -10, {
+        {"reverb-transmit", 94, 0, 91, .73, 820, 5900, -4, -.42},
+        {"reverb-transmit", 94, 29, 81, .61, 740, 4400, -8, .52},
+        {"extra-gear", 289, 4, 82, .73, 380, 2800, -4},
+        {"gate-knocks", 11, 2, 95, .86, 100, 485, -1, 0, 42},
+        {"flyby-draft", 4510, 1, 110, 1.08, 120, 960, -3, 0, 54, .64}}},
     {"seeker-focused", -24, -10, {
-        {"seeker-focused", 1, 0, 75, .82, 330, 3400, -4},
-        {"carrier-beat", 146, 4, 74, .71, 860, 4600, -5},
-        {"curtain-release", 22, 0, 82, .77, 135, 760, 0, 0, 40, .69}}},
+        {"armor-plate", 9, 0, 65, .74, 640, 4900, -5, -.12},
+        {"carrier-beat", 146, 13, 74, .71, 860, 4600, -5, .18},
+        {"boss-salvo", 27, 1, 89, .84, 120, 640, 0, 0, 42},
+        {"vortex-intake", 152, 1, 91, 1.13, 78, 820, -4, 0, 41, .81}}},
     // Different contact materials. Reinforce rather than mask the shot.
     {"armor-rivet", -23, -8, {
         {"armor-rivet", 17, 0, 78, .82, 790, 6200, -1},
@@ -106,14 +109,41 @@ const Cue Score[] = {
         {"hull-rupture", 36, 0, 322, 1.07, 48, 540, 0, 0, 150},
         {"slackline-snap", 19, 2, 163, .73, 630, 4400, -4, -.45},
         {"valve-intake", 60, 48, 235, .8, 340, 4300, -5, .47}}},
-    // Reserve these longer voices for the pilots. Enemy patterns use the
-    // original shorter recordings so a repeated volley is never a false bomb.
+    // Short replies for hostile banks. Each relay return climbs one step,
+    // never borrowing the long decay of the pilot's terminal discharge.
+    {"bomb-fan-rack", -23.1, -8, {
+        {"bomb-fan-rack", 0, 0, 149, .67, 450, 3300, -5, -.29},
+        {"extra-gear", 271, 19, 157, .86, 350, 5100, -4, .34},
+        {"armor-boss", 26, 0, 217, .72, 83, 1460, 0}}},
+    {"bomb-fan-wings", -22.8, -8, {
+        {"slackline-snap", 9, 0, 184, .65, 420, 4800, -4, -.53},
+        {"raven-wingbanks", 38, 43, 192, .74, 500, 4500, -4, .53},
+        {"valve-intake", 68, 1, 198, .86, 148, 2190, -2},
+        {"vortex-intake", 150, 0, 265, .94, 66, 720, 0, 0, 125, .62}}},
+    {"bomb-echo-query", -22.7, -8, {
+        {"bomb-echo-query", 12, 0, 173, .75, 760, 5600, -5},
+        {"gate-knocks", 9, 0, 176, .72, 105, 1360, 0},
+        {"rose-glass", 1, 10, 228, .64, 410, 2640, -6, .32}}},
+    {"bomb-echo-link-1", -23.5, -8, {
+        {"bomb-echo-link-1", 19, 0, 159, .72, 780, 5250, -3},
+        {"armor-seam", 9, 15, 104, .63, 510, 3700, -5},
+        {"boss-salvo", 16, 1, 179, .70, 74, 980, 0}}},
+    {"bomb-echo-link-2", -23, -8, {
+        {"bomb-echo-link-2", 15, 0, 170, .80, 830, 5600, -4},
+        {"armor-seam", 9, 12, 99, .79, 550, 3910, -5},
+        {"boss-salvo", 16, 0, 185, .88, 84, 1150, 0}}},
+    {"bomb-echo-link-3", -22.8, -8, {
+        {"bomb-echo-link-3", 15, 0, 181, .87, 880, 6110, -4},
+        {"armor-seam", 9, 9, 94, .94, 610, 4220, -5},
+        {"boss-salvo", 16, 0, 156, 1.05, 98, 1280, 0},
+        {"tide-pressure", 4, 23, 196, .81, 64, 760, -3}}},
+    // Player bomb voices.
     {"pilot-rail", -19.6, -5, {
         {"bomb-rail", 0, 0, 738, .90, 60, 7900, 0},
         {"armor-plate", 6, 0, 201, .57, 230, 4600, -3},
         {"hull-rupture", 42, 0, 465, .80, 42, 1100, -1, 0, 200},
         {"overload", 104, 73, 892, .84, 40, 950, -3, 0, 399, .62},
-        {"wire-tension", 27, 168, 410, .79, 490, 5000, -8, -.57},
+        {"slackline-snap", 17, 168, 310, .57, 490, 5000, -8, -.57},
         {"valve-intake", 83, 265, 587, .71, 190, 2460, -8, .62, 252}}},
     {"pilot-rack", -21, -6, {
         {"bomb-fan-rack", 0, 0, 211, .82, 590, 6300, -3, -.33},
@@ -124,8 +154,12 @@ const Cue Score[] = {
         {"bomb-fan-center", 3, 0, 384, .88, 45, 1400, 0},
         {"extra-ring-fall", 32, 0, 374, .74, 380, 6250, -5, -.19, 175},
         {"pressure-reversal", 68, 34, 478, .79, 57, 2370, -3, .28, 218}}},
+    {"pilot-pair", -21.2, -6.5, {
+        {"armor-plate", 8, 0, 179, .64, 340, 4200, -4, -.64},
+        {"valve-strike", 4, 16, 177, .69, 490, 5300, -4, .64},
+        {"disengage", 231, 1, 264, 1.08, 80, 1170, 0, 0, 119, .76}}},
     {"pilot-wings", -20.6, -5, {
-        {"bomb-fan-wings", 0, 0, 390, .88, 201, 5310, -3, -.62},
+        {"extra-ring-fall", 30, 0, 390, .88, 201, 5310, -3, -.62},
         {"valve-strike", 0, 45, 177, .62, 349, 4500, -5, .74},
         {"hull-rupture", 53, 4, 545, .86, 52, 990, -2, 0, 242},
         {"overload", 172, 58, 808, 1.05, 47, 1260, -2, .16, 395, .67},
@@ -133,7 +167,7 @@ const Cue Score[] = {
     {"pilot-echo", -21, -6, {
         {"bomb-echo-query", 19, 0, 225, .65, 490, 5900, -5, .20},
         {"vortex-intake", 104, 5, 342, 1.17, 62, 760, 0, 0, 165, .70},
-        {"wire-tension", 16, 4, 258, .87, 420, 3300, -5, -.38},
+        {"wire-tension", 16, 4, 115, .76, 420, 3300, -5, -.38},
         {"carrier-beat", 113, 69, 248, .72, 620, 5300, -7, .40}}},
     {"pilot-link-1", -22, -7, {
         {"bomb-echo-link-1", 11, 0, 265, .72, 940, 5700, -4, -.43},
@@ -164,8 +198,45 @@ const Cue Score[] = {
         {"bomb-fan-center", 44, 0, 312, .86, 50, 970, -1},
         {"extra-ring-fall", 23, 25, 381, .71, 330, 5390, -5, .37},
         {"disengage", 129, 112, 751, .89, 62, 1350, -4, -.18, 372, .52}}},
+    // Warnings keep their timing and a clear midrange even on small speakers.
+    {"crossing-bell", -22.5, -8, {
+        {"crossing-bell", 0, 0, 517, .92, 530, 3510, -3},
+        {"gate-knocks", 5, 0, 274, .78, 114, 1740, 0},
+        {"gate-knocks", 5, 216, 238, .91, 128, 1610, -3},
+        {"carriage-contactor", 12, 212, 236, .69, 570, 3400, -6}}},
+    {"wire-tension", -22.5, -8, {
+        {"wire-tension", 10, 0, 160, .64, 490, 4140, -4},
+        {"slackline-snap", 15, 18, 335, .44, 650, 5700, -3, -.35, 124, .76},
+        {"flyby-draft", 1180, 0, 463, .56, 140, 2100, -1, 0, 103, 1.21},
+        {"rose-glass", 15, 42, 420, .52, 430, 3120, -5, .32, 131, .86},
+        {"extra-gear", 284, 255, 166, .82, 690, 5300, -4}}},
+    {"relay-triplet", -22.5, -8, {
+        {"relay-triplet", 4, 0, 530, 1., 790, 5720, -4},
+        {"register-seal", 11, 1, 123, .70, 270, 1770, -2, -.36},
+        {"register-seal", 11, 162, 125, .88, 290, 2080, -2},
+        {"register-seal", 11, 323, 192, 1.05, 310, 2360, -2, .36},
+        {"flyby-draft", 4440, 1, 518, .8, 131, 790, -3, 0, 178, 1.12}}},
+    {"valve-intake", -22.7, -8, {
+        {"valve-intake", 4, 0, 529, .75, 182, 3800, 0},
+        {"valve-unlock", 19, 0, 219, .76, 410, 4800, -5, .21},
+        {"spring-head", 168, 48, 441, .59, 110, 1440, -2, -.21, 141, .90}}},
+    {"register-seal", -22.7, -8, {
+        {"register-seal", 3, 0, 559, .83, 420, 5160, -2},
+        {"extra-gear", 285, 1, 192, .65, 290, 3900, -5},
+        {"armor-boss", 46, 0, 235, .58, 96, 850, -1},
+        {"rose-glass", 5, 78, 445, .62, 350, 2450, -6, .31}}},
+    {"type-register", -23.5, -9, {
+        {"type-register", 2, 0, 452, .97, 580, 4690, -3},
+        {"extra-gear", 280, 0, 155, .75, 340, 4320, -3, -.25},
+        {"gate-knocks", 7, 3, 159, 1.10, 170, 1650, 0},
+        {"armor-plate", 6, 282, 163, .71, 370, 3580, -5, .32}}},
+    {"return-scan", -23, -8, {
+        {"return-scan", 6, 0, 590, .94, 690, 5380, -4},
+        {"extra-focus", 277, 0, 213, .71, 490, 3910, -4, -.32},
+        {"extra-focus", 277, 239, 232, .58, 440, 3380, -6, .32},
+        {"spring-head", 152, 17, 483, 1.03, 130, 1670, -1, 0, 204, .67}}},
     {"curtain-coils", -22, -8, {
-        {"wire-tension", 17, 0, 432, .74, 480, 5400, -3, -.26, 172, 1.17},
+        {"slackline-snap", 2, 0, 329, .41, 480, 5400, -3, -.26, 132, .87},
         {"valve-intake", 7, 0, 515, .64, 180, 1700, -2, 0, 172, 1.14},
         {"extra-gear", 277, 3, 94, .73, 510, 4600, -3, .37},
         {"extra-gear", 277, 153, 85, .88, 630, 5100, -3, -.37},

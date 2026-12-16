@@ -41,7 +41,7 @@ enum EffectClip : Clip {
     RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
     CrownRupture, CrownCore, SlacklineSnap, CarriageContactor,
     ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren,
-    HeavyBreak, DroneBreakClip, PilotRail, PilotRack, PilotCenter, PilotWings,
+    HeavyBreak, DroneBreakClip, PilotRail, PilotRack, PilotCenter, PilotPair, PilotWings,
     PilotEcho, PilotLink1, PilotLink2, PilotLink3, MirrorCore, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
@@ -72,7 +72,7 @@ constexpr std::array<const char*, ClipCount> Files{
     "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
     "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav",
     "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav",
-    "heavy-break.wav", "drone-break.wav", "pilot-rail.wav", "pilot-rack.wav", "pilot-center.wav", "pilot-wings.wav",
+    "heavy-break.wav", "drone-break.wav", "pilot-rail.wav", "pilot-rack.wav", "pilot-center.wav", "pilot-pair.wav", "pilot-wings.wav",
     "pilot-echo.wav", "pilot-link-1.wav", "pilot-link-2.wav", "pilot-link-3.wav", "wreck-mirror-core.wav"
 };
 static_assert(std::ranges::all_of(Files, [](const char* file) { return file != nullptr; }));
@@ -334,8 +334,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
     case EventKind::BombStrike:
-        if (pilot == Pilot::Kohaku) return {event.value == 0 ? PilotCenter : PilotWings, Notice, .74f, .05f, .075f};
-        if (pilot == Pilot::Shion) return {PilotLink1 + Clip(std::clamp(event.value, 0, 2)), Notice, .79f, .05f, .075f};
+        if (pilot == Pilot::Kohaku) return {PilotCenter + Clip(audio::bombBeat(event)), Notice, .74f, .05f, .075f};
+        if (pilot == Pilot::Shion) return {PilotLink1 + Clip(audio::bombBeat(event)), Notice, .79f, .05f, .075f};
         return {}; // The rail discharges and hits on the same tick.
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
@@ -413,7 +413,7 @@ struct Sound::Impl {
         mixer->Play(*clips[clip], false, gain * effect.volume, bus, {}, effect.pan, pitch);
         if (effect.priority == Priority::Finale || effect.priority == Priority::Critical)
             impact.trigger(effect.quietTime, clip == CanopyStrike ? .68f : 1.f);
-        else if (effect.quietTime > 0.f && (clip == PilotCenter || clip == PilotWings ||
+        else if (effect.quietTime > 0.f && ((clip >= PilotCenter && clip <= PilotWings) ||
                                            (clip >= PilotLink1 && clip <= PilotLink3)))
             impact.trigger(.14f, .84f);
         if (clip == DawnSiren) sirenGain = gain * effect.volume;

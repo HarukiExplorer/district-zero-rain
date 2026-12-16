@@ -1251,6 +1251,11 @@ void checkPilotBombs() {
     require(rail.bullets.size() == 2 && rail.enemies.front().hp == 111 &&
             countEvent(rail, EventKind::BombStrike) == 0, "Lingering rail erased off-axis threats or damaged the boss twice");
 
+    const auto beat = [](const Game& g) {
+        for (const auto& event : g.events)
+            if (event.kind == EventKind::BombStrike) return audio::bombBeat(event);
+        return -1;
+    };
     auto fan = arena(Pilot::Kohaku);
     for (Vec2 p : {Vec2{240,90}, Vec2{53,218}, Vec2{472,430}}) bullet(fan, p);
     fan.update(.09f, trigger);
@@ -1259,6 +1264,7 @@ void checkPilotBombs() {
     fan.update(.05f, {});
     require(fan.bullets.size() == 2 && countEvent(fan, EventKind::BombStrike) == 1,
             "The center charge missed its first target or detonated the wings early");
+    require(beat(fan) == 0, "A fan opened with the outer wing cue");
     auto resized = fan;
     resized.setFieldWidth(720.f);
     const auto& left = fan.bombsInFlight.front().strikes[3];
@@ -1277,9 +1283,28 @@ void checkPilotBombs() {
     fan.update(.25f, {});
     require(fan.bullets.size() == 2 && countEvent(fan, EventKind::BombStrike) == 1,
             "The inner wing charges sounded twice or reached the outer wing early");
+    require(beat(fan) == 1, "The inner pair lost its separate cue");
     fan.update(.08f, {});
     require(fan.bullets.size() == 1 && fan.bullets.front().pos.x == 472 &&
             countEvent(fan, EventKind::BombStrike) == 1, "The last pair did not open both outer lanes");
+    require(beat(fan) == 2, "The outer wings did not resolve the fan");
+
+    for (int locks : {1, 2, 3}) {
+        auto volley = arena(Pilot::Shion);
+        volley.bossPhase = 1;
+        target(volley, EnemyKind::Boss, {240,98}, 145);
+        for (int i=1; i<locks; ++i) target(volley, EnemyKind::Scout, {100.f*i,340}, 5);
+        volley.update(0.f, trigger);
+        int heard = 0;
+        for (int frame=0; frame<45; ++frame) {
+            volley.update(Tick, {});
+            const int sound = beat(volley);
+            if (sound < 0) continue;
+            require(sound == (heard + 1 == locks ? 2 : heard), "A short chain lost its final discharge");
+            ++heard;
+        }
+        require(heard == locks, "The chain played a different number of hits than its locks");
+    }
 
     auto chain = arena(Pilot::Shion);
     for (Vec2 p : {Vec2{90,170}, Vec2{295,325}, Vec2{215,235}})

@@ -7,6 +7,12 @@
 
 namespace neon::audio {
 
+// The hangar demonstrates the full sequence. In combat, a single target
+// gets the resolution at its actual strike time, without phantom echoes.
+inline int bombBeat(const Event& event) {
+    return event.lastBombWave ? 2 : std::clamp(event.value, 0, 2);
+}
+
 // Threats come from a position on the field. A near miss is the exception:
 // the side of the cockpit it passes matters even at the edge of the field.
 inline float pan(const Event& event, float width, Pilot pilot) {
