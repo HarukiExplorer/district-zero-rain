@@ -220,7 +220,7 @@ inline void check() {
                 approach(Screen::PracticeClear,false)==MenuCommand::None &&
                 approach(Screen::GameOver,true)==MenuCommand::None,"Next practice button hit the wrong results");
         const auto hit=[&](Screen screen,MenuButton b,bool enabled){
-            auto v=screen==Screen::Paused?pauseViewport(w,h):practiceViewport(w,h);
+            auto v=screen==Screen::Paused?pauseViewport(w,h):practiceLayout(w,h).view;
             return menuAt(screen,int(v.x+(b.x+b.width*.5f)*v.scale),int(v.y+(b.y+b.height*.5f)*v.scale),
                           w,h,true,false,0,false,false,enabled,enabled,false,false,false,{.practiceBars=3});
         };
@@ -229,7 +229,7 @@ inline void check() {
         Game picked;
         picked.update(dt,open);
         const auto click=[&](MenuButton b) {
-            const auto view=practiceViewport(w,h);
+            const auto view=practiceLayout(w,h).view;
             const int n=picked.practicePlan.barCount(picked.practiceSector);
             const auto button=menuAt(picked.screen,int(view.x+(b.x+b.width*.5f)*view.scale),
                                      int(view.y+(b.y+b.height*.5f)*view.scale),w,h,true,true,0,false,false,
@@ -245,7 +245,7 @@ inline void check() {
         click(practiceRow(ExtraSector));
         click(GuardianButton);
         const int last=bossFor(ExtraSector).phases;
-        click(practiceViewport(w,h).compact?practiceKey(last,last):practiceLamp(last,last));
+        click(practiceLayout(w,h).view.compact?practiceKey(last,last):practiceLamp(last,last));
         click(practiceRow(ExtraSector));
         require(picked.screen==Screen::PracticeSelect && picked.practiceSector==ExtraSector &&
                 picked.practicePlan==PracticePlan{PracticeStart::Guardian,last},"The practice ticket changed under the cursor");

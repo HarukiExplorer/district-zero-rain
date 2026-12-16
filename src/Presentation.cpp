@@ -616,7 +616,7 @@ struct Presentation::Impl {
     std::string sealTarget(int count) const {
         return english()?"Goal  "+digits(count)+(count==1?" seal":" seals"):"解読対象 "+digits(count)+"本";
     }
-    void practiceEncounter(const Game& game,int preview);
+    void practiceEncounter(const Game& game,int preview,bool photograph=false);
     void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
     void reviewButton(const Game& game);
@@ -1317,8 +1317,9 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     const bool study=g.screen==Screen::TechniqueSelect && g.studyingTechnique && g.techniqueCount()>0;
     const int pixels=context->window->GetWidth(),rows=context->window->GetHeight();
     const auto list=journalLayout(pixels,rows);
+    const auto rack=practiceLayout(pixels,rows);
     const auto view=study?studyViewport(pixels,rows):
-                    g.screen==Screen::TechniqueSelect?list.view:practiceViewport(pixels,rows);
+                    g.screen==Screen::TechniqueSelect?list.view:rack.view;
     zoom=view.scale; originX=view.x; originY=view.y;
     const float left=-originX/zoom,top=-originY/zoom;
     const float w=context->window->GetWidth()/zoom,h=context->window->GetHeight()/zoom;
@@ -1335,7 +1336,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     } else cover(Key,left,top,w,h,.72f,.42f,1.04f,view.compact?.44f:.83f);
     // Start the vignette at the physical edge, including the space
     // beyond the centred console on square and ultrawide windows.
-    shape(art::FadeX,(680.f+left)*.5f,360,680.f-left,h,Ink,.96f);
+    shape(art::FadeX,(680.f+left)*.5f,top+h*.5f,680.f-left,h,Ink,.96f);
     rain(left,top,w,h,view.compact?24:40,clock,.13f);
     if(study) {
         rect(left,top,w,h,Ink,.54f);
@@ -1408,11 +1409,18 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
         fitted(tr("被弾・ボムなしで3回連続回避","Dodge 3 times in a row without hits or bombs"),157,702,358,14,Ice);
         return;
     }
+    originY-=rack.lift*zoom;
     fitting(Fitting::Wing,110,54,81);
     code("TRAINING",166,59,15,Champagne);
     text(tr("ステージ練習","Practice"),72,123,47,Ivory,Type::Display);
-    consolePlate(Finish::Case,{55,136,493,322},1,0xffffff,13);
     if(g.practicePlan.direct()) barRecord(g,sector,g.practicePlan.firstBar,529,54,true);
+    if(rack.lift>0) {
+        const auto picture=rack.photograph();
+        zoom=picture.scale; originX=picture.x; originY=picture.y;
+        practiceEncounter(g,sector,true);
+        zoom=view.scale; originX=view.x; originY=view.y;
+    }
+    consolePlate(Finish::Case,PracticeRack,1,0xffffff,13);
     for(int i=1;i<=ExtraSector;++i) {
         const auto row=practiceRow(i);
         const bool selected=i==sector;

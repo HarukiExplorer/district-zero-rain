@@ -483,6 +483,33 @@ inline MenuViewport practiceViewport(int width, int height) {
     return menuViewport(width, height, width < 1.25f * height);
 }
 
+inline constexpr MenuButton PracticeRack{55,136,493,322};
+inline constexpr MenuButton PracticeGlass{PracticeWindow.x-19,PracticeWindow.y-20,
+                                         PracticeWindow.width+38,PracticeWindow.height+40};
+struct PracticeLayout {
+    MenuViewport view;  // The ticket and keys. Only this surface accepts input.
+    float lift{};       // Room above the selector for the district photograph.
+
+    MenuViewport photograph() const {
+        const float z=view.scale*PracticeRack.width/PracticeGlass.width;
+        return {z,view.x+PracticeRack.x*view.scale-PracticeGlass.x*z,
+                view.y+(PracticeRack.y-lift)*view.scale-PracticeGlass.y*z,true};
+    }
+};
+
+inline PracticeLayout practiceLayout(int width,int height) {
+    auto view=practiceViewport(width,height);
+    if(!view.compact || width<=0 || height<=0) return {view};
+    // In portrait the glazed picture fits above the levers. Keep the case
+    // at the width of the district rack and leave a gap below its rim.
+    constexpr float picture=PracticeGlass.height*PracticeRack.width/PracticeGlass.width+10.f;
+    const float lift=width*1.6f<=height?picture:0.f;
+    view.scale=std::min(width/540.f,height/(720.f+lift));
+    view.x=(width-PracticeRack.width*view.scale)*.5f-PracticeRack.x*view.scale;
+    view.y=(height-(720.f+lift)*view.scale)*.5f+lift*view.scale;
+    return {view,lift};
+}
+
 struct JournalLayout {
     MenuViewport view;
     MenuButton preview;
@@ -993,7 +1020,8 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     auto view = menuViewport(width, height);
     if (screen == Screen::Title || screen == Screen::DifficultySelect || screen == Screen::PilotSelect)
         view=titleViewport(width,height);
-    else if (screen == Screen::ListeningRoom || screen == Screen::PracticeSelect || screen == Screen::PracticeClear ||
+    else if (screen == Screen::PracticeSelect) view=practiceLayout(width,height).view;
+    else if (screen == Screen::ListeningRoom || screen == Screen::PracticeClear ||
         screen == Screen::SectorClear || screen == Screen::Victory || screen == Screen::GameOver) view = practiceViewport(width, height);
     MenuButton preview{};
     if(screen==Screen::TechniqueSelect) {

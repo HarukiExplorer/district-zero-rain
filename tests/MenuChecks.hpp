@@ -596,9 +596,20 @@ inline void checkMenuGeometry() {
             hit(Screen::PilotSelect, poster, hangar.back()) != Command::ReturnToTitle ||
             hit(Screen::PilotSelect, poster, {270, 290, 30, 30}) != Command::None)
             throw std::runtime_error("Pilot selection controls are misplaced");
+        const auto rack=practiceLayout(w,h);
+        const auto& route=rack.view;
+        if(rack.lift>0.f) {
+            const auto glass=rack.photograph();
+            const float left=glass.x+glass.scale*PracticeGlass.x;
+            const float top=glass.y+glass.scale*PracticeGlass.y;
+            if(left<0.f || left+glass.scale*PracticeGlass.width>w || top<0.f ||
+               top+glass.scale*PracticeGlass.height>=route.y+PracticeRack.y*route.scale ||
+               hit(Screen::PracticeSelect,glass,PracticeGlass)!=Command::None)
+                throw std::runtime_error("A district photo took input or covered the station keys");
+        }
         for (int i = 1; i <= ExtraSector; ++i) {
-            const auto name=hit(Screen::PracticeSelect,select,practiceRow(i));
-            const auto quick=hit(Screen::PracticeSelect,select,practiceShortcutButton(i));
+            const auto name=hit(Screen::PracticeSelect,route,practiceRow(i));
+            const auto quick=hit(Screen::PracticeSelect,route,practiceShortcutButton(i));
             if(practiceStageFor(name)!=i || quick!=practiceShortcut(i))
                 throw std::runtime_error("A district name or its quick arrow opened the wrong sector");
             for(int current=1;current<=ExtraSector;++current) {
@@ -615,8 +626,8 @@ inline void checkMenuGeometry() {
                 throw std::runtime_error("A high-bar district squeezed its last numbered key");
             for(bool forward:{false,true}) {
                 const auto key=barStepButton(count,forward);
-                const int x=std::lround(select.x+(key.x+key.width*.5f)*select.scale);
-                const int y=std::lround(select.y+(key.y+key.height*.5f)*select.scale);
+                const int x=std::lround(route.x+(key.x+key.width*.5f)*route.scale);
+                const int y=std::lround(route.y+(key.y+key.height*.5f)*route.scale);
                 const auto stepAt=[&](int first) {
                     return menuAt(Screen::PracticeSelect,x,y,w,h,true,false,0,false,false,true,false,false,
                                   false,false,{.practiceBars=count,.practiceFirstBar=first});
@@ -627,18 +638,18 @@ inline void checkMenuGeometry() {
             }
             for(int i=1;i<=count;++i) for(bool onPortrait:{false,true}) {
                 const auto b=onPortrait?practiceLamp(i,count):practiceKey(i,count);
-                const int mx=std::lround(select.x+(b.x+b.width*.5f)*select.scale);
-                const int my=std::lround(select.y+(b.y+b.height*.5f)*select.scale);
+                const int mx=std::lround(route.x+(b.x+b.width*.5f)*route.scale);
+                const int my=std::lround(route.y+(b.y+b.height*.5f)*route.scale);
                 const auto bar=[&](bool direct) {
                     return practiceBarFor(menuAt(Screen::PracticeSelect,mx,my,w,h,true,true,0,false,false,
                                                 direct,false,false,false,false,{.practiceBars=count}));
                 };
-                if(bar(false) || bar(true)!=(onPortrait && select.compact?0:i))
+                if(bar(false) || bar(true)!=(onPortrait && route.compact?0:i))
                     throw std::runtime_error("An HP selector lamp is clipped, aliased or active on the route");
             }
         }
-        if (hit(Screen::PracticeSelect, select, PracticeBackButton) != Command::ReturnToTitle ||
-            hit(Screen::PracticeSelect, select, PracticeConfirmButton) != Command::Launch ||
+        if (hit(Screen::PracticeSelect, route, PracticeBackButton) != Command::ReturnToTitle ||
+            hit(Screen::PracticeSelect, route, PracticeConfirmButton) != Command::Launch ||
             hit(Screen::PracticeClear, select, RetryButton) != Command::Launch ||
             hit(Screen::PracticeClear, select, ResultReturnButton) != Command::ReturnToTitle ||
             hit(Screen::GameOver, select, RetryButton, true) != Command::Launch ||
