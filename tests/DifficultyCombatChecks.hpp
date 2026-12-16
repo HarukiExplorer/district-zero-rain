@@ -89,6 +89,62 @@ inline RoadTraffic roadTraffic(int sector, Difficulty difficulty) {
     throw std::runtime_error("Road formations did not lead to the district guardian");
 }
 
+inline void checkSkyGalleries() {
+    using Gallery=EncounterCurtain::Gallery;
+    for(int sector=1;sector<=5;++sector) for(auto gun:{Gallery::Midboss,Gallery::Boss}) {
+        const bool mid=gun==Gallery::Midboss;
+        auto g=encounter(Difficulty::Ultimate,mid ? EnemyKind::Midboss : EnemyKind::Boss,
+                         sector,1,sector==4 && !mid ? 1 : 0,480.f);
+        if(mid) {g.bossPhase=0;g.midbossPhase=1;}
+        g.enemies.front().shotTimer=.3f;
+        g.update(tick,{});
+        const auto ready=g.enemies.front().tell.curtain;
+        require(ready.gallery==gun && ready.count()>0,"A normal flight did not light its district rail");
+        for(int f=0;f<65 && g.bossDischarge.attack.pattern==AttackPattern::None;++f) g.update(tick,{});
+        require(g.bossDischarge.attack.curtain==ready,"Firing moved the locked rail");
+        int i=0;
+        for(const auto& b:g.bullets) if(b.fieldRound) {
+            const auto p=ready.path(i++);
+            const auto at=p.pointAt(tick);
+            require(b.concealUntilRelease && b.kind==p.kind && std::hypot(b.pos.x-at.x,b.pos.y-at.y)<.002f &&
+                    std::abs(b.holdTime-std::max(0.f,p.hold-tick))<.001f,
+                    "A gallery pulse disagreed with its loaded sleeve");
+        }
+        require(i==ready.count(),"An occupied rail lost a round");
+
+        for(float width:{240.f,480.f,720.f}) for(float lock:{11.f,.5f*width,width-11.f})
+        for(auto rank:allDifficulties) {
+            auto bank=encounterCurtain(rank,sector,5,width,lock,lock,false);
+            bank.gallery=gun;
+            if(!bank.count()) continue;
+            const int span=bank.count()/bank.rows;
+            for(int row=0;row<bank.rows;++row) {
+                std::array<float,7> last{};
+                float lo=1e4f,hi=0.f;
+                for(int j=0;j<span;++j) {
+                    const auto p=bank.path(row*span+j);
+                    require(p.hold>=row*EncounterCurtain::RankDelay && p.hold<(row+1)*EncounterCurtain::RankDelay &&
+                            p.origin.y>0.f && p.origin.y<12.f && p.origin==bank.path(j).origin &&
+                            p.pointAt(p.hold)==p.origin,"A delayed rail was fired before its sleeve was lit");
+                    lo=std::min(lo,p.pointAt(1.4f).y);
+                    hi=std::max(hi,p.pointAt(1.4f).y);
+                    int k=0;
+                    for(float t:{0.f,.13f,.25f,.45f,.75f,1.4f,5.7f}) {
+                        const auto point=p.pointAt(t);
+                        require(point.x>0.f && point.x<width && p.velocityAt(t).y>0.f &&
+                                (j<bank.beforeGap ? point.x<bank.safeLeft : point.x>bank.safeRight),
+                                "An outer rank invaded the advertised passage or left the glass sideways");
+                        require(j==0 || point.x-last[k]>.45f*width/bank.columns,
+                                "Two neighbouring lamps collapsed onto the same clamped trajectory");
+                        last[k++]=point.x;
+                    }
+                }
+                if(span>=9) require(hi-lo>12.f,"A normal rank lost its shaped front");
+            }
+        }
+    }
+}
+
 inline void checkShiftingGate() {
     // Track already-fired rounds through both warning and release, including a
     // crossed route, an older field column and a crossfire held at its emitter.
@@ -468,6 +524,7 @@ inline void check() {
     checkPatrolFigures();
     warning_curve_tests::check();
     checkShiftingGate();
+    checkSkyGalleries();
     constexpr std::array normalRoadCounts{26, 38, 40, 22, 35};
     for (int sector = 1; sector <= FinalSector; ++sector) {
         int previous = 0;

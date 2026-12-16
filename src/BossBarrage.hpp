@@ -102,6 +102,10 @@ struct EncounterCurtain {
     float lockX{-1.f};
     OuterFigure figure{OuterFigure::Columns};
     float height{640.f};
+    enum class Gallery { None, Midboss, Boss };
+    static constexpr float RankDelay=.086f;
+    Gallery gallery{};
+    BarragePath galleryPath(int col,int row) const;
     bool operator==(const EncounterCurtain&) const = default;
 
     int count() const { return rows * (beforeGap + columns - throughGap + int(lockX>=0.f)); }
@@ -118,6 +122,7 @@ struct EncounterCurtain {
             return {{lockX,-3.f-row*6.f},{0.f,(sector==1 ? 332.f : 294.f)*(1.f-.12f*row)},{},0.f,BulletKind::Diamond};
         }
         const int col=lane<beforeGap ? lane : lane+throughGap-beforeGap;
+        if(gallery!=Gallery::None) return galleryPath(col,row);
         const float u=(col+.5f)/columns;
         if(figure!=OuterFigure::Columns) {
             const float x=width*u;
@@ -191,6 +196,92 @@ struct EncounterCurtain {
         return {{x,-3.f-row*6.f},{vx,speed},{-vx/bend,0.f},vx==0.f ? 0.f : bend,kind};
     }
 };
+
+// Normal flights use the same gap and number of rounds as the original
+// columns. A rank is a contour on each side of the gap, not a collection
+// of individually aimed shots. Read q from the outside rail to the aisle.
+inline BarragePath EncounterCurtain::galleryPath(int col,int row) const {
+    constexpr float pi=3.14159265f;
+    const float x=width*(col+.5f)/columns;
+    const bool left=col<beforeGap;
+    const float breadth=left ? safeLeft : width-safeRight;
+    const float q=std::clamp((left ? x : width-x)/breadth,0.f,1.f);
+    const float hand=(pulse%2==0)==left ? 1.f : -1.f;
+    const bool small=gallery==Gallery::Midboss;
+    const float reply=row%2 ? -1.f : 1.f;
+    const float z=std::abs(2.f*q-1.f);
+    const int index=left ? col : columns-1-col;
+    const int span=left ? beforeGap : columns-throughGap;
+    float front{}, skew{}, delay{}, gravity{};
+    BulletKind shape=BulletKind::Orb;
+    switch(sector) {
+    case 1: {
+        // The clipper bites two V notches; three straight arms on the
+        // crossing keeper's signal drop in turn, then lift in reverse.
+        const float stair=std::min(2.f,std::floor(q*3.f))-1.f;
+        const float tooth=span>=11 ? std::abs(2.f*z-1.f) : z;
+        front=small ? reply*(2.f*tooth-1.f) : hand*stair;
+        delay=small ? .035f*(1.f-tooth) : .033f*(1.f-front);
+        shape=small ? (row==1 ? BulletKind::Orb : BulletKind::Diamond) :
+                      ((index+1)%3==0 ? BulletKind::Diamond : BulletKind::Needle);
+        break;
+    }
+    case 2: {
+        // A cable hangs between contacts. The wide wing has a lifted
+        // wrist and a trailing tip. The following rank folds inwards.
+        const float cable=(std::cosh(1.45f*z)-1.f)/(std::cosh(1.45f)-1.f);
+        front=small ? 1.f-2.f*cable : std::sin(1.55f*pi*q-.48f);
+        skew=small ? hand*.36f : -.49f*reply;
+        delay=.063f*(small ? z : 1.f-q);
+        shape=(row==1)==small ? BulletKind::Needle : BulletKind::Orb;
+        break;
+    }
+    case 3: {
+        // Standing waves trade peaks and troughs across the fork. The
+        // transmitter advances its carrier one third of a cycle per rank.
+        const float phase=2.f*pi/3.f*(pulse-row);
+        front=small ? hand*reply*std::cos(2.f*pi*q) : std::cos(3.f*pi*q+phase);
+        skew=small ? -.32f*reply : .39f*std::sin(phase+pi*.5f);
+        delay=.036f*(1.f-front);
+        shape=small ? (row==0 ? BulletKind::Needle : BulletKind::Orb) :
+                      (row==1 ? BulletKind::Diamond : BulletKind::Orb);
+        break;
+    }
+    case 4: {
+        // Buoys describe a semicircle. A sluice rolls a crest from
+        // one bank to the other, gaining head in the first second.
+        const float travel=hand>0.f ? q : 1.f-q;
+        front=small ? 2.f*std::sqrt(1.f-z*z)-1.f : -std::cos(pi*(travel+.34f*row));
+        delay=.072f*travel;
+        skew=hand*(small ? .27f : .48f);
+        gravity=small ? .12f : .26f;
+        shape=small ? (row==1 ? BulletKind::Diamond : BulletKind::Orb) :
+                      (row==0 ? BulletKind::Needle : BulletKind::Orb);
+        break;
+    }
+    default: {
+        // A wax drop has a single sharp tip. The cathedral repeats a
+        // pointed arch made of two circular arcs, one pane per 8 teeth.
+        const int panes=std::clamp(span/8,1,3);
+        const float flank=std::abs(2.f*std::remainder(q*panes-.5f,1.f));
+        const float arc=.5f*(1.f+flank);
+        front=small ? 2.f*(1.f-z)*(1.f-z)-1.f : 2.f*std::sqrt((1.f-arc*arc)/.75f)-1.f;
+        skew=small ? .29f*hand : -.32f*reply;
+        delay=.058f*(small ? z : flank);
+        shape=(small ? row==1 : flank<.18f) ? BulletKind::Diamond : BulletKind::Orb;
+        break;
+    }
+    }
+    // q + k q(1-q) fixes both ends. Its derivative stays above .5,
+    // so no two neighbours pile into one clamped point on the safe lip.
+    constexpr float bend=.96f;
+    const float travel=(left ? 1.f : -1.f)*std::min(270.f,breadth)*skew*q*(1.f-q);
+    const float vx=bends ? 2.f*travel/bend : 0.f;
+    const float vy=pace*(1.063f+.155f*front-.136f*row);
+    const float rise=bends ? gravity*pace : 0.f;
+    return {{x,8.f},{vx,vy-rise},{-vx/bend,rise/bend},(vx!=0.f || rise!=0.f) ? bend : 0.f,
+            shape,0.f,delay+RankDelay*row};
+}
 
 inline EncounterCurtain encounterCurtain(Difficulty rank,int sector,int pulse,float width,
                                         float safeLeft,float safeRight,bool technique) {
