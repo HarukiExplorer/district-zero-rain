@@ -199,7 +199,9 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
                        facet ? (ax + ay)*.94f : std::sqrt(x*x*(1.f+.65f*y) + y*y);
     // Glass beads end in six flat faces. Type slugs carry legible squared
     // shoulders even at the sprite's small on-screen size.
-    if ((district==5 && facet) || signature == BossSignature::RoseWindow || signature == BossSignature::Oculus || signature==BossSignature::Signet)
+    if(signature==BossSignature::BlockToken && facet)
+        edge=std::max({ax,-y,.86f*ax+y});
+    else if ((district==5 && facet) || signature == BossSignature::RoseWindow || signature == BossSignature::Oculus || signature==BossSignature::Signet)
         edge = std::max(ay, .87f*ax + .50f*ay);
     else if (signature == BossSignature::Palimpsest || signature == BossSignature::PhaseKey ||
              signature == BossSignature::CarbonCopy || signature == BossSignature::BlockToken ||
@@ -242,8 +244,14 @@ inline unsigned projectilePixel(Tile tile, float x, float y) {
             paint=mixRgb(ink,0xffefd2,.75f);
         else if (signature == BossSignature::RoseWindow && core>.42f && x>.19f)
             paint = mixRgb(paint,0xe74968,.56f);
-        else if (signature==BossSignature::BlockToken && ay<.13f && ax<.49f)
-            paint=shell;
+        else if (signature==BossSignature::BlockToken) {
+            // A brass cab points down local +Y. Twin marker lamps stay
+            // either side of a bright rivet, never across the live centre.
+            if(facet) {
+                if(y+.86f*ax>.40f) paint=0xffed93;
+                if(y<-.37f && ax<.55f) paint=0xf7933e;
+            } else if(ax>.44f && ay<.15f) paint=0xffefb4;
+        }
         else if (signature==BossSignature::WakeShadow && std::abs(y-.40f+.8f*ax)<.11f)
             paint=0xfff4cf;
         else if (signature==BossSignature::RelayMute && std::abs(core-.45f)<.09f)

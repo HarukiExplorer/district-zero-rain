@@ -163,6 +163,16 @@ void checkDistrictBulletShells() {
             }
         }
     }
+    for(auto kind:{BulletKind::Orb,BulletKind::Needle,BulletKind::Diamond}) {
+        const auto tile=art::projectileTile(kind,BossSignature::BlockToken,0);
+        const auto centre=art::projectilePixel(tile,0.f,0.f);
+        const auto edge=art::projectilePixel(tile,0.f,-.85f);
+        require(brightness(centre)>brightness(edge)+160 && (centre&255)==255 && (edge&255)==255,
+                "A train rivet lost its bright core or dark joint");
+        if(kind==BulletKind::Diamond)
+            require(art::projectilePixel(tile,.64f,.62f)==0 && (art::projectilePixel(tile,.64f,-.62f)&255)==255,
+                    "The cab must point in the direction of the passing train");
+    }
     static_assert(art::RelayBands>=5);
     for(unsigned relayId=1;relayId<=art::RelayBands;++relayId) {
         const auto& mark=art::stamps[art::bandIndex(relayId)];

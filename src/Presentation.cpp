@@ -4990,6 +4990,11 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     const auto tileFor=[&](const EnemyBullet& b){
         return art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound,game.sector);
     };
+    const auto carriage=[](const EnemyBullet& b) {
+        // The outer stream and the delayed reply share the train's ink,
+        // but only the two passing trains pack seven rounds into a car.
+        return b.signature==BossSignature::BlockToken && !b.fieldRound && !b.crossfireRound && !b.concealUntilRelease;
+    };
     // Draw all soft wakes first. A later round's wake must never paint over the
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
     bool hasCurtain=false, hasCrossfire=false, hasSignature=false;
@@ -5065,7 +5070,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         if(speed>.01f) {
             // The outside ranks leave short, quiet pinstripes. Keep the
             // longer highlights on the answering figure and the dive.
-            const float shutter=b.fieldRound ? .050f : b.crossfireRound ? .068f : orb ? .086f : .101f;
+            const float shutter=carriage(b) ? .019f : b.fieldRound ? .050f : b.crossfireRound ? .068f : orb ? .086f : .101f;
             const float age=std::min({b.flight,shutter,57.f/speed});
             if(age*speed>r*1.35f) {
                 const int light=art::enamel(ink);
@@ -5082,6 +5087,14 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     const auto shell=[&](const EnemyBullet& b,int tint) {
         const bool orb=b.kind==BulletKind::Orb, gem=b.kind==BulletKind::Diamond;
         const float angle=orb?0.f:std::atan2(b.velocity.y,b.velocity.x)-Pi*.5f;
+        if(carriage(b)) {
+            // Keep a dark joint between successive cars. The headlamp at
+            // the centre of each axle group stays above the paired studs.
+            const float w=b.radius*(gem ? 3.93f : 2.63f);
+            const float h=b.radius*(gem ? 3.48f : 2.46f);
+            shape(tileFor(b),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
+            return;
+        }
         const float w=b.radius*(orb?3.35f:gem?3.65f:2.94f);
         const float h=b.radius*(orb?3.35f:gem?4.25f:4.45f);
         shape(tileFor(b),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
@@ -5095,9 +5108,16 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     for(const auto& b:game.bullets)
         if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f && b.signature==BossSignature::None)
             shell(b,0xffffff);
-    if(hasSignature) for(const auto& b:game.bullets)
-        if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f && b.signature!=BossSignature::None)
-            shell(b,0xffffff);
+    if(hasSignature) {
+        bool cabs=false;
+        for(const auto& b:game.bullets) {
+            if(b.fieldRound || b.crossfireRound || b.holdTime>0.f || b.signature==BossSignature::None) continue;
+            if(carriage(b) && b.kind==BulletKind::Diamond) cabs=true;
+            else shell(b,0xffffff);
+        }
+        if(cabs) for(const auto& b:game.bullets)
+            if(carriage(b) && b.kind==BulletKind::Diamond && b.holdTime<=0.f) shell(b,0xffffff);
+    }
 }
 
 // Only the live field can seed a phase-change effect.
