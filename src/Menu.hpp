@@ -230,7 +230,7 @@ inline constexpr int practiceBarFor(MenuCommand command) {
     return int(command)-int(MenuCommand::FirstPracticeBar)+1;
 }
 inline constexpr MenuButton PracticeConfirmButton{277,603,252,46};
-inline constexpr MenuButton JournalButton{277,656,252,46};
+inline constexpr MenuButton JournalButton{277,656,252,54};
 inline constexpr MenuButton JournalVolumeButton{374,33,155,45};
 inline constexpr MenuButton EarlierOpponentButton{74,97,76,70},LaterOpponentButton{453,97,76,70};
 inline constexpr MenuButton OpponentPlate{158,94,287,76};

@@ -617,6 +617,7 @@ struct Presentation::Impl {
         return english()?"Goal  "+digits(count)+(count==1?" seal":" seals"):"解読対象 "+digits(count)+"本";
     }
     void practiceEncounter(const Game& game,int preview,bool photograph=false);
+    void practiceReel(const Game& game);
     void barRecord(const Game& game,int district,int bar,float right,float y,bool showRank);
     void techniqueButton(const MenuButton& box,std::string_view label);
     void reviewButton(const Game& game);
@@ -1488,7 +1489,7 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
     consoleSwitch(PracticeBackButton,MenuCommand::ReturnToTitle,tr("タイトルへ","Title"),CancelKey,false,18);
     consoleSwitch(PracticeConfirmButton,MenuCommand::Launch,
                   sector==ExtraSector?tr("パイロットへ","Pilot select"):tr("難易度へ","Difficulty"),ConfirmKey,true,20);
-    if(g.knownTechniques()) techniqueButton(JournalButton,tr("弾幕練習","Pattern drills"));
+    practiceReel(g);
     text(tr("↑ ↓  地区","↑ ↓  District"),76,674,16,Ice);
     text(tr("← →  開始地点","← →  Start point"),76,699,16,Ice);
 }
