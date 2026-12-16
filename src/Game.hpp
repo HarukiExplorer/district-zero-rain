@@ -157,7 +157,7 @@ struct VolleyRays {
 // A zero district leaves ordinary guardian trajectories untouched.
 struct PatrolSalvo {
     int district{}, hand{1}, pulse{};
-    bool splitJaws{};
+    bool splitJaws{}, pairedLance{};
     float ringAxis() const;
     BarragePath path(Vec2 hull,const VolleyRays& bank,AttackPattern pattern,bool reply,int ray) const;
 };

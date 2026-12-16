@@ -54,33 +54,39 @@ BarragePath PatrolSalvo::path(Vec2 hull,const VolleyRays& bank,AttackPattern pat
             // Intersect each ray with the two straight signal arms:
             // axial distance + slope * absolute lateral distance = height.
             const float halfArc=.5f*(bank.count-1)*bank.spacing;
-            const float slope=(1.32f-std::cos(halfArc))/std::sin(halfArc);
+            // On a lancer the reply folds the other way, closing a kite.
+            const bool fold=pairedLance && reply;
+            const float slope=((fold ? .74f : 1.32f)-std::cos(halfArc))/std::sin(halfArc);
             const float offset=angle-bank.angle;
-            reach=1.12f/(std::cos(offset)+slope*std::abs(std::sin(offset)));
+            reach=(fold ? .83f : 1.12f)/(std::cos(offset)+slope*std::abs(std::sin(offset)));
         }
         break;
     case 2:
         // Both wings bank inward. Their faster feathers peel away while
         // the slower return stroke bends in the opposite direction.
-        reach=1.06f-.17f*edge;
+        // Lift each elbow while the slower wing curls under it.
+        reach=pairedLance ? .995f+accent*(.17f*std::sin(Pi*edge)-.06f) : 1.06f-.17f*edge;
         turn=-hand*accent*(.46f+.32f*edge);
         bend=.68f;
         break;
     case 3:
         // A three-lobed standing wave. The return opens in the troughs
         // of the carrier instead of tracing a smaller copy of its crest.
-        reach=1.f+.22f*accent*std::cos(ring ? 3.f*(angle-ringAxis()) : Pi*slot);
+        // The open wing fits two complete periods across the two banks.
+        reach=1.f+.22f*accent*std::cos(ring ? 3.f*(angle-ringAxis()) : (pairedLance ? 2.f : 1.f)*Pi*slot);
         turn=.23f*phrase*accent;
         bend=.49f;
         break;
-    case 4:
+    case 4: {
         // A travelling crest rolls across each valve; the thin return
         // climbs underneath before both layers fall with the current.
-        reach=.98f+.22f*accent*std::cos(slot*Pi+phrase*(Pi*.25f));
+        const float shift=pairedLance ? Pi*.5f : Pi*.25f;
+        reach=.98f+.22f*accent*std::cos(slot*Pi+phrase*shift);
         port.x+=11.f*slot;
         drift=reply ? 48.f : 82.f;
         bend=.72f;
         break;
+    }
     case 5: {
         // Six outer lancets bracket a smaller trefoil. Each inner tip
         // sits between two of the six outer tips.
@@ -92,8 +98,16 @@ BarragePath PatrolSalvo::path(Vec2 hull,const VolleyRays& bank,AttackPattern pat
         else {
             // One sharp nave between two lower arches. The reply picks up
             // the two shoulders while the leading central spire pulls away.
-            pane=reply ? .22f+.68f*std::sin(Pi*edge) : 1.f-std::sqrt(edge);
-            port.x+=(reply ? -6.f : 10.f)*slot;
+            if(pairedLance) {
+                // Interlocking pointed arches. The centre of each return
+                // arch faces a cusp of the foreground tracery.
+                const float u=reply ? std::abs(2.f*edge-1.f) : edge;
+                pane=std::sqrt(std::max(0.f,(1.f-u)*(1.f+.44f*u)));
+                port.x+=(reply ? 6.f : 10.f)*slot;
+            } else {
+                pane=reply ? .22f+.68f*std::sin(Pi*edge) : 1.f-std::sqrt(edge);
+                port.x+=(reply ? -6.f : 10.f)*slot;
+            }
         }
         reach=.78f+.40f*pane;
         break;
@@ -103,7 +117,12 @@ BarragePath PatrolSalvo::path(Vec2 hull,const VolleyRays& bank,AttackPattern pat
         // precess together, preserving their common centre and right angle.
         const float offset=angle-ringAxis()-(reply ? Pi*.5f : 0.f);
         const float major=1.22f,minor=.80f;
-        reach=1.f/std::hypot(std::cos(offset)/major,std::sin(offset)/minor);
+        if(pairedLance) {
+            // Both open conics share the gun as focus. The second one
+            // looks back toward the first before their opposite turns.
+            const float sag=1.f-std::cos(angle-bank.angle);
+            reach=reply ? .86f/(1.f-.45f*sag) : 1.16f/(1.f+.60f*sag);
+        } else reach=1.f/std::hypot(std::cos(offset)/major,std::sin(offset)/minor);
         turn=phrase*(ring ? .40f : accent*.33f);
         bend=.77f;
         break;

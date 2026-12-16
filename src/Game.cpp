@@ -2543,7 +2543,17 @@ AttackTell Game::planVolley(const Enemy& e, float duration) {
         }
         if(e.kind!=EnemyKind::Boss && e.kind!=EnemyKind::Midboss) {
             const int wing=e.origin.x<fieldWidth*.5f ? 1 : e.origin.x>fieldWidth*.5f ? -1 : (e.variant%2 ? -1 : 1);
-            tell.patrol={sector,wing,n,e.kind==EnemyKind::Warden && n%2==0};
+            tell.patrol={sector,wing,n,e.kind==EnemyKind::Warden && n%2==0,e.kind==EnemyKind::Lancer};
+            if(tell.patrol.pairedLance) {
+                // One pearl in every space between two diamonds. Rounding
+                // each row separately at higher ranks broke that contract.
+                const int budget=tell.count+tell.echo.count;
+                const int blades=(budget+(difficulty==Difficulty::Easy ? 1 : 2))/2;
+                tell.spacing*=float(tell.count-1)/(blades-1);
+                tell.count=blades;
+                tell.echo.count=blades-1;
+                tell.echo.spacing=tell.spacing;
+            }
         }
         return tell;
     };

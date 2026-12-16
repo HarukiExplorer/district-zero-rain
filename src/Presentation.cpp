@@ -4338,6 +4338,25 @@ void Presentation::Impl::warning(const Enemy& e,float width,int sector) {
             const float near=inner+3*(1-u);
             const float far=inner+5+(boss?.12f*bank.speed:warden?19.f:9.f)*u;
             const int tint=e.relayId?art::relayRoundInk(bank.kind,e.relayId):bulletInk(bank.kind,sector);
+            if(tell.patrol.pairedLance) {
+                // Sample both banks at the same flight time. A thin edge
+                // shows the actual figure, including the turn. Only the
+                // two end rays run all the way back to the emitting ports.
+                const float sample=.105f+.092f*ease(u);
+                Vec2 previous{};
+                for(int i=0;i<bank.count;++i) {
+                    const auto path=tell.rayPath(e.pos,echoBank,i);
+                    const auto tip=path.pointAt(sample);
+                    if(i) {
+                        line(previous.x,previous.y,tip.x,tip.y,2.6f,Ink,.72f*glow);
+                        line(previous.x,previous.y,tip.x,tip.y,1.15f,tint,.82f*glow);
+                    }
+                    if(!i || i==bank.count-1) pathLine(path,0.f,sample,1.f,tint,.62f*glow);
+                    pathLine(path,sample-.020f,sample,1.55f,tint,glow);
+                    previous=tip;
+                }
+                return;
+            }
             for(int ray=0;ray<bank.count;++ray) {
                 const auto path=tell.rayPath(e.pos,echoBank,ray);
                 const float launch=path.hold;
