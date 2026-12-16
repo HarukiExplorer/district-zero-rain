@@ -395,14 +395,18 @@ void main()
     float rain = rainfall(rainUv,t,vec2(70.0,16.0),4.8)
                + rainfall(rainUv+vec2(steering*0.16,0.31),t,vec2(64.0,8.0),7.4)*(0.18+0.68*outer);
     wet += mix(vec3(0.27,0.49,0.57),neon,0.28) * rain * 0.17;
-    if (u_user0[20].w<-.5) {
+    bool pressure = u_user0[20].w>1.5;
+    if (u_user0[20].w<-.5 || pressure) {
         // Each light cell follows the live traffic above its own pavement.
         // Suppress chrome highlights before the reflected shot, not after
         // the enemy cores or their warnings have been composited.
-        vec4 iris=u_user0[21];
+        // The pressure front occupies 20 and 21. Four spare strike
+        // channels retain the iris even when a bomb broke the bar.
+        vec4 iris=pressure ? vec4(u_user0[13].w,u_user0[15].w,u_user0[17].w,u_user0[19].w) : u_user0[21];
         vec2 grid=smoothstep(vec2(.11,.10),vec2(.89,.90),screenUv);
         float crowd=mix(mix(iris.x,iris.y,grid.x),mix(iris.z,iris.w,grid.x),grid.y);
-        vec2 cockpit=(screenUv-u_user0[20].xy)*vec2(aspect,1.0);
+        vec2 pilot=pressure ? vec2(.5+steering,u_user0[20].w-2.0) : u_user0[20].xy;
+        vec2 cockpit=(screenUv-pilot)*vec2(aspect,1.0);
         float local=1.0-smoothstep(.002,.073,dot(cockpit,cockpit));
         float pavement=dot(wet,vec3(.24,.63,.13));
         float metal=smoothstep(.033,.22,pavement);
@@ -412,7 +416,7 @@ void main()
         // A reflected muzzle and a grazing spark run down wet glass.
         // Keep the ripples elliptical, broken by the moving water film.
         for(int i=0;i<3;++i) {
-            if(float(i)<u_user0[20].z) {
+            if(!pressure && float(i)<u_user0[20].z) {
                 vec4 bulb=u_user0[10+i*2];
                 vec4 tint=u_user0[11+i*2];
                 vec2 p=(screenUv-bulb.xy)*vec2(aspect,1.0)/max(bulb.w,.001);
@@ -429,8 +433,8 @@ void main()
         }
     }
     wet += u_user0[9].rgb*discharge*(0.13+0.13*shimmer) + vec3(0.30,0.035,0.12)*boss*sweep*0.09;
-    if (u_user0[20].w>1.5) {
-        // A bar break has no charge-up. Only the wet surface catches the
+    if (pressure) {
+        // A break has no charge-up. Only the wet surface catches the
         // travelling light, under the HUD, airframes and collapsing rounds.
         vec2 delta=(screenUv-u_user0[20].xy)*vec2(aspect,1.0);
         float radius=length(delta);

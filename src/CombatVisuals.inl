@@ -326,6 +326,35 @@ void Presentation::Impl::breakHull(const FlightEffect& e,int sector) {
     }
 }
 
+// A technique opens the two locks at the sides of the reactor. A
+// yielding pilot leaves a flattened pressure wake. Both sit behind
+// the hull so a live gun or a warning remains legible above them.
+void Presentation::Impl::releaseLock(const FlightEffect& e,int sector,float glow) {
+    const bool yielding=e.type==EventKind::MidbossDown;
+    const float x=e.position.x,y=e.position.y;
+    const float t=e.age,u=t/e.duration,fade=1.f-ease(u);
+    const bool mid=yielding || e.target==EnemyKind::Midboss;
+    const int accent=mid ? midbossFor(sector).accent : bossFor(sector).accent;
+    if(yielding) {
+        const float span=40.f+121.f*ease(t/.47f);
+        shape(art::Pressure,x,y,span,span*.58f,accent,.86f*glow*fade);
+        shape(art::Diffraction,x,y,span*1.45f,28.f,Ice,glow*(1.f-ease(t/.21f)));
+        return;
+    }
+    const float peel=1.f-std::exp(-8.f*t);
+    const float radius=(mid?31.f:44.f)*(1.f+.69f*peel);
+    const float tilt=.27f*ease(u);
+    for(int side:{-1,1}) {
+        const float ang=(side<0 ? Pi : 0.f)+tilt;
+        const float px=x+radius*std::cos(ang),py=y+radius*std::sin(ang);
+        shape(art::GlassLeaf,px,py,13.f+11.f*peel,radius,accent,.95f*fade,ang);
+        const float shine=glow*fade*std::sin(Pi*peel);
+        shape(art::Diffraction,px,py,105.f,47.f,Paper,shine,ang+.5f*Pi);
+        arc(x,y,radius+7.f,radius+7.f,ang-.41f,.82f,1.6f,Ice,fade*(.53f+.40f*glow));
+    }
+    shape(art::Halo,x,y,radius*3.3f,radius*2.3f,accent,.78f*glow*fade);
+}
+
 void Presentation::Impl::phaseBurst(const FlightEffect& e,int accent) {
     const float x=e.position.x,y=e.position.y,t=e.age;
     // The first pressure front reaches each cancelled bullet on the exact
@@ -346,14 +375,25 @@ void Presentation::Impl::phaseBurst(const FlightEffect& e,int accent) {
     shape(art::Halo,x,y,width*1.7f,18.f,accent,.8f*light);
     shape(art::Halo,x,y,width*1.25f,5.f,Paper,light);
     shape(art::Halo,x,y,68.f*mid,78.f*mid,Paper,.85f*(1.f-ease(t/.18f)));
-    // Six pieces of the broken shield peel away in opposed pairs.
+    // The six leaves start on the real seams, in three opposed pairs.
+    // Successive pairs clear at slightly different radii. As a plate
+    // turns, its broad side narrows to a single specular edge.
+    const float seat=e.target==EnemyKind::Midboss ? 31.f : 44.f;
     for(int i=0;i<6;++i) {
-        const float turn=i%2 ? 1.f : -1.f;
-        const float a=i*(Pi/3.f)+turn*.14f*spread;
-        const float r=mid*(32.f+(i%2 ? 101.f : 69.f)*spread);
-        const float sweep=(1.f-.65f*spread)*.86f;
-        arc(x,y,r,r*.73f,a-sweep*.5f,sweep,2.4f,accent,.85f*fade);
-        arc(x,y,r+4.f,r*.73f+3.f,a-sweep*.5f,sweep*.60f,1.1f,Paper,.86f*fade);
+        const int pair=i%3;
+        const float sign=pair==1 ? -1.f : 1.f;
+        const float drift=spread*sign*(.22f+.045f*pair);
+        const float a=i*(Pi/3.f)+drift;
+        const float r=seat+mid*(61.f+pair*19.f)*spread;
+        const float face=std::abs(std::cos(spread*(3.24f+.39f*pair)));
+        const float w=(5.f+13.f*face)*mid;
+        const float h=seat*(1.12f-.32f*spread);
+        const float px=x+r*std::cos(a),py=y+r*std::sin(a)*(1.f-.26f*spread);
+        const float tilt=a+sign*(.08f*spread+1.24f*ease((t-.1f)/.72f));
+        shape(art::GlassLeaf,px,py,w,h,accent,.95f*fade,tilt);
+        shape(art::Diffraction,px,py,h*1.6f,21.f,Ice,fade*(1.f-face),tilt+Pi*.5f);
+        const float sweep=(1.f-.80f*spread)*.90f;
+        arc(x,y,r+5.f,(r+5.f)*(1.f-.26f*spread),a-sweep*.5f,sweep,1.5f,Paper,.80f*fade);
     }
 }
 

@@ -266,7 +266,7 @@ struct Presentation::Impl {
     // Hostile rounds as the last frame showed them, and those a phase break, technique
     // or hit has since withdrawn. They open in a wave from where the order was given.
     struct SeenRound { Vec2 pos; float radius; int ink; bool guardian; };
-    struct WithdrawnRound { Vec2 pos; float radius; int ink; float delay; };
+    struct WithdrawnRound { Vec2 pos; float radius; int ink; float delay,tangent; };
     std::vector<SeenRound> seenRounds;
     std::array<SignatureMounts,2> namedMounts;
     std::vector<WithdrawnRound> withdrawn;
@@ -331,8 +331,10 @@ struct Presentation::Impl {
             const bool keep=(index+1)*kept/eligible>index*kept/eligible;
             ++index;
             if(!keep) continue;
-            const float delay=std::hypot(round.pos.x-origin.x,round.pos.y-origin.y)/WaveSpeed;
-            withdrawn.push_back({round.pos,round.radius,round.ink,delay});
+            const float dx=round.pos.x-origin.x,dy=round.pos.y-origin.y;
+            const float delay=std::hypot(dx,dy)/WaveSpeed;
+            const float tangent=std::atan2(dy,dx)+Pi*.5f;
+            withdrawn.push_back({round.pos,round.radius,round.ink,delay,tangent});
             withdrawnEnd=std::max(withdrawnEnd,delay+WithdrawnPop);
         }
     }
@@ -657,7 +659,7 @@ struct Presentation::Impl {
     void enemyBullets(const Game& game);
     void rememberRounds(const Game& game);
     void enemyFormation(const Game& g,bool filming,bool returning,float glow);
-    void withdrawnRounds();
+    void withdrawnRounds(float glow);
     void cockpitSurround(const FlightLayout& view,float width,float height,float opacity,bool maskField);
     void flightHud(const Game& game,const FlightLayout& view,int best,float instruments,bool encounter);
     void encounterRail(const Game& game,const FlightLayout& view,const Enemy* boss,float visibility);
@@ -704,6 +706,7 @@ struct Presentation::Impl {
     void relayArc(const FlightEffect& e,float glow);
     void breakHull(const FlightEffect& e,int sector);
     void phaseBurst(const FlightEffect& e,int accent);
+    void releaseLock(const FlightEffect& e,int sector,float glow);
     static int phaseInk(EnemyKind target,int sector) {
         return target==EnemyKind::Midboss ? midbossFor(sector).accent :
                sector==FinalSector ? Pink : bossFor(sector).accent;
@@ -4700,13 +4703,20 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         light[0]=g.wreck.x/g.fieldWidth; light[1]=g.wreck.y/FieldHeight;
         light[2]=BossFinale-g.finale-BossCoreBurstTime; light[3]=1.f;
         light[4]=glow.x; light[5]=glow.y; light[6]=glow.z;
-    } else if(g.phaseBreak>0.f && !g.bossIntro.active()) {
-        for(const auto& e:effects) if(e.type==EventKind::BossPhase && e.age<.36f) {
-            const auto glow=color(phaseInk(e.target,district+1),1.f);
+    } else if(camera.blend<=0.f && !g.bossIntro.active() && !g.training.testing()) {
+        for(auto it=effects.rbegin();it!=effects.rend();++it) {
+            const auto& e=*it;
+            if(e.age>=.36f) continue;
+            const bool turn=e.type==EventKind::MidbossDown;
+            const bool shift=e.type==EventKind::TechniqueShift;
+            if(!turn && !shift && e.type!=EventKind::BossPhase) continue;
+            const auto ink=color(phaseInk(turn?EnemyKind::Midboss:e.target,district+1),1.f);
+            const float power=turn?.54f:shift?.68f:1.f;
             float* light=values.data()+RainWreckOffset;
             light[0]=e.position.x/g.fieldWidth; light[1]=e.position.y/FieldHeight;
-            light[2]=e.age; light[3]=2.f;
-            light[4]=glow.x; light[5]=glow.y; light[6]=glow.z;
+            light[2]=e.age;
+            light[3]=2.f+g.player.pos.y/FieldHeight; // Pressure mode [2,3] carries cockpit Y.
+            light[4]=ink.x*power; light[5]=ink.y*power; light[6]=ink.z*power;
             light[7]=WaveSpeed/FieldHeight;
             break;
         }
@@ -4756,7 +4766,12 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
         // The two wreck registers are otherwise empty during combat.
         // Negative mode reserves the last four values for the light meter.
         float* meter=values.data()+RainWreckOffset;
-        if(meter[3]==0.f && camera.blend<=0.f && g.finale<=0.f && !g.training.testing()) {
+        if(meter[3]>1.5f) {
+            // Keep the wet surface's exposure continuous through the wave.
+            // Only the first strike uses W for its guard. No chase lights
+            // or reflected muzzles are bound while pressure is active.
+            for(int i=0;i<4;++i) values[40+(i+1)*8+7]=streetLight.exposure[i];
+        } else if(meter[3]==0.f && camera.blend<=0.f && g.finale<=0.f && !g.training.testing()) {
             meter[0]=g.player.pos.x/g.fieldWidth;
             meter[1]=g.player.pos.y/FieldHeight;
             meter[3]=-1.f;
@@ -5067,7 +5082,7 @@ void Presentation::Impl::rememberRounds(const Game& game) {
     seenRounds.clear();
     seenAt=clock;
     for(const auto& b:game.bullets) {
-        if(b.concealUntilRelease && b.holdTime>0.f) continue;
+        if(!BarrageLight::onGlass(b,game.fieldWidth)) continue;
         int ink=0xc9d8e1; // Field columns leave in the steel of their shells.
         if(!b.fieldRound || b.concealUntilRelease)
             ink=art::projectileTileInk(art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound,game.sector));
@@ -5075,21 +5090,25 @@ void Presentation::Impl::rememberRounds(const Game& game) {
     }
 }
 
-void Presentation::Impl::withdrawnRounds() {
-    // A withdrawn round holds its place as a dim core until the wave reaches it, then
-    // opens into a ring of its own ink. Nothing here keeps moving like a live shot.
+void Presentation::Impl::withdrawnRounds(float glow) {
+    // The shell instantly loses its hot core. Its outline shears into
+    // two facets tangent to the same front that travels over the street.
+    // No free-flying particles, at most two patches per retained round.
+    const float key=.53f+.47f*glow;
     for(const auto& round:withdrawn) {
         const float t=withdrawnAge-round.delay;
         if(t>=WithdrawnPop) continue;
-        const float x=round.pos.x,y=round.pos.y,core=round.radius*2.1f;
+        const float x=round.pos.x,y=round.pos.y,r=round.radius;
         if(t<0.f) {
-            shape(art::Disc,x,y,core,core,round.ink,.5f);
+            shape(art::Ring,x,y,r*2.35f,r*2.35f,round.ink,.66f*key);
             continue;
         }
         const float u=t/WithdrawnPop,fade=1.f-u;
-        const float d=round.radius*(2.4f+5.6f*ease(u));
-        shape(art::Ring,x,y,d,d,round.ink,.82f*fade);
-        shape(art::Disc,x,y,core*fade,core*fade,Paper,.88f*fade);
+        const float width=r*(2.9f+6.7f*(1.f-fade*fade));
+        shape(art::SplitCrest,x,y,width,r*(.9f+2.6f*fade),round.ink,key*fade,round.tangent);
+        const float flash=1.f-ease(u/.48f);
+        if(flash>0.f)
+            shape(art::Diffraction,x,y,width*1.2f,r*4.2f,Ice,.93f*glow*flash,round.tangent);
     }
 }
 
@@ -5408,6 +5427,9 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
     fadeSpritesFrom(firstBanner,visibility);
     originX=worldX; originY=worldY;
 
+    if(!filming) for(const auto& effect:effects)
+        if(effect.type==EventKind::TechniqueShift || effect.type==EventKind::MidbossDown)
+            releaseLock(effect,sector,g.settings.glow());
     enemyFormation(g,filming,returning,g.settings.glow());
     wreck(g);
     const auto burstStart=quads.size();
@@ -5456,7 +5478,8 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         if (e.hullBreak || e.droneBreak || e.type==EventKind::BossPhase || e.type==EventKind::ShieldDeflect) continue;
         const float u=std::clamp(e.age/e.duration,0.f,1.f), fade=1-u;
         const float x=e.position.x,y=e.position.y;
-        if(e.type==EventKind::PhaseDecoded) continue; // Displayed on the visor beside the phase bar.
+        if(e.type==EventKind::PhaseDecoded || e.type==EventKind::TechniqueShift ||
+           e.type==EventKind::MidbossDown) continue; // Already drawn on the visor or below the hull.
         if(e.type==EventKind::RelaySpark) {
             // A round collapses into two cold contacts. No flying points resemble a new threat.
             const float distance=2.f+5.f*ease(u);
@@ -5516,18 +5539,6 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
                 const float sx=x+nx*offset-ny*side*run, sy=y+ny*offset+nx*side*run;
                 line(sx,sy,sx+ny*side*8*fade-nx*3.f,sy-nx*side*8*fade-ny*3.f,1.5f,contactInk,fade);
             }
-        } else if(e.type==EventKind::TechniqueShift) {
-            // The two locks open at the hull; the pilot can still see every live projectile below it.
-            for (int side:{-1,1}) {
-                const float radius=30.f+26.f*ease(u);
-                const int accent=e.target==EnemyKind::Midboss?midbossFor(sector).accent:guardian.accent;
-                arc(x,y,radius,radius*.63f,side<0 ? .78f*Pi : -.22f*Pi,.44f*Pi,2.0f,accent,fade);
-            }
-        } else if(e.type==EventKind::MidbossDown) {
-            const int signal=midbossFor(sector).accent;
-            for (int side:{-1,1})
-                arc(x,y,14+74*u,7+34*u,(side>0?.1f:1.1f)*Pi,Pi*.56f,2.f,signal,fade*fade);
-            shape(art::Halo,x,y,72.f*fade,37.f*fade,Paper,.75f*fade);
         } else {
             const bool playerHit=e.type==EventKind::PlayerHit;
             const float span=playerHit?92.f:48.f;
@@ -5541,7 +5552,7 @@ void Presentation::Impl::field(const Game& g,int best,float instruments) {
         }
     }
     if(!filming) {
-        withdrawnRounds();
+        withdrawnRounds(g.settings.glow());
         collectionWisps(g);
     }
     enemyBullets(g);
