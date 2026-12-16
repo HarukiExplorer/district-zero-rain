@@ -269,8 +269,10 @@ void main()
     vec2 warp = vec2(0.0,0.0);
     if (bomb>0.0) {
         vec2 scale = vec2(aspect,1.0);
-        vec2 surfacePos = uv*scale;
-        vec2 delta = (uv-pulseCenter)*scale;
+        // Strike coordinates belong to the playfield, independent of the
+        // projected yard. Apply the displacement to the wet surface only.
+        vec2 surfacePos = screenUv*scale;
+        vec2 delta = (screenUv-pulseCenter)*scale;
         float guard = u_user0[9].w;
         float guardRadius = smoothstep(0.0,1.0,1.0-guard)*u_user0[11].w;
         float ignition = (1.0-smoothstep(0.0,0.022,abs(length(delta)-guardRadius)))*guard;
@@ -283,14 +285,37 @@ void main()
                 vec2 along = lineEnds.zw-lineEnds.xy;
                 float nearest = clamp(dot(surfacePos-lineEnds.xy,along)/max(dot(along,along),0.000001),0.0,1.0);
                 vec2 across = surfacePos-(lineEnds.xy+nearest*along);
-                float path = 1.0-smoothstep(0.0,max(mark.x,0.003),length(across));
-                float pool = 1.0-smoothstep(0.0,max(mark.y,0.003),length(surfacePos-lineEnds.zw));
-                float light = max(path*0.76,pool)*mark.z*mark.z;
-                discharge = max(discharge,light);
-                warp += across/max(length(across),0.006)*light*0.003;
+                float lane=length(across);
+                vec2 radial=surfacePos-lineEnds.zw;
+                float radius=length(radial);
+                float fill=1.0-smoothstep(0.0,max(mark.x,0.003),lane);
+                float pool=1.0-smoothstep(0.0,max(mark.y,0.003),radius);
+                float light=max(fill*.68,pool)*mark.z*mark.z;
+                float phase=1.0-mark.z;
+                if(mark.y>0.0) {
+                    // A fast compression rim followed by a reflected trough.
+                    // Both originate at the live impact, even for a chain
+                    // cast without a target where the two endpoints coincide.
+                    float front=radius-mark.y*(.1+1.08*smoothstep(0.0,.72,phase));
+                    float crest=1.0-smoothstep(.0,.013,abs(front));
+                    float trough=1.0-smoothstep(.0,.019,abs(front+.026));
+                    light=max(light,crest*.85*mark.z);
+                    warp+=radial/max(radius,.008)*(.006*crest-.0035*trough)*mark.z;
+                } else {
+                    // The two rails leave parallel furrows. The travelling
+                    // contact runs the same length in the same time as the art.
+                    float contact=1.0-smoothstep(.0,.19,abs(nearest-phase*1.75));
+                    float lip=1.0-smoothstep(.0,.009,abs(lane-.87*mark.x));
+                    light=max(light,lip*(.42+.58*contact)*mark.z);
+                }
+                discharge=max(discharge,light);
+                warp+=across/max(lane,.006)*light*.003;
             }
         }
-        warp /= scale;
+        // Limit overlapping waves from simultaneous fuses. The low-glare
+        // setting also reduces refraction, not just its reflected colour.
+        warp*=bomb*.009/max(.009,length(warp));
+        warp/=scale;
     }
 
     vec2 world = (uv - 0.5) * u_user0[3].xy + 0.5;
