@@ -2,6 +2,7 @@
 #include "MessageRows.hpp"
 #include "BossHealthBar.hpp"
 #include "BarrageLight.hpp"
+#include "MidbossExit.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
 #include "DistrictMidbosses.hpp"
@@ -2825,8 +2826,9 @@ void Presentation::Impl::enemyCraft(const Enemy& e,int sector,int phase,float re
         const int accent=midboss?midbossFor(sector).accent:
                          sentinel?(phase==0?0xfc5786:phase==1?0xef8ccf:Red):bossFor(sector).accent;
         const float engineTime=e.age+cinematicRainTime;
-        const float peel=midboss && e.retreat?ease(e.leaving/.55f):0.f;
-        const float bank=e.flightBank+.025f*std::sin(engineTime*1.1f)+(sector%2?-.40f:.40f)*peel;
+        const float drift=e.flightBank+.025f*std::sin(engineTime*1.1f);
+        const float bank=midboss && e.retreat ?
+            MidbossExit::heading(e.leaving,sector)+drift*(1.f-ease(e.leaving/.12f)) : drift;
         if (sentinel) {
             const float orbitWidth=87.f+phase*9.f;
             arc(x,y-23,orbitWidth,12,0,2*Pi,2.6f,Vermilion,.24f);
