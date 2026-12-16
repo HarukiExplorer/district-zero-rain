@@ -160,7 +160,7 @@ void Presentation::Impl::trainingHud(const Game& g,const FlightLayout& view) {
     serviceWings(TitleAction::Training,mid,75,106);
     fitted(relay?tr("反撃訓練","Relay drill"):testing?tr("試験飛行","Test flight"):tr("飛行訓練","Flight school"),
            mid,128,w-4,35,Ivory,Type::Display,.5f);
-    const auto sign=relay?"R E L A Y   /   R E T U R N":testing?"F R E E   R A N G E":"F L I G H T   S C H O O L";
+    const auto sign=relay?"R E L A Y   /   R E T U R N":testing?"F R E E   R A N G E":tr("F L I G H T   S C H O O L","B A S I C S");
     fitted(sign,mid,153,w-8,13,Champagne,Type::Display,.5f);
     brassRule(left+2,left+w-2,174);
     if(testing) {

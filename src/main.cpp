@@ -73,6 +73,8 @@ private:
     bool titlePointerArmed_{};
     bool pointerSkipping_{}, keySkipping_{};
     neon::MenuDwell menuDwell_;
+    neon::PromptDevice prompts_{neon::PromptDevice::Keyboard};
+    neon::TitlePress titlePress_;
     neon::VolumeDrag fader_;
     neon::ReviewShuttle shuttle_;
     neon::FrameWinder winder_;
@@ -239,7 +241,8 @@ private:
             .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0,
             .confirmingExit=leaving,.nextPractice=game_.nextPractice().has_value(),
             .studyCues=study?study->cueCount():0,.studySalvos=study?study->beats:0,
-            .studyPaused=game_.studyPaused,.changeOpponent=techniqueSelect && !study && game_.canTurnOpponent()};
+            .studyPaused=game_.studyPaused,.changeOpponent=techniqueSelect && !study && game_.canTurnOpponent(),
+            .padTitle=prompts_==neon::PromptDevice::Gamepad};
         const auto target = stopping ? neon::intermissionAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight()) :
             reviewing ? reviewHit.target : configuring ? optionHit.target :
             game_.onRadio() ? neon::radioAt(mouseX,mouseY,context_.window->GetWidth(),context_.window->GetHeight(),game_.radio.history) :
@@ -277,6 +280,7 @@ private:
         const auto seek=shuttle_.update(clicked,reviewing && focused && menuArmed_ && input.IsKeyDown(Key::LButton),
                                          mouseX,context_.window->GetWidth(),context_.window->GetHeight(),game_.review.lastIndex());
         const bool atTitle=game_.screen==Screen::Title && focused && !configuring && !stopping;
+        clicked=titlePress_.update(atTitle && menuArmed_ && !extras.padTitle,hover,clicked,input.IsKeyDown(Key::LButton));
         // A parked pointer or the initial mouse sample must not steal
         // focus from a returning pilot. Consume motion on the logic tick.
         if(atTitle && ((titlePointerArmed_ && mouseMoved) || clicked!=neon::MenuCommand::None))
@@ -321,7 +325,7 @@ private:
         const bool chosen=armed && !navigating && pressed(Launch);
         if(chosen) clicked=resultLever_.selection();
         bool changedMenu=navigating || (chosen && clicked!=neon::MenuCommand::Launch);
-        if (!stopping && !configuring && game_.screen == Screen::Title && escape) {
+        if (atTitle && (escape || clicked==neon::MenuCommand::QuitTitle)) {
             running_ = false;
             return;
         }
@@ -609,7 +613,8 @@ private:
             sound_.toggleMute();
             saveRecord();
         }
-        if (focused && !bindings.capturing() && actions_.IsPressed(input, Fullscreen)) {
+        if (focused && !bindings.capturing() &&
+            (actions_.IsPressed(input, Fullscreen) || clicked==neon::MenuCommand::ToggleFullscreen)) {
             fullscreen_ = !fullscreen_;
             context_.window->SetFullscreen(fullscreen_);
         }
@@ -709,8 +714,9 @@ private:
         // mouse. A disconnected pad must not leave a START hint on pause.
         if(focused) {
             const bool lastWasPad=input.GetLastInputDevice()==Tsukino::Input::InputDevice::Gamepad;
-            presentation_.setPromptDevice(neon::promptDevice(lastWasPad,lastWasPad && input.IsAnyGamepadConnected(),
-                                                             mousePressed || input.GetWheelDelta()!=0.f));
+            prompts_=neon::promptDevice(lastWasPad,lastWasPad && input.IsAnyGamepadConnected(),
+                                        mousePressed || input.GetWheelDelta()!=0.f);
+            presentation_.setControls(prompts_,fullscreen_,titlePress_.held);
         }
         const bool showLever=(result || screenAtInput==Screen::SectorClear) && game_.screen==screenAtInput &&
                              !game_.review.open() && !game_.intermission.visible() && !game_.options.open;

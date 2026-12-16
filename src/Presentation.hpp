@@ -21,7 +21,7 @@ public:
     bool graphicsReady() const;
     void onEvent(const Event& event);
     void setHover(MenuCommand command,MenuCommand resultSelection={},int point=-1);
-    void setPromptDevice(PromptDevice device);
+    void setControls(PromptDevice device,bool fullscreen,MenuCommand pressed);
     void setLevels(int music, int effects);
     void draw(const Game& game, float realDeltaSeconds, int bestScore, bool muted = false);
 

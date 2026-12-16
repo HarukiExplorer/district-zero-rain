@@ -37,7 +37,7 @@ enum class MenuCommand {
     OpenMusic, CoverArt, RepeatMode, PreviousTape, NextTape, TapeTab, TapeTabLast=TapeTab+2, TapeRow, TapeRowLast=TapeRow+6,
     FirstPracticeBar, LastPracticeBar=FirstPracticeBar+PracticeKeyCount-1,
     StudyEarlier, StudyLater, FirstStudyMark, LastStudyMark=FirstStudyMark+15,
-    EarlierOpponent, LaterOpponent, SeekRadio
+    EarlierOpponent, LaterOpponent, SeekRadio, ToggleFullscreen, QuitTitle
 };
 
 inline constexpr bool canAdjust(MenuCommand command, int music, int effects) {
@@ -394,6 +394,54 @@ inline MenuViewport titleViewport(int w,int h) {
     const float scale=std::min(w/640.f,h/720.f);
     return {scale,std::max(0.f,(w-1280.f*scale)*.5f),(h-720.f*scale)*.5f,w<1.25f*h};
 }
+
+// Only the three auxiliary switches below the console wait for release.
+// Keep the active route latched while the pilot changes sound or display.
+struct TitleFooter {
+    MenuButton display,sound,quit;
+    float margin;
+    explicit TitleFooter(float span) {
+        const float w=std::clamp(span,640.f,1280.f);
+        const float room=std::clamp((w-640.f)/240.f,0.f,1.f);
+        margin=std::lerp(38.f,68.f,room);
+        const float gap=std::lerp(6.f,9.f,room);
+        float edge=w-margin;
+        const auto place=[&](float narrow,float wide) {
+            const float width=std::lerp(narrow,wide,room);
+            const MenuButton key{edge-width,682,width,31};
+            edge-=width+gap;
+            return key;
+        };
+        quit=place(88,102);
+        sound=place(120,141);
+        display=place(112,136);
+    }
+    MenuCommand at(float x,float y) const {
+        if(display.contains(x,y)) return MenuCommand::ToggleFullscreen;
+        if(sound.contains(x,y)) return MenuCommand::ToggleMute;
+        if(quit.contains(x,y)) return MenuCommand::QuitTitle;
+        return MenuCommand::None;
+    }
+    static bool includes(MenuCommand command) {
+        return command==MenuCommand::ToggleFullscreen || command==MenuCommand::ToggleMute ||
+               command==MenuCommand::QuitTitle;
+    }
+};
+
+// A drag off a key, a change of input device or a focus loss cancels
+// the press. In particular never close the window on mouse-down.
+struct TitlePress {
+    MenuCommand held{};
+    MenuCommand update(bool active,MenuCommand hover,MenuCommand press,bool down) {
+        if(!active || hover!=held) held=MenuCommand::None;
+        if(!active || (press!=MenuCommand::None && !TitleFooter::includes(press))) return press;
+        if(press!=MenuCommand::None) held=press;
+        if(down) return MenuCommand::None;
+        const auto released=held;
+        held=MenuCommand::None;
+        return released;
+    }
+};
 
 // The reel stays centred at the same scale as the window crosses the
 // breakpoint. Only the two outboard cabinets change shape.
@@ -836,7 +884,7 @@ struct MenuActions {
     int practiceBars{};
     bool confirmingExit{},nextPractice{};
     int studyCues{},studySalvos{};
-    bool studyPaused{},changeOpponent{};
+    bool studyPaused{},changeOpponent{},padTitle{};
 };
 // One layout for hit testing and directional focus. The wide action
 // above the grid spans both columns. Only add switches visible on paper.
@@ -947,7 +995,7 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
     }
     case Screen::Title:
         for(const auto& entry:titleEntries) if(entry.bounds.contains(x,y)) return entry.command;
-        break;
+        return actions.padTitle?MenuCommand::None:TitleFooter(width/view.scale).at(x,y);
     case Screen::DifficultySelect: {
         const DifficultyLayout layout(width/view.scale);
         for (Difficulty level : allDifficulties)

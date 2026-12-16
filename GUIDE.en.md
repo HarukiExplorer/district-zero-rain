@@ -65,7 +65,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 
 When leaving a paused Campaign or Extra flight, **Cancel** keeps you on the pause screen. **Quit flight** ends the run. You cannot save midway through a district.
 
-Use the mouse wheel to browse districts, patterns and tracks, or to step through a hit replay or a paused pattern preview. Press F11 to toggle fullscreen and M to toggle mute. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
+Use the mouse wheel to browse districts, patterns and tracks, or to step through a hit replay or a paused pattern preview. Press F11 to toggle fullscreen and M to toggle mute. You can also click Fullscreen, Sound or Quit along the bottom of the title screen. Drag off a switch before releasing to cancel. The game pauses automatically if you switch to another window during combat. Your difficulty, pilot and volume settings carry over to the next session.
 
 ## Flying Through the Rain
 
