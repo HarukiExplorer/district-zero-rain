@@ -1,4 +1,5 @@
 #include "Game.hpp"
+#include "BarrageLight.hpp"
 #include "ExtraFlightChecks.hpp"
 #include "ExpressChecks.hpp"
 #include "DistrictContinueChecks.hpp"
@@ -1331,6 +1332,42 @@ void checkDeathbomb() {
             countEvent(shipHit, EventKind::CriticalContact) == 0, "A delayed frame double-charged the same contact");
 }
 
+void checkBarrageLight() {
+    BarrageLight light;
+    std::array<EnemyBullet,70> rounds{};
+    for(auto& b:rounds) {
+        b.pos={24.f,57.f};
+        b.velocity={0.f,154.f};
+        b.flight=.12f;
+        b.radius=4.f;
+    }
+    rounds[0].holdTime=.3f;
+    rounds[0].flight=.009f;
+    rounds[1].fieldRound=true;
+    rounds[1].flight=.03f;
+    rounds[2].pos.x=425.f;
+    rounds[2].flight=.04f;
+    rounds[3].crossfireRound=true;
+    rounds[3].flight=.02f;
+    rounds[4].flight=.01f;
+    rounds[4].pos.y=1.f;
+    const auto lamps=light.emitters(rounds,480.f,.06f);
+    require(lamps[0]==&rounds[5] && lamps[1]==&rounds[2],
+            "A waiting, offscreen or secondary muzzle stole the reflected light");
+    const auto hot=light.exposure;
+    require(hot[0]>.2f && hot[0]<.6f && hot[1]<.03f && hot[2]==0.f && hot[3]==0.f,
+            "An upper salvo closed the whole street or flashed on in a single frame");
+    light.emitters({},480.f,0.f);
+    require(light.exposure==hot,"Pausing advanced the wet street lighting");
+    light.emitters({},480.f,.06f);
+    require(light.exposure[0]<hot[0] && light.exposure[0]>.80f*hot[0],
+            "Clearing a salvo bleached the street");
+    light={};
+    for(auto& b:rounds) { b.pos={240.f,320.f}; b.holdTime=0.f; }
+    light.emitters(rounds,480.f,.06f);
+    for(auto v:light.exposure) require(v>0.f && v==light.exposure[0],"Exposure jumped at a quadrant seam");
+}
+
 void checkProjectileWake() {
     // Include a partial tick at both the muzzle and the end of the bend.
     for(float turn:{0.f,5.7f,-8.1f}) for(int rate:{30,60,120}) {
@@ -2558,6 +2595,7 @@ int main() {
         practice_return_tests::check();
         flight_report_tests::check();
         checkPilotBombs();
+        checkBarrageLight();
         checkProjectileWake();
         checkInterceptorWake();
         checkSweptShots();
