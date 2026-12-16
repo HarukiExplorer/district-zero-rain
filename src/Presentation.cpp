@@ -1,6 +1,7 @@
 #include "Presentation.hpp"
 #include "MessageRows.hpp"
 #include "BossHealthBar.hpp"
+#include "BarrageLight.hpp"
 #include "CampaignDialogue.hpp"
 #include "DistrictBosses.hpp"
 #include "DistrictMidbosses.hpp"
@@ -221,6 +222,8 @@ struct Presentation::Impl {
     std::shared_ptr<Tsukino::Renderer::PipelineState> stationPipeline;
     Tsukino::Renderer::BufferHandle stationConstants;
     FlightCamera camera;
+    BarrageLight streetLight;
+    float meterTime{};
     std::shared_ptr<Tsukino::Renderer::PipelineState> airframePipeline;
     Tsukino::Renderer::BufferHandle airframeConstants;
     std::array<Tsukino::Renderer::MeshBuffer,pilots.size()> airframeMeshes{};
@@ -2287,6 +2290,7 @@ void Presentation::Impl::event(const Event& e) {
         seenRounds.clear(); withdrawn.clear();
         restockFlash=chipFlash=0; chipValue=0;
         counterFace.clear(); reelStrike.fill(-1.f);
+        streetLight={}; meterTime=0.f;
         cinematicRainTime=0; return;
     case EventKind::PlayerShot: gunFlare=.095f; return;
     case EventKind::WingVolley: wingFlare=.18f; return;
@@ -4721,6 +4725,43 @@ bool Presentation::Impl::atmosphere(const Game& g,Art background,const FlightRec
                 engineLight(12,enemy.pos,77.f,mid?10.f:23.f,mid?midbossFor(g.sector).accent:bossFor(g.sector).accent,
                             .66f*g.bossIntro.bossVisibility());
                 break;
+            }
+        }
+    }
+    const float delta=std::clamp(g.elapsed-meterTime,0.f,.1f);
+    meterTime=g.elapsed;
+    if(g.screen==Screen::Playing || g.screen==Screen::Paused) {
+        const auto sources=streetLight.emitters(g.bullets,g.fieldWidth,delta);
+        // The two wreck registers are otherwise empty during combat.
+        // Negative mode reserves the last four values for the light meter.
+        float* meter=values.data()+RainWreckOffset;
+        if(meter[3]==0.f && camera.blend<=0.f && g.finale<=0.f && !g.training.testing()) {
+            meter[0]=g.player.pos.x/g.fieldWidth;
+            meter[1]=g.player.pos.y/FieldHeight;
+            meter[3]=-1.f;
+            std::copy(streetLight.exposure.begin(),streetLight.exposure.end(),meter+4);
+            // Without an active bomb the empty strike slots can hold the
+            // two leading gun lights and the last glint of a close pass.
+            if(!bomb && g.settings.get(Setting::Glow)>0) {
+                int count=0;
+                const auto lamp=[&](Vec2 at,int tint,float age,float radius,float strength) {
+                    const auto light=color(tint,1.f);
+                    float* dst=values.data()+40+8*count++;
+                    dst[0]=at.x/g.fieldWidth; dst[1]=at.y/FieldHeight;
+                    dst[2]=age; dst[3]=radius/FieldHeight;
+                    dst[4]=light.x; dst[5]=light.y; dst[6]=light.z;
+                    dst[7]=strength*g.settings.glow();
+                };
+                for(auto* shot:sources) if(shot) {
+                    const auto tile=art::projectileTile(shot->kind,shot->signature,shot->relayId,false,g.sector);
+                    lamp(shot->pastPosition(shot->flight),art::projectileTileInk(tile),
+                         shot->flight/.21f,shot->guardianRound ? 108.f : 67.f,1.f);
+                }
+                for(auto e=effects.rbegin();e!=effects.rend();++e) if(e->type==EventKind::Graze) {
+                    lamp(e->position,e->relayId?art::relayTrim(e->relayId):Gold,e->age/e->duration,53.f,.72f);
+                    break;
+                }
+                meter[2]=float(count);
             }
         }
     }
