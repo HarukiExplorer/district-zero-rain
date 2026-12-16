@@ -326,6 +326,7 @@ struct SignaturePlan {
     bool fieldControl{true};
     bool liveAmmunition{true};
     bool phrasedBanks{true};
+    bool signatureBanks{true}; // Flight records may predate individual side-bank contours.
     bool relayReplies{true};
     bool ruledSeal{true};
     float sealSightY{-1.f}; // Actual writing target; the ceremonial stamp retains its place on the plate.

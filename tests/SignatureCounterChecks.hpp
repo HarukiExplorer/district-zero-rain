@@ -51,6 +51,59 @@ inline void checkGeometry() {
     }
 }
 
+inline void checkSignatureFronts() {
+    // Compare a complete answering bank both ways. Turning a firing
+    // strip around cannot turn one move into another on the same hull.
+    constexpr int samples=23;
+    for(int i=1;i<int(signatureEntries.size());++i) {
+        const auto kind=static_cast<BossSignature>(i);
+        if(kind==BossSignature::BinaryStar) continue;
+        const int district=signatureEntries[i].sector;
+        for(int beat=0;beat<4;++beat) {
+            float low=1.f,high=0.f;
+            for(int n=0;n<samples;++n) {
+                const float value=signatureFront(kind,(n+.5f)/samples,beat);
+                if(!(value>=0.f && value<=1.00001f)) throw std::runtime_error("Invalid bank contour");
+                low=std::min(low,value); high=std::max(high,value);
+            }
+            if(high-low<.50f) throw std::runtime_error("A named stream lost its relief");
+            for(int j=1;j<i;++j) {
+                const auto other=static_cast<BossSignature>(j);
+                if(signatureEntries[j].sector!=district || other==BossSignature::BinaryStar ||
+                   isMidbossSignature(other)!=isMidbossSignature(kind)) continue;
+                for(bool mirror:{false,true}) {
+                    float d2=0.f;
+                    for(int n=0;n<samples;++n) {
+                        const float u=(n+.5f)/samples;
+                        const float d=signatureFront(kind,u,beat)-signatureFront(other,mirror?1.f-u:u,beat);
+                        d2+=d*d;
+                    }
+                    if(d2<samples*.01f) throw std::runtime_error("Two moves share the same support figure");
+                }
+            }
+            SignatureAperture f;
+            f.kind=kind; f.sector=district; f.beat=beat; f.hand=beat%2?-1:1;
+            f.flowing=f.phrased=f.contoured=true; f.alongHeight=beat<2;
+            f.width=FieldWidth; f.height=FieldHeight;
+            f.left=172.f; f.right=308.f; f.top=263.f; f.bottom=377.f;
+            for(auto difficulty:allDifficulties) {
+                f.rank=int(difficulty);
+                auto old=f; old.contoured=false;
+                for(int edge=0;edge<4;++edge) for(int j=0;j<f.edgeCount(edge);++j) {
+                    const auto p=f.path(edge,j),prior=old.path(edge,j);
+                    if(p.origin!=prior.origin || p.kind!=prior.kind || p.hold<0.f || p.hold>.322f)
+                        throw std::runtime_error("A figure moved or delayed a fixed firing port");
+                    for(float dt:{0.f,p.curveTime*.5f,p.curveTime,f.travelTime()}) {
+                        const auto at=p.pointAt(p.hold+dt),was=prior.pointAt(prior.hold+dt);
+                        if(f.contains(at) || std::abs(f.alongHeight?at.x-was.x:at.y-was.y)>.001f)
+                            throw std::runtime_error("An accent displaced a refuge or swapped transverse lanes");
+                    }
+                }
+            }
+        }
+    }
+}
+
 inline void checkStreamFlight() {
     for(int district=1;district<=ExtraSector;++district) {
         for(bool mid:{false,true}) {
@@ -273,5 +326,5 @@ inline void checkPerimeterEscape() {
         if(!blindFlight || !hit) throw std::runtime_error("Escape regression missed the challenged movement");
     }
 }
-inline void check() {checkGeometry(); checkStreamFlight(); checkFlights(); checkPerimeterEscape();}
+inline void check() {checkGeometry(); checkSignatureFronts(); checkStreamFlight(); checkFlights(); checkPerimeterEscape();}
 }

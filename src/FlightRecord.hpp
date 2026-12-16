@@ -225,6 +225,7 @@ struct FlightRecord : FlightBests {
             t.fullField=t.crossfireEnabled=t.revisedSteps=t.distinctFigures=t.authoredActions=t.mobileCounter=t.fieldControl=false;
             t.liveAmmunition=t.phrasedBanks=t.relayReplies=t.ruledSeal=false;
             t.sealStroke=SealStroke::Paired;
+            t.signatureBanks=false;
             if(version>=2 && !(row>>t.legacy)) continue;
             if(version>=3 && !(row>>t.fullField)) continue;
             if(version>=4 && !(row>>t.crossfireEnabled)) continue;
@@ -242,9 +243,14 @@ struct FlightRecord : FlightBests {
                 if(!(row>>stroke)) continue;
                 t.sealStroke=static_cast<SealStroke>(stroke);
                 std::string field;
-                int run{};
-                if(row>>field>>run && field=="clean" && run>0 && run<=TechniqueTake::CleanGoal)
-                    t.perfectRun=run;
+                while(row>>field) {
+                    if(field=="contour-v1") t.signatureBanks=true;
+                    if(field=="clean") {
+                        int run{};
+                        if(row>>run && run>0 && run<=TechniqueTake::CleanGoal) t.perfectRun=run;
+                        else row.clear(); // Keep later optional fields when a mark is corrupt.
+                    }
+                }
             }
             t.kind=static_cast<BossSignature>(kind);
             t.difficulty=static_cast<Difficulty>(rank);
@@ -406,6 +412,8 @@ struct FlightRecord : FlightBests {
                 <<int(t.authoredActions)<<' '<<int(t.mobileCounter)<<' '<<int(t.fieldControl)<<' '<<int(t.liveAmmunition)<<' '
                 <<int(t.phrasedBanks)<<' '<<int(t.relayReplies)<<' '<<int(t.ruledSeal)<<' '<<int(t.sealStroke);
             if(t.perfectRun>0) file<<" clean "<<t.perfectRun;
+            // A trailing annotation keeps the row readable by prior v15 builds.
+            if(t.signatureBanks) file<<" contour-v1";
             file<<'\n';
         }
         file<<"extra-best-v1 "<<extraBest<<'\n';
