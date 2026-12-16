@@ -2988,6 +2988,9 @@ void Game::lockEncounter(Enemy& enemy) {
     if(!shift) tell.curtain=tell.pattern==AttackPattern::Signature ? tell.signature.fieldCurtain(sector,0)
             : encounterCurtain(difficulty,sector,enemy.volley,fieldWidth,left,right,false);
     if(tell.pattern!=AttackPattern::Signature && tell.pattern!=AttackPattern::Curtain) {
+        if(tell.curtain.count())
+            tell.curtain.gallery=enemy.kind==EnemyKind::Midboss ? EncounterCurtain::Gallery::Midboss :
+                                                               EncounterCurtain::Gallery::Boss;
         // The hull keeps flying, but its announced firing line stays put while the pilot moves.
         const float leftToFire=std::max(0.f,enemy.shotTimer);
         tell.releaseHull=guardianAt(enemy,leftToFire);
@@ -3003,6 +3006,7 @@ void Game::fireFieldCurtain(const EncounterCurtain& curtain,BossSignature signat
         const auto path=curtain.path(i);
         auto b=movingRound(path,3.f);
         b.guardianRound=true; b.fieldRound=true; b.signature=signature;
+        b.concealUntilRelease=curtain.gallery!=EncounterCurtain::Gallery::None;
         if(signature!=BossSignature::None && drillIndex<0) b.trainingVolley=firingTake_;
         bullets.push_back(b);
     }
