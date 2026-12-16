@@ -26,11 +26,50 @@ set(effect_cues
     valve-unlock valve-strike
     power-overflow near-miss slipstream-2 slipstream-3 slipstream-4
     canopy-strike pressure-reversal breach)
-set(effect_lookup "")
+# Render the new cuts once with the project's SDL build, on both platforms.
+# Original edits and generated WAVs stay out of the portable package.
+add_executable(CookEffects tools/CookEffects.cpp)
+target_compile_features(CookEffects PRIVATE cxx_std_20)
+target_link_libraries(CookEffects PRIVATE SDL3::SDL3-static)
+target_compile_options(CookEffects PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
+set(effect_edits
+    pulse pulse-focused fan-discharge fan-focused seeker-carrier seeker-focused
+    armor-rivet armor-seam armor-plate armor-boss shield-deflect shatter heavy-break drone-break
+    enemy-needle enemy-fan enemy-ring boss-salvo raven-wingbanks reverb-transmit tide-pressure
+    boss-spiral curtain-release pilot-rail pilot-rack pilot-center pilot-wings
+    pilot-echo pilot-link-1 pilot-link-2 pilot-link-3 near-miss canopy-strike breach
+    curtain-coils redline reactor-trip wreck-rail-core wreck-wing-core wreck-relay-core
+    wreck-sluice-core wreck-crown-core wreck-mirror-core
+    menu-step menu-confirm menu-back signal bomb-reload power-coupler)
+set(mix_dir "${CMAKE_CURRENT_BINARY_DIR}/district-effects")
+set(mix_inputs)
 foreach(cue IN LISTS effect_cues)
     set(wave "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
     if(NOT EXISTS "${wave}")
         message(FATAL_ERROR "Missing game effect mix: ${wave}")
+    endif()
+    list(APPEND mix_inputs "${wave}")
+endforeach()
+set(mix_outputs)
+foreach(cue IN LISTS effect_edits)
+    list(APPEND mix_outputs "${mix_dir}/${cue}.wav")
+endforeach()
+add_custom_command(OUTPUT ${mix_outputs}
+    COMMAND CookEffects "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}" "${mix_dir}" ${effect_edits}
+    DEPENDS CookEffects ${mix_inputs}
+    COMMENT "Mastering flight, combat and control sounds"
+    VERBATIM)
+add_custom_target(game-effects DEPENDS ${mix_outputs})
+add_dependencies(DistrictZeroRain game-effects)
+
+list(APPEND effect_cues ${effect_edits})
+list(REMOVE_DUPLICATES effect_cues)
+set(effect_lookup "")
+foreach(cue IN LISTS effect_cues)
+    if(cue IN_LIST effect_edits)
+        set(wave "${mix_dir}/${cue}.wav")
+    else()
+        set(wave "${DISTRICT_ZERO_PRIVATE_EFFECTS_DIR}/${cue}.wav")
     endif()
     if(WIN32)
         string(TOUPPER "DZR_${cue}" resource_name)

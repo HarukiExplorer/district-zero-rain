@@ -39,7 +39,9 @@ enum EffectClip : Clip {
     CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
     RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
     CrownRupture, CrownCore, SlacklineSnap, CarriageContactor,
-    ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren, ClipCount
+    ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren,
+    HeavyBreak, DroneBreakClip, PilotRail, PilotRack, PilotCenter, PilotWings,
+    PilotEcho, PilotLink1, PilotLink2, PilotLink3, MirrorCore, ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "celtic-danmaku.flac",
@@ -68,8 +70,11 @@ constexpr std::array<const char*, ClipCount> Files{
     "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
     "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
     "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav",
-    "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav"
+    "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav",
+    "heavy-break.wav", "drone-break.wav", "pilot-rail.wav", "pilot-rack.wav", "pilot-center.wav", "pilot-wings.wav",
+    "pilot-echo.wav", "pilot-link-1.wav", "pilot-link-2.wav", "pilot-link-3.wav", "wreck-mirror-core.wav"
 };
+static_assert(std::ranges::all_of(Files, [](const char* file) { return file != nullptr; }));
 
 bool isBossMusic(Clip clip) {
     return clip >= music::BossOldQuarter && clip <= music::BossObservatory;
@@ -104,7 +109,7 @@ constexpr std::array<GuardianSound, 6> GuardianSounds{{
 struct WreckSound { Clip rupture, core; };
 constexpr std::array<WreckSound, 6> WreckSounds{{
     {RailRupture,RailCore}, {WingRupture,WingCore}, {RelayRupture,RelayCore},
-    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {ObservatoryRingFall,CrownCore}
+    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {ObservatoryRingFall,MirrorCore}
 }};
 
 GuardianSound guardianSound(const Event& event) {
@@ -207,11 +212,11 @@ Effect enemyVolley(const Event& event) {
 
 Clip bombLaunch(Pilot pilot) {
     switch (pilot) {
-    case Pilot::Nagi:   return RailDischarge;
-    case Pilot::Kohaku: return FanRack;
-    case Pilot::Shion:  return EchoQuery;
+    case Pilot::Nagi:   return PilotRail;
+    case Pilot::Kohaku: return PilotRack;
+    case Pilot::Shion:  return PilotEcho;
     }
-    return RailDischarge;
+    return PilotRail;
 }
 
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
@@ -265,9 +270,12 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
     case EventKind::Graze: return {NearMiss, Graze, .76f, .17f};
     case EventKind::Destroy:
-        // Catching a drone in flight closes its circuit in two audible beats.
+        // Reserve the bright cutoff for the early interception bonus.
         if(event.droneBreak && event.value==400) return {RelayCutoff, Destroy, .67f, .11f};
-        return {Shatter, Destroy, .86f, .11f};
+        if(event.droneBreak) return {DroneBreakClip, Destroy, .76f, .15f};
+        if(event.impactTarget==EnemyKind::Warden || event.impactTarget==EnemyKind::Relay)
+            return {HeavyBreak, Destroy, .84f, .21f};
+        return {Shatter, Destroy, .78f, .12f};
     case EventKind::LinkStep:
         if (event.value == 3 || event.value == 6 || event.value == 9)
             return {EchoLink1 + Clip(event.value / 3 - 1), Destroy, .58f, .16f};
@@ -325,8 +333,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::Bomb:
     case EventKind::Deathbomb: return {bombLaunch(pilot), Critical, .92f, 0.f, .30f};
     case EventKind::BombStrike:
-        if (pilot == Pilot::Kohaku) return {event.value == 0 ? FanCenter : FanWings, Notice, .79f, .05f, .055f};
-        if (pilot == Pilot::Shion) return {EchoLink1 + Clip(std::clamp(event.value, 0, 2)), Notice, .82f, .05f, .035f};
+        if (pilot == Pilot::Kohaku) return {event.value == 0 ? PilotCenter : PilotWings, Notice, .74f, .05f, .075f};
+        if (pilot == Pilot::Shion) return {PilotLink1 + Clip(std::clamp(event.value, 0, 2)), Notice, .79f, .05f, .075f};
         return {}; // The rail discharges and hits on the same tick.
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
@@ -466,7 +474,6 @@ struct Sound::Impl {
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             const auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
-            // Kohaku's bomb can interrupt a Warden using the same paired-rack recording.
             if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
             if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot ||
                 event.kind==EventKind::CounterShot || event.kind==EventKind::StellarShot) {
@@ -668,6 +675,15 @@ Sound::~Sound() {
 bool Sound::playingScore(const Game& game) const {
     const auto& track = impl_->clips[music::selectedTrack(game)];
     return impl_->mixer && track && impl_->mixer->IsPlaying(*track);
+}
+
+bool Sound::effectsReady() const {
+    if (!impl_->mixer) return false;
+    for (Clip i = Pulse; i < ClipCount; ++i) {
+        const auto& clip = impl_->clips[i];
+        if (!clip || !impl_->mixer->IsPrepared(*clip)) return false;
+    }
+    return true;
 }
 
 music::Readout Sound::update(const Game& game, float deltaTime) {
