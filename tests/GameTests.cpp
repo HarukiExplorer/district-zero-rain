@@ -1428,6 +1428,54 @@ void checkBarrageLight() {
     for(auto v:light.exposure) require(v>0.f && v==light.exposure[0],"Exposure jumped at a quadrant seam");
 }
 
+void checkCounterPorts() {
+    int checked=0,hidden=0,delayed=0,coast=0;
+    for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true})
+    for(float width:{320.f,480.f,720.f}) for(const Vec2 from:std::array<Vec2,5>{{
+        {240.f,519.f},{13.f,15.f},{90.f,62.f},{473.f,621.f},{348.f,301.f}
+    }}) for(int bearing=0;bearing<12;++bearing) {
+        SignaturePlan p;
+        p.kind=encounterTechnique(sector,1,0,mid); p.phase=1;
+        p.width=480.f; p.height=FieldHeight; p.difficulty=Difficulty::Ultimate;
+        p.side=bearing%2 ? 1 : -1;
+        const float angle=bearing*3.14159265f/6.f;
+        const Vec2 to{from.x+60.f*std::cos(angle),from.y+60.f*std::sin(angle)};
+        SignatureCounter bank;
+        bank.arm(p,sector,1,from,to,bearing%3==0 ? .35f : 1.1f);
+        bank.refit(width/p.width);
+        for(int i=0;i<bank.count();++i) {
+            const auto path=bank.path(i);
+            const auto port=counterPort(path,width,p.height);
+            const float hit=path.hold+port.travel;
+            const float speed=std::hypot(port.direction.x,port.direction.y);
+            require(port.travel>0.f && std::isfinite(port.travel) &&
+                    SignatureCounter::distance(port.at,path.pointAt(hit))<.015f,
+                    "An oblique launcher left the path of the live round");
+            for(float back:{0.f,4.f,GunPort::Sleeve}) {
+                const Vec2 v{port.at.x-back*port.direction.x/speed,port.at.y-back*port.direction.y/speed};
+                require(v.x>=-.02f && v.x<=width+.02f && v.y>=-.02f && v.y<=p.height+.02f &&
+                        (v.y>=43.98f || std::abs(v.x-width*.5f)>=gaugeHalfWidth(width)-.02f),
+                        "The gauge or bezel clipped a loaded counter sleeve");
+            }
+            const float snap=hit+.08f;
+            EnemyBullet b;
+            b.pos=path.pointAt(snap); b.velocity=path.velocityAt(snap); b.acceleration=path.acceleration;
+            b.flight=snap-path.hold; b.curveTime=std::max(0.f,path.curveTime-b.flight);
+            b.coast=std::max(0.f,b.flight-path.curveTime);
+            const auto echoed=counterPort(b.launchPath(),width,p.height);
+            require(SignatureCounter::distance(port.at,echoed.at)<.10f &&
+                    std::abs(port.travel-echoed.travel)<.0002f,
+                    "A moving counter sleeve jumped after its round went live");
+            ++checked;
+            if(path.origin.y<0.f && port.at.y>44.f) ++hidden;
+            if(path.hold>.08f) ++delayed;
+            if(b.coast>0.f) ++coast;
+        }
+    }
+    require(checked>10000 && delayed>100 && hidden>100 && coast>0,
+            "The counter sweep missed a bearing, gauge, late hammer or coast");
+}
+
 void checkStreamPorts() {
     int checked=0,late=0;
     for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true})
@@ -2701,6 +2749,7 @@ int main() {
         checkMidbossExit();
         checkBarrageLight();
         checkStreamPorts();
+        checkCounterPorts();
         checkProjectileWake();
         checkInterceptorWake();
         checkSweptShots();
