@@ -211,12 +211,14 @@ void prepareArtwork(const Game& g) {
         return stage({ConsoleWireless,KohakuPortrait,ShionPortrait,FlightHangar,standingFor(g.pilot),
                       Ship,KiteHull,EchoHull,LancerArt});
     };
+    const auto structures=[&] {
+        return facadeConstants.IsValid() && stage({FacadeSheet,RoofSheet,YardPavement});
+    };
     const auto district=[&](int d) {
         // A regular departure uses the station sign on its very first frame.
         if(g.training.lesson==Lesson::Off && !g.express.selected() && !g.express.entered() &&
            stage({StationSignals,StationBadges})) return true;
-        if(stage({ConsoleColumns,SupplyCaps,backgrounds[d],scenery[d].floor,scenery[d].horizon,
-                  FacadeSheet,RoofSheet,YardPavement})) return true;
+        if(stage({ConsoleColumns,SupplyCaps,backgrounds[d],scenery[d].floor,scenery[d].horizon}) || structures()) return true;
         return g.screen!=Screen::Playing && prepareStreetSection(d);
     };
     if(g.intermission.visible() || g.options.open) return;
@@ -307,9 +309,14 @@ void prepareArtwork(const Game& g) {
         if(stage({ScoutArt,LancerArt,RelayArt,BlockadeWarden,SeventhCar})) return;
         if(d==0) district(1);
     } else if(!g.midbossCleared() && !g.bossPhase && !g.midbossActive()) {
-        if(stage({ScoutArt,LancerArt,RelayArt})) return;
+        // A quick launch can outrun the hangar's district prefetch.
+        // Finish prefetching the street one sheet at a time. Otherwise
+        // the first yard frame decodes walls, roofs and paving together
+        // while the player is already dodging a live volley.
+        if(g.difficulty==Difficulty::Ultimate && requestArtwork(BlockadeWarden)) return;
+        if(stage({ScoutArt,LancerArt,RelayArt}) || structures()) return;
         if(g.sectorTime>g.interceptionTime()-5.f)
-            stage({encounterSheet(d,true),midbossPilots[d],ConsoleWireless});
+            stage({encounterSheet(d,true),midbossPilots[d],ConsoleWireless,standingFor(g.pilot),ConsoleControls});
     } else {
         if(stage({BossDroneAirframes,StationSignals,ConsoleWireless})) return;
         if(g.midbossCleared() || g.bossPhase)
