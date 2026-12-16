@@ -191,6 +191,14 @@ inline void live(bool mid,int bar) {
             const int n=echo?attack.echo.count:attack.count;
             for(int ray=0;ray<n;++ray) {
                 const auto path=attack.rayPath({},echo,ray);
+                if(path.hold>0.f) {
+                    const auto read=[&](float t) {
+                        return attack.optics.guideProgress(echo,attack.duration,t,path.hold);
+                    };
+                    require(read(-dt)<read(0.f) && read(0.f)<read(dt) &&
+                            read(path.hold-.001f)<1.f && read(path.hold)==1.f,
+                            "A delayed arrow ended at the primary flash or missed its own beat");
+                }
                 const auto& bullet=game.bullets.at(offset++);
                 require(bullet.opticalRound && bullet.guardianRound &&
                         range(bullet.pos,path.pointAt(dt))<.025f,

@@ -28,6 +28,9 @@ struct OpticalNormal {
     bool surveyor() const { return active() && figure<=Figure::Vernier; }
     bool twoSources() const { return figure==Figure::Parallax || figure==Figure::Distance || figure==Figure::Sextant; }
     bool rulers() const { return figure==Figure::Scales || figure==Figure::Vernier; }
+    bool graduated() const { return rulers() || figure==Figure::Transit; }
+    static constexpr float tickLag=.024f;
+    static constexpr int ticks=5;
     float hand() const { return volley%2 ? -1.f : 1.f; }
     Vec2 field(Vec2 p) const { return {p.x*(width/480.f),p.y}; }
     Vec2 plate(Vec2 p) const { return {p.x*(480.f/width),p.y}; }
@@ -140,6 +143,13 @@ struct OpticalNormal {
         }
         if(figure==Figure::Sextant) return 1.f/3.f;
         return figure==Figure::Parallax ? .25f : 0.f;
+    }
+    // Both the pre-fire tell and the live discharge use seconds relative
+    // to the first flash. A delayed facet reaches the tip on its own beat.
+    float guideProgress(bool echo,float duration,float clock,float hold) const {
+        const float reveal=figure==Figure::Parallax && echo ? capture : .40f;
+        const float lead=(1.f-reveal)*duration;
+        return std::clamp((clock+lead)/std::max(.001f,hold+lead),0.f,1.f);
     }
     static float warningLength(bool surveyor,int phase) {
         if(surveyor) return phase==2 || phase==5 ? 1.32f : 1.10f;
@@ -328,11 +338,11 @@ struct OpticalNormal {
         float azimuth=std::atan2(target.y-origin.y,target.x-origin.x);
         float hold=echo ? echoDelay() : 0.f;
         float splay=.81f;
-        if(rulers() || figure==Transit) {
+        if(graduated()) {
             const float direction=rulers() ? (emitter(false) ? -1.f : 1.f) : (target.x<origin.x ? -1.f : 1.f);
             azimuth=direction>0.f ? 0.f : 3.14159265f;
             splay=.034f;
-            hold=.024f*(index%5);
+            hold=tickLag*(index%ticks);
         } else if(figure==Prism) {
             // One cone cuts through the original aim. The equally refracted
             // companion leaves both sides of the displaced seam visible.
