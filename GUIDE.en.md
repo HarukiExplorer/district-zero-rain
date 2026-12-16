@@ -38,7 +38,7 @@ Press **L** or click **English** on the title screen to switch the menus and dia
 | Choose a starting point | Left / Right or A / D | D-pad or left stick left / right |
 | Select the first health bar | Q / E | LB / RB |
 | Retry Stage Practice | R while paused | X while paused |
-| Choose a practice stage | Up / Down or W / S, then Enter, or click a district | D-pad or left stick up / down, then A or Start |
+| Choose a practice stage | Up / Down or W / S, then Enter, or click a district and the red lever | D-pad or left stick up / down, then A or Start |
 | Go back one selection screen | Esc or click the back button | B / Back |
 | Advance dialogue | Left click / Enter / Space | A |
 | Read the current conversation | L, scroll up or click Radio log. Use Up / Down, the wheel or drag the tape | Y, then the D-pad |
@@ -148,6 +148,8 @@ At the score screen after districts 1–4, choose **Save & quit** (Q / Back) to 
 ### Practice modes
 
 Open **Practice** and choose a district or Extra. Start at **Route** to fly the whole district, or choose **Midboss** or **Boss** and pick the health bar where you want to enter the fight. You start with level-two guns against a midboss and level-three guns against a guardian. Extra has a fixed difficulty and gives you level-four guns for either fight.
+
+Click a district name to pin the ticket. Choose a starting point and bar, then click **Difficulty** or, for Extra, **Pilot select**. Click the double arrow beside a district to go straight to the next screen. Changing districts resets the starting bar to one.
 
 Your practice ticket shows how many seals you can earn. Starting on the second of three boss bars gives you two chances. Clear a bar without getting hit or using a bomb and the diamond counter reads **1 / 2**.
 
