@@ -656,6 +656,25 @@ inline void check() {
         require(playback.marginDrops(1)==3 && (playback.path(1,playback.ribbonCount()).velocity.y<0.f)==
                 (direction==SealStroke::Up) && savedStroke==strokes,"A v15 drill lost its actual committed stroke");
     }
+    {
+        auto historical=strokes.journal.at(1);
+        historical.perfectRun=2;
+        FlightRecord oldBook;
+        oldBook.journal.push_back(historical);
+        std::stringstream archive;
+        oldBook.write(archive);
+        auto exercises=FlightRecord::read(archive);
+        require(archive.str().find("contour-v1")==std::string::npos && exercises==oldBook &&
+                !historical.score().signatureBanks,"Historical streams acquired the new silhouette");
+        auto next=historical;
+        next.signatureBanks=true;
+        next.perfectRun=0;
+        require(recordTechnique(exercises.journal,next)==1 && next.score().signatureBanks &&
+                exercises.journal.back().perfectRun==0,"The new silhouette overwrote an archived run");
+        std::stringstream roundTrip;
+        exercises.write(roundTrip);
+        require(FlightRecord::read(roundTrip)==exercises,"Mixed stream rules did not survive reload");
+    }
     auto arranged=earlier.journal.front(); arranged.phrasedBanks=true;
     require(recordTechnique(earlier.journal,arranged)==1,"Learning the new accents overwrote a v11 exercise");
     std::stringstream bothPhrases; earlier.write(bothPhrases);
