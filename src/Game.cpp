@@ -3450,6 +3450,8 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
             moving=b.curveTime;
             b.activeFraction=moving/dt;
         }
+        b.flight+=moving;
+        b.coast+=std::max(0.f,moving-b.curveTime);
         b.travel = {b.velocity.x * moving, b.velocity.y * moving};
         if (b.curveTime > 0.f) {
             const auto path=b.motion();

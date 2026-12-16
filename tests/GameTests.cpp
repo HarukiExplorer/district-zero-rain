@@ -1331,6 +1331,32 @@ void checkDeathbomb() {
             countEvent(shipHit, EventKind::CriticalContact) == 0, "A delayed frame double-charged the same contact");
 }
 
+void checkProjectileWake() {
+    // Include a partial tick at both the muzzle and the end of the bend.
+    for(float turn:{0.f,5.7f,-8.1f}) for(int rate:{30,60,120}) {
+        const BarragePath path{.origin={130.f,84.f},.velocity={49.f,252.f},
+            .acceleration={-120.f,64.f},.curveTime=.083f,.turnRate=turn,.hold=.054f,.turnAspect=1.32f};
+        auto g=collisionFixture();
+        EnemyBullet bullet{path.origin,path.velocity,BulletKind::Orb,4.f};
+        bullet.acceleration=path.acceleration;
+        bullet.turnRate=turn;
+        bullet.turnAspect=path.turnAspect;
+        bullet.curveTime=path.curveTime;
+        bullet.holdTime=path.hold;
+        g.bullets={bullet};
+        for(int i=1;i<=rate/4;++i) {
+            g.update(1.f/rate,{});
+            require(g.bullets.size()==1,"Probe lost the projectile before the straight exit");
+            const auto& b=g.bullets.front();
+            for(float lag:{0.f,.029f,.097f,.5f}) {
+                const auto at=b.pastPosition(lag), expected=path.pointAt(float(i)/rate-lag);
+                require(std::hypot(at.x-expected.x,at.y-expected.y)<.002f,
+                        "Round wake crossed its muzzle, cut a corner or moved before release");
+            }
+        }
+    }
+}
+
 void checkInterceptorWake() {
     for(auto pilot:{Pilot::Nagi,Pilot::Kohaku,Pilot::Shion}) {
         const auto deck=interceptorProfile(pilot);
@@ -2532,6 +2558,7 @@ int main() {
         practice_return_tests::check();
         flight_report_tests::check();
         checkPilotBombs();
+        checkProjectileWake();
         checkInterceptorWake();
         checkSweptShots();
         checkSweptDrone();
