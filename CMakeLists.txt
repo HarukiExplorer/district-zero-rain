@@ -34,7 +34,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set_property(SOURCE "${engine_dir}/Tsukino.EngineIntegration/src/ECS/System/HeightmapGenerationSystem.cpp"
         TARGET_DIRECTORY Tsukino.EngineIntegration APPEND PROPERTY COMPILE_OPTIONS -include cfloat)
 endif()
-include(cmake/tsukino-font-cache/Backport.cmake)
+include(cmake/AssetStreams.cmake)
 include(cmake/OverlayDepth.cmake)
 include(cmake/music-loop/MusicLoop.cmake)
 set(game_assets "${CMAKE_CURRENT_SOURCE_DIR}/Assets")

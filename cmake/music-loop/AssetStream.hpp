@@ -5,7 +5,7 @@
 
 namespace Tsukino::IO::detail {
 
-// Shares the engine's asset lookup, including the executable's embedded cues.
+// The engine and its audio VFS must see the same executable resources.
 // Each successful open owns a fresh cursor. The caller must SDL_CloseIO it.
 SDL_IOStream* OpenForRead(const Tsukino::Core::Path& path) noexcept;
 

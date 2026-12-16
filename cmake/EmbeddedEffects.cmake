@@ -65,9 +65,7 @@ else()
 endif()
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/DistrictZeroRainEmbeddedEffects.inc" CONTENT "${effect_lookup}" @ONLY)
 target_sources(DistrictZeroRain PRIVATE "${effect_resource_file}")
-set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/tsukino-font-cache/FileSystem.cpp"
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/music-loop/AssetStream.cpp"
     TARGET_DIRECTORY Tsukino.Core APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
-set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/tsukino-font-cache/FileSystem.cpp"
-    TARGET_DIRECTORY Tsukino.Core APPEND PROPERTY COMPILE_DEFINITIONS
-    DISTRICT_ZERO_EMBEDDED_EFFECTS
-    "$<$<CONFIG:Debug>:DISTRICT_ZERO_AUDIO_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/Assets/Audio\">")
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/music-loop/AssetStream.cpp"
+    TARGET_DIRECTORY Tsukino.Core APPEND PROPERTY COMPILE_DEFINITIONS DISTRICT_ZERO_EMBEDDED_EFFECTS)

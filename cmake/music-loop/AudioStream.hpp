@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../tsukino-font-cache/AssetStream.hpp"
+#include "AssetStream.hpp"
 #include <miniaudio.h>
 
 namespace Tsukino::Audio::detail {
