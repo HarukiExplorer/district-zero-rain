@@ -115,6 +115,14 @@ void checkShieldGlass() {
         const int y=(int(tile)/art::Columns)*art::Cell+art::Cell/2+dy;
         return pixels.at((y*art::Columns*art::Cell+x)*4+3);
     };
+    const int wave=int(art::RimRadius*art::Cell*.5f);
+    require(alpha(art::Pressure,0,0)==0 && alpha(art::Pressure,wave,0)>180 &&
+            alpha(art::Bloom,0,0)==0 && alpha(art::Bloom,43,0)>110,
+            "The impact glass covered its target or lost the pressure edge");
+    require(alpha(art::Oscillation,0,0)==0 && alpha(art::Oscillation,0,37)>180 &&
+            alpha(art::Oscillation,46,0)>180 && alpha(art::Oscillation,-47,0)>180 &&
+            alpha(art::Diffraction,0,0)>230 && alpha(art::Diffraction,22,22)==0,
+            "A standing wave lost a contact or a flare filled the negative space");
     const int graze=int(art::GrazeRadius*art::Cell*.5f);
     require(alpha(art::GrazeLens,0,0)==0 && alpha(art::GrazeLens,graze-2,0)>220 &&
             alpha(art::GrazeLens,graze+5,0)==0 && alpha(art::WingMark,0,0)>220,

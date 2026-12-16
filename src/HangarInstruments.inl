@@ -60,10 +60,8 @@ void bombRange(const Game& g,const MenuButton& b) {
         shape(art::Ring,p.x,p.y,36,36,ink,.95f*fade);
         shape(art::Disc,p.x,p.y,14+18*flash,14+18*flash,Paper,.9f*fade);
     }
-    const auto firstLight=quads.size();
-    if(t>=0.f) pilotBomb(attack);
-    shape(art::Halo,origin.x,origin.y,97,87,ink,.48f);
-    fadeSpritesFrom(firstLight,g.settings.glow());
+    if(t>=0.f) pilotBomb(attack,g.settings.glow());
+    shape(art::Halo,origin.x,origin.y,97,87,ink,.48f*g.settings.glow());
     fighter(attack.pilot,origin.x,origin.y,1.4f);
     originX=oldX; originY=oldY; zoom=oldZoom;
 

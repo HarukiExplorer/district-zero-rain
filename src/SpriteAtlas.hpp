@@ -49,6 +49,7 @@ constexpr int ProjectilePalettes = FirstDistrictPalette + 6;
 enum Tile { Solid, Disc, Ring, Halo, FadeX, FadeY, Needle, Gem,
             Scout, Lancer, Relay, Fighter, Crown, Chev, Trail, Rim, Headlamp, GunSocket, Vapour, Jet,
             ShieldGlass, ShieldLip, GrazeLens, WingMark, RainLight, ForkLight,
+            Diffraction, Bloom, Pressure, Oscillation,
             FirstProjectile, Count = FirstProjectile + ProjectilePalettes * 3 };
 constexpr int Cell = 96;
 constexpr int Columns = 8;
@@ -394,6 +395,47 @@ inline std::vector<std::uint8_t> pixels() {
             float alpha = 1.f;
             unsigned rgb = 0xffffff;
             switch (tile) {
+            case Diffraction: {
+                // Two fine streaks with an exposed centre, feathering to
+                // transparent tips. The sprite may be stretched anamorphically.
+                const float ax=std::abs(x),ay=std::abs(y);
+                const float u=std::max(0.f,1.f-std::max(ax,ay));
+                const float rays=.068f+.14f*u*u;
+                const float spine=std::max(0.f,1.f-std::min(ax,ay)/rays);
+                const float core=std::max(0.f,1.f-r*3.7f);
+                alpha=std::min(1.f,core*core+spine*spine*u*1.85f);
+                break;
+            }
+            case Bloom: {
+                // An enamel edge on each of six nested amber petals.
+                const float phase=std::atan2(y,x)*6.f;
+                const float rim=.67f+.25f*std::cos(phase);
+                const float lip=edge(.023f-std::abs(r-rim));
+                const float inner=edge(.013f-std::abs(r-.74f*rim));
+                const float flame=std::clamp(1.f-(rim-r)*2.1f,0.f,1.f);
+                const float glow=flame*flame*edge(rim-r);
+                alpha=std::max({lip*.94f,inner*.68f,glow*.62f});
+                rgb=mixRgb(0xf04c15,0xffefb0,lip*.78f+inner*.22f);
+                break;
+            }
+            case Pressure: {
+                // A narrow wave front followed by a fainter inward reflection.
+                const float d=RimRadius-r;
+                const float lip=edge(.017f-std::abs(d));
+                const float wake=std::max(0.f,1.f-std::abs(d-.065f)*5.6f);
+                const float echo=edge(.012f-std::abs(d-.205f));
+                alpha=std::max({lip,.49f*wake*wake,.35f*echo})*edge(d+.021f);
+                break;
+            }
+            case Oscillation: {
+                // One half cycle, pinned at both ends. Fitting an integral
+                // number of cells to the chord puts nodes at both contacts.
+                const float s=std::max(0.f,std::cos(1.57079633f*x*Cell/(Cell-2)));
+                const float dist=std::abs(std::abs(y)-.78f*s);
+                const float veil=std::max(0.f,1.f-5.4f*dist);
+                alpha=std::max(edge(.038f-dist),.65f*veil*veil);
+                break;
+            }
             case GrazeLens: {
                 // About one field unit of feathering. Keep the centre
                 // open so players see their craft as well as the hit dot.
