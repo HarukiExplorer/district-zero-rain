@@ -5,6 +5,7 @@
 #include "DistrictMidbosses.hpp"
 #include "DroneFlight.hpp"
 #include "GuardianScore.hpp"
+#include "MidbossExit.hpp"
 #include "WingVolley.hpp"
 #include "Music.hpp"
 
@@ -2229,9 +2230,7 @@ void Game::moveEnemies(float dt,float pilotVelocityY) {
             e.pos.y -= 100.f * dt;
         } else if (e.kind == EnemyKind::Midboss) {
             if (e.retreat) {
-                e.leaving += dt;
-                e.pos.y -= (185.f + 440.f * e.leaving) * dt;
-                e.pos.x += (sector % 2 == 0 ? -1.f : 1.f) * 108.f * dt;
+                MidbossExit::advance(e,sector,dt);
             } else {
                 e.pos=interceptionPosition(e.age,sector,fieldWidth);
             }

@@ -1,5 +1,6 @@
 #include "Game.hpp"
 #include "BarrageLight.hpp"
+#include "MidbossExit.hpp"
 #include "ExtraFlightChecks.hpp"
 #include "ExpressChecks.hpp"
 #include "DistrictContinueChecks.hpp"
@@ -1340,6 +1341,35 @@ void checkDeathbomb() {
             countEvent(shipHit, EventKind::CriticalContact) == 0, "A delayed frame double-charged the same contact");
 }
 
+void checkMidbossExit() {
+    for(int sector=1;sector<=ExtraSector;++sector) for(float hz:{30.f,60.f,120.f}) {
+        const float dt=1.f/hz;
+        Enemy e{};
+        e.kind=EnemyKind::Midboss;
+        e.pos={240.f,85.f};
+        e.retreat=true;
+        float oldY=e.pos.y;
+        float turn=0.f;
+        while(oldY>=-64.f) {
+            const auto from=e.pos;
+            const float mid=e.leaving+.5f*dt;
+            MidbossExit::advance(e,sector,dt);
+            oldY-=(185.f+440.f*e.leaving)*dt;
+            const float angle=MidbossExit::heading(mid,sector);
+            const float dx=e.pos.x-from.x,dy=e.pos.y-from.y;
+            const float alignment=(-std::sin(angle)*dx+std::cos(angle)*dy)/std::hypot(dx,dy);
+            require(alignment>.993f && std::abs(angle)>=turn-.001f,
+                    "A yielding interceptor slid backwards or reversed its turn");
+            turn=std::abs(angle);
+            require((e.pos.x-240.f)*(sector%2 ? 1.f : -1.f)>=0.f && e.pos.y<104.f,
+                    "Interceptor left its departure lane");
+            require((e.pos.y>=-64.f)==(oldY>=-64.f),"The exit changed the departure tick");
+        }
+        require(turn>3.14f && std::abs(e.pos.y-oldY)<.001f,
+                "A yielding pilot did not settle on the original exit");
+    }
+}
+
 void checkBarrageLight() {
     BarrageLight light;
     std::array<EnemyBullet,70> rounds{};
@@ -2603,6 +2633,7 @@ int main() {
         practice_return_tests::check();
         flight_report_tests::check();
         checkPilotBombs();
+        checkMidbossExit();
         checkBarrageLight();
         checkProjectileWake();
         checkInterceptorWake();
