@@ -12,13 +12,18 @@ namespace neon {
 // Meter the four corners independently. Bilinear splats keep a row
 // crossing the centre line from switching a whole half of the street.
 struct BarrageLight {
+    // A socket can be visible for several beats before it releases.
+    // Its preview never contributes the shell's light or break-up.
+    static bool onGlass(const EnemyBullet& b,float width) {
+        return b.holdTime<=0.f && b.pos.x>=0.f && b.pos.x<=width &&
+               b.pos.y>=0.f && b.pos.y<=FieldHeight;
+    }
     std::array<float,4> exposure{};
     std::array<const EnemyBullet*,2> emitters(std::span<const EnemyBullet> rounds,float width,float dt) {
         std::array<const EnemyBullet*,2> lamps{};
         std::array<float,4> area{};
         for(const auto& b:rounds) {
-            if(b.holdTime>0.f || b.flight<=0.f || b.pos.x<0.f || b.pos.x>width ||
-               b.pos.y<0.f || b.pos.y>FieldHeight) continue;
+            if(b.flight<=0.f || !onGlass(b,width)) continue;
             const float u=std::clamp(b.pos.x/width*1.7f-.35f,0.f,1.f);
             const float v=std::clamp(b.pos.y/FieldHeight*1.7f-.35f,0.f,1.f);
             const float weight=b.radius*b.radius;

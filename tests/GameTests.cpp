@@ -124,6 +124,11 @@ void checkShieldGlass() {
             alpha(art::Oscillation,46,0)>180 && alpha(art::Oscillation,-47,0)>180 &&
             alpha(art::Diffraction,0,0)>230 && alpha(art::Diffraction,22,22)==0,
             "A standing wave lost a contact or a flare filled the negative space");
+    require(alpha(art::SplitCrest,0,0)==0 && alpha(art::SplitCrest,16,11)>160 &&
+            alpha(art::SplitCrest,-17,11)==alpha(art::SplitCrest,16,11) &&
+            alpha(art::GlassLeaf,38,0)>180 && alpha(art::GlassLeaf,0,42)==0 &&
+            alpha(art::GlassLeaf,-45,-40)==0 && art::BaseHeight==4*art::Cell,
+            "A split left a live centre or a shield plate lost its milled edge");
     const int graze=int(art::GrazeRadius*art::Cell*.5f);
     require(alpha(art::GrazeLens,0,0)==0 && alpha(art::GrazeLens,graze-2,0)>220 &&
             alpha(art::GrazeLens,graze+5,0)==0 && alpha(art::WingMark,0,0)>220,
@@ -1389,6 +1394,12 @@ void checkBarrageLight() {
     rounds[3].flight=.02f;
     rounds[4].flight=.01f;
     rounds[4].pos.y=1.f;
+    EnemyBullet edge=rounds[2];
+    edge.pos={480.f,FieldHeight};
+    require(!BarrageLight::onGlass(rounds[0],480.f) && BarrageLight::onGlass(edge,480.f) &&
+            !BarrageLight::onGlass(edge,479.f),"A socket lit up as a shell or a live edge went dark");
+    edge.pos.y=-1.f;
+    require(!BarrageLight::onGlass(edge,480.f),"An offscreen round joined a cancellation");
     const auto lamps=light.emitters(rounds,480.f,.06f);
     require(lamps[0]==&rounds[5] && lamps[1]==&rounds[2],
             "A waiting, offscreen or secondary muzzle stole the reflected light");
