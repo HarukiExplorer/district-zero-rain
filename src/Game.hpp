@@ -460,6 +460,7 @@ struct EnemyBullet {
     std::uint64_t instrumentTag{}; // Set only on rounds powered by a destructible source.
     bool fieldRound{};    // Projectile emitted by the outer field curtain.
     bool crossfireRound{};
+    bool rimRound{}; // The visible counter-battery sleeve follows the shot through any delay.
     bool extinguishAtBend{}; // The closed shutter absorbs its own exposure.
     float endFraction{1.f}; // Last active instant of the current collision step.
     bool opticalRound{}; // The plate coordinate system also applies while a ray is in flight.

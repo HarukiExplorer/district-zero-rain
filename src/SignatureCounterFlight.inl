@@ -123,6 +123,7 @@ void Game::updateCounter(Enemy& e,float dt) {
                 const auto path=s.path(i);
                 auto b=movingRound(path,3.5f);
                 b.guardianRound=true; b.signature=s.kind; b.concealUntilRelease=true;
+                b.rimRound=s.flowing;
                 b.trainingVolley=drillIndex>=0 ? -1 : firingTake_;
                 bullets.push_back(b);
             }

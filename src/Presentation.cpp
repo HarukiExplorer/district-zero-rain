@@ -718,7 +718,7 @@ struct Presentation::Impl {
                            int sector=0,bool midboss=false,const InstrumentSet* instruments=nullptr);
     void counterGuide(const Enemy& enemy,float width);
     void apertureGuide(const Enemy& enemy);
-    void streamSocket(const GunPort& gun,int tint,float time);
+    void streamSocket(const GunPort& gun,int tint,float time,bool crossing=false);
     void openingNotch(Vec2 gap,float alpha,bool numbered=false);
     void signalRail(Vec2 center,float extent,float light);
     void orderCard(const SignaturePlan& plan,int beat,float progress,const InstrumentSet* devices,bool fired=false);
@@ -4157,10 +4157,17 @@ void Presentation::Impl::counterGuide(const Enemy& e,float width) {
     const float charge=std::clamp(s.age/s.windup,0.f,1.f);
     const float glow=s.fired ? std::clamp(1.f-(s.age-s.windup)/SignatureCounter::tail,0.f,1.f) : .54f+.46f*charge;
     const int tint=signatureInk(s.kind),teeth=s.teeth();
-    for(int bank=0;bank<2;++bank) {
+    for(int bank=0;bank<2 && !(s.flowing && s.fired);++bank) {
         Vec2 previous{};
         for(int tooth=0;tooth<teeth;++tooth) {
             const auto path=s.path(bank*teeth+tooth);
+            if(s.flowing) {
+                // After ignition the live shot alone owns the lamp, even
+                // if a new bearing is already being marked on the hull.
+                const auto gun=counterPort(path,width,s.height);
+                streamSocket(gun,art::projectileInk(path.kind,s.kind),s.age-s.windup-path.hold,true);
+                continue;
+            }
             const Vec2 at=exposedSocket(path,width,s.height);
             const float after=s.age-s.windup-path.hold;
             if(tooth) {
@@ -4202,7 +4209,7 @@ void Presentation::Impl::counterGuide(const Enemy& e,float width) {
 // One clock across the hand-off from the warning to the actual round.
 // A sleeve stays lit until the shell crosses its own visible lip,
 // even when the next score has already replaced the bank on the hull.
-void Presentation::Impl::streamSocket(const GunPort& gun,int tint,float time) {
+void Presentation::Impl::streamSocket(const GunPort& gun,int tint,float time,bool crossing) {
     const float age=time-gun.travel;
     if(age>=GunPort::Flash) return;
     const float charge=ease(1.f+age/.40f);
@@ -4212,6 +4219,19 @@ void Presentation::Impl::streamSocket(const GunPort& gun,int tint,float time) {
     weaponSocket(p,v,tint,charge,flash,opacity);
     const float heading=std::atan2(-v.x,v.y);
     const float dx=std::sin(heading),dy=-std::cos(heading);
+    if(crossing) {
+        // Two converging brass strokes point down the true diagonal.
+        // They close on the lip as the two banks prepare to cross.
+        const float jaw=4.f-1.4f*charge;
+        for(int sign:{-1,1}) {
+            const float d=sign*jaw;
+            line(p.x+7.f*dx-d*dy,p.y+7.f*dy+d*dx,p.x+1.5f*dx,p.y+1.5f*dy,
+                 1.15f,Champagne,(.52f+.38f*charge)*opacity);
+        }
+        shape(art::Halo,p.x,p.y,16.f,21.f,tint,(.16f+.27f*charge+.33f*flash)*opacity,heading);
+        if(flash>0.f) shape(art::Diffraction,p.x,p.y,15.f,20.f,Paper,flash,heading);
+        return;
+    }
     // The brass notch runs up the length of the sleeve as the gun charges.
     const float n=6.8f-5.4f*charge;
     line(p.x+n*dx-2.5f*dy,p.y+n*dy+2.5f*dx,p.x+n*dx+2.5f*dy,p.y+n*dy-2.5f*dx,
@@ -4990,11 +5010,20 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     const auto tileFor=[&](const EnemyBullet& b){
         return art::projectileTile(b.kind,b.signature,b.relayId,b.crossfireRound,game.sector);
     };
+    const auto carriage=[](const EnemyBullet& b) {
+        // The outer stream and the delayed reply share the train's ink,
+        // but only the two passing trains pack seven rounds into a car.
+        return b.signature==BossSignature::BlockToken && !b.fieldRound && !b.crossfireRound && !b.concealUntilRelease;
+    };
     // Draw all soft wakes first. A later round's wake must never paint over the
     // sharp shell of a crossing round, particularly when it crosses the cockpit.
     bool hasCurtain=false, hasCrossfire=false, hasSignature=false;
     for(const auto& b:game.bullets) {
-        if(b.fieldRound && b.concealUntilRelease && b.signature!=BossSignature::None && !b.extinguishAtBend) {
+        if(b.rimRound) {
+            const auto gun=counterPort(b.launchPath(),game.fieldWidth,FieldHeight);
+            streamSocket(gun,art::projectileInk(b.kind,b.signature),b.flight-b.holdTime,true);
+            if(b.holdTime>0.f) continue;
+        } else if(b.fieldRound && b.concealUntilRelease && b.signature!=BossSignature::None && !b.extinguishAtBend) {
             // Flowing signature guns can wait much longer than one
             // normal rank. A pending shell has no muzzle flash yet.
             if(b.flight<GunPort::Search+GunPort::Flash) {
@@ -5065,7 +5094,7 @@ void Presentation::Impl::enemyBullets(const Game& game) {
         if(speed>.01f) {
             // The outside ranks leave short, quiet pinstripes. Keep the
             // longer highlights on the answering figure and the dive.
-            const float shutter=b.fieldRound ? .050f : b.crossfireRound ? .068f : orb ? .086f : .101f;
+            const float shutter=carriage(b) ? .019f : b.fieldRound ? .050f : b.crossfireRound ? .068f : orb ? .086f : .101f;
             const float age=std::min({b.flight,shutter,57.f/speed});
             if(age*speed>r*1.35f) {
                 const int light=art::enamel(ink);
@@ -5082,6 +5111,14 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     const auto shell=[&](const EnemyBullet& b,int tint) {
         const bool orb=b.kind==BulletKind::Orb, gem=b.kind==BulletKind::Diamond;
         const float angle=orb?0.f:std::atan2(b.velocity.y,b.velocity.x)-Pi*.5f;
+        if(carriage(b)) {
+            // Keep a dark joint between successive cars. The headlamp at
+            // the centre of each axle group stays above the paired studs.
+            const float w=b.radius*(gem ? 3.93f : 2.63f);
+            const float h=b.radius*(gem ? 3.48f : 2.46f);
+            shape(tileFor(b),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
+            return;
+        }
         const float w=b.radius*(orb?3.35f:gem?3.65f:2.94f);
         const float h=b.radius*(orb?3.35f:gem?4.25f:4.45f);
         shape(tileFor(b),b.pos.x,b.pos.y,w,h,tint,1.f,angle);
@@ -5095,9 +5132,16 @@ void Presentation::Impl::enemyBullets(const Game& game) {
     for(const auto& b:game.bullets)
         if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f && b.signature==BossSignature::None)
             shell(b,0xffffff);
-    if(hasSignature) for(const auto& b:game.bullets)
-        if(!b.fieldRound && !b.crossfireRound && b.holdTime<=0.f && b.signature!=BossSignature::None)
-            shell(b,0xffffff);
+    if(hasSignature) {
+        bool cabs=false;
+        for(const auto& b:game.bullets) {
+            if(b.fieldRound || b.crossfireRound || b.holdTime>0.f || b.signature==BossSignature::None) continue;
+            if(carriage(b) && b.kind==BulletKind::Diamond) cabs=true;
+            else shell(b,0xffffff);
+        }
+        if(cabs) for(const auto& b:game.bullets)
+            if(carriage(b) && b.kind==BulletKind::Diamond && b.holdTime<=0.f) shell(b,0xffffff);
+    }
 }
 
 // Only the live field can seed a phase-change effect.

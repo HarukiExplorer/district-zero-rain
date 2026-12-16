@@ -4,14 +4,18 @@
 
 namespace neon {
 
+inline float gaugeHalfWidth(float width) {
+    return std::max(std::min(410.f,width-32.f),std::min(396.f,width-24.f))*.5f+2.f;
+}
+
 // Expose the sleeve where the live grain first emerges from the bezel or
 // the boss gauge. A bore already on uncovered glass stays at its exact origin.
 inline Vec2 exposedSocket(const BarragePath& path,float width,float height) {
     const auto origin=path.origin;
-    const float gaugeWidth=std::max(std::min(410.f,width-32.f),std::min(396.f,width-24.f));
+    const float half=gaugeHalfWidth(width);
     const auto visible=[&](Vec2 p) {
         if(p.x<0.f || p.x>width || p.y<0.f || p.y>height) return false;
-        if(std::abs(p.x-width*.5f)>gaugeWidth*.5f+2.f || p.y>=44.f) return true;
+        if(std::abs(p.x-width*.5f)>half || p.y>=44.f) return true;
         // Below an entering top-edge gun there is only a sliver before the
         // gauge. Its visible flight begins underneath that gauge instead.
         return p.y<=5.f && origin.y>=0.f;
@@ -41,24 +45,53 @@ struct GunPort {
     float travel{};
     static constexpr float Sleeve=8.f, Flash=.15f, Search=.64f;
 };
+// Travel to a point on the accelerated segment, or beyond it at
+// the terminal speed. Use the stable positive root even at zero thrust.
+inline float barrelTime(float d,float v,float a,float duration) {
+    const float atBend=duration*(v+.5f*a*duration);
+    if(d>atBend) return duration+(d-atBend)/(v+a*duration);
+    return 2.f*d/(v+std::sqrt(v*v+2.f*a*d));
+}
+
+// Counter volleys approach at any bearing. Thrust is parallel to the
+// barrel, so clip the line in world distance before solving its clock.
+// A grazing shot can emerge on the other side of a gauge corner.
+inline GunPort counterPort(const BarragePath& path,float width,float height) {
+    const auto p=path.origin;
+    const float speed=std::hypot(path.velocity.x,path.velocity.y);
+    const Vec2 dir{path.velocity.x/speed,path.velocity.y/speed};
+    struct Interval { float first,last; };
+    const auto slab=[](float from,float axis,float lo,float hi)->Interval {
+        if(std::abs(axis)<1.e-7f)
+            return from<lo || from>hi ? Interval{1.e8f,-1.e8f} : Interval{-1.e8f,1.e8f};
+        const float a=(lo-from)/axis,b=(hi-from)/axis;
+        return {std::min(a,b),std::max(a,b)};
+    };
+    const auto clip=[](Interval a,Interval b)->Interval {
+        return {std::max(a.first,b.first),std::min(a.last,b.last)};
+    };
+    auto run=clip(slab(p.x,dir.x,0.f,width),slab(p.y,dir.y,0.f,height));
+    const float half=gaugeHalfWidth(width);
+    const auto gauge=clip(slab(p.x,dir.x,width*.5f-half,width*.5f+half),slab(p.y,dir.y,0.f,44.f));
+    if(gauge.last>run.first && gauge.last>gauge.first) {
+        if(gauge.first<run.first+GunPort::Sleeve) run.first=gauge.last;
+        else run.last=std::min(run.last,gauge.first);
+    }
+    const float lip=std::min(run.last,run.first+GunPort::Sleeve);
+    const float t=barrelTime(lip,speed,std::hypot(path.acceleration.x,path.acceleration.y),path.curveTime);
+    return {{p.x+dir.x*lip,p.y+dir.y*lip},path.velocityAt(path.hold+t),t};
+}
 inline GunPort streamPort(const BarragePath& path,float width,float height) {
     const auto p=path.origin;
     const bool vertical=p.y<0.f || p.y>height;
     const float v=std::abs(vertical?path.velocity.y:path.velocity.x);
     const float a=std::abs(vertical?path.acceleration.y:path.acceleration.x);
     const float toEdge=vertical ? std::max(-p.y,p.y-height) : std::max(-p.x,p.x-width);
-    const auto arrival=[&](float inset) {
-        const float d=toEdge+inset,m=path.curveTime;
-        const float atBend=m*(v+.5f*a*m);
-        if(d>atBend) return m+(d-atBend)/(v+a*m);
-        // Positive root of v*t + a*t²/2 = d, stable at zero acceleration.
-        return 2.f*d/(v+std::sqrt(v*v+2.f*a*d));
-    };
+    const auto arrival=[&](float inset) { return barrelTime(toEdge+inset,v,a,path.curveTime); };
     float travel=arrival(GunPort::Sleeve);
     if(p.y<0.f) {
         const auto lip=path.pointAt(path.hold+travel);
-        const float gauge=std::max(std::min(410.f,width-32.f),std::min(396.f,width-24.f));
-        if(std::abs(lip.x-width*.5f)<=gauge*.5f+2.f) travel=arrival(44.f+GunPort::Sleeve);
+        if(std::abs(lip.x-width*.5f)<=gaugeHalfWidth(width)) travel=arrival(44.f+GunPort::Sleeve);
     }
     return {path.pointAt(path.hold+travel),path.velocityAt(path.hold+travel),travel};
 }
