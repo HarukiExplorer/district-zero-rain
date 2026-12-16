@@ -239,6 +239,7 @@ private:
             .cover=game_.listening.cover,.relayCourse=game_.canLearnReturns(),
             .moreTapes=game_.listening.records.count()>1,
             .practiceBars=game_.screen==Screen::PracticeSelect?game_.practicePlan.barCount(game_.practiceSector):0,
+            .practiceFirstBar=game_.practicePlan.firstBar,
             .confirmingExit=leaving,.nextPractice=game_.nextPractice().has_value(),
             .studyCues=study?study->cueCount():0,.studySalvos=study?study->beats:0,
             .studyPaused=game_.studyPaused,.changeOpponent=techniqueSelect && !study && game_.canTurnOpponent(),

@@ -200,15 +200,22 @@ inline constexpr MenuButton PracticeBackButton{74, 603, 186, 46};
 inline constexpr MenuButton ApproachButton{74, 457, 145, 45};
 inline constexpr MenuButton InterceptButton{229, 457, 145, 45};
 inline constexpr MenuButton GuardianButton{384, 457, 145, 45};
-inline constexpr MenuButton PreviousBarButton{74, 517, 93, 49};
-inline constexpr MenuButton NextBarButton{436, 517, 93, 49};
+// Share the rail with the shoulder buttons. Give the numerals more
+// travel on eight- and ten-bar tickets, keeping room for both LB and RB.
+inline constexpr MenuButton PracticeKeyRail{74,517,455,49};
+inline constexpr MenuButton barStepButton(int count,bool next) {
+    const auto b=PracticeKeyRail;
+    const float side=std::clamp((b.width-14.f-count*41.f)*.5f,57.f,93.f);
+    return {b.x+(next?b.width-side:0.f),b.y,side,b.height};
+}
 // The little keys below the selector and the larger lights under the
 // portrait address the very same bar. Indices run from one to count.
 inline constexpr MenuButton PracticeWindow{598,100,610,376};
 inline constexpr MenuButton practiceKey(int index,int count) {
-    const float pitch=std::min(55.f,254.f/std::max(1,count));
-    const float centre=(PreviousBarButton.x+PreviousBarButton.width+NextBarButton.x)*.5f;
-    return {centre+(index-1-count*.5f)*pitch,517,pitch,45};
+    const auto b=PracticeKeyRail;
+    const float room=b.width-2.f*(barStepButton(count,false).width+7.f);
+    const float pitch=std::min(55.f,room/std::max(1,count));
+    return {b.x+b.width*.5f+(index-1-count*.5f)*pitch,b.y,pitch,45};
 }
 inline constexpr MenuButton practiceLamp(int index,int count) {
     const auto b=PracticeWindow;
@@ -899,7 +906,7 @@ struct MenuActions {
     bool express{},toggleGhost{},continueDistrict{};
     int tapeRows{};
     bool cover{},relayCourse{},moreTapes{};
-    int practiceBars{};
+    int practiceBars{},practiceFirstBar{1};
     bool confirmingExit{},nextPractice{};
     int studyCues{},studySalvos{};
     bool studyPaused{},changeOpponent{},padTitle{};
@@ -1042,9 +1049,11 @@ inline MenuCommand menuAt(Screen screen, int px, int py, int width, int height, 
         if (ApproachButton.contains(x, y)) return MenuCommand::PracticeApproach;
         if (InterceptButton.contains(x,y)) return MenuCommand::PracticeIntercept;
         if (GuardianButton.contains(x, y)) return MenuCommand::PracticeGuardian;
-        if (selectBar && PreviousBarButton.contains(x,y)) return MenuCommand::PreviousBar;
-        if (selectBar && NextBarButton.contains(x,y)) return MenuCommand::NextBar;
-        if(selectBar && actions.practiceBars<=PracticeKeyCount) {
+        if(selectBar && actions.practiceBars>0 && actions.practiceBars<=PracticeKeyCount) {
+            if(actions.practiceFirstBar>1 && barStepButton(actions.practiceBars,false).contains(x,y))
+                return MenuCommand::PreviousBar;
+            if(actions.practiceFirstBar<actions.practiceBars && barStepButton(actions.practiceBars,true).contains(x,y))
+                return MenuCommand::NextBar;
             for(int i=1;i<=actions.practiceBars;++i) {
                 if(practiceKey(i,actions.practiceBars).contains(x,y) ||
                    (!view.compact && practiceLamp(i,actions.practiceBars).contains(x,y)))

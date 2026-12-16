@@ -611,6 +611,20 @@ inline void checkMenuGeometry() {
         }
         for(int sector=1;sector<=ExtraSector;++sector) for(bool mid:{false,true}) {
             const int count=(mid?midbossFor(sector):bossFor(sector)).phases;
+            if(practiceKey(1,count).width<32.f)
+                throw std::runtime_error("A high-bar district squeezed its last numbered key");
+            for(bool forward:{false,true}) {
+                const auto key=barStepButton(count,forward);
+                const int x=std::lround(select.x+(key.x+key.width*.5f)*select.scale);
+                const int y=std::lround(select.y+(key.y+key.height*.5f)*select.scale);
+                const auto stepAt=[&](int first) {
+                    return menuAt(Screen::PracticeSelect,x,y,w,h,true,false,0,false,false,true,false,false,
+                                  false,false,{.practiceBars=count,.practiceFirstBar=first});
+                };
+                if(stepAt(forward?count:1)!=Command::None ||
+                   stepAt(forward?1:count)!=(forward?Command::NextBar:Command::PreviousBar))
+                    throw std::runtime_error("A muted navigation key could still be pressed or its neighbour was lost");
+            }
             for(int i=1;i<=count;++i) for(bool onPortrait:{false,true}) {
                 const auto b=onPortrait?practiceLamp(i,count):practiceKey(i,count);
                 const int mx=std::lround(select.x+(b.x+b.width*.5f)*select.scale);

@@ -2425,7 +2425,7 @@ void checkPilotSelection() {
     back.menu.back = true;
     training.menu.openPractice = true;
     tab.menu.pilot = pilotForCommand(pilotCommand(Pilot::Nagi));
-    row.menu.practiceStage = practiceStageFor(MenuCommand::Practice3);
+    choosePracticeRow(row.menu,practiceShortcut(3),1);
 
     game.update(Tick, next);
     require(game.screen == Screen::Title && game.pilot == Pilot::Kohaku && game.titleAction==TitleAction::Extra,

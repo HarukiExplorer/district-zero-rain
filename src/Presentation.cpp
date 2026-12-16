@@ -1453,16 +1453,16 @@ void Presentation::Impl::practiceSelect(const Game& g,float dt) {
             consolePlate(hot?Finish::Lacquer:Finish::Blue,b,enabled?1.f:.51f,0xffffff,7);
             code(label,b.x+b.width*.5f,b.y+30,15,enabled?Paper:Muted,.5f);
         };
-        barStep(PreviousBarButton,MenuCommand::PreviousBar,first>1,device==PromptDevice::Gamepad?"< LB":"< Q");
-        barStep(NextBarButton,MenuCommand::NextBar,first<total,device==PromptDevice::Gamepad?"RB >":"E >");
+        barStep(barStepButton(total,false),MenuCommand::PreviousBar,first>1,device==PromptDevice::Gamepad?"< LB":"< Q");
+        barStep(barStepButton(total,true),MenuCommand::NextBar,first<total,device==PromptDevice::Gamepad?"RB >":"E >");
         for(int i=1;i<=total;++i) {
             const auto cap=practiceKey(i,total);
             const bool on=first==i,hot=hover==practiceBarKey(i);
             const float cx=cap.x+cap.width*.5f;
             consolePlate(on?Finish::Lacquer:Finish::Ceramic,{cap.x+1,cap.y+(on?5.f:1.f),cap.width-2,on?40.f:42.f},
-                         1,hot||on?0xffffff:0xc1b098,4);
+                         1,hot||on?0xffffff:0xd7c5a9,4);
             if(on) pilotLamp(Fitting::Amber,cx,cap.y+11,10,g.settings.glow());
-            fitted(digits(i),cx,cap.y+(on?34.f:28.f),cap.width-7,17,on?Ivory:0x28190e,Type::Mono,.5f);
+            fitted(digits(i),cx,cap.y+(on?34.f:28.f),cap.width-7,18,on?Ivory:0x28190e,Type::Mono,.5f);
         }
         const auto where=english()?"Start on bar "+digits(first)+" of "+digits(total):
                          "全"+digits(total)+"本のうち "+digits(first)+"本目から";
