@@ -31,6 +31,7 @@ const Cue Score[] = {
         {"bomb-fan-center", 35, 7, 246, 1.11, 90, 880, 0, 0, 115},
         {"slackline-snap", 25, 63, 163, .72, 780, 7300, -5, .44}}},
 #include "VolleyScore.inl"
+#include "OrdnanceScore.inl"
     // The five guardians: crossing gate, twin wings, relay coil, sluice and
     // cathedral. Impulses start on the muzzle frame, decays follow the shot.
     {"boss-salvo", -22.8, -8, {

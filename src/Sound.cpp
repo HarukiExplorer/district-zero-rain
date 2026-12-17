@@ -52,6 +52,8 @@ bool isBossMusic(Clip clip) {
 enum class Priority { None, Weapon, Contact, Wing, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
                       Resupply, LifeAward, MenuMove, MenuAction, Warning, Radio, Critical, Finale, Result };
 
+using Takes = std::array<EffectClip,3>;
+
 struct Effect {
     Clip clip{ClipCount};
     Priority priority{Priority::None};
@@ -59,6 +61,7 @@ struct Effect {
     float depth{}, passSpeed{};
     int sector{};
     bool interceptor{};
+    const Takes* takes{}; // Optional static bank. The first clip owns the cooldown.
 
     Clip cooldownKey() const {
         if (priority == Priority::Weapon) return Pulse;
@@ -75,9 +78,33 @@ struct Effect {
 struct GuardianSound {
     Clip warning, discharge;
 };
+// Only normal volleys rotate. Signature releases keep the same call
+// on the same beat so the player can recognise the pattern by ear.
+constexpr std::array<Takes,6> Cannons{{
+    {BossSalvo,RailPiston,RailFlange}, {RavenWingbanks,WingTipshot,WingDownstroke},
+    {RelayTransmit,MastPulse,MastTripole}, {TidePressure,SluicePump,SluiceRam},
+    {CrownSalvo,CrownReed,CrownArch}, {MirrorSalvo,MirrorCrescent,MirrorPlane}
+}};
+constexpr std::array<Takes,6> Spinners{{
+    {GateCrank,GateCam,GateReturn}, {WingSweep,WingBank,WingLoop},
+    {MastWave,MastChannel,MastArc}, {SluiceEddy,SluiceWhorl,SluiceSiphon},
+    {BossSpiral,CrownTurn,CrownOrbit}, {MirrorOrbit,MirrorPhase,MirrorEclipse}
+}};
+constexpr std::array<Takes,5> Batteries{{
+    {RailRatchet,RailLever,RailTooth}, {WingFlap,WingQuill,WingShearshot},
+    {MastFlash,MastCathode,MastAnode}, {SluiceTap,SluiceRecoil,SluiceKnuckle},
+    {CrownClasp,CrownCatch,CrownClaw}
+}};
+constexpr Takes ObservatoryRail{RailDischarge,RailPiston,RailFlange};
+
+Effect gunReport(const Takes& barrel, float volume, float cooldown) {
+    return {.clip=barrel.front(), .priority=Priority::HeavyVolley,
+            .volume=volume, .cooldown=cooldown, .takes=&barrel};
+}
+
 constexpr std::array<GuardianSound, 6> GuardianSounds{{
-    {CrossingBell, BossSalvo}, {WireTension, RavenWingbanks}, {RelayTriplet, RelayTransmit},
-    {ValveIntake, TidePressure}, {RegisterSeal, CrownSalvo}, {ReturnScan, MirrorSalvo}
+    {CrossingBell, Cannons[0][0]}, {WireTension, Cannons[1][0]}, {RelayTriplet, Cannons[2][0]},
+    {ValveIntake, Cannons[3][0]}, {RegisterSeal, Cannons[4][0]}, {ReturnScan, Cannons[5][0]}
 }};
 
 struct WreckSound { Clip trip, rupture, core; };
@@ -172,17 +199,14 @@ Effect enemyVolley(const Event& event) {
         if (bossSector < 1 || bossSector > static_cast<int>(GuardianSounds.size())) return {};
         if(event.signature==BossSignature::BinaryStar) return {EchoLink3,HeavyVolley,.61f,.07f};
         return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
-    case EnemyAttack::BossSalvo: {
-        if (bossSector < 1 || bossSector > int(GuardianSounds.size())) return {};
-        if (bossSector==ExtraSector)
-            return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : MirrorSalvo, HeavyVolley, .64f, .08f};
-        return {GuardianSounds[bossSector-1].discharge, HeavyVolley, .71f, .25f};
-    }
-    case EnemyAttack::BossSpiral: {
-        constexpr std::array sweeps{GateCrank,WingSweep,MastWave,SluiceEddy,BossSpiral,MirrorOrbit};
-        if (bossSector < 1 || bossSector > int(sweeps.size())) return {};
-        return {sweeps[bossSector-1], HeavyVolley, .73f, .29f};
-    }
+    case EnemyAttack::BossSalvo:
+        if (bossSector < 1 || bossSector > int(Cannons.size())) return {};
+        if (bossSector == ExtraSector)
+            return gunReport(event.impactTarget==EnemyKind::Midboss ? ObservatoryRail : Cannons.back(), .64f, .08f);
+        return gunReport(Cannons[bossSector-1], .71f, .25f);
+    case EnemyAttack::BossSpiral:
+        if (bossSector < 1 || bossSector > int(Spinners.size())) return {};
+        return gunReport(Spinners[bossSector-1], .73f, .29f);
     case EnemyAttack::Curtain:    return {CurtainRelease, HeavyVolley, .76f, .33f};
     }
     return {};
@@ -246,9 +270,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::BatteryShot: {
         // The answering mounts have shorter attacks than the main cannons.
         // Keep their rhythm audible under the next lock and the player's fire.
-        constexpr std::array bursts{RailRatchet,WingFlap,MastFlash,SluiceTap,CrownClasp};
-        if(event.value<1 || event.value>int(bursts.size())) return {};
-        return {bursts[event.value-1], HeavyVolley, .54f, .095f};
+        if(event.value<1 || event.value>int(Batteries.size())) return {};
+        return gunReport(Batteries[event.value-1], .54f, .095f);
     }
     case EventKind::CounterShot: {
         constexpr std::array replies{GateKnocks,SlacklineSnap,EchoLink2,PressureReversal,RegisterSeal,ObservatoryGear};
@@ -412,9 +435,10 @@ struct Sound::Impl {
 
     Clip detailTake(const Effect& effect) {
         const auto clip=effect.clip;
-        const auto pick = [&](std::array<EffectClip,3> layers) {
+        const auto pick = [&](const Takes& layers) {
             return layers[rotations[clip].next()];
         };
+        if (effect.takes) return pick(*effect.takes);
         if (effect.priority == Priority::Weapon) return weaponTake(clip);
         if (clip == ScoreDrop) return pick({ScoreDrop,ScoreNotch,ScoreTick});
         if (clip == RainDrop) return pick({RainDrop,RainBead,RainRipple});
