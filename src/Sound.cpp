@@ -27,54 +27,22 @@ constexpr float DawnSirenGain = .58f;
 
 using Clip = std::size_t;
 enum EffectClip : Clip {
-    Pulse = music::TrackCount, Shatter, NearMiss, Overload, Breach, Signal, Redline,
-    Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver,
-    ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
-    CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
-    FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
-    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
-    RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
-    RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
-    ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack,
-    CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
-    CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
-    RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
-    CrownRupture, CrownCore, SlacklineSnap, CarriageContactor,
-    ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren,
-    HeavyBreak, DroneBreakClip, PilotRail, PilotRack, PilotCenter, PilotPair, PilotWings,
-    PilotEcho, PilotLink1, PilotLink2, PilotLink3, MirrorCore, ClipCount
+    LastTrack = music::TrackCount - 1,
+#define DZR_EFFECT(id, name, mode) id,
+#include "EffectBank.inc"
+#undef DZR_EFFECT
+    ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "celtic-danmaku.flac",
     "stage-01.flac", "stage-02.flac", "stage-03.flac", "stage-04.flac", "stage-05.flac", "extra-observatory.flac",
     "boss-01.flac", "boss-02.flac", "boss-03.flac", "boss-04.flac", "boss-05.flac", "boss-observatory.flac",
     "ending-rollcall.flac", "ending-voices.flac", "ending-knocks.flac", "ending-first-train.flac",
-    "pulse.wav", "shatter.wav", "near-miss.wav", "overload.wav",
-    "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
-    "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav",
-    "armor-rivet.wav", "armor-seam.wav", "curtain-coils.wav", "slipstream-2.wav",
-    "slipstream-3.wav", "slipstream-4.wav", "canopy-strike.wav",
-    "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
-    "fan-discharge.wav", "seeker-carrier.wav", "pulse-focused.wav", "fan-focused.wav", "seeker-focused.wav",
-    "enemy-needle.wav", "enemy-fan.wav", "enemy-ring.wav", "boss-salvo.wav", "boss-spiral.wav", "curtain-release.wav",
-    "flyby-draft.wav", "canopy-wake.wav",
-    "bomb-rail.wav", "bomb-fan-rack.wav", "bomb-fan-center.wav", "bomb-fan-wings.wav",
-    "bomb-echo-query.wav", "bomb-echo-link-1.wav", "bomb-echo-link-2.wav", "bomb-echo-link-3.wav",
-    "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav",
-    "reactor-trip.wav", "hull-rupture.wav", "disengage.wav",
-    "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav",
-    "menu-step.wav", "menu-confirm.wav", "menu-back.wav",
-    "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav",
-    "relay-cutoff.wav", "phase-decoded.wav",
-    "carrier-beat.wav", "return-scan.wav", "spring-head.wav", "vortex-intake.wav", "rose-glass.wav", "type-register.wav",
-    "valve-unlock.wav", "valve-strike.wav",
-    "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
-    "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
-    "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav",
-    "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav",
-    "heavy-break.wav", "drone-break.wav", "pilot-rail.wav", "pilot-rack.wav", "pilot-center.wav", "pilot-pair.wav", "pilot-wings.wav",
-    "pilot-echo.wav", "pilot-link-1.wav", "pilot-link-2.wav", "pilot-link-3.wav", "wreck-mirror-core.wav"
+#define DZR_EFFECT(id, name, mode) name ".wav",
+#include "EffectBank.inc"
+#undef DZR_EFFECT
 };
+static_assert(Pulse == music::TrackCount);
 static_assert(std::ranges::all_of(Files, [](const char* file) { return file != nullptr; }));
 
 bool isBossMusic(Clip clip) {
