@@ -194,6 +194,15 @@ Clip bombLaunch(Pilot pilot) {
     return PilotRail;
 }
 
+Clip escapeVent(Pilot pilot) {
+    switch (pilot) {
+    case Pilot::Nagi:   return RescueRail;
+    case Pilot::Kohaku: return RescueRack;
+    case Pilot::Shion:  return RescueEcho;
+    }
+    return RescueRail;
+}
+
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
     using enum Priority;
     switch (event.kind) {
@@ -384,6 +393,16 @@ struct Sound::Impl {
             return layers[rotations[clip].next()];
         };
         if (effect.priority == Priority::Weapon) return weaponTake(clip);
+        // Leave the hangar preview on the opening take. Only the last
+        // live strike can touch a long tail, including a single-target link.
+        if (effect.quietTime > 0.f) {
+            switch(clip) {
+            case CanopyStrike: return pick({CanopyStrike,CanopySplit,CanopyPing});
+            case PilotRail: return pick({PilotRail,RailSplit,RailVapour});
+            case PilotWings: return pick({PilotWings,WingsChase,WingsFlank});
+            case PilotLink3: return pick({PilotLink3,EchoFold,EchoCascade});
+            }
+        }
         if (effect.priority == Priority::EnemyVolley) {
             // Restrict this to road formations. A signature might use the
             // same opening sample to teach the order of a later barrage.
@@ -559,9 +578,10 @@ struct Sound::Impl {
                 if (effect.volume > contact.volume) contact = effect;
             } else {
                 consider(effect);
-                if (event.kind == EventKind::Deathbomb && clips[PressureReversal] && cooldowns[PressureReversal] == 0.f) {
-                    // Retain the emergency pressure release beneath the pilot's launch.
-                    consider({PressureReversal, Priority::Critical, .48f, .16f, .36f});
+                if (event.kind == EventKind::Deathbomb) {
+                    const auto vent = escapeVent(game.pilot);
+                    if (clips[vent] && cooldowns[vent] == 0.f)
+                        consider({vent, Priority::Critical, .55f, .16f, .36f});
                 }
             }
         }
@@ -589,7 +609,7 @@ struct Sound::Impl {
             if(detail && (quietTime>0.f || (!wing && grazeQuietTime>0.f))) continue;
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
             const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
-            const bool rescueLayer = effect.clip == PressureReversal && first.clip == bombLaunch(game.pilot);
+            const bool rescueLayer = effect.clip == escapeVent(game.pilot) && first.clip == bombLaunch(game.pilot);
             const bool phaseChord = effect.clip == Decoded && (first.clip == Redline || first.clip == ReactorTrip);
             if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer && !phaseChord && !(wing && grazeCue)) continue;
             const bool backgroundHit = effect.priority == Priority::Contact && first.priority >= Priority::EnemyVolley;
