@@ -30,18 +30,7 @@ const Cue Score[] = {
         {"armor-seam", 16, 0, 105, .72, 390, 4400, -3, .24},
         {"bomb-fan-center", 35, 7, 246, 1.11, 90, 880, 0, 0, 115},
         {"slackline-snap", 25, 63, 163, .72, 780, 7300, -5, .44}}},
-    // Short road volleys leave space for enemy warnings.
-    {"enemy-needle", -26, -12, {
-        {"enemy-needle", 0, 0, 134, .83, 1100, 6400, -4},
-        {"pressure-reversal", 46, 2, 130, 1.16, 180, 1670, 0, 0, 61, .79}}},
-    {"enemy-fan", -25.5, -11, {
-        {"enemy-fan", 7, 0, 160, .80, 510, 4500, -3},
-        {"shatter", 8, 5, 152, .78, 150, 1800, 0, 0, 65},
-        {"valve-intake", 43, 31, 147, .93, 350, 2800, -5, .44}}},
-    {"enemy-ring", -25.5, -11, {
-        {"enemy-ring", 16, 0, 192, .79, 670, 4500, -5, .3},
-        {"curtain-release", 25, 0, 206, .85, 110, 980, 0, 0, 90, .59},
-        {"wire-tension", 15, 30, 159, .69, 410, 3400, -4, -.43}}},
+#include "VolleyScore.inl"
     // The five guardians: crossing gate, twin wings, relay coil, sluice and
     // cathedral. Impulses start on the muzzle frame, decays follow the shot.
     {"boss-salvo", -22.8, -8, {

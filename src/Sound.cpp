@@ -75,7 +75,7 @@ struct GuardianSound {
 };
 constexpr std::array<GuardianSound, 6> GuardianSounds{{
     {CrossingBell, BossSalvo}, {WireTension, RavenWingbanks}, {RelayTriplet, RelayTransmit},
-    {ValveIntake, TidePressure}, {RegisterSeal, BossSpiral}, {ReturnScan, FanCenter}
+    {ValveIntake, TidePressure}, {RegisterSeal, CrownSalvo}, {ReturnScan, MirrorSalvo}
 }};
 
 struct WreckSound { Clip rupture, core; };
@@ -164,19 +164,22 @@ Effect enemyVolley(const Event& event) {
     case EnemyAttack::Needle:     return {EnemyNeedle, EnemyVolley, .54f, .18f};
     case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
-    case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
+    case EnemyAttack::WardenSalvo: return {WardenTurret, WardenVolley, .68f, .28f};
     case EnemyAttack::Signature:
         if (bossSector < 1 || bossSector > static_cast<int>(GuardianSounds.size())) return {};
         if(event.signature==BossSignature::BinaryStar) return {EchoLink3,HeavyVolley,.61f,.07f};
         return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
-    case EnemyAttack::BossSalvo:
-        if(bossSector==ExtraSector) return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : FanWings, HeavyVolley, .64f, .08f};
-        if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
-        if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
-        return {BossSalvo, HeavyVolley, .71f, .25f};
-    case EnemyAttack::BossSpiral:
-        if (bossSector == 3) return {RelayTransmit, HeavyVolley, .69f, .29f};
-        return {BossSpiral, HeavyVolley, .73f, .29f};
+    case EnemyAttack::BossSalvo: {
+        if (bossSector < 1 || bossSector > int(GuardianSounds.size())) return {};
+        if (bossSector==ExtraSector)
+            return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : MirrorSalvo, HeavyVolley, .64f, .08f};
+        return {GuardianSounds[bossSector-1].discharge, HeavyVolley, .71f, .25f};
+    }
+    case EnemyAttack::BossSpiral: {
+        constexpr std::array sweeps{GateCrank,WingSweep,MastWave,SluiceEddy,BossSpiral,MirrorOrbit};
+        if (bossSector < 1 || bossSector > int(sweeps.size())) return {};
+        return {sweeps[bossSector-1], HeavyVolley, .73f, .29f};
+    }
     case EnemyAttack::Curtain:    return {CurtainRelease, HeavyVolley, .76f, .33f};
     }
     return {};
@@ -219,7 +222,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::BatteryShot: {
         // The answering mounts have shorter attacks than the main cannons.
         // Keep their rhythm audible under the next lock and the player's fire.
-        constexpr std::array bursts{RailDischarge,RavenWingbanks,RelayTransmit,TidePressure,TypeRegister};
+        constexpr std::array bursts{RailRatchet,WingFlap,MastFlash,SluiceTap,CrownClasp};
         if(event.value<1 || event.value>int(bursts.size())) return {};
         return {bursts[event.value-1], HeavyVolley, .54f, .095f};
     }
@@ -381,6 +384,15 @@ struct Sound::Impl {
             return layers[rotations[clip].next()];
         };
         if (effect.priority == Priority::Weapon) return weaponTake(clip);
+        if (effect.priority == Priority::EnemyVolley) {
+            // Restrict this to road formations. A signature might use the
+            // same opening sample to teach the order of a later barrage.
+            switch(clip) {
+            case EnemyNeedle: return pick({EnemyNeedle,NeedleGlint,NeedleSting});
+            case EnemyFan: return pick({EnemyFan,FanClamp,FanHiss});
+            case EnemyRing: return pick({EnemyRing,RingWash,RingGlow});
+            }
+        }
         if (effect.priority == Priority::Contact) {
             switch(clip) {
             case ArmorRivet: return pick({ArmorRivet,ArmorSeam,RivetStrip});
@@ -441,6 +453,11 @@ struct Sound::Impl {
         } else if (effect.priority==Priority::Contact || effect.priority==Priority::Destroy) {
             gain *= std::lerp(1.07f,.80f,effect.depth);
             pitch = std::lerp(1.025f,.95f,effect.depth) * (effect.interceptor ? 1.115f : 1.f);
+        } else if (effect.priority>=Priority::EnemyVolley && effect.priority<=Priority::HeavyVolley) {
+            // A close bank is forward of the main guns. A warning never
+            // moves with its muzzle or inherits this distance attenuation.
+            gain *= std::lerp(1.18f,.94f,effect.depth);
+            pitch = std::lerp(1.045f,.985f,effect.depth) * (effect.interceptor ? 1.09f : 1.f);
         }
         mixer->Play(*clips[take], false, gain * effect.volume, bus, {}, pan, pitch);
         if (effect.priority == Priority::Finale || effect.priority == Priority::Critical)
@@ -526,7 +543,8 @@ struct Sound::Impl {
             effect.sector = game.sector;
             effect.interceptor = event.impactTarget==EnemyKind::Midboss;
             effect.passSpeed = event.passSpeed;
-            if (effect.priority==Priority::Contact || effect.priority==Priority::Destroy)
+            if (effect.priority==Priority::Contact || effect.priority==Priority::Destroy ||
+                (effect.priority>=Priority::EnemyVolley && effect.priority<=Priority::HeavyVolley))
                 effect.depth = audio::depth(event.pos,game.player.pos);
             if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot ||
                 event.kind==EventKind::CounterShot || event.kind==EventKind::StellarShot) {
