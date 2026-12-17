@@ -81,6 +81,22 @@ void require(bool condition, const char* message) {
 }
 
 void checkCombatAudio() {
+    audio::GunCycle guns;
+    require(guns.fire(11)==0, "A fresh weapon skipped the ignition");
+    unsigned previous=0;
+    std::array<int,5> counts{};
+    for (int i=0; i<36; ++i) {
+        guns.advance(.14f);
+        const auto take=guns.fire(11);
+        require(take>0 && take<counts.size() && take!=previous, "Repeated or lost a sustained shot");
+        ++counts[take];
+        previous=take;
+    }
+    require(counts==std::array{0,9,9,9,9}, "One barrel dominated the sustained phrase");
+    require(guns.fire(12)==0 && guns.fire(12)!=0, "A focus switch resumed the wrong stroke");
+    guns.advance(.3f);
+    require(guns.fire(12)==0, "A fresh burst resumed on a quiet stroke");
+
     Event event{.kind=EventKind::Graze, .pos={FieldWidth - 8.f, 300.f}, .impactAngle=3.141593f};
     const auto side = [&] { return audio::pan(event, FieldWidth, Pilot::Shion); };
     require(side() < -.5f, "A graze on the left sounded right at the boundary");

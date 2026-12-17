@@ -202,9 +202,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::SignalAcquired:
         return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, Radio, .94f, .15f, .38f};
     case EventKind::WingVolley:
-        // Answer the normal shot with the pilot's focused timbre. A wing
-        // has its own cooldown and never takes priority over a hostile salvo.
-        return {pilot==Pilot::Kohaku?FanFocused:pilot==Pilot::Shion?SeekerFocused:PulseFocused, Wing, .74f, .12f};
+        // The wing has a separate sound, independent of focus and barrel cadence.
+        return {pilot==Pilot::Kohaku?FlankWing:pilot==Pilot::Shion?TraceWing:ArcWing, Wing, .74f, .12f};
     case EventKind::PlayerShot:
         if (pilot == Pilot::Kohaku) return {focused ? FanFocused : FanDischarge, Weapon, .60f, .11f};
         if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
@@ -348,7 +347,8 @@ struct Sound::Impl {
     float sirenGain{};
     int musicLevel{10}, effectsLevel{10};
     music::Track lastTape{music::CelticDanmaku};
-    bool secondImpact{}, secondBarrel{};
+    audio::GunCycle barrels;
+    bool secondImpact{};
     bool muted{};
 
     void setBusGains() const {
@@ -357,6 +357,19 @@ struct Sound::Impl {
         mixer->SetBusVolume(MusicBus, musicVolume * music);
         mixer->SetBusVolume(EffectsBus, .80f * effects);
         mixer->SetBusVolume(WeaponBus, weaponVolume * effects);
+    }
+
+    Clip weaponTake(Clip gun) {
+        const auto stroke = barrels.fire(gun);
+        switch(gun) {
+        case Pulse: return std::array{Pulse,PulseJack,PulseRecoil,PulseBolt,PulseVent}[stroke];
+        case PulseFocused: return std::array{PulseFocused,PulseFocusedTap,PulseFocusedGuide,PulseFocusedArc,PulseFocusedDrive}[stroke];
+        case FanDischarge: return std::array{FanDischarge,FanDischargePort,FanDischargeStarboard,FanDischargeBreech,FanDischargeShell}[stroke];
+        case FanFocused: return std::array{FanFocused,FanFocusedFeed,FanFocusedPiston,FanFocusedRam,FanFocusedLatch}[stroke];
+        case SeekerCarrier: return std::array{SeekerCarrier,SeekerCarrierCall,SeekerCarrierAnswer,SeekerCarrierBend,SeekerCarrierOrbit}[stroke];
+        case SeekerFocused: return std::array{SeekerFocused,SeekerFocusedPing,SeekerFocusedBeam,SeekerFocusedTrace,SeekerFocusedSpark}[stroke];
+        default: return gun;
+        }
     }
 
     void play(const Effect& effect, float gain = 1.f) {
@@ -372,13 +385,13 @@ struct Sound::Impl {
         // it at its normal level when the main guns duck behind a charge.
         const auto bus = effect.priority < Priority::Notice && effect.priority != Priority::Wing
                        ? WeaponBus : EffectsBus;
-        float pitch = 1.f;
+        // Commit the stroke only after the priority and readiness gates.
+        // Cooldowns always track the logical weapon rather than an edit.
         if (effect.priority == Priority::Weapon) {
-            // Advance only when a shot survives the per-frame voice budget.
-            pitch = secondBarrel ? .981f : 1.019f;
-            secondBarrel = !secondBarrel;
+            const auto take = weaponTake(clip);
+            if (clips[take] && mixer->IsPrepared(*clips[take])) clip = take;
         }
-        mixer->Play(*clips[clip], false, gain * effect.volume, bus, {}, effect.pan, pitch);
+        mixer->Play(*clips[clip], false, gain * effect.volume, bus, {}, effect.pan);
         if (effect.priority == Priority::Finale || effect.priority == Priority::Critical)
             impact.trigger(effect.quietTime, clip == CanopyStrike ? .68f : 1.f);
         else if (effect.quietTime > 0.f && ((clip >= PilotCenter && clip <= PilotWings) ||
@@ -426,6 +439,7 @@ struct Sound::Impl {
         }
         quietTime = std::max(0.f, quietTime - dt);
         impact.advance(dt);
+        barrels.advance(dt);
         grazeQuietTime = std::max(0.f, grazeQuietTime - dt);
         enemyVolleyCooldown = std::max(0.f, enemyVolleyCooldown - dt);
         for (float& cooldown : cooldowns) cooldown = std::max(0.f, cooldown - dt);

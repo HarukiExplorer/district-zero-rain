@@ -2,39 +2,7 @@
 // Source ms, placement ms, duration ms, speed, low/high cut, relative dB,
 // optional pan (-1 left .. 1 right), release ms and final speed.
 const Cue Score[] = {
-    // Nagi: a breech, two narrow arcs and the short recoil of a metal rail.
-    {"pulse", -23.7, -10, {
-        {"pulse", 3, 0, 87, .86, 700, 5600, -3, -.22},
-        {"armor-plate", 12, 4, 66, .82, 370, 2300, -6, .21},
-        {"gate-knocks", 8, 0, 94, 1.05, 120, 560, 0, 0, 49, .73}}},
-    {"pulse-focused", -24.3, -10, {
-        {"pulse-focused", 1, 0, 72, .93, 670, 6100, -2},
-        {"slackline-snap", 32, 5, 65, .75, 680, 3550, -6},
-        {"boss-salvo", 29, 0, 83, 1.09, 134, 640, 0, 0, 41, .94}}},
-    // Kohaku: the two chambers cycle in sequence and close up under focus.
-    {"fan-discharge", -23, -10, {
-        {"armor-seam", 13, 0, 87, .74, 430, 3710, -5, -.47},
-        {"slackline-snap", 19, 2, 111, .91, 740, 5400, -5, -.23},
-        {"extra-gear", 282, 26, 78, .77, 390, 3500, -3, .56},
-        {"armor-boss", 50, 2, 115, .92, 98, 520, 0, 0, 55, .70}}},
-    {"fan-focused", -23.5, -10, {
-        {"valve-strike", 3, 0, 91, .78, 450, 4450, -4, -.25},
-        {"extra-gear", 277, 10, 69, .72, 600, 3800, -4, .27},
-        {"pressure-reversal", 74, 4, 102, 1.13, 120, 1380, -4, 0, 49, .91},
-        {"gate-knocks", 5, 2, 96, .96, 93, 620, 0, 0, 43}}},
-    // Shion: a narrow pulse and its answer. The two sides close together
-    // when focused. Leave the long sweep for a confirmed lock.
-    {"seeker-carrier", -23.8, -10, {
-        {"reverb-transmit", 94, 0, 91, .73, 820, 5900, -4, -.42},
-        {"reverb-transmit", 94, 29, 81, .61, 740, 4400, -8, .52},
-        {"extra-gear", 289, 4, 82, .73, 380, 2800, -4},
-        {"gate-knocks", 11, 2, 95, .86, 100, 485, -1, 0, 42},
-        {"flyby-draft", 4510, 1, 110, 1.08, 120, 960, -3, 0, 54, .64}}},
-    {"seeker-focused", -24, -10, {
-        {"armor-plate", 9, 0, 65, .74, 640, 4900, -5, -.12},
-        {"carrier-beat", 146, 13, 74, .71, 860, 4600, -5, .18},
-        {"boss-salvo", 27, 1, 89, .84, 120, 640, 0, 0, 42},
-        {"vortex-intake", 152, 1, 91, 1.13, 78, 820, -4, 0, 41, .81}}},
+#include "PilotScore.inl"
     // Different contact materials. Reinforce rather than mask the shot.
     {"armor-rivet", -23, -8, {
         {"armor-rivet", 17, 0, 78, .82, 790, 6200, -1},

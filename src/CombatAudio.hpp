@@ -3,6 +3,7 @@
 #include "Game.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace neon::audio {
@@ -12,6 +13,31 @@ namespace neon::audio {
 inline int bombBeat(const Event& event) {
     return event.lastBombWave ? 2 : std::clamp(event.value, 0, 2);
 }
+
+// Stroke zero is the ignition. A new focus mode or a real gap in audible
+// fire seats the next round. The following four strokes each occur three
+// times in the running phrase, without doubling at the wrap.
+struct GunCycle {
+    std::size_t gun{};
+    unsigned index{};
+    float idle{};
+
+    void advance(float dt) { idle = std::max(0.f, idle - dt); }
+
+    unsigned fire(std::size_t selected) {
+        constexpr std::array<unsigned,12> strokes{1,2,3,4,2,1,4,3,1,4,2,3};
+        const bool ignition = !idle || selected != gun;
+        gun = selected;
+        idle = .235f;
+        if (ignition) {
+            index = 0;
+            return 0;
+        }
+        const auto stroke = strokes[index];
+        index = (index + 1) % strokes.size();
+        return stroke;
+    }
+};
 
 // Threats come from a position on the field. A near miss is the exception:
 // the side of the cockpit it passes matters even at the edge of the field.
