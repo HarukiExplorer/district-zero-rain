@@ -81,6 +81,37 @@ void require(bool condition, const char* message) {
 }
 
 void checkCombatAudio() {
+    audio::GunCycle guns;
+    require(guns.fire(11)==0, "A fresh weapon skipped the ignition");
+    unsigned previous=0;
+    std::array<int,5> counts{};
+    for (int i=0; i<36; ++i) {
+        guns.advance(.14f);
+        const auto take=guns.fire(11);
+        require(take>0 && take<counts.size() && take!=previous, "Repeated or lost a sustained shot");
+        ++counts[take];
+        previous=take;
+    }
+    require(counts==std::array{0,9,9,9,9}, "One barrel dominated the sustained phrase");
+    require(guns.fire(12)==0 && guns.fire(12)!=0, "A focus switch resumed the wrong stroke");
+    guns.advance(.3f);
+    require(guns.fire(12)==0, "A fresh burst resumed on a quiet stroke");
+    audio::Alternates material;
+    unsigned last=3;
+    for(int i=0; i<32; ++i) {
+        const auto surface=material.next();
+        require(surface<3 && surface!=last, "Contact repeated the same strike");
+        last=surface;
+    }
+    require(audio::depth({110,140},{110,140})==0.f &&
+            audio::depth({110,340},{110,140})<audio::depth({110,540},{110,140}) &&
+            audio::depth({0,0},{480,610})==1.f, "Distance response was unbounded or reversed");
+    using Pass=audio::Pass;
+    require(audio::passing(-.5f,180.f)==Pass::Left && audio::passing(.5f,180.f)==Pass::Right &&
+            audio::passing(-.5f,320.f)==Pass::FastLeft && audio::passing(.5f,320.f)==Pass::FastRight &&
+            audio::passing(.02f,320.f)==Pass::Overhead && audio::passing(-.02f,130.f)==Pass::Centre,
+            "Near misses lost direction or relative speed");
+
     Event event{.kind=EventKind::Graze, .pos={FieldWidth - 8.f, 300.f}, .impactAngle=3.141593f};
     const auto side = [&] { return audio::pan(event, FieldWidth, Pilot::Shion); };
     require(side() < -.5f, "A graze on the left sounded right at the boundary");
@@ -97,17 +128,32 @@ void checkCombatAudio() {
     require(side() == 0.f, "The attack warning moved out of the centre");
 
     audio::ImpactEnvelope mix;
+    mix.foreground();
+    const float volley = mix.target(false, 10);
+    require(volley > .50f && volley < .57f && mix.target(true,0)==.72f &&
+            std::abs(mix.target(false,5)-(.72f+volley)*.5f)<.001f,
+            "A volley masked the music or ignored the effects slider");
+    for(int i=0;i<20;++i) {
+        mix.advance(.16f);
+        require(mix.target(false,10)==volley, "Music pumped between shots");
+        mix.foreground();
+    }
+    mix.advance(.44f);
+    require(std::abs(mix.target(false,10)-(.72f+volley)*.5f)<.001f, "Uneven return after a burst");
+    mix.advance(.21f);
+    require(mix.target(false,10)==.72f, "Stop firing left the score attenuated");
     mix.trigger(.30f, 1.f);
     mix.advance(.2f);
+    mix.foreground();
     const float floor = mix.target(false, 10);
-    require(floor > .30f && floor < .4f && mix.target(true, 0) == .72f,
+    require(floor > .27f && floor < .34f && mix.target(true, 0) == .72f,
             "The impact silenced the score or remained active with effects off");
     mix.trigger(.14f, .84f);
     require(mix.target(true, 10) == floor, "A second hit knocked the score level down again");
     mix.advance(.35f);
     require(mix.target(false, 10) > floor && mix.target(false, 10) < .72f, "Abrupt score recovery");
-    mix.advance(.25f);
-    require(mix.target(false, 10) == .72f && std::abs(mix.target(true, 10) - .54f) < .001f,
+    mix.advance(.30f);
+    require(mix.target(false, 10) == .72f && std::abs(mix.target(true, 10) - .50f) < .001f,
             "The score or the alert gate failed to return after the tail");
 }
 
@@ -876,6 +922,21 @@ Game collisionFixture() {
 
 void placeNearMiss(Game& game) {
     game.bullets.push_back({{game.player.pos.x + 14.0f, game.player.pos.y}, {}, BulletKind::Orb, 3.0f});
+}
+
+void checkPassSpeed() {
+    for (const float delay : {0.f, Tick*.5f}) {
+        auto game=collisionFixture();
+        placeNearMiss(game);
+        game.bullets.back().holdTime=delay;
+        game.bullets.back().velocity.y=-360.f;
+        const auto start=game.player.pos;
+        game.update(Tick, {.moveY=1.f});
+        const float expected=360.f+(game.player.pos.y-start.y)/Tick;
+        require(expected>360.f && countEvent(game, EventKind::Graze)==1, "Missing moving graze");
+        for (const auto& event:game.events) if (event.kind==EventKind::Graze)
+            require(std::abs(event.passSpeed-expected)<.01f, "A delayed graze measured the unarmed part of a tick");
+    }
 }
 
 void checkItemDrops() {
@@ -2817,6 +2878,7 @@ int main() {
         checkOpeningPace();
         checkEnemyAttackCues();
         checkCombatAudio();
+        checkPassSpeed();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
         neon::districtBatteryTests::check();

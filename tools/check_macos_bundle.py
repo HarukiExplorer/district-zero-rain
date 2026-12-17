@@ -3,6 +3,7 @@
 import os
 import plistlib
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -34,17 +35,27 @@ def effect_bank(effects, masters):
 
 
 def verify_effects(executable, sections, bank):
-    # Check each name, not just a bag of hashes. Swapping two perfectly
-    # valid recordings would otherwise play the wrong cue at both events.
-    if not sections or len(sections) != len(bank) or {key for key, _, _ in sections} != bank.keys():
-        raise ValueError(f"Effect bank mismatch: {len(sections)} sections for {len(bank)} files")
+    if len(sections) != 1 or sections[0][0] != "__dzr_audio":
+        raise ValueError("Expected one embedded sound bank")
+    if not bank or list(bank) != [str(i) for i in range(len(bank))]:
+        raise ValueError("Invalid order in the sound index")
+    _, size, offset = sections[0]
+    length = int(size, 16)
+    header = 4 * (len(bank) + 1)
     with executable.open("rb") as stream:
-        for key, size, offset in sections:
-            wave = bank[key]
-            length = int(size, 16)
-            stream.seek(int(offset))
-            if not length or wave.stat().st_size != length or stream.read(length) != wave.read_bytes():
-                raise ValueError(f"Embedded sound mismatch: {key} ({wave.name})")
+        stream.seek(int(offset))
+        raw = stream.read(header)
+        if len(raw) != header or length <= header:
+            raise ValueError("Truncated sound bank")
+        offsets = struct.unpack(f"<{len(bank) + 1}I", raw)
+        if offsets[0] != header or offsets[-1] != length:
+            raise ValueError("Invalid sound bank bounds")
+        # Check the actual slot, name and bytes. Transposing two valid
+        # recordings must fail even when they have the same size.
+        for i, wave in enumerate(bank.values()):
+            count = offsets[i + 1] - offsets[i]
+            if count <= 0 or count != wave.stat().st_size or stream.read(count) != wave.read_bytes():
+                raise ValueError(f"Embedded sound mismatch: {i} ({wave.name})")
 
 
 def verify_bundle(app, effects, masters=None):
@@ -84,7 +95,7 @@ def verify_bundle(app, effects, masters=None):
     bank = effect_bank(effects, masters or root / "out/macos-arm64-release/district-effects")
     sections = subprocess.check_output(["otool", "-l", executable], text=True)
     sections = re.findall(
-        r"sectname (__dzr_s\w+)\s+segname __TEXT\s+addr \S+\s+size (0x\w+)\s+offset (\d+)",
+        r"sectname (__dzr_audio)\s+segname __TEXT\s+addr \S+\s+size (0x\w+)\s+offset (\d+)",
         sections,
     )
     verify_effects(executable, sections, bank)

@@ -27,54 +27,22 @@ constexpr float DawnSirenGain = .58f;
 
 using Clip = std::size_t;
 enum EffectClip : Clip {
-    Pulse = music::TrackCount, Shatter, NearMiss, Overload, Breach, Signal, Redline,
-    Transmission, Blackout, Hold, Resume, GateKnocks, CarriageReceiver,
-    ArmorRivet, ArmorSeam, CurtainCoils, Slipstream2, Slipstream3, Slipstream4,
-    CanopyStrike, PressureReversal, PracticeLock, PowerCoupler, PowerOverflow,
-    FanDischarge, SeekerCarrier, PulseFocused, FanFocused, SeekerFocused,
-    EnemyNeedle, EnemyFan, EnemyRing, BossSalvo, BossSpiral, CurtainRelease, FlybyDraft, CanopyWake,
-    RailDischarge, FanRack, FanCenter, FanWings, EchoQuery, EchoLink1, EchoLink2, EchoLink3,
-    RavenWingbanks, RelayTransmit, TidePressure, ReactorTrip, HullRupture, Disengage,
-    ArmorPlate, ArmorBoss, ShieldDeflect, MenuStep, MenuConfirm, MenuBack,
-    CrossingBell, WireTension, RelayTriplet, ValveIntake, RegisterSeal, RelayCutoff, Decoded,
-    CarrierBeat, ReturnScan, SpringHead, VortexIntake, RoseGlass, TypeRegister, ValveUnlock, ValveStrike,
-    RailRupture, RailCore, WingRupture, WingCore, RelayRupture, RelayCore, SluiceRupture, SluiceCore,
-    CrownRupture, CrownCore, SlacklineSnap, CarriageContactor,
-    ObservatoryFocus, ObservatoryGear, ObservatoryRingFall, LifeChime, BombReload, DawnSiren,
-    HeavyBreak, DroneBreakClip, PilotRail, PilotRack, PilotCenter, PilotPair, PilotWings,
-    PilotEcho, PilotLink1, PilotLink2, PilotLink3, MirrorCore, ClipCount
+    LastTrack = music::TrackCount - 1,
+#define DZR_EFFECT(id, name, mode) id,
+#include "EffectBank.inc"
+#undef DZR_EFFECT
+    ClipCount
 };
 constexpr std::array<const char*, ClipCount> Files{
     "celtic-danmaku.flac",
     "stage-01.flac", "stage-02.flac", "stage-03.flac", "stage-04.flac", "stage-05.flac", "extra-observatory.flac",
     "boss-01.flac", "boss-02.flac", "boss-03.flac", "boss-04.flac", "boss-05.flac", "boss-observatory.flac",
     "ending-rollcall.flac", "ending-voices.flac", "ending-knocks.flac", "ending-first-train.flac",
-    "pulse.wav", "shatter.wav", "near-miss.wav", "overload.wav",
-    "breach.wav", "signal.wav", "redline.wav", "transmission.wav", "blackout.wav",
-    "hold.wav", "resume.wav", "gate-knocks.wav", "carriage-receiver.wav",
-    "armor-rivet.wav", "armor-seam.wav", "curtain-coils.wav", "slipstream-2.wav",
-    "slipstream-3.wav", "slipstream-4.wav", "canopy-strike.wav",
-    "pressure-reversal.wav", "practice-lock.wav", "power-coupler.wav", "power-overflow.wav",
-    "fan-discharge.wav", "seeker-carrier.wav", "pulse-focused.wav", "fan-focused.wav", "seeker-focused.wav",
-    "enemy-needle.wav", "enemy-fan.wav", "enemy-ring.wav", "boss-salvo.wav", "boss-spiral.wav", "curtain-release.wav",
-    "flyby-draft.wav", "canopy-wake.wav",
-    "bomb-rail.wav", "bomb-fan-rack.wav", "bomb-fan-center.wav", "bomb-fan-wings.wav",
-    "bomb-echo-query.wav", "bomb-echo-link-1.wav", "bomb-echo-link-2.wav", "bomb-echo-link-3.wav",
-    "raven-wingbanks.wav", "reverb-transmit.wav", "tide-pressure.wav",
-    "reactor-trip.wav", "hull-rupture.wav", "disengage.wav",
-    "armor-plate.wav", "armor-boss.wav", "shield-deflect.wav",
-    "menu-step.wav", "menu-confirm.wav", "menu-back.wav",
-    "crossing-bell.wav", "wire-tension.wav", "relay-triplet.wav", "valve-intake.wav", "register-seal.wav",
-    "relay-cutoff.wav", "phase-decoded.wav",
-    "carrier-beat.wav", "return-scan.wav", "spring-head.wav", "vortex-intake.wav", "rose-glass.wav", "type-register.wav",
-    "valve-unlock.wav", "valve-strike.wav",
-    "wreck-rail-rupture.wav", "wreck-rail-core.wav", "wreck-wing-rupture.wav", "wreck-wing-core.wav",
-    "wreck-relay-rupture.wav", "wreck-relay-core.wav", "wreck-sluice-rupture.wav", "wreck-sluice-core.wav",
-    "wreck-crown-rupture.wav", "wreck-crown-core.wav", "slackline-snap.wav", "carriage-contactor.wav",
-    "extra-focus.wav", "extra-gear.wav", "extra-ring-fall.wav", "extend.wav", "bomb-reload.wav", "dawn-siren.wav",
-    "heavy-break.wav", "drone-break.wav", "pilot-rail.wav", "pilot-rack.wav", "pilot-center.wav", "pilot-pair.wav", "pilot-wings.wav",
-    "pilot-echo.wav", "pilot-link-1.wav", "pilot-link-2.wav", "pilot-link-3.wav", "wreck-mirror-core.wav"
+#define DZR_EFFECT(id, name, mode) name ".wav",
+#include "EffectBank.inc"
+#undef DZR_EFFECT
 };
+static_assert(Pulse == music::TrackCount);
 static_assert(std::ranges::all_of(Files, [](const char* file) { return file != nullptr; }));
 
 bool isBossMusic(Clip clip) {
@@ -84,13 +52,21 @@ bool isBossMusic(Clip clip) {
 enum class Priority { None, Weapon, Contact, Wing, EnemyVolley, WardenVolley, HeavyVolley, Graze, Destroy, Notice,
                       Resupply, LifeAward, MenuMove, MenuAction, Warning, Radio, Critical, Finale, Result };
 
+using Takes = std::array<EffectClip,3>;
+
 struct Effect {
     Clip clip{ClipCount};
     Priority priority{Priority::None};
     float volume{}, cooldown{}, quietTime{}, pan{};
+    float depth{}, passSpeed{};
+    int sector{};
+    bool interceptor{};
+    const Takes* takes{}; // Optional static bank. The first clip owns the cooldown.
 
     Clip cooldownKey() const {
         if (priority == Priority::Weapon) return Pulse;
+        if (priority == Priority::MenuMove) return MenuStep;
+        if (clip == ScoreDrop || clip == RainDrop) return PowerOverflow;
         // A deflection on the last protected tick must not mute the first
         // real hit. Keep each material rate-limited and the per-tick mix cap.
         if (priority == Priority::Contact && clip != ValveStrike && clip != ShieldDeflect)
@@ -102,15 +78,40 @@ struct Effect {
 struct GuardianSound {
     Clip warning, discharge;
 };
+// Only normal volleys rotate. Signature releases keep the same call
+// on the same beat so the player can recognise the pattern by ear.
+constexpr std::array<Takes,6> Cannons{{
+    {BossSalvo,RailPiston,RailFlange}, {RavenWingbanks,WingTipshot,WingDownstroke},
+    {RelayTransmit,MastPulse,MastTripole}, {TidePressure,SluicePump,SluiceRam},
+    {CrownSalvo,CrownReed,CrownArch}, {MirrorSalvo,MirrorCrescent,MirrorPlane}
+}};
+constexpr std::array<Takes,6> Spinners{{
+    {GateCrank,GateCam,GateReturn}, {WingSweep,WingBank,WingLoop},
+    {MastWave,MastChannel,MastArc}, {SluiceEddy,SluiceWhorl,SluiceSiphon},
+    {BossSpiral,CrownTurn,CrownOrbit}, {MirrorOrbit,MirrorPhase,MirrorEclipse}
+}};
+constexpr std::array<Takes,5> Batteries{{
+    {RailRatchet,RailLever,RailTooth}, {WingFlap,WingQuill,WingShearshot},
+    {MastFlash,MastCathode,MastAnode}, {SluiceTap,SluiceRecoil,SluiceKnuckle},
+    {CrownClasp,CrownCatch,CrownClaw}
+}};
+constexpr Takes ObservatoryRail{RailDischarge,RailPiston,RailFlange};
+
+Effect gunReport(const Takes& barrel, float volume, float cooldown) {
+    return {.clip=barrel.front(), .priority=Priority::HeavyVolley,
+            .volume=volume, .cooldown=cooldown, .takes=&barrel};
+}
+
 constexpr std::array<GuardianSound, 6> GuardianSounds{{
-    {CrossingBell, BossSalvo}, {WireTension, RavenWingbanks}, {RelayTriplet, RelayTransmit},
-    {ValveIntake, TidePressure}, {RegisterSeal, BossSpiral}, {ReturnScan, FanCenter}
+    {CrossingBell, Cannons[0][0]}, {WireTension, Cannons[1][0]}, {RelayTriplet, Cannons[2][0]},
+    {ValveIntake, Cannons[3][0]}, {RegisterSeal, Cannons[4][0]}, {ReturnScan, Cannons[5][0]}
 }};
 
-struct WreckSound { Clip rupture, core; };
+struct WreckSound { Clip trip, rupture, core; };
 constexpr std::array<WreckSound, 6> WreckSounds{{
-    {RailRupture,RailCore}, {WingRupture,WingCore}, {RelayRupture,RelayCore},
-    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {ObservatoryRingFall,MirrorCore}
+    {ReactorTrip,RailRupture,RailCore}, {WingTrip,WingRupture,WingCore},
+    {MastTrip,RelayRupture,RelayCore}, {SluiceTrip,SluiceRupture,SluiceCore},
+    {CrownTrip,CrownRupture,CrownCore}, {MirrorTrip,ObservatoryRingFall,MirrorCore}
 }};
 
 GuardianSound guardianSound(const Event& event) {
@@ -193,19 +194,19 @@ Effect enemyVolley(const Event& event) {
     case EnemyAttack::Needle:     return {EnemyNeedle, EnemyVolley, .54f, .18f};
     case EnemyAttack::Fan:        return {EnemyFan, EnemyVolley, .61f, .22f};
     case EnemyAttack::Ring:       return {EnemyRing, EnemyVolley, .64f, .26f};
-    case EnemyAttack::WardenSalvo: return {FanRack, WardenVolley, .68f, .28f};
+    case EnemyAttack::WardenSalvo: return {WardenTurret, WardenVolley, .68f, .28f};
     case EnemyAttack::Signature:
         if (bossSector < 1 || bossSector > static_cast<int>(GuardianSounds.size())) return {};
         if(event.signature==BossSignature::BinaryStar) return {EchoLink3,HeavyVolley,.61f,.07f};
         return {guardianSound(event).discharge, HeavyVolley, .76f, .11f};
     case EnemyAttack::BossSalvo:
-        if(bossSector==ExtraSector) return {event.impactTarget==EnemyKind::Midboss ? RailDischarge : FanWings, HeavyVolley, .64f, .08f};
-        if (bossSector == 2) return {RavenWingbanks, HeavyVolley, .71f, .25f};
-        if (bossSector == 4) return {TidePressure, HeavyVolley, .69f, .25f};
-        return {BossSalvo, HeavyVolley, .71f, .25f};
+        if (bossSector < 1 || bossSector > int(Cannons.size())) return {};
+        if (bossSector == ExtraSector)
+            return gunReport(event.impactTarget==EnemyKind::Midboss ? ObservatoryRail : Cannons.back(), .64f, .08f);
+        return gunReport(Cannons[bossSector-1], .71f, .25f);
     case EnemyAttack::BossSpiral:
-        if (bossSector == 3) return {RelayTransmit, HeavyVolley, .69f, .29f};
-        return {BossSpiral, HeavyVolley, .73f, .29f};
+        if (bossSector < 1 || bossSector > int(Spinners.size())) return {};
+        return gunReport(Spinners[bossSector-1], .73f, .29f);
     case EnemyAttack::Curtain:    return {CurtainRelease, HeavyVolley, .76f, .33f};
     }
     return {};
@@ -220,26 +221,46 @@ Clip bombLaunch(Pilot pilot) {
     return PilotRail;
 }
 
+Clip escapeVent(Pilot pilot) {
+    switch (pilot) {
+    case Pilot::Nagi:   return RescueRail;
+    case Pilot::Kohaku: return RescueRack;
+    case Pilot::Shion:  return RescueEcho;
+    }
+    return RescueRail;
+}
+
+Clip panelStep(const Game& game) {
+    if (game.options.open) return GaugeStep;
+    if (game.onRadio() && game.radio.history) return RadioKey;
+    switch (game.screen) {
+    case Screen::PilotSelect: return PilotStep;
+    case Screen::DifficultySelect: return GaugeStep;
+    case Screen::PracticeSelect:
+    case Screen::TechniqueSelect: return BoardStep;
+    case Screen::ListeningRoom: return TapeStep;
+    default: return MenuStep;
+    }
+}
+
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
     using enum Priority;
     switch (event.kind) {
-    case EventKind::MenuMove: return {MenuStep, MenuMove, .70f, .075f};
+    case EventKind::MenuMove: return {MenuStep, MenuMove, .84f, .075f};
     case EventKind::MenuConfirm: return {MenuConfirm, MenuAction, .82f, .095f};
     case EventKind::MenuBack: return {MenuBack, MenuAction, .76f, .095f};
-    // A soft key click under the radio voices; quieter than the menus it borrows from.
-    case EventKind::DialogueAdvance: return {MenuStep, MenuMove, event.value ? .50f : .38f, .075f};
+    case EventKind::DialogueAdvance: return {RadioKey, MenuMove, event.value ? .50f : .38f, .075f};
     case EventKind::DawnSiren: return {DawnSiren, Radio, DawnSirenGain, 0.f};
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
     case EventKind::SignalAcquired:
         return {signal == SignalKind::Sluice ? GateKnocks : CarriageReceiver, Radio, .94f, .15f, .38f};
     case EventKind::WingVolley:
-        // Answer the normal shot with the pilot's focused timbre. A wing
-        // has its own cooldown and never takes priority over a hostile salvo.
-        return {pilot==Pilot::Kohaku?FanFocused:pilot==Pilot::Shion?SeekerFocused:PulseFocused, Wing, .74f, .12f};
+        // The wing has a separate sound, independent of focus and barrel cadence.
+        return {pilot==Pilot::Kohaku?FlankWing:pilot==Pilot::Shion?TraceWing:ArcWing, Wing, .74f, .12f};
     case EventKind::PlayerShot:
         if (pilot == Pilot::Kohaku) return {focused ? FanFocused : FanDischarge, Weapon, .60f, .11f};
-        if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
+        if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .65f, .09f};
         return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
     case EventKind::EnemyShot: return enemyVolley(event);
     case EventKind::StellarShot:
@@ -249,9 +270,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::BatteryShot: {
         // The answering mounts have shorter attacks than the main cannons.
         // Keep their rhythm audible under the next lock and the player's fire.
-        constexpr std::array bursts{RailDischarge,RavenWingbanks,RelayTransmit,TidePressure,TypeRegister};
-        if(event.value<1 || event.value>int(bursts.size())) return {};
-        return {bursts[event.value-1], HeavyVolley, .54f, .095f};
+        if(event.value<1 || event.value>int(Batteries.size())) return {};
+        return gunReport(Batteries[event.value-1], .54f, .095f);
     }
     case EventKind::CounterShot: {
         constexpr std::array replies{GateKnocks,SlacklineSnap,EchoLink2,PressureReversal,RegisterSeal,ObservatoryGear};
@@ -264,8 +284,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
     case EventKind::BombCollected: return {BombReload, Resupply, .77f, .18f, .08f};
-    case EventKind::ScoreCollected: return {PowerOverflow, Graze, .56f, .14f};
-    case EventKind::RainCollected: return {PowerOverflow, Graze, .64f, .18f};
+    case EventKind::ScoreCollected: return {ScoreDrop, Graze, .56f, .14f};
+    case EventKind::RainCollected: return {RainDrop, Graze, .64f, .18f};
     case EventKind::LifeExtended: return {LifeChime, LifeAward, .82f, .35f, .12f};
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
@@ -340,11 +360,13 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
     case EventKind::MidbossDown: return {Disengage, Finale, .82f, .24f, .14f};
-    case EventKind::BossDown: return {ReactorTrip, Finale, .89f, .20f, .26f};
     case EventKind::ViaductPowerRestored: return {CarriageContactor, Notice, .80f, .20f};
+    case EventKind::BossDown:
     case EventKind::BossRupture:
     case EventKind::BossCoreBurst: {
-        const auto rig = event.value>=1 && event.value<=static_cast<int>(WreckSounds.size()) ? WreckSounds[event.value-1] : WreckSound{HullRupture,Overload};
+        const auto rig = event.value>=1 && event.value<=int(WreckSounds.size()) ?
+                         WreckSounds[event.value-1] : WreckSound{ReactorTrip,HullRupture,Overload};
+        if(event.kind==EventKind::BossDown) return {rig.trip, Finale, .89f, .20f, .26f};
         if(event.kind==EventKind::BossRupture) return {rig.rupture, Finale, .90f, .26f, .23f};
         return {rig.core, Finale, .96f, .28f, .42f};
     }
@@ -354,7 +376,11 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::Pause: return {Hold, Radio, .90f, .12f, .12f};
     case EventKind::Resume: return {Resume, Radio, .90f, .12f, .12f};
     case EventKind::PracticeReturn: return {}; // ReentryBeat or Resume follows on the same tick.
-    case EventKind::ReentryBeat: return {MenuStep, MenuMove, .41f + .055f*(3-event.value), .075f};
+    case EventKind::ReentryBeat: {
+        constexpr std::array pulses{ClockHigh,ClockMid,ClockLow};
+        const int count = std::clamp(event.value,1,3);
+        return {pulses[count-1], MenuMove, .41f + .055f*(3-count), .075f};
+    }
     case EventKind::Victory: return {Transmission, Result, .94f, .5f, .38f};
     case EventKind::GameOver: return {Blackout, Result, .96f, .5f, .34f};
     case EventKind::PracticeClear: return {PracticeLock, Result, .95f, .5f, .25f};
@@ -374,48 +400,141 @@ struct Sound::Impl {
     std::array<float, ClipCount> cooldowns{};
     audio::ImpactEnvelope impact;
     float musicVolume{.86f};
-    float quietTime{}, grazeQuietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
+    static constexpr float WeaponLevel = .87f;
+    float quietTime{}, grazeQuietTime{}, enemyVolleyCooldown{}, weaponVolume{WeaponLevel};
     bool ducking() const { return quietTime>0.f || grazeQuietTime>0.f; }
     float engineLevel{}, wakeLevel{}, previousDepth{}, returnSpeed{};
     float sirenGain{};
     int musicLevel{10}, effectsLevel{10};
     music::Track lastTape{music::CelticDanmaku};
-    bool secondImpact{}, secondBarrel{};
+    Clip lastKey{MenuStep};
+    audio::GunCycle barrels;
+    std::array<audio::Alternates,ClipCount> rotations{};
     bool muted{};
 
     void setBusGains() const {
         const float music = muted ? 0.f : musicLevel / 10.f;
         const float effects = muted ? 0.f : effectsLevel / 10.f;
         mixer->SetBusVolume(MusicBus, musicVolume * music);
-        mixer->SetBusVolume(EffectsBus, .80f * effects);
+        mixer->SetBusVolume(EffectsBus, .89f * effects);
         mixer->SetBusVolume(WeaponBus, weaponVolume * effects);
     }
 
+    Clip weaponTake(Clip gun) {
+        const auto stroke = barrels.fire(gun);
+        switch(gun) {
+        case Pulse: return std::array{Pulse,PulseJack,PulseRecoil,PulseBolt,PulseVent}[stroke];
+        case PulseFocused: return std::array{PulseFocused,PulseFocusedTap,PulseFocusedGuide,PulseFocusedArc,PulseFocusedDrive}[stroke];
+        case FanDischarge: return std::array{FanDischarge,FanDischargePort,FanDischargeStarboard,FanDischargeBreech,FanDischargeShell}[stroke];
+        case FanFocused: return std::array{FanFocused,FanFocusedFeed,FanFocusedPiston,FanFocusedRam,FanFocusedLatch}[stroke];
+        case SeekerCarrier: return std::array{SeekerCarrier,SeekerCarrierCall,SeekerCarrierAnswer,SeekerCarrierBend,SeekerCarrierOrbit}[stroke];
+        case SeekerFocused: return std::array{SeekerFocused,SeekerFocusedPing,SeekerFocusedBeam,SeekerFocusedTrace,SeekerFocusedSpark}[stroke];
+        default: return gun;
+        }
+    }
+
+    Clip detailTake(const Effect& effect) {
+        const auto clip=effect.clip;
+        const auto pick = [&](const Takes& layers) {
+            return layers[rotations[clip].next()];
+        };
+        if (effect.takes) return pick(*effect.takes);
+        if (effect.priority == Priority::Weapon) return weaponTake(clip);
+        if (clip == ScoreDrop) return pick({ScoreDrop,ScoreNotch,ScoreTick});
+        if (clip == RainDrop) return pick({RainDrop,RainBead,RainRipple});
+        // Leave the hangar preview on the opening take. Only the last
+        // live strike can touch a long tail, including a single-target link.
+        if (effect.quietTime > 0.f) {
+            switch(clip) {
+            case CanopyStrike: return pick({CanopyStrike,CanopySplit,CanopyPing});
+            case PilotRail: return pick({PilotRail,RailSplit,RailVapour});
+            case PilotWings: return pick({PilotWings,WingsChase,WingsFlank});
+            case PilotLink3: return pick({PilotLink3,EchoFold,EchoCascade});
+            }
+        }
+        if (effect.priority == Priority::EnemyVolley) {
+            // Restrict this to road formations. A signature might use the
+            // same opening sample to teach the order of a later barrage.
+            switch(clip) {
+            case EnemyNeedle: return pick({EnemyNeedle,NeedleGlint,NeedleSting});
+            case EnemyFan: return pick({EnemyFan,FanClamp,FanHiss});
+            case EnemyRing: return pick({EnemyRing,RingWash,RingGlow});
+            }
+        }
+        if (effect.priority == Priority::Contact) {
+            switch(clip) {
+            case ArmorRivet: return pick({ArmorRivet,ArmorSeam,RivetStrip});
+            case ArmorPlate: return pick({ArmorPlate,PlateDuct,PlateSpall});
+            case ShieldDeflect: return pick({ShieldDeflect,ShieldSkip,ShieldFlare});
+            case ArmorBoss: {
+                constexpr std::array<std::array<EffectClip,3>,6> skins{{
+                    {ArmorBoss,RailAxle,RailBrake}, {WingSpar,WingTip,WingShear},
+                    {MastCoil,MastFork,MastLens}, {SluicePipe,SluiceGate,SluiceVent},
+                    {CrownBell,CrownRib,CrownSeal}, {MirrorLip,MirrorFacet,MirrorFrost}
+                }};
+                if (effect.sector >= 1 && effect.sector <= int(skins.size())) return pick(skins[effect.sector-1]);
+                break;
+            }
+            }
+        }
+        if (effect.priority == Priority::Destroy) {
+            switch(clip) {
+            case Shatter: return pick({Shatter,ShatterSplit,ShatterFall});
+            case HeavyBreak: return pick({HeavyBreak,HeavyVent,HeavyFold});
+            case DroneBreakClip: return pick({DroneBreakClip,DroneShell,DroneSplit});
+            }
+        }
+        if (clip == NearMiss) {
+            using enum audio::Pass;
+            switch(audio::passing(effect.pan,effect.passSpeed)) {
+            case Centre: return NearMiss;
+            case Left: return RushLeft;
+            case Right: return RushRight;
+            case Overhead: return RushClose;
+            case FastLeft: return CrackLeft;
+            case FastRight: return CrackRight;
+            }
+        }
+        return clip;
+    }
+
     void play(const Effect& effect, float gain = 1.f) {
-        auto clip = effect.clip;
-        if (clip == ArmorRivet && secondImpact && clips[ArmorSeam] && mixer->IsPrepared(*clips[ArmorSeam]))
-            clip = ArmorSeam;
+        const auto clip = effect.clip;
         if (!clips[clip] || !mixer->IsPrepared(*clips[clip])) return;
-        if (effect.clip == ArmorRivet) secondImpact = !secondImpact;
-        if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[MenuStep] &&
-            mixer->IsPlaying(*clips[MenuStep]))
-            mixer->Stop(*clips[MenuStep]);
+        if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[lastKey] &&
+            mixer->IsPlaying(*clips[lastKey]))
+            mixer->Stop(*clips[lastKey]);
+        if (effect.priority == Priority::MenuMove) lastKey = clip;
         // The wing answer has already passed the foreground gate. Keep
         // it at its normal level when the main guns duck behind a charge.
         const auto bus = effect.priority < Priority::Notice && effect.priority != Priority::Wing
                        ? WeaponBus : EffectsBus;
-        float pitch = 1.f;
-        if (effect.priority == Priority::Weapon) {
-            // Advance only when a shot survives the per-frame voice budget.
-            pitch = secondBarrel ? .981f : 1.019f;
-            secondBarrel = !secondBarrel;
+        // The actual take can vary. Keep logical cooldowns, bus ownership
+        // and warning holds independent of which recording was available.
+        const auto edit = detailTake(effect);
+        const auto take = edit != clip && clips[edit] && mixer->IsPrepared(*clips[edit]) ? edit : clip;
+        float pan=effect.pan, pitch=1.f;
+        if (clip == NearMiss) {
+            // The travel is already in the stereo edit. Retain just the
+            // last bit of balance from the precise contact normal.
+            if (take != clip) pan *= .4f;
+            pitch = std::lerp(.90f,1.13f,std::clamp(effect.passSpeed/555.f,0.f,1.f));
+        } else if (effect.priority==Priority::Contact || effect.priority==Priority::Destroy) {
+            gain *= std::lerp(1.07f,.80f,effect.depth);
+            pitch = std::lerp(1.025f,.95f,effect.depth) * (effect.interceptor ? 1.115f : 1.f);
+        } else if (effect.priority>=Priority::EnemyVolley && effect.priority<=Priority::HeavyVolley) {
+            // A close bank is forward of the main guns. A warning never
+            // moves with its muzzle or inherits this distance attenuation.
+            gain *= std::lerp(1.18f,.94f,effect.depth);
+            pitch = std::lerp(1.045f,.985f,effect.depth) * (effect.interceptor ? 1.09f : 1.f);
         }
-        mixer->Play(*clips[clip], false, gain * effect.volume, bus, {}, effect.pan, pitch);
+        mixer->Play(*clips[take], false, gain * effect.volume, bus, {}, pan, pitch);
         if (effect.priority == Priority::Finale || effect.priority == Priority::Critical)
-            impact.trigger(effect.quietTime, clip == CanopyStrike ? .68f : 1.f);
+            impact.trigger(effect.quietTime * 1.42f, clip == CanopyStrike ? .68f : 1.f);
         else if (effect.quietTime > 0.f && ((clip >= PilotCenter && clip <= PilotWings) ||
                                            (clip >= PilotLink1 && clip <= PilotLink3)))
-            impact.trigger(.14f, .84f);
+            impact.trigger(.24f, .84f);
+        if (effect.priority != Priority::Radio && clip != DawnSiren) impact.foreground();
         if (clip == DawnSiren) sirenGain = gain * effect.volume;
         cooldowns[effect.cooldownKey()] = effect.cooldown;
         if (effect.priority == Priority::MenuAction)
@@ -458,6 +577,7 @@ struct Sound::Impl {
         }
         quietTime = std::max(0.f, quietTime - dt);
         impact.advance(dt);
+        barrels.advance(dt);
         grazeQuietTime = std::max(0.f, grazeQuietTime - dt);
         enemyVolleyCooldown = std::max(0.f, enemyVolleyCooldown - dt);
         for (float& cooldown : cooldowns) cooldown = std::max(0.f, cooldown - dt);
@@ -466,7 +586,8 @@ struct Sound::Impl {
         // These two voices are chosen from the entire tick, independent of collision iteration order.
         Effect first, second;
         const auto consider = [&](const Effect& effect) {
-            if (effect.clip == first.clip || effect.clip == second.clip) return;
+            // A shower of mixed pickups still takes only one slot.
+            if (effect.cooldownKey() == first.cooldownKey() || effect.cooldownKey() == second.cooldownKey()) return;
             if (effect.priority > first.priority) {
                 second = first;
                 first = effect;
@@ -487,9 +608,16 @@ struct Sound::Impl {
                  event.kind == EventKind::InkRelease || event.kind == EventKind::ValveOpen) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
+            if (event.kind == EventKind::MenuMove) effect.clip = panelStep(game);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
             if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
             effect.pan = audio::pan(event, game.fieldWidth, game.pilot);
+            effect.sector = game.sector;
+            effect.interceptor = event.impactTarget==EnemyKind::Midboss;
+            effect.passSpeed = event.passSpeed;
+            if (effect.priority==Priority::Contact || effect.priority==Priority::Destroy ||
+                (effect.priority>=Priority::EnemyVolley && effect.priority<=Priority::HeavyVolley))
+                effect.depth = audio::depth(event.pos,game.player.pos);
             if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot ||
                 event.kind==EventKind::CounterShot || event.kind==EventKind::StellarShot) {
                 // The Warden cuts through ordinary fire. Guardians and gate releases still take precedence.
@@ -503,9 +631,10 @@ struct Sound::Impl {
                 if (effect.volume > contact.volume) contact = effect;
             } else {
                 consider(effect);
-                if (event.kind == EventKind::Deathbomb && clips[PressureReversal] && cooldowns[PressureReversal] == 0.f) {
-                    // Retain the emergency pressure release beneath the pilot's launch.
-                    consider({PressureReversal, Priority::Critical, .48f, .16f, .36f});
+                if (event.kind == EventKind::Deathbomb) {
+                    const auto vent = escapeVent(game.pilot);
+                    if (clips[vent] && cooldowns[vent] == 0.f)
+                        consider({vent, Priority::Critical, .55f, .16f, .36f});
                 }
             }
         }
@@ -519,7 +648,7 @@ struct Sound::Impl {
         // enemy volley channels keep their place in a busy interception.
         if(first.clip==RelayCutoff && first.priority==Priority::Destroy && second.clip==ClipCount &&
            clips[Shatter] && cooldowns[Shatter]==0.f)
-            consider({Shatter,Priority::Destroy,.56f,.11f,0.f,first.pan});
+            consider({Shatter,Priority::Destroy,.56f,.11f,0.f,first.pan,first.depth});
         // A pilot can answer the charge as early as the next tick. Let
         // that response through the graze cue at its regular level,
         // while warnings, damage and other foreground holds still win.
@@ -532,9 +661,11 @@ struct Sound::Impl {
             const bool wing=effect.priority==Priority::Wing;
             if(detail && (quietTime>0.f || (!wing && grazeQuietTime>0.f))) continue;
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
-            const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
-            const bool rescueLayer = effect.clip == PressureReversal && first.clip == bombLaunch(game.pilot);
-            const bool phaseChord = effect.clip == Decoded && (first.clip == Redline || first.clip == ReactorTrip);
+            const bool finalImpact = effect.clip != first.clip && first.priority == Priority::Result &&
+                                     effect.priority >= Priority::Critical;
+            const bool rescueLayer = effect.clip == escapeVent(game.pilot) && first.clip == bombLaunch(game.pilot);
+            const bool phaseChord = effect.clip == Decoded && (first.clip == Redline ||
+                std::ranges::any_of(WreckSounds,[&](WreckSound rig) { return rig.trip == first.clip; }));
             if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer && !phaseChord && !(wing && grazeCue)) continue;
             const bool backgroundHit = effect.priority == Priority::Contact && first.priority >= Priority::EnemyVolley;
             play(effect, finalImpact ? .72f : backgroundHit ? .62f : 1.f);
@@ -712,9 +843,13 @@ music::Readout Sound::update(const Game& game, float deltaTime) {
     else if (game.screen == Screen::Dialogue || game.screen == Screen::Prologue) target = .42f;
     else if (game.screen == Screen::PracticeClear) target = .68f;
     else if (game.screen == Screen::Playing) target = impl_->impact.target(impl_->ducking(), impl_->effectsLevel);
-    const float attack = impl_->impact.hold > 0.f ? 13.f : 8.f;
+    else if (game.screen == Screen::Title || game.screen == Screen::PilotSelect ||
+             game.screen == Screen::PracticeSelect || game.screen == Screen::TechniqueSelect ||
+             game.screen == Screen::DifficultySelect)
+        target -= .20f * impl_->impact.activity(impl_->effectsLevel);
+    const float attack = impl_->impact.hold > 0.f ? 13.f : 5.f;
     const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -attack * dt, 1.15f * dt);
-    const float weaponTarget = impl_->ducking() ? .26f : .78f;
+    const float weaponTarget = impl_->ducking() ? .26f : Impl::WeaponLevel;
     const float weaponGain = impl_->weaponVolume + std::clamp(weaponTarget - impl_->weaponVolume, -18.f * dt, 3.5f * dt);
     if (gain != impl_->musicVolume || weaponGain != impl_->weaponVolume) {
         impl_->musicVolume = gain;
@@ -732,7 +867,7 @@ void Sound::setLevels(int music, int effects) {
 
 void Sound::previewEffects(float gain) {
     if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[MenuStep] > 0.f) return;
-    impl_->play(cue({EventKind::MenuMove}, SignalKind::None), std::clamp(gain, 0.f, 1.f));
+    impl_->play({GaugeStep,Priority::MenuMove,.84f,.075f}, std::clamp(gain, 0.f, 1.f));
 }
 
 void Sound::toggleMute() {

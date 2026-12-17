@@ -44,17 +44,17 @@
     {
       "name": "windows-debug",
       "configurePreset": "windows-debug",
-      "targets": ["DistrictZeroRain", "GameTests", "MusicLoopTests"]
+      "targets": ["DistrictZeroRain", "GameTests", "AcousticsTests", "MusicLoopTests"]
     },
     {
       "name": "windows-release",
       "configurePreset": "windows-release",
-      "targets": ["DistrictZeroRain", "GameTests", "MusicLoopTests", "FontCacheTests"]
+      "targets": ["DistrictZeroRain", "GameTests", "AcousticsTests", "MusicLoopTests", "FontCacheTests"]
     },
     {
       "name": "macos-arm64-release",
       "configurePreset": "macos-arm64-release",
-      "targets": ["DistrictZeroRain", "GameTests", "MusicLoopTests"]
+      "targets": ["DistrictZeroRain", "GameTests", "AcousticsTests", "MusicLoopTests"]
     }
   ],
   "testPresets": [

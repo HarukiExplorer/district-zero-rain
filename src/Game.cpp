@@ -3525,7 +3525,12 @@ void Game::updateThreats(float dt, Vec2 playerStart) {
                 events.push_back({EventKind::WingArmed,player.pos,player.grazeChain});
             }
             awardScore(50 * multiplier);
-            events.push_back({.kind=EventKind::Graze,.pos=point,.relayId=b.relayId,.impactAngle=std::atan2(pass.normal.y,pass.normal.x)});
+            // Only the armed fraction of a delayed projectile moved this tick.
+            const float active = b.activeFraction * dt;
+            const float passSpeed = active > 0.f ? std::hypot(b.travel.x - b.activeFraction * travel.x,
+                                                                b.travel.y - b.activeFraction * travel.y) / active : 0.f;
+            events.push_back({.kind=EventKind::Graze,.pos=point,.relayId=b.relayId,
+                              .impactAngle=std::atan2(pass.normal.y,pass.normal.x),.passSpeed=passSpeed});
             if (player.link.bridge()) events.push_back({EventKind::LinkBridge, point});
             if (multiplier > previous.multiplier) events.push_back({EventKind::GrazeTier, player.pos, multiplier});
         }

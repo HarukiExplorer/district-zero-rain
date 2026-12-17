@@ -3,46 +3,36 @@ if(WIN32)
     set(effect_resources "#pragma code_page(65001)\n")
 else()
     enable_language(ASM)
-    set(effect_resources "")
+    # A section per voice would exhaust the Mach-O section indices as the
+    # cast grows. Let the assembler measure every cut, including generated WAVs.
+    set(effect_resources ".section __TEXT,__dzr_audio,regular,no_dead_strip\n.p2align 2\nLdzr_base:\n")
+    set(effect_payload "")
 endif()
 set(effect_inputs)
-set(effect_cues
-    curtain-coils shatter overload power-coupler seeker-carrier
-    seeker-focused enemy-needle enemy-fan enemy-ring
-    boss-salvo raven-wingbanks boss-spiral curtain-release reverb-transmit tide-pressure
-    bomb-rail bomb-fan-rack bomb-fan-center bomb-echo-query
-    reactor-trip hull-rupture disengage
-    wreck-rail-rupture wreck-rail-core wreck-wing-rupture wreck-wing-core
-    wreck-relay-rupture wreck-relay-core wreck-sluice-rupture wreck-sluice-core
-    wreck-crown-rupture wreck-crown-core
-    armor-rivet armor-seam armor-plate armor-boss shield-deflect
-    pulse pulse-focused fan-discharge fan-focused
-    bomb-fan-wings bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3
-    signal redline transmission blackout hold resume gate-knocks carriage-receiver practice-lock
-    flyby-draft canopy-wake slackline-snap carriage-contactor
-    menu-step menu-confirm menu-back crossing-bell wire-tension relay-triplet valve-intake register-seal
-    extra-focus extra-gear extra-ring-fall dawn-siren extend bomb-reload
-    relay-cutoff phase-decoded carrier-beat return-scan spring-head vortex-intake rose-glass type-register
-    valve-unlock valve-strike
-    power-overflow near-miss slipstream-2 slipstream-3 slipstream-4
-    canopy-strike pressure-reversal breach)
+# One registry for the runtime clip order, the cooker's output set and the
+# two native resource tables. A new alternate cannot silently miss a target.
+set(effect_registry "${CMAKE_CURRENT_SOURCE_DIR}/src/EffectBank.inc")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${effect_registry}")
+file(STRINGS "${effect_registry}" effect_list REGEX "^DZR_EFFECT")
+set(effect_cues)
+set(effect_edits)
+foreach(row IN LISTS effect_list)
+    if(NOT row MATCHES "^DZR_EFFECT[(][A-Za-z0-9_]+, \"([a-z0-9-]+)\", (source|edit|derived)[)]$")
+        message(FATAL_ERROR "Invalid effect entry: ${row}")
+    endif()
+    if(NOT CMAKE_MATCH_2 STREQUAL "derived")
+        list(APPEND effect_cues "${CMAKE_MATCH_1}")
+    endif()
+    if(NOT CMAKE_MATCH_2 STREQUAL "source")
+        list(APPEND effect_edits "${CMAKE_MATCH_1}")
+    endif()
+endforeach()
 # Render the new cuts once with the project's SDL build, on both platforms.
 # Original edits and generated WAVs stay out of the portable package.
 add_executable(CookEffects tools/CookEffects.cpp)
 target_compile_features(CookEffects PRIVATE cxx_std_20)
 target_link_libraries(CookEffects PRIVATE SDL3::SDL3-static)
 target_compile_options(CookEffects PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
-set(effect_edits
-    pulse pulse-focused fan-discharge fan-focused seeker-carrier seeker-focused
-    armor-rivet armor-seam armor-plate armor-boss shield-deflect shatter heavy-break drone-break
-    enemy-needle enemy-fan enemy-ring boss-salvo raven-wingbanks reverb-transmit tide-pressure
-    boss-spiral curtain-release pilot-rail pilot-rack pilot-center pilot-pair pilot-wings
-    crossing-bell wire-tension relay-triplet valve-intake register-seal return-scan type-register extra-focus extra-gear
-    bomb-fan-rack bomb-fan-wings bomb-echo-query bomb-echo-link-1 bomb-echo-link-2 bomb-echo-link-3
-    pilot-echo pilot-link-1 pilot-link-2 pilot-link-3 near-miss canopy-strike breach
-    curtain-coils redline reactor-trip wreck-rail-core wreck-wing-core wreck-relay-core
-    wreck-sluice-core wreck-crown-core wreck-mirror-core
-    menu-step menu-confirm menu-back signal bomb-reload power-coupler)
 set(mix_dir "${CMAKE_CURRENT_BINARY_DIR}/district-effects")
 set(mix_inputs)
 foreach(cue IN LISTS effect_cues)
@@ -80,17 +70,15 @@ foreach(cue IN LISTS effect_cues)
         string(TOUPPER "DZR_${cue}" resource_name)
         string(REPLACE "-" "_" resource_name "${resource_name}")
         string(APPEND effect_resources "${resource_name} RCDATA \"${wave}\"\n")
+        string(APPEND effect_lookup "    {\"${cue}.wav\", \"${resource_name}\"},\n")
     else()
-        # Mach-O section names are limited to 16 bytes. Keep the lookup and
-        # assembly in the same order so long cue names remain unambiguous.
-        list(LENGTH effect_inputs index)
-        set(resource_name "__dzr_s${index}")
+        list(LENGTH effect_inputs resource_name)
         string(REPLACE "\\" "\\\\" asm_wave "${wave}")
         string(REPLACE "\"" "\\\"" asm_wave "${asm_wave}")
-        string(APPEND effect_resources
-            ".section __TEXT,${resource_name},regular,no_dead_strip\n.incbin \"${asm_wave}\"\n")
+        string(APPEND effect_resources ".long Ldzr_${resource_name}-Ldzr_base\n")
+        string(APPEND effect_payload "Ldzr_${resource_name}:\n.incbin \"${asm_wave}\"\n")
+        string(APPEND effect_lookup "    {\"${cue}.wav\", ${resource_name}},\n")
     endif()
-    string(APPEND effect_lookup "    {\"${cue}.wav\", \"${resource_name}\"},\n")
     string(APPEND effect_index "${resource_name}\t${cue}.wav\t${origin}\n")
     list(APPEND effect_inputs "${wave}")
 endforeach()
@@ -103,6 +91,7 @@ if(WIN32)
     file(CONFIGURE OUTPUT "${effect_resource_file}" CONTENT "${effect_resources}" @ONLY)
     set_source_files_properties("${effect_resource_file}" PROPERTIES OBJECT_DEPENDS "${effect_inputs}")
 else()
+    string(APPEND effect_resources ".long Ldzr_end-Ldzr_base\n${effect_payload}Ldzr_end:\n")
     set(effect_resource_file "${CMAKE_CURRENT_BINARY_DIR}/embedded-effects.s")
     file(CONFIGURE OUTPUT "${effect_resource_file}.in" CONTENT "${effect_resources}" @ONLY)
     # Reassemble when the audio changes, including with the Xcode generator.
