@@ -1,4 +1,5 @@
 #include "Acoustics.hpp"
+#include "../cmake/music-loop/EffectArchive.hpp"
 
 #include <iostream>
 
@@ -13,6 +14,21 @@ double channel(const Sound& sound, int ear, int center, int width) {
     double total = 0.;
     for (int n = center-width; n < center+width; ++n) total += sound[n][ear] * sound[n][ear];
     return total;
+}
+
+void checkArchive() {
+    using Tsukino::IO::detail::EffectBytes;
+    std::uint8_t bank[]{12,0,0,0, 14,0,0,0, 17,0,0,0, 3,4, 5,6,7};
+    const auto first = EffectBytes(bank,2,0), second = EffectBytes(bank,2,1);
+    check(first.size()==2 && first.front()==3 && second.size()==3 && second.back()==7,
+          "Cue boundaries do not match the sound index");
+    check(EffectBytes(bank,2,2).empty() && EffectBytes(bank,1,0).empty() &&
+          EffectBytes({bank,10},2,0).empty() && EffectBytes({bank,16},2,1).empty(),
+          "Missing entry or truncated bank accepted");
+    for (std::uint8_t invalid : {0,11,12,17,18,255}) {
+        bank[4]=invalid;
+        check(EffectBytes(bank,2,0).empty() || EffectBytes(bank,2,1).empty(), "Invalid clip range accepted");
+    }
 }
 
 void checkMovement() {
@@ -75,6 +91,7 @@ void checkRooms() {
 } // namespace
 
 int main() try {
+    checkArchive();
     checkMovement();
     checkResonance();
     checkRooms();

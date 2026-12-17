@@ -3,6 +3,8 @@
 
 #ifdef DISTRICT_ZERO_EMBEDDED_EFFECTS
 #if defined(__APPLE__)
+#include "EffectArchive.hpp"
+#include <iterator>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
 #else
@@ -24,14 +26,23 @@ SDL_IOStream* OpenForRead(const Tsukino::Core::Path& path) noexcept {
         static const std::string directory = (FileSystem::GetAssetRootPath() / "Assets/Audio").string() + "/";
         if (file.starts_with(directory)) {
             const auto filename = std::string_view(file).substr(directory.size());
-            static constexpr std::pair<std::string_view, const char*> resources[] = {
+#if defined(__APPLE__)
+            using Key = std::size_t;
+#else
+            using Key = const char*;
+#endif
+            static constexpr std::pair<std::string_view, Key> resources[] = {
 #include "DistrictZeroRainEmbeddedEffects.inc"
             };
             for (const auto& [name, key] : resources) {
                 if (filename != name) continue;
 #if defined(__APPLE__)
-                unsigned long size = 0;
-                const auto* data = getsectiondata(&_mh_execute_header, "__TEXT", key, &size);
+                unsigned long length = 0;
+                const auto* base = getsectiondata(&_mh_execute_header, "__TEXT", "__dzr_audio", &length);
+                if (!base) return nullptr;
+                const auto wave = EffectBytes({base, length}, std::size(resources), key);
+                const auto* data = wave.data();
+                const auto size = wave.size();
 #else
                 const auto resource = FindResourceA(nullptr, key, MAKEINTRESOURCEA(10)); // RT_RCDATA
                 if (!resource) return nullptr;
