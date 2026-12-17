@@ -2,6 +2,7 @@
 // out of the real-time mixer's hot path. No new oscillator or noise sources.
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_stdinc.h>
+#include "Acoustics.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,11 +21,7 @@
 
 namespace {
 namespace fs = std::filesystem;
-constexpr int Rate = 48000;
-constexpr int samples(int ms) { return ms * (Rate / 1000); }
-double amplitude(double db) { return std::pow(10., db / 20.); }
-using Frame = std::array<double, 2>;
-using Sound = std::vector<Frame>;
+using namespace studio;
 
 struct Layer {
     std::string_view recording;
@@ -33,11 +30,33 @@ struct Layer {
     double trim, pan = 0.;       // Relative RMS in dB, stereo balance.
     int fade = 0;                // Release in ms, or automatic.
     double endSpeed = 0.;        // Optional varispeed sweep.
+    Motion motion{};
+    Body body{};
+    int attack = 1;
+    bool backwards = false;
+
+    Layer pass(double via, double end, double turn, double depth = 0.) const {
+        auto copy = *this;
+        copy.motion = {via, end, turn, depth};
+        return copy;
+    }
+    Layer ring(double hz, int decayMs, double amount) const {
+        auto copy = *this;
+        copy.body = {hz, decayMs, amount};
+        return copy;
+    }
+    Layer swell(int riseMs, bool reverse = false) const {
+        auto copy = *this;
+        copy.attack = riseMs;
+        copy.backwards = reverse;
+        return copy;
+    }
 };
 struct Cue {
     std::string_view name;
     double rms, peak;            // Final stereo dBFS targets.
     std::vector<Layer> layers;
+    Send space{};
 };
 
 #include "EffectScore.inl"
@@ -100,6 +119,9 @@ double rms(const Sound& audio) {
 }
 
 void addLayer(Sound& mix, const Layer& part, const Sound& source) {
+    if (part.at < 0 || part.in < 0 || part.length < 2 || part.speed <= 0. ||
+        part.low <= 0. || part.low >= part.high || part.high >= Rate / 2 || part.attack < 1)
+        throw std::runtime_error("Invalid recording edit: " + std::string(part.recording));
     const int start = samples(part.at);
     const int count = samples(part.length);
     const double end = part.endSpeed > 0. ? part.endSpeed : part.speed;
@@ -115,11 +137,17 @@ void addLayer(Sound& mix, const Layer& part, const Sound& source) {
         pos += std::lerp(part.speed, end, double(n) / count);
     }
     if (layer.size() < samples(2)) throw std::runtime_error("Empty cut: " + std::string(part.recording));
+    if (part.backwards) std::reverse(layer.begin(), layer.end());
     filter(layer, part.low, true);
     filter(layer, part.high, false);
+    if (part.body.amount) {
+        layer.resize(count); // let the struck material ring beyond the end of the recording
+        resonate(layer, part.body);
+    }
+    travel(layer,part.pan,part.motion);
     const int length = int(layer.size());
     const int release = std::min(length / 2, part.fade ? samples(part.fade) : std::clamp(length / 3, samples(6), samples(105)));
-    const int attack = std::min(samples(1), length / 12);
+    const int attack = std::min(samples(part.attack), length / 2);
     for (int n = 0; n < length; ++n) {
         const double edge = std::min({1., double(n)/attack, double(length-1-n)/release});
         const double window = edge * edge * (3. - 2. * edge);
@@ -131,12 +159,15 @@ void addLayer(Sound& mix, const Layer& part, const Sound& source) {
     if (mix.size() < start + layer.size()) mix.resize(start + layer.size());
     for (int n = 0; n < length; ++n) {
         auto& frame = mix[start + n];
-        frame[0] += gain * layer[n][0] * std::sqrt(1. - part.pan);
-        frame[1] += gain * layer[n][1] * std::sqrt(1. + part.pan);
+        frame[0] += gain * layer[n][0];
+        frame[1] += gain * layer[n][1];
     }
 }
 
 void master(Sound& mix, const Cue& cue) {
+    const auto directFrames = mix.size();
+    if (!directFrames) throw std::runtime_error("Empty cue");
+    reflect(mix, cue.space);
     // Keep the low end coherent on headphones and mono speakers.
     Sound bass = mix;
     filter(bass, 155., false);
@@ -148,7 +179,7 @@ void master(Sound& mix, const Cue& cue) {
         mix[i][0] -= side;
         mix[i][1] += side;
     }
-    const double level = rms(mix);
+    const double level = std::sqrt(energy(mix) / (2. * directFrames));
     if (!(level > .0001)) throw std::runtime_error("Empty mix");
     const double gain = amplitude(cue.rms) / level, ceiling = amplitude(cue.peak);
     // Stereo-linked peak control with a 2 ms look-ahead and 33 ms recovery.
