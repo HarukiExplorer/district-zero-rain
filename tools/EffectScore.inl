@@ -150,43 +150,7 @@ const Cue Score[] = {
         {"spring-head", 146, 0, 507, .72, 85, 1680, 0},
         {"relay-triplet", 12, 43, 572, .94, 600, 5210, -4, .25},
         {"gate-knocks", 12, 20, 252, .68, 110, 680, -3}}},
-    // Power dies at t=0. Bridge to the boss-specific rupture at 640 ms
-    // without obscuring the separate core burst at 2160 ms.
-    {"reactor-trip", -20.4, -6, {
-        {"reactor-trip", 15, 0, 431, .72, 380, 5800, -3},
-        {"armor-boss", 52, 0, 190, .64, 95, 870, -2},
-        {"vortex-intake", 115, 8, 676, 1.12, 41, 870, 0, 0, 192, .42},
-        {"slackline-snap", 31, 156, 248, .58, 530, 5300, -8, .51},
-        {"extra-gear", 214, 298, 351, .84, 280, 3640, -5, -.48, 136, .53}}},
-    // Restore a hard edge at the instant of the final burst. Keep the
-    // existing, longer district-specific decay behind it.
-    {"wreck-rail-core", -18.6, -4.5, {
-        {"wreck-rail-core", 0, 0, 1320, .96, 41, 8200, 0},
-        {"bomb-fan-center", 24, 0, 340, .85, 53, 960, -1},
-        {"extra-ring-fall", 11, 21, 570, .80, 450, 5400, -5, .3}}},
-    {"wreck-wing-core", -18.6, -4.5, {
-        {"wreck-wing-core", 0, 0, 1190, .87, 46, 8300, 0},
-        {"hull-rupture", 45, 0, 565, .89, 50, 2160, -2},
-        {"slackline-snap", 30, 165, 276, .59, 310, 6100, -6, -.63}}},
-    {"wreck-relay-core", -18.6, -4.5, {
-        {"wreck-relay-core", 0, 0, 1250, .93, 44, 7900, 0},
-        {"armor-boss", 36, 0, 225, .60, 78, 3260, -2},
-        {"pressure-reversal", 73, 76, 526, .84, 51, 1240, -3, .24}}},
-    {"wreck-sluice-core", -18.5, -4.5, {
-        {"wreck-sluice-core", 0, 0, 1490, .95, 41, 7200, 0},
-        {"valve-strike", 9, 0, 180, .54, 470, 4300, -4},
-        {"breach", 30, 1, 570, .80, 44, 1400, -1}}},
-    {"wreck-crown-core", -18.5, -4.5, {
-        {"wreck-crown-core", 0, 0, 1660, .96, 41, 7900, 0},
-        {"hull-rupture", 42, 0, 663, .81, 52, 2580, -1},
-        {"extra-ring-fall", 26, 61, 711, .59, 490, 5050, -6, .46},
-        {"rose-glass", 18, 306, 926, .67, 380, 3900, -9, -.46, 429}}},
-    {"wreck-mirror-core", -18.5, -4.5, {
-        {"overload", 68, 0, 1520, .78, 46, 2600, 0, 0, 674, .56},
-        {"extra-ring-fall", 12, 0, 769, .63, 310, 5400, -3, .12},
-        {"rose-glass", 4, 124, 930, .74, 370, 5500, -6, -.40},
-        {"return-scan", 155, 380, 811, .55, 420, 4150, -8, .43, 312},
-        {"reverb-transmit", 96, 892, 343, .40, 480, 3600, -13, -.54}}},
+#include "FinaleScore.inl"
     // Short mechanical controls and a pressure seal on departure. Keep
     // deterministic pitch on repeated control feedback and warning tones.
     {"menu-step", -25.8, -10, {

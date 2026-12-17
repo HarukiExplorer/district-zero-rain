@@ -78,10 +78,11 @@ constexpr std::array<GuardianSound, 6> GuardianSounds{{
     {ValveIntake, TidePressure}, {RegisterSeal, CrownSalvo}, {ReturnScan, MirrorSalvo}
 }};
 
-struct WreckSound { Clip rupture, core; };
+struct WreckSound { Clip trip, rupture, core; };
 constexpr std::array<WreckSound, 6> WreckSounds{{
-    {RailRupture,RailCore}, {WingRupture,WingCore}, {RelayRupture,RelayCore},
-    {SluiceRupture,SluiceCore}, {CrownRupture,CrownCore}, {ObservatoryRingFall,MirrorCore}
+    {ReactorTrip,RailRupture,RailCore}, {WingTrip,WingRupture,WingCore},
+    {MastTrip,RelayRupture,RelayCore}, {SluiceTrip,SluiceRupture,SluiceCore},
+    {CrownTrip,CrownRupture,CrownCore}, {MirrorTrip,ObservatoryRingFall,MirrorCore}
 }};
 
 GuardianSound guardianSound(const Event& event) {
@@ -322,11 +323,13 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::CriticalContact: return {CanopyStrike, Critical, .94f, .10f, .15f};
     case EventKind::PlayerHit: return {Breach, Critical, .96f, .19f, .28f};
     case EventKind::MidbossDown: return {Disengage, Finale, .82f, .24f, .14f};
-    case EventKind::BossDown: return {ReactorTrip, Finale, .89f, .20f, .26f};
     case EventKind::ViaductPowerRestored: return {CarriageContactor, Notice, .80f, .20f};
+    case EventKind::BossDown:
     case EventKind::BossRupture:
     case EventKind::BossCoreBurst: {
-        const auto rig = event.value>=1 && event.value<=static_cast<int>(WreckSounds.size()) ? WreckSounds[event.value-1] : WreckSound{HullRupture,Overload};
+        const auto rig = event.value>=1 && event.value<=int(WreckSounds.size()) ?
+                         WreckSounds[event.value-1] : WreckSound{ReactorTrip,HullRupture,Overload};
+        if(event.kind==EventKind::BossDown) return {rig.trip, Finale, .89f, .20f, .26f};
         if(event.kind==EventKind::BossRupture) return {rig.rupture, Finale, .90f, .26f, .23f};
         return {rig.core, Finale, .96f, .28f, .42f};
     }
@@ -610,7 +613,8 @@ struct Sound::Impl {
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
             const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
             const bool rescueLayer = effect.clip == escapeVent(game.pilot) && first.clip == bombLaunch(game.pilot);
-            const bool phaseChord = effect.clip == Decoded && (first.clip == Redline || first.clip == ReactorTrip);
+            const bool phaseChord = effect.clip == Decoded && (first.clip == Redline ||
+                std::ranges::any_of(WreckSounds,[&](WreckSound rig) { return rig.trip == first.clip; }));
             if (effect.clip != first.clip && first.priority >= Priority::Notice && !finalImpact && !rescueLayer && !phaseChord && !(wing && grazeCue)) continue;
             const bool backgroundHit = effect.priority == Priority::Contact && first.priority >= Priority::EnemyVolley;
             play(effect, finalImpact ? .72f : backgroundHit ? .62f : 1.f);
