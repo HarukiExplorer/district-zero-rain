@@ -1,17 +1,17 @@
 // Formation fire. Keep the near whistler, split air jets and pitched ring
 // identifiable as three classes even when the same wave fires repeatedly.
 {"enemy-needle",-26.6,-11, {
-    Layer{"enemy-needle",4,0,149,.79,1680,8640,-2,-.05,76,.41}.pass(-.22,.08,.32),
+    Layer{"extra-ring-fall",143,0,177,1.14,1660,8840,-3,-.05,81,.67}.ring(2311,176,.59).pass(-.22,.08,.32),
     Layer{"slackline-snap",17,2,136,1.27,559,4210,0}.ring(922,160,.46)
 }, {Room::Span,-13}},
 {"needle-glint",-26.3,-11, {
     Layer{"valve-strike",8,2,141,.87,717,6230,-1}.ring(2195,185,.43),
-    {"pulse-focused",7,0,103,.75,641,3970,-4,.12,61,.44},
+    Layer{"canopy-wake",2631,0,166,1.17,925,7160,-4,.11,73,.57}.ring(1690,163,.52),
     {"flyby-draft",3890,11,140,1.43,310,1840,0,0,72,.53}
 }, {Room::Alley,-14}},
 {"needle-sting",-26.7,-10, {
     Layer{"slipstream-2",58,0,149,1.47,644,5920,-2,0,95,.72}.pass(.36,.18,.31),
-    Layer{"enemy-needle",0,0,139,.63,1010,6230,0}.ring(1500,125,.56)
+    Layer{"slackline-snap",2,0,182,.76,1010,6890,0}.ring(1532,153,.52)
 }, {Room::Span,-13}},
 {"enemy-fan",-25.4,-10, {
     Layer{"spring-head",209,0,179,1.55,197,3720,-2,-.03,89,.83}.pass(-.64,-.44,.4),
@@ -86,7 +86,7 @@
     Layer{"tide-pressure",31,1,305,.83,55,872,0}.ring(113,318,.49)
 }, {Room::Sluice,-10}},
 {"mirror-orbit",-24.1,-8, {
-    Layer{"rose-glass",54,0,353,.69,653,4070,-3,-.61,137,1.22}.pass(.88,-.51,.56),
+    Layer{"extra-ring-fall",168,0,335,.78,694,6870,-3,-.61,137,1.26}.ring(989,324,.61).pass(.88,-.51,.56),
     Layer{"extra-focus",255,1,287,1.04,354,4730,-3,.31,138,.72}.pass(-.8,.73,.32),
     Layer{"armor-boss",41,0,238,.75,119,1360,0}.ring(287,214,.41)
 }, {Room::Dome,-11}},
