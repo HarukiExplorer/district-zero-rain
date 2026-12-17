@@ -128,17 +128,32 @@ void checkCombatAudio() {
     require(side() == 0.f, "The attack warning moved out of the centre");
 
     audio::ImpactEnvelope mix;
+    mix.foreground();
+    const float volley = mix.target(false, 10);
+    require(volley > .50f && volley < .57f && mix.target(true,0)==.72f &&
+            std::abs(mix.target(false,5)-(.72f+volley)*.5f)<.001f,
+            "A volley masked the music or ignored the effects slider");
+    for(int i=0;i<20;++i) {
+        mix.advance(.16f);
+        require(mix.target(false,10)==volley, "Music pumped between shots");
+        mix.foreground();
+    }
+    mix.advance(.44f);
+    require(std::abs(mix.target(false,10)-(.72f+volley)*.5f)<.001f, "Uneven return after a burst");
+    mix.advance(.21f);
+    require(mix.target(false,10)==.72f, "Stop firing left the score attenuated");
     mix.trigger(.30f, 1.f);
     mix.advance(.2f);
+    mix.foreground();
     const float floor = mix.target(false, 10);
-    require(floor > .30f && floor < .4f && mix.target(true, 0) == .72f,
+    require(floor > .27f && floor < .34f && mix.target(true, 0) == .72f,
             "The impact silenced the score or remained active with effects off");
     mix.trigger(.14f, .84f);
     require(mix.target(true, 10) == floor, "A second hit knocked the score level down again");
     mix.advance(.35f);
     require(mix.target(false, 10) > floor && mix.target(false, 10) < .72f, "Abrupt score recovery");
-    mix.advance(.25f);
-    require(mix.target(false, 10) == .72f && std::abs(mix.target(true, 10) - .54f) < .001f,
+    mix.advance(.30f);
+    require(mix.target(false, 10) == .72f && std::abs(mix.target(true, 10) - .50f) < .001f,
             "The score or the alert gate failed to return after the tail");
 }
 

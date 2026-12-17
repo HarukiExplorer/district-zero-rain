@@ -88,10 +88,19 @@ inline float pan(const Event& event, float width, Pilot pilot) {
     }
 }
 
-// Only an audible impact opens a pocket in the score. Do not extend the
-// gameplay alert gate: the next warning must still be heard over the tail.
+// Mix the music against the sounds that actually got a voice, never
+// against held buttons. Bridge the gap between shots so the score does
+// not pulse at the firing rate. Neither envelope gates a gameplay cue.
 struct ImpactEnvelope {
-    float hold{}, depth{};
+    float hold{}, depth{}, presence{};
+
+    void foreground() { presence = .64f; }
+
+    float activity(int effectsLevel) const {
+        // 240 ms hold and a smooth 400 ms release.
+        const float t = std::clamp(presence / .40f, 0.f, 1.f);
+        return t*t*(3.f - 2.f*t) * (effectsLevel / 10.f);
+    }
 
     void trigger(float seconds, float amount) {
         hold = std::max(hold, seconds);
@@ -99,14 +108,15 @@ struct ImpactEnvelope {
     }
 
     void advance(float dt) {
+        presence = std::max(0.f, presence - dt);
         const float release = std::max(0.f, dt - hold);
         hold = std::max(0.f, hold - dt);
         depth = std::max(0.f, depth - release / .42f);
     }
 
     float target(bool alert, int effectsLevel) const {
-        const float dip = std::max(alert ? .18f : 0.f, .39f * depth);
-        return .72f - dip * (effectsLevel / 10.f);
+        const float accent = std::max(alert ? .22f : 0.f, .43f * depth);
+        return .72f - std::max(.19f * activity(effectsLevel), accent * (effectsLevel / 10.f));
     }
 };
 

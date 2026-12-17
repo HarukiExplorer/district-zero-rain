@@ -222,7 +222,7 @@ Clip panelStep(const Game& game) {
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
     using enum Priority;
     switch (event.kind) {
-    case EventKind::MenuMove: return {MenuStep, MenuMove, .70f, .075f};
+    case EventKind::MenuMove: return {MenuStep, MenuMove, .84f, .075f};
     case EventKind::MenuConfirm: return {MenuConfirm, MenuAction, .82f, .095f};
     case EventKind::MenuBack: return {MenuBack, MenuAction, .76f, .095f};
     case EventKind::DialogueAdvance: return {RadioKey, MenuMove, event.value ? .50f : .38f, .075f};
@@ -236,7 +236,7 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
         return {pilot==Pilot::Kohaku?FlankWing:pilot==Pilot::Shion?TraceWing:ArcWing, Wing, .74f, .12f};
     case EventKind::PlayerShot:
         if (pilot == Pilot::Kohaku) return {focused ? FanFocused : FanDischarge, Weapon, .60f, .11f};
-        if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .58f, .09f};
+        if (pilot == Pilot::Shion) return {focused ? SeekerFocused : SeekerCarrier, Weapon, .65f, .09f};
         return {focused ? PulseFocused : Pulse, Weapon, .62f, .077f};
     case EventKind::EnemyShot: return enemyVolley(event);
     case EventKind::StellarShot:
@@ -377,7 +377,8 @@ struct Sound::Impl {
     std::array<float, ClipCount> cooldowns{};
     audio::ImpactEnvelope impact;
     float musicVolume{.86f};
-    float quietTime{}, grazeQuietTime{}, enemyVolleyCooldown{}, weaponVolume{.78f};
+    static constexpr float WeaponLevel = .87f;
+    float quietTime{}, grazeQuietTime{}, enemyVolleyCooldown{}, weaponVolume{WeaponLevel};
     bool ducking() const { return quietTime>0.f || grazeQuietTime>0.f; }
     float engineLevel{}, wakeLevel{}, previousDepth{}, returnSpeed{};
     float sirenGain{};
@@ -392,7 +393,7 @@ struct Sound::Impl {
         const float music = muted ? 0.f : musicLevel / 10.f;
         const float effects = muted ? 0.f : effectsLevel / 10.f;
         mixer->SetBusVolume(MusicBus, musicVolume * music);
-        mixer->SetBusVolume(EffectsBus, .80f * effects);
+        mixer->SetBusVolume(EffectsBus, .89f * effects);
         mixer->SetBusVolume(WeaponBus, weaponVolume * effects);
     }
 
@@ -505,10 +506,11 @@ struct Sound::Impl {
         }
         mixer->Play(*clips[take], false, gain * effect.volume, bus, {}, pan, pitch);
         if (effect.priority == Priority::Finale || effect.priority == Priority::Critical)
-            impact.trigger(effect.quietTime, clip == CanopyStrike ? .68f : 1.f);
+            impact.trigger(effect.quietTime * 1.42f, clip == CanopyStrike ? .68f : 1.f);
         else if (effect.quietTime > 0.f && ((clip >= PilotCenter && clip <= PilotWings) ||
                                            (clip >= PilotLink1 && clip <= PilotLink3)))
-            impact.trigger(.14f, .84f);
+            impact.trigger(.24f, .84f);
+        if (effect.priority != Priority::Radio && clip != DawnSiren) impact.foreground();
         if (clip == DawnSiren) sirenGain = gain * effect.volume;
         cooldowns[effect.cooldownKey()] = effect.cooldown;
         if (effect.priority == Priority::MenuAction)
@@ -635,7 +637,8 @@ struct Sound::Impl {
             const bool wing=effect.priority==Priority::Wing;
             if(detail && (quietTime>0.f || (!wing && grazeQuietTime>0.f))) continue;
             // Leave a hit or bomb audible underneath a simultaneous end-of-round cue.
-            const bool finalImpact = first.priority == Priority::Result && effect.priority >= Priority::Critical;
+            const bool finalImpact = effect.clip != first.clip && first.priority == Priority::Result &&
+                                     effect.priority >= Priority::Critical;
             const bool rescueLayer = effect.clip == escapeVent(game.pilot) && first.clip == bombLaunch(game.pilot);
             const bool phaseChord = effect.clip == Decoded && (first.clip == Redline ||
                 std::ranges::any_of(WreckSounds,[&](WreckSound rig) { return rig.trip == first.clip; }));
@@ -816,9 +819,13 @@ music::Readout Sound::update(const Game& game, float deltaTime) {
     else if (game.screen == Screen::Dialogue || game.screen == Screen::Prologue) target = .42f;
     else if (game.screen == Screen::PracticeClear) target = .68f;
     else if (game.screen == Screen::Playing) target = impl_->impact.target(impl_->ducking(), impl_->effectsLevel);
-    const float attack = impl_->impact.hold > 0.f ? 13.f : 8.f;
+    else if (game.screen == Screen::Title || game.screen == Screen::PilotSelect ||
+             game.screen == Screen::PracticeSelect || game.screen == Screen::TechniqueSelect ||
+             game.screen == Screen::DifficultySelect)
+        target -= .20f * impl_->impact.activity(impl_->effectsLevel);
+    const float attack = impl_->impact.hold > 0.f ? 13.f : 5.f;
     const float gain = impl_->musicVolume + std::clamp(target - impl_->musicVolume, -attack * dt, 1.15f * dt);
-    const float weaponTarget = impl_->ducking() ? .26f : .78f;
+    const float weaponTarget = impl_->ducking() ? .26f : Impl::WeaponLevel;
     const float weaponGain = impl_->weaponVolume + std::clamp(weaponTarget - impl_->weaponVolume, -18.f * dt, 3.5f * dt);
     if (gain != impl_->musicVolume || weaponGain != impl_->weaponVolume) {
         impl_->musicVolume = gain;
@@ -836,7 +843,7 @@ void Sound::setLevels(int music, int effects) {
 
 void Sound::previewEffects(float gain) {
     if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[MenuStep] > 0.f) return;
-    impl_->play({GaugeStep,Priority::MenuMove,.70f,.075f}, std::clamp(gain, 0.f, 1.f));
+    impl_->play({GaugeStep,Priority::MenuMove,.84f,.075f}, std::clamp(gain, 0.f, 1.f));
 }
 
 void Sound::toggleMute() {
