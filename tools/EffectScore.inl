@@ -151,31 +151,5 @@ const Cue Score[] = {
         {"relay-triplet", 12, 43, 572, .94, 600, 5210, -4, .25},
         {"gate-knocks", 12, 20, 252, .68, 110, 680, -3}}},
 #include "FinaleScore.inl"
-    // Short mechanical controls and a pressure seal on departure. Keep
-    // deterministic pitch on repeated control feedback and warning tones.
-    {"menu-step", -25.8, -10, {
-        {"menu-step", 8, 0, 56, .77, 1050, 6800, -2},
-        {"extra-gear", 274, 1, 67, .80, 380, 2800, 0},
-        {"gate-knocks", 13, 3, 64, 1.13, 170, 630, -4}}},
-    {"menu-confirm", -22, -7.5, {
-        {"menu-confirm", 0, 1, 218, .81, 430, 5800, -4, -.17},
-        {"gate-knocks", 7, 0, 211, .88, 92, 960, 0},
-        {"carriage-contactor", 18, 35, 212, .71, 570, 4300, -5, .22}}},
-    {"menu-back", -23.5, -9, {
-        {"menu-back", 0, 0, 185, .75, 570, 3600, -2},
-        {"extra-gear", 288, 16, 153, .88, 260, 2580, -2, 0, 72, .48},
-        {"gate-knocks", 29, 1, 151, .78, 119, 615, -1}}},
-    {"signal", -23, -7, {
-        {"signal", 0, 0, 796, .92, 580, 5470, -4, .23},
-        {"gate-knocks", 3, 0, 245, .82, 112, 1300, -2},
-        {"valve-intake", 65, 41, 635, .72, 260, 3110, -5, -.44},
-        {"disengage", 0, 112, 751, .70, 66, 1250, 0, 0, 340, 1.08}}},
-    {"bomb-reload", -23, -8, {
-        {"bomb-reload", 21, 0, 377, .86, 670, 5500, -2},
-        {"gate-knocks", 5, 0, 146, 1.1, 156, 1250, -2},
-        {"armor-boss", 50, 196, 172, .79, 96, 950, 0}}},
-    {"power-coupler", -23, -8, {
-        {"power-coupler", 34, 0, 425, .92, 790, 4750, -1},
-        {"extra-gear", 289, 1, 159, .76, 510, 3300, -5},
-        {"boss-salvo", 13, 144, 192, .85, 141, 880, -2, 0, 94, 1.02}}},
+#include "ConsoleScore.inl"
 };

@@ -62,6 +62,8 @@ struct Effect {
 
     Clip cooldownKey() const {
         if (priority == Priority::Weapon) return Pulse;
+        if (priority == Priority::MenuMove) return MenuStep;
+        if (clip == ScoreDrop || clip == RainDrop) return PowerOverflow;
         // A deflection on the last protected tick must not mute the first
         // real hit. Keep each material rate-limited and the per-tick mix cap.
         if (priority == Priority::Contact && clip != ValveStrike && clip != ShieldDeflect)
@@ -204,14 +206,26 @@ Clip escapeVent(Pilot pilot) {
     return RescueRail;
 }
 
+Clip panelStep(const Game& game) {
+    if (game.options.open) return GaugeStep;
+    if (game.onRadio() && game.radio.history) return RadioKey;
+    switch (game.screen) {
+    case Screen::PilotSelect: return PilotStep;
+    case Screen::DifficultySelect: return GaugeStep;
+    case Screen::PracticeSelect:
+    case Screen::TechniqueSelect: return BoardStep;
+    case Screen::ListeningRoom: return TapeStep;
+    default: return MenuStep;
+    }
+}
+
 Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, bool focused = false) {
     using enum Priority;
     switch (event.kind) {
     case EventKind::MenuMove: return {MenuStep, MenuMove, .70f, .075f};
     case EventKind::MenuConfirm: return {MenuConfirm, MenuAction, .82f, .095f};
     case EventKind::MenuBack: return {MenuBack, MenuAction, .76f, .095f};
-    // A soft key click under the radio voices; quieter than the menus it borrows from.
-    case EventKind::DialogueAdvance: return {MenuStep, MenuMove, event.value ? .50f : .38f, .075f};
+    case EventKind::DialogueAdvance: return {RadioKey, MenuMove, event.value ? .50f : .38f, .075f};
     case EventKind::DawnSiren: return {DawnSiren, Radio, DawnSirenGain, 0.f};
     case EventKind::Start:
     case EventKind::SectorChange: return {Signal, Radio, .90f, .15f, .18f};
@@ -247,8 +261,8 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::PowerCollected: return {PowerCoupler, Notice, .89f, .10f, .12f};
     case EventKind::PowerMaxBonus: return {PowerOverflow, Graze, .82f, .10f};
     case EventKind::BombCollected: return {BombReload, Resupply, .77f, .18f, .08f};
-    case EventKind::ScoreCollected: return {PowerOverflow, Graze, .56f, .14f};
-    case EventKind::RainCollected: return {PowerOverflow, Graze, .64f, .18f};
+    case EventKind::ScoreCollected: return {ScoreDrop, Graze, .56f, .14f};
+    case EventKind::RainCollected: return {RainDrop, Graze, .64f, .18f};
     case EventKind::LifeExtended: return {LifeChime, LifeAward, .82f, .35f, .12f};
     case EventKind::ShotImpact: return armorContact(event.impactTarget);
     case EventKind::ShieldDeflect: return {ShieldDeflect, Contact, .62f, .32f};
@@ -339,7 +353,11 @@ Effect cue(const Event& event, SignalKind signal, Pilot pilot = Pilot::Nagi, boo
     case EventKind::Pause: return {Hold, Radio, .90f, .12f, .12f};
     case EventKind::Resume: return {Resume, Radio, .90f, .12f, .12f};
     case EventKind::PracticeReturn: return {}; // ReentryBeat or Resume follows on the same tick.
-    case EventKind::ReentryBeat: return {MenuStep, MenuMove, .41f + .055f*(3-event.value), .075f};
+    case EventKind::ReentryBeat: {
+        constexpr std::array pulses{ClockHigh,ClockMid,ClockLow};
+        const int count = std::clamp(event.value,1,3);
+        return {pulses[count-1], MenuMove, .41f + .055f*(3-count), .075f};
+    }
     case EventKind::Victory: return {Transmission, Result, .94f, .5f, .38f};
     case EventKind::GameOver: return {Blackout, Result, .96f, .5f, .34f};
     case EventKind::PracticeClear: return {PracticeLock, Result, .95f, .5f, .25f};
@@ -365,6 +383,7 @@ struct Sound::Impl {
     float sirenGain{};
     int musicLevel{10}, effectsLevel{10};
     music::Track lastTape{music::CelticDanmaku};
+    Clip lastKey{MenuStep};
     audio::GunCycle barrels;
     std::array<audio::Alternates,ClipCount> rotations{};
     bool muted{};
@@ -396,6 +415,8 @@ struct Sound::Impl {
             return layers[rotations[clip].next()];
         };
         if (effect.priority == Priority::Weapon) return weaponTake(clip);
+        if (clip == ScoreDrop) return pick({ScoreDrop,ScoreNotch,ScoreTick});
+        if (clip == RainDrop) return pick({RainDrop,RainBead,RainRipple});
         // Leave the hangar preview on the opening take. Only the last
         // live strike can touch a long tail, including a single-target link.
         if (effect.quietTime > 0.f) {
@@ -455,9 +476,10 @@ struct Sound::Impl {
     void play(const Effect& effect, float gain = 1.f) {
         const auto clip = effect.clip;
         if (!clips[clip] || !mixer->IsPrepared(*clips[clip])) return;
-        if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[MenuStep] &&
-            mixer->IsPlaying(*clips[MenuStep]))
-            mixer->Stop(*clips[MenuStep]);
+        if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[lastKey] &&
+            mixer->IsPlaying(*clips[lastKey]))
+            mixer->Stop(*clips[lastKey]);
+        if (effect.priority == Priority::MenuMove) lastKey = clip;
         // The wing answer has already passed the foreground gate. Keep
         // it at its normal level when the main guns duck behind a charge.
         const auto bus = effect.priority < Priority::Notice && effect.priority != Priority::Wing
@@ -538,7 +560,8 @@ struct Sound::Impl {
         // These two voices are chosen from the entire tick, independent of collision iteration order.
         Effect first, second;
         const auto consider = [&](const Effect& effect) {
-            if (effect.clip == first.clip || effect.clip == second.clip) return;
+            // A shower of mixed pickups still takes only one slot.
+            if (effect.cooldownKey() == first.cooldownKey() || effect.cooldownKey() == second.cooldownKey()) return;
             if (effect.priority > first.priority) {
                 second = first;
                 first = effect;
@@ -559,6 +582,7 @@ struct Sound::Impl {
                  event.kind == EventKind::InkRelease || event.kind == EventKind::ValveOpen) &&
                 (game.phaseBreak > 0.f || game.finale > 0.f)) continue;
             auto effect = cue(event, game.signal.kind, game.pilot, game.player.focused);
+            if (event.kind == EventKind::MenuMove) effect.clip = panelStep(game);
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
             if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
             effect.pan = audio::pan(event, game.fieldWidth, game.pilot);
@@ -812,7 +836,7 @@ void Sound::setLevels(int music, int effects) {
 
 void Sound::previewEffects(float gain) {
     if (!impl_->mixer || impl_->muted || impl_->effectsLevel == 0 || impl_->cooldowns[MenuStep] > 0.f) return;
-    impl_->play(cue({EventKind::MenuMove}, SignalKind::None), std::clamp(gain, 0.f, 1.f));
+    impl_->play({GaugeStep,Priority::MenuMove,.70f,.075f}, std::clamp(gain, 0.f, 1.f));
 }
 
 void Sound::toggleMute() {
