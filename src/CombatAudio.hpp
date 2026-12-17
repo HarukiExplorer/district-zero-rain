@@ -39,6 +39,32 @@ struct GunCycle {
     }
 };
 
+// Index by audible contact, not by simulation frame. A double hit on the
+// same tick should never skip one of the three contact materials.
+struct Alternates {
+    unsigned index{};
+    unsigned next() {
+        constexpr std::array<unsigned,12> phrase{0,1,2,1,0,2,0,2,1,0,1,2};
+        const auto take = phrase[index];
+        index = (index + 1) % phrase.size();
+        return take;
+    }
+};
+
+inline float depth(Vec2 at, Vec2 listener) {
+    // Keep the near field dry and strong. Do not make the top edge silent
+    // when a pilot hugs the bottom of the playfield.
+    return std::clamp((std::hypot(at.x-listener.x,at.y-listener.y) - 52.f) / 500.f,0.f,1.f);
+}
+
+enum class Pass { Centre, Left, Right, Overhead, FastLeft, FastRight };
+inline Pass passing(float pan, float speed) {
+    const bool fast = speed >= 305.f;
+    if (pan < -.15f) return fast ? Pass::FastLeft : Pass::Left;
+    if (pan >  .15f) return fast ? Pass::FastRight : Pass::Right;
+    return fast ? Pass::Overhead : Pass::Centre;
+}
+
 // Threats come from a position on the field. A near miss is the exception:
 // the side of the cockpit it passes matters even at the edge of the field.
 inline float pan(const Event& event, float width, Pilot pilot) {

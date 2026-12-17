@@ -96,6 +96,21 @@ void checkCombatAudio() {
     require(guns.fire(12)==0 && guns.fire(12)!=0, "A focus switch resumed the wrong stroke");
     guns.advance(.3f);
     require(guns.fire(12)==0, "A fresh burst resumed on a quiet stroke");
+    audio::Alternates material;
+    unsigned last=3;
+    for(int i=0; i<32; ++i) {
+        const auto surface=material.next();
+        require(surface<3 && surface!=last, "Contact repeated the same strike");
+        last=surface;
+    }
+    require(audio::depth({110,140},{110,140})==0.f &&
+            audio::depth({110,340},{110,140})<audio::depth({110,540},{110,140}) &&
+            audio::depth({0,0},{480,610})==1.f, "Distance response was unbounded or reversed");
+    using Pass=audio::Pass;
+    require(audio::passing(-.5f,180.f)==Pass::Left && audio::passing(.5f,180.f)==Pass::Right &&
+            audio::passing(-.5f,320.f)==Pass::FastLeft && audio::passing(.5f,320.f)==Pass::FastRight &&
+            audio::passing(.02f,320.f)==Pass::Overhead && audio::passing(-.02f,130.f)==Pass::Centre,
+            "Near misses lost direction or relative speed");
 
     Event event{.kind=EventKind::Graze, .pos={FieldWidth - 8.f, 300.f}, .impactAngle=3.141593f};
     const auto side = [&] { return audio::pan(event, FieldWidth, Pilot::Shion); };
@@ -892,6 +907,21 @@ Game collisionFixture() {
 
 void placeNearMiss(Game& game) {
     game.bullets.push_back({{game.player.pos.x + 14.0f, game.player.pos.y}, {}, BulletKind::Orb, 3.0f});
+}
+
+void checkPassSpeed() {
+    for (const float delay : {0.f, Tick*.5f}) {
+        auto game=collisionFixture();
+        placeNearMiss(game);
+        game.bullets.back().holdTime=delay;
+        game.bullets.back().velocity.y=-360.f;
+        const auto start=game.player.pos;
+        game.update(Tick, {.moveY=1.f});
+        const float expected=360.f+(game.player.pos.y-start.y)/Tick;
+        require(expected>360.f && countEvent(game, EventKind::Graze)==1, "Missing moving graze");
+        for (const auto& event:game.events) if (event.kind==EventKind::Graze)
+            require(std::abs(event.passSpeed-expected)<.01f, "A delayed graze measured the unarmed part of a tick");
+    }
 }
 
 void checkItemDrops() {
@@ -2833,6 +2863,7 @@ int main() {
         checkOpeningPace();
         checkEnemyAttackCues();
         checkCombatAudio();
+        checkPassSpeed();
         neon::boss_pattern_tests::check();
         neon::boss_health_tests::check();
         neon::districtBatteryTests::check();

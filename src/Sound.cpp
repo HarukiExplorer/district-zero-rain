@@ -56,6 +56,9 @@ struct Effect {
     Clip clip{ClipCount};
     Priority priority{Priority::None};
     float volume{}, cooldown{}, quietTime{}, pan{};
+    float depth{}, passSpeed{};
+    int sector{};
+    bool interceptor{};
 
     Clip cooldownKey() const {
         if (priority == Priority::Weapon) return Pulse;
@@ -348,7 +351,7 @@ struct Sound::Impl {
     int musicLevel{10}, effectsLevel{10};
     music::Track lastTape{music::CelticDanmaku};
     audio::GunCycle barrels;
-    bool secondImpact{};
+    std::array<audio::Alternates,ClipCount> rotations{};
     bool muted{};
 
     void setBusGains() const {
@@ -372,12 +375,52 @@ struct Sound::Impl {
         }
     }
 
+    Clip detailTake(const Effect& effect) {
+        const auto clip=effect.clip;
+        const auto pick = [&](std::array<EffectClip,3> layers) {
+            return layers[rotations[clip].next()];
+        };
+        if (effect.priority == Priority::Weapon) return weaponTake(clip);
+        if (effect.priority == Priority::Contact) {
+            switch(clip) {
+            case ArmorRivet: return pick({ArmorRivet,ArmorSeam,RivetStrip});
+            case ArmorPlate: return pick({ArmorPlate,PlateDuct,PlateSpall});
+            case ShieldDeflect: return pick({ShieldDeflect,ShieldSkip,ShieldFlare});
+            case ArmorBoss: {
+                constexpr std::array<std::array<EffectClip,3>,6> skins{{
+                    {ArmorBoss,RailAxle,RailBrake}, {WingSpar,WingTip,WingShear},
+                    {MastCoil,MastFork,MastLens}, {SluicePipe,SluiceGate,SluiceVent},
+                    {CrownBell,CrownRib,CrownSeal}, {MirrorLip,MirrorFacet,MirrorFrost}
+                }};
+                if (effect.sector >= 1 && effect.sector <= int(skins.size())) return pick(skins[effect.sector-1]);
+                break;
+            }
+            }
+        }
+        if (effect.priority == Priority::Destroy) {
+            switch(clip) {
+            case Shatter: return pick({Shatter,ShatterSplit,ShatterFall});
+            case HeavyBreak: return pick({HeavyBreak,HeavyVent,HeavyFold});
+            case DroneBreakClip: return pick({DroneBreakClip,DroneShell,DroneSplit});
+            }
+        }
+        if (clip == NearMiss) {
+            using enum audio::Pass;
+            switch(audio::passing(effect.pan,effect.passSpeed)) {
+            case Centre: return NearMiss;
+            case Left: return RushLeft;
+            case Right: return RushRight;
+            case Overhead: return RushClose;
+            case FastLeft: return CrackLeft;
+            case FastRight: return CrackRight;
+            }
+        }
+        return clip;
+    }
+
     void play(const Effect& effect, float gain = 1.f) {
-        auto clip = effect.clip;
-        if (clip == ArmorRivet && secondImpact && clips[ArmorSeam] && mixer->IsPrepared(*clips[ArmorSeam]))
-            clip = ArmorSeam;
+        const auto clip = effect.clip;
         if (!clips[clip] || !mixer->IsPrepared(*clips[clip])) return;
-        if (effect.clip == ArmorRivet) secondImpact = !secondImpact;
         if ((effect.priority == Priority::MenuAction || clip == Signal) && clips[MenuStep] &&
             mixer->IsPlaying(*clips[MenuStep]))
             mixer->Stop(*clips[MenuStep]);
@@ -385,13 +428,21 @@ struct Sound::Impl {
         // it at its normal level when the main guns duck behind a charge.
         const auto bus = effect.priority < Priority::Notice && effect.priority != Priority::Wing
                        ? WeaponBus : EffectsBus;
-        // Commit the stroke only after the priority and readiness gates.
-        // Cooldowns always track the logical weapon rather than an edit.
-        if (effect.priority == Priority::Weapon) {
-            const auto take = weaponTake(clip);
-            if (clips[take] && mixer->IsPrepared(*clips[take])) clip = take;
+        // The actual take can vary. Keep logical cooldowns, bus ownership
+        // and warning holds independent of which recording was available.
+        const auto edit = detailTake(effect);
+        const auto take = edit != clip && clips[edit] && mixer->IsPrepared(*clips[edit]) ? edit : clip;
+        float pan=effect.pan, pitch=1.f;
+        if (clip == NearMiss) {
+            // The travel is already in the stereo edit. Retain just the
+            // last bit of balance from the precise contact normal.
+            if (take != clip) pan *= .4f;
+            pitch = std::lerp(.90f,1.13f,std::clamp(effect.passSpeed/555.f,0.f,1.f));
+        } else if (effect.priority==Priority::Contact || effect.priority==Priority::Destroy) {
+            gain *= std::lerp(1.07f,.80f,effect.depth);
+            pitch = std::lerp(1.025f,.95f,effect.depth) * (effect.interceptor ? 1.115f : 1.f);
         }
-        mixer->Play(*clips[clip], false, gain * effect.volume, bus, {}, effect.pan);
+        mixer->Play(*clips[take], false, gain * effect.volume, bus, {}, pan, pitch);
         if (effect.priority == Priority::Finale || effect.priority == Priority::Critical)
             impact.trigger(effect.quietTime, clip == CanopyStrike ? .68f : 1.f);
         else if (effect.quietTime > 0.f && ((clip >= PilotCenter && clip <= PilotWings) ||
@@ -472,6 +523,11 @@ struct Sound::Impl {
             if (effect.clip == ClipCount || !clips[effect.clip]) continue;
             if (effect.cooldown > 0.f && cooldowns[effect.cooldownKey()] > 0.f) continue;
             effect.pan = audio::pan(event, game.fieldWidth, game.pilot);
+            effect.sector = game.sector;
+            effect.interceptor = event.impactTarget==EnemyKind::Midboss;
+            effect.passSpeed = event.passSpeed;
+            if (effect.priority==Priority::Contact || effect.priority==Priority::Destroy)
+                effect.depth = audio::depth(event.pos,game.player.pos);
             if (event.kind == EventKind::EnemyShot || event.kind==EventKind::BatteryShot ||
                 event.kind==EventKind::CounterShot || event.kind==EventKind::StellarShot) {
                 // The Warden cuts through ordinary fire. Guardians and gate releases still take precedence.
@@ -501,7 +557,7 @@ struct Sound::Impl {
         // enemy volley channels keep their place in a busy interception.
         if(first.clip==RelayCutoff && first.priority==Priority::Destroy && second.clip==ClipCount &&
            clips[Shatter] && cooldowns[Shatter]==0.f)
-            consider({Shatter,Priority::Destroy,.56f,.11f,0.f,first.pan});
+            consider({Shatter,Priority::Destroy,.56f,.11f,0.f,first.pan,first.depth});
         // A pilot can answer the charge as early as the next tick. Let
         // that response through the graze cue at its regular level,
         // while warnings, damage and other foreground holds still win.

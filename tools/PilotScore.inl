@@ -39,7 +39,7 @@
 }, {Room::Canopy,-16}},
 {"pulse-focused-guide", -26.5, -10, {
     Layer{"armor-seam", 15,0,85,.91,800,7300,-3,-.18,46}.ring(1920,111,.34),
-    {"fan-focused", 11,0,81,.71,320,2280,-4,.09,43,.41},
+    {"valve-strike", 7,0,95,.63,370,2970,-5,.09,52,.45},
     {"tide-pressure", 16,1,88,1.78,148,1340,0,0,53}
 }, {Room::Canopy,-15}},
 {"pulse-focused-arc", -25.9, -10, {
@@ -95,7 +95,7 @@
 }, {Room::Canopy,-10}},
 {"fan-focused-feed", -25.9,-10, {
     {"extra-gear",285,0,123,.70,343,4550,-3,.14,57},
-    Layer{"fan-discharge",4,0,129,.6,110,1900,-2,-.16,76,.44}.ring(369,137,.52),
+    Layer{"gate-knocks",22,0,129,.86,170,2100,-3,-.16,76,.68}.ring(369,137,.51),
     {"tide-pressure",22,0,117,1.21,67,448,0,0,69,.76}
 }, {Room::Canopy,-15}},
 {"fan-focused-piston", -25,-10, {
@@ -123,14 +123,14 @@
 // warning chimes. Use the tail of an actual bell and a climbing return.
 {"seeker-carrier", -25.3,-10, {
     Layer{"rose-glass",17,0,196,.97,495,4470,-2,-.38,110,.73}.ring(1174,219,.44).pass(-.64,.08,.32),
-    Layer{"seeker-carrier",12,31,138,.55,510,5420,-5,.17,66,.77}.pass(.76,.18,.42),
+    Layer{"return-scan",234,31,162,.69,720,5290,-4,.17,86,.89}.ring(1650,218,.55).pass(.76,.18,.42),
     Layer{"flyby-draft",4384,1,174,1.11,88,980,0,0,96,.62}.ring(251,188,.48)
 }, {Room::Tower,-14}},
 {"seeker-carrier-call", -27.3,-11, {
-    Layer{"seeker-carrier",22,0,133,.48,597,5100,-3,-.23,72,.62}.pass(-.61,-.08,.40),
+    Layer{"extra-ring-fall",26,0,134,.87,807,7300,-3,-.23,72,.67}.ring(1280,169,.58).pass(-.68,-.12,.36),
     Layer{"flyby-draft",3844,0,118,.87,170,1210,0,0,58,.66}.ring(296,114,.63)
 }, {Room::Canopy,-11}},
-{"seeker-carrier-answer", -27.5,-11, {
+{"seeker-carrier-answer", -26.6,-11, {
     Layer{"reverb-transmit",97,1,140,.66,610,5400,-4,.24,79,.52}.ring(1420,214,.63).pass(.66,.15,.38),
     Layer{"flyby-draft",4632,0,128,.96,115,810,0,0,72,.82}.ring(366,185,.51),
     {"return-scan",244,24,80,.62,1007,4430,-7,-.38}
@@ -142,7 +142,7 @@
 }, {Room::Canopy,-13}},
 {"seeker-carrier-orbit", -27.6,-11, {
     Layer{"carrier-beat",137,0,120,.63,737,6000,-3,.24,72,.84}.ring(1682,140,.43).pass(.6,-.09,.41),
-    Layer{"fan-focused",7,0,121,.60,170,1620,0,-.12,70,.36}.ring(335,122,.43)
+    Layer{"flyby-draft",3305,0,161,1.20,170,1660,0,-.12,95,.89}.ring(335,175,.46)
 }, {Room::Canopy,-14}},
 
 // A locked trace is thinner and more continuous. The three recorded
@@ -152,21 +152,21 @@
     Layer{"rose-glass",26,0,163,.54,480,3780,-3,.55,78,1.05}.pass(0.,0.,.42),
     Layer{"vortex-intake",104,0,130,1.12,110,1260,0,0,65,.68}.ring(257,172,.48)
 }, {Room::Tower,-15}},
-{"seeker-focused-ping", -27.4,-11, {
+{"seeker-focused-ping", -26.7,-11, {
     Layer{"reverb-transmit",93,0,116,.51,789,5020,-4,-.12,60,.93}.ring(1557,123,.54),
-    Layer{"seeker-carrier",2,0,112,.68,260,1720,0,.22,64,.48}.ring(522,110,.57)
+    Layer{"flyby-draft",4502,0,135,1.26,210,1580,0,.22,68,.73}.ring(466,185,.52)
 }, {Room::Canopy,-15}},
-{"seeker-focused-beam", -27,-11, {
+{"seeker-focused-beam", -26.5,-11, {
     Layer{"flyby-draft",3267,0,131,1.27,144,1660,0,.03,70,.97}.ring(301,175,.63),
     Layer{"rose-glass",11,1,110,.39,580,4100,-3,-.11,54,.83}.ring(867,139,.41),
-    {"seeker-focused",10,21,90,.72,859,3760,-8,.33}
+    Layer{"slackline-snap",18,15,90,.54,925,3940,-5,.33,56,.69}.ring(1661,105,.36)
 }, {Room::Canopy,-14}},
 {"seeker-focused-trace", -27.4,-11, {
     Layer{"return-scan",264,0,121,.89,822,5130,-3,.17,66,.52}.ring(1360,162,.52),
-    Layer{"fan-discharge",20,0,105,.49,198,1820,0,-.14,50,.71}.ring(390,85,.42)
+    Layer{"armor-boss",16,0,129,1.01,198,1420,0,-.14,68,.71}.ring(370,185,.55)
 }, {Room::Canopy,-15}},
 {"seeker-focused-spark", -26.9,-10, {
-    Layer{"seeker-focused",8,0,121,.56,576,4570,-3,.21,73,.48}.ring(1055,123,.37),
+    Layer{"rose-glass",103,0,128,.87,576,4770,-3,.21,73,.56}.ring(1095,144,.56),
     Layer{"carrier-beat",149,11,121,.44,320,2420,0,-.19,68,.65}.ring(583,142,.64),
     {"flyby-draft",3872,0,122,1.2,175,1380,-3,0,72,.76}
 }, {Room::Canopy,-12}},

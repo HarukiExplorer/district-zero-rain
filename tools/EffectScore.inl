@@ -14,14 +14,7 @@ const Cue Score[] = {
         {"armor-plate", 4, 0, 149, .83, 260, 5600, -1},
         {"armor-boss", 50, 0, 135, .91, 112, 640, 0},
         {"shatter", 5, 37, 81, .70, 890, 4750, -6, .25}}},
-    {"armor-boss", -21.8, -8, {
-        {"armor-boss", 2, 0, 193, .90, 75, 3800, 0},
-        {"valve-strike", 9, 0, 107, .67, 400, 4150, -4},
-        {"gate-knocks", 12, 12, 125, .70, 106, 1050, -3, 0, 56}}},
-    {"shield-deflect", -22, -8, {
-        {"shield-deflect", 0, 0, 141, .82, 1300, 7800, -3},
-        {"rose-glass", 2, 0, 141, 1.08, 490, 3500, -1, 0, 62},
-        {"armor-plate", 12, 1, 91, .93, 260, 1220, 0}}},
+#include "ContactScore.inl"
     {"shatter", -23, -7, {
         {"shatter", 0, 0, 285, .86, 110, 8600, -1},
         {"pressure-reversal", 62, 2, 241, .94, 58, 690, 0, 0, 114},
@@ -155,10 +148,6 @@ const Cue Score[] = {
         {"reverb-transmit", 92, 268, 239, .51, 310, 2670, -9, .72}}},
     // Around the canopy: keep the near-miss light enough to repeat. The
     // cracking canopy is distinct from the much later impact on the hull.
-    {"near-miss", -26.2, -11, {
-        {"near-miss", 18, 0, 219, 1.14, 730, 5600, -1, 0, 102, .62},
-        {"canopy-wake", 4490, 1, 190, .76, 310, 2850, -4},
-        {"slackline-snap", 35, 6, 142, .62, 1060, 8100, -5}}},
     {"canopy-strike", -20.6, -6, {
         {"canopy-strike", 2, 0, 182, .75, 390, 8000, -1},
         {"armor-boss", 53, 0, 166, .76, 65, 570, 0},

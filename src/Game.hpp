@@ -551,6 +551,7 @@ struct Event {
     bool boostedCut{};      // Only the transmitter whose own shot was grazed.
     Vec2 echoTarget{};      // Receiver at the instant a shot conducts back to it.
     bool lastBombWave{};    // A short chain can end on its first or second lock.
+    float passSpeed{};      // Graze only. Speed relative to the cockpit, in field units/s.
 };
 
 // A flight can be banked only between districts. The next district creates
